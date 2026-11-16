@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DataLab wireframes</title>
+<style>
+:root{--bg-app:#F5F6F8;--bg-surface:#FFF;--bg-subtle:#EEF0F3;--bg-selected:#E3EDFD;--border:#D5D9E0;--border-strong:#8A93A1;--text:#1A1D21;--muted:#5A6370;--accent:#1F5FD1;--on-accent:#FFF;--success:#1A7F4B;--warning:#9A6700;--danger:#C62828;--c1:#0072B2;--c2:#E69F00;--c3:#009E73}
+@media (prefers-color-scheme:dark){:root{--bg-app:#111418;--bg-surface:#1A1E24;--bg-subtle:#232830;--bg-selected:#1D3257;--border:#343B46;--border-strong:#6B7684;--text:#E6E9ED;--muted:#A0A9B6;--accent:#6BA1FF;--on-accent:#0B1220;--success:#4CC38A;--warning:#E3B341;--danger:#FF7B72;--c1:#56B4E9;--c2:#E69F00;--c3:#4CC38A}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg-app);color:var(--text);font:13px/20px Inter,system-ui,sans-serif;display:flex;flex-direction:column}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;font-size:12px}
+button{font:inherit;color:inherit;background:var(--bg-surface);border:1px solid var(--border-strong);border-radius:3px;height:28px;padding:0 10px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:600}
+button.ghost{border-color:transparent;background:none}
+button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select{font:inherit;color:inherit;background:var(--bg-surface);border:1px solid var(--border-strong);border-radius:3px;height:28px;padding:0 6px;min-width:0}
+.top{height:40px;display:flex;align-items:center;gap:12px;padding:0 12px;background:var(--bg-surface);border-bottom:1px solid var(--border);flex:none}
+.top .logo{font-weight:600}.top input{flex:1;max-width:420px}
+.note{font-size:11px;color:var(--muted);margin-left:auto}
+.app{flex:1;display:flex;min-height:0}
+.side{width:190px;flex:none;background:var(--bg-surface);border-right:1px solid var(--border);padding:8px;overflow:auto}
+.side h4{margin:12px 4px 4px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.side a{display:block;padding:4px 8px;border-radius:3px;color:inherit;text-decoration:none}
+.side a.on{background:var(--bg-selected);font-weight:600}
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:8px;padding:6px 12px;background:var(--bg-surface);border-bottom:1px solid var(--border);flex-wrap:wrap}
+.bar .t{font-weight:600;font-size:14px}.sp{flex:1}
+.chip{display:inline-block;font-size:11px;line-height:16px;padding:1px 6px;border-radius:9px;border:1px solid var(--border-strong);color:var(--muted);white-space:nowrap}
+.chip.ok{color:var(--success);border-color:var(--success)}.chip.warn{color:var(--warning);border-color:var(--warning)}.chip.err{color:var(--danger);border-color:var(--danger)}.chip.run{color:var(--accent);border-color:var(--accent)}
+.av{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--c1);color:#fff;font-size:10px;font-weight:600}.av.b{background:var(--c2);color:#000}
+.cols{flex:1;display:flex;min-height:0}
+.panel{width:210px;flex:none;background:var(--bg-surface);border-right:1px solid var(--border);overflow:auto;padding:8px}
+.panel.r{border-right:0;border-left:1px solid var(--border);width:250px}
+.panel h5{margin:4px 0 6px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.mainarea{flex:1;min-width:0;overflow:auto;padding:12px}
+.status{font-size:11px;color:var(--muted);padding:3px 12px;background:var(--bg-surface);border-top:1px solid var(--border)}
+table{border-collapse:collapse;width:100%;background:var(--bg-surface)}
+th,td{border:1px solid var(--border);padding:3px 8px;text-align:left;font-size:12px;white-space:nowrap}
+th{background:var(--bg-subtle);font-weight:600}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--bg-subtle)}tr.sel td{background:var(--bg-selected)}
+.item{padding:4px 6px;border-radius:3px;display:flex;gap:6px;align-items:center;cursor:pointer}
+.item:hover{background:var(--bg-subtle)}.item.on{background:var(--bg-selected);font-weight:600}.item .sp{flex:1}
+.card{background:var(--bg-surface);border:1px solid var(--border);border-radius:6px;padding:10px}
+.card h6{margin:0 0 8px;font-size:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.seg{display:inline-flex;border:1px solid var(--border-strong);border-radius:3px;overflow:hidden}
+.seg button{border:0;border-radius:0;height:22px;font-size:11px;padding:0 8px}.seg button.on{background:var(--accent);color:var(--on-accent)}
+.field{display:grid;grid-template-columns:80px 1fr;gap:6px;align-items:center;margin-bottom:6px}
+.pill{display:inline-block;border:1px solid var(--border-strong);border-radius:3px;padding:1px 6px;font-size:12px;background:var(--bg-subtle)}
+.drop{border:1px dashed var(--border-strong);border-radius:3px;padding:3px 6px;color:var(--muted);font-size:12px;margin-bottom:8px}
+pre{margin:0;background:var(--bg-subtle);border:1px solid var(--border);border-radius:3px;padding:8px;overflow:auto}
+.barrow{display:flex;align-items:center;gap:6px;font-size:12px;margin:3px 0}.barrow i{display:block;height:12px;background:var(--c1)}
+.cell{background:var(--bg-surface);border:1px solid var(--border);border-radius:6px;margin-bottom:10px}
+.cell>header{display:flex;gap:8px;align-items:center;padding:4px 8px;border-bottom:1px solid var(--border);font-size:12px}
+.cell>div{padding:8px}
+.stepper{display:flex;gap:16px;align-items:center}.stepper b{color:var(--accent)}
+svg{display:block;width:100%;height:120px}
+.hide{display:none}
+@media (max-width:900px){.side{width:52px}.side h4,.side a span{display:none}.panel.r{display:none}}
+@media (max-width:640px){.panel{display:none}.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="top"><span class="logo">DataLab</span><input aria-label="Search" placeholder="Search everything…  Ctrl+K"><span class="note">Low-fidelity wireframe — layout and regions only, sample data</span><span class="av">AM</span></div>
+<div class="app">
+<nav class="side" aria-label="Screens" id="nav"></nav>
+<main id="main"></main>
+</div>
+<script>
+const docbar=(title,state,primary)=>`<div class="bar"><button class="ghost" onclick="go('workspace')" aria-label="Back to folder">←</button><span class="t">${title}</span><span class="chip">${state}</span><span class="sp"></span><span class="av">AM</span><span class="av b">LW</span><button class="ghost">Comments</button><button class="ghost">History</button><button>Share</button><button class="primary">${primary}</button></div>`;
+const seg=()=>`<span class="seg" role="group" aria-label="Form or code"><button onclick="mode(this,'form')">Form</button><button class="on" onclick="mode(this,'split')">Split</button><button onclick="mode(this,'code')">Code</button></span>`;
+const fields=`<h5>Fields</h5><input placeholder="Search…" style="width:100%"><div class="item">▾ customers</div><div class="item">&nbsp; A region</div><div class="item">&nbsp; A city</div><div class="item">▾ orders</div><div class="item">&nbsp; # amount</div><div class="item">&nbsp; 📅 date</div><div class="item">▾ Measures</div><div class="item">&nbsp; Σ Total revenue</div>`;
+const line=(a,b)=>`<svg viewBox="0 0 300 120" role="img" aria-label="Line chart"><polyline fill="none" stroke="var(--c1)" stroke-width="2" points="${a}"/>${b?`<polyline fill="none" stroke="var(--c2)" stroke-width="2" points="${b}"/>`:''}<line x1="0" y1="119" x2="300" y2="119" stroke="var(--border-strong)"/></svg>`;
+const S={
+workspace:{label:'Workspace browser',id:'SCR-SHELL-03',html:()=>`
+<div class="bar"><span class="t">Sales team › Reports</span><span class="sp"></span><button class="primary">New ▾</button><button aria-label="Workspace settings">⚙</button></div>
+<div class="bar"><input placeholder="Filter by name…"><select><option>Type: All</option></select><select><option>Owner: Anyone</option></select></div>
+<div class="cols"><div class="panel"><h5>Folders</h5><div class="item">▾ Sales team</div><div class="item">&nbsp; ▸ Data</div><div class="item on">&nbsp; ▾ Reports</div><div class="item">&nbsp; ▸ ML</div></div>
+<div class="mainarea"><table><tr><th>Name</th><th>Type</th><th>Owner</th><th>Updated</th></tr>
+<tr class="click" tabindex="0" onclick="go('recipe')"><td>▤ sales <span class="chip ok">✓ Refreshed</span></td><td>Dataset</td><td>Amina</td><td>2 h ago</td></tr>
+<tr class="click" tabindex="0" onclick="go('sheet')"><td>▥ Budget 2025</td><td>Sheet</td><td>Marc</td><td>5 h ago</td></tr>
+<tr class="click" tabindex="0" onclick="go('dashboard')"><td>▦ Q3 overview ★</td><td>Dashboard</td><td>Amina</td><td>1 d ago</td></tr>
+<tr class="click" tabindex="0" onclick="go('notebook')"><td>▣ Churn analysis</td><td>Notebook</td><td>Lin</td><td>3 d ago</td></tr>
+<tr class="click" tabindex="0" onclick="go('mlsetup')"><td>⚗ Churn prediction</td><td>Experiment</td><td>Lin</td><td>3 d ago</td></tr></table></div></div>
+<div class="status">5 items · click a row to open it</div>`},
+recipe:{label:'Recipe editor',id:'SCR-PREP-03',html:()=>docbar('sales','Draft · saved','Publish')+`
+<div class="bar"><button>+ Add step ▾</button><button class="ghost">Columns ▾</button><button class="ghost">Rows ▾</button><button class="ghost">Values ▾</button><button class="ghost">Combine ▾</button><button class="ghost">Reshape ▾</button><button class="ghost">&lt;/&gt; Code</button></div>
+<div class="cols"><div class="panel"><h5>Steps</h5>
+<div class="item">1 Source<span class="sp"></span>✓</div><div class="item">2 Filter<span class="sp"></span>✓</div><div class="item">3 Remove duplicates<span class="sp"></span>✓</div><div class="item on">4 Fill empty<span class="sp"></span>✓</div><div class="item">5 Join<span class="sp"></span><span class="chip err">⚠ Failed</span></div><div class="item">6 Group<span class="sp"></span>○</div></div>
+<div class="mainarea"><p style="margin-top:0">Preview after step 4 · sample: first 10,000 rows ▾</p>
+<table><tr><th class="n"># id</th><th>A region</th><th>A country <span class="chip">changed</span></th><th class="n"># amount</th></tr>
+<tr><td class="n">0 empty</td><td>0 empty</td><td>0 empty</td><td class="n">12 empty</td></tr>
+<tr><td class="n">1</td><td>West</td><td>France</td><td class="n">1 250.00</td></tr><tr><td class="n">2</td><td>North</td><td>Unknown</td><td class="n">310.50</td></tr><tr><td class="n">3</td><td>West</td><td>Spain</td><td class="n">980.00</td></tr></table></div>
+<div class="panel r"><div style="display:flex;align-items:center;gap:6px;margin-bottom:8px"><b>Fill empty</b><span class="sp" style="flex:1"></span>${seg()}</div>
+<div data-part="form"><div class="field"><label>Column</label><select><option>country</option></select></div><div class="field"><label>Fill with</label><select><option>Value</option><option>Previous</option><option>Mean</option></select></div><div class="field"><label>Value</label><input value="Unknown"></div></div>
+<div data-part="code"><h5>Generated SQL</h5><pre class="mono">SELECT * REPLACE (
+  COALESCE(country, 'Unknown')
+  AS country)
+FROM step_3</pre></div></div></div>
+<div class="status">Step 5 failed: column "customer_id" not found · 9,988 rows · 4 columns</div>`},
+sheet:{label:'Sheet',id:'SCR-SHEET-01',html:()=>docbar('Budget 2025','Saved','Share')+`
+<div class="bar"><button class="ghost">↶</button><button class="ghost">↷</button><button class="ghost"><b>B</b></button><button class="ghost"><i>I</i></button><button class="ghost">123 ▾</button><button class="ghost">Filter</button><button class="ghost">Σ ▾</button><button class="ghost">Insert ▾</button></div>
+<div class="bar"><input value="C4" style="width:60px" aria-label="Cell"><span>fx</span><input class="mono" style="flex:1" aria-label="Formula" value="=SUMIFS(sales[amount], sales[region], A4)"></div>
+<div class="mainarea" style="padding:0"><table><tr><th></th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th></tr>
+<tr><th>1</th><td><b>Region</b></td><td class="n"><b>Target</b></td><td class="n"><b>Actual</b></td><td class="n"><b>Gap</b></td><td></td></tr>
+<tr><th>2</th><td>North</td><td class="n">120 000</td><td class="n">131 400</td><td class="n">11 400</td><td></td></tr>
+<tr><th>3</th><td>South</td><td class="n">90 000</td><td class="n">84 250</td><td class="n">−5 750</td><td></td></tr>
+<tr><th>4</th><td>West</td><td class="n">150 000</td><td class="n" style="outline:2px solid var(--accent);outline-offset:-2px">162 900</td><td class="n">12 900</td><td></td></tr>
+<tr><th>5</th><td>&nbsp;</td><td></td><td></td><td></td><td></td></tr></table></div>
+<div class="bar"><button>Budget</button><button class="ghost">▤ sales</button><button class="ghost">⊞ Pivot 1</button><button class="ghost">+</button><span class="sp"></span><span class="note" style="margin:0">Sum 378 550 · Count 3</span></div>`},
+dashboard:{label:'Dashboard editor',id:'SCR-DASH-01',html:()=>docbar('Q3 overview','Unpublished changes','Publish')+`
+<div class="bar"><button>+ Visual ▾</button><button class="ghost">+ Filter</button><button class="ghost">Text</button><button class="ghost">Theme ▾</button><button class="ghost">Wide / Narrow</button><button class="ghost">▷ Preview</button></div>
+<div class="cols"><div class="panel">${fields}</div>
+<div class="mainarea"><p style="margin-top:0"><span class="pill">Region: All ▾</span> <span class="pill">Date: This quarter ▾</span></p>
+<div class="grid2"><div class="card" style="outline:2px solid var(--accent)"><h6>Revenue by region</h6><div class="barrow"><span style="width:44px">West</span><i style="width:70%"></i></div><div class="barrow"><span style="width:44px">North</span><i style="width:52%"></i></div><div class="barrow"><span style="width:44px">South</span><i style="width:34%"></i></div></div>
+<div class="card"><h6>Revenue over time</h6>${line('0,100 50,80 100,90 150,50 200,60 250,30 300,20')}</div>
+<div class="card"><h6>Total revenue</h6><div style="font-size:28px;line-height:36px;font-weight:600">2.69 M</div><span class="chip ok">▲ 8.1 % vs last year</span></div>
+<div class="card"><h6>Top customers</h6><table><tr><th>Customer</th><th class="n">Revenue</th></tr><tr><td>Acme</td><td class="n">412 000</td></tr><tr><td>Globex</td><td class="n">377 500</td></tr></table></div></div></div>
+<div class="panel r"><h5>Visual · bar chart</h5><p><b>Data</b> · Format</p><h5>Axis</h5><div><span class="pill">A region ✕</span></div><h5 style="margin-top:10px">Values</h5><div><span class="pill">Σ Total revenue ✕</span></div><h5 style="margin-top:10px">Legend</h5><div class="drop">Drop a field here</div><h5>Tooltip</h5><div class="drop">Drop a field here</div></div></div>
+<div class="bar"><button>Overview</button><button class="ghost">Customers</button><button class="ghost">+</button><span class="sp"></span><span class="note" style="margin:0">4 visuals</span></div>`},
+notebook:{label:'Notebook',id:'SCR-NB-01',html:()=>docbar('Churn analysis','Saved','▶ Run all')+`
+<div class="bar"><button>+ Cell ▾</button><button class="ghost">▶</button><button class="ghost">■</button><button class="ghost">⟳</button><select><option>Python 3 · default env</option></select><span class="chip ok">● Idle · 2.1 / 8 GB</span></div>
+<div class="cols"><div class="panel"><h5>Outline</h5><div class="item">1 Load data</div><div class="item on">2 Fill empty</div><div class="item">3 Python</div><h5 style="margin-top:12px">Data</h5><div class="item">▤ customers</div><div class="item">▤ sales</div></div>
+<div class="mainarea">
+<div class="cell"><header><span>[1]</span><b>Load data</b><span class="chip ok">✓ 1.2 s · AM</span></header><div><div class="field"><label>Dataset</label><select><option>customers</option></select></div><span class="chip">▸ df · 50,000 × 12</span></div></div>
+<div class="cell"><header><span>[2]</span><b>Fill empty</b><span class="chip ok">✓ 0.3 s · AM</span><span class="sp" style="flex:1"></span>${seg()}</header><div class="grid2"><div data-part="form"><div class="field"><label>Input</label><select><option>df</option></select></div><div class="field"><label>Column</label><select><option>age</option></select></div><div class="field"><label>Fill with</label><select><option>Median</option></select></div><div class="field"><label>Output</label><input value="df"></div></div><div data-part="code"><pre class="mono">df = df.assign(
+    age=df["age"].fillna(
+        df["age"].median())
+)</pre></div></div><div style="padding-top:0"><span class="chip">▸ df · 50,000 × 12</span> age: 312 empty → 0 empty</div></div>
+<div class="cell"><header><span>[3]</span><b>&lt;/&gt; Python</b><span class="chip warn">⚠ Stale · LW</span></header><div><pre class="mono">features = df.drop(columns=["churned"])</pre></div></div>
+<p><button>+ Code</button> <button>+ SQL</button> <button>+ Text</button> <button>+ Graphical ▾</button></p></div>
+<div class="panel r"><h5>Variables</h5><div class="item">df<span class="sp"></span><span class="chip">50000 × 12</span></div><div class="item">features<span class="sp"></span><span class="chip">50000 × 11</span></div></div></div>
+<div class="status">Kernel idle · last run by Lin 14:02</div>`},
+mlsetup:{label:'Experiment setup',id:'SCR-ML-01',html:()=>docbar('Churn prediction','Draft','▶ Train')+`
+<div class="bar stepper"><span>1 Data ✓</span><span>2 Prepare ✓</span><b>3 Model ●</b><span>4 Train</span><span class="sp"></span><button class="ghost">Open as notebook</button></div>
+<div class="mainarea"><div class="grid2"><div class="card"><h6>Model type</h6><p><span class="pill" style="border-color:var(--accent)">Neural network</span> <span class="pill">Gradient boosting</span> <span class="pill">Random forest</span> <span class="pill">Logistic regression</span></p>
+<h6>Layers</h6><table><tr><th>#</th><th>Units</th><th>Activation</th><th>Dropout</th></tr><tr><td>1</td><td><input value="128" style="width:60px"></td><td><select><option>ReLU</option></select></td><td><input value="0.2" style="width:60px"></td></tr><tr><td>2</td><td><input value="64" style="width:60px"></td><td><select><option>ReLU</option></select></td><td><input value="0.2" style="width:60px"></td></tr></table><p><button>+ Add layer</button></p>
+<h6>Training</h6><div class="field"><label>Optimiser</label><select><option>Adam</option></select></div><div class="field"><label>Learning rate</label><input value="0.001"></div><div class="field"><label>Epochs</label><input value="100"></div><label><input type="checkbox" checked style="height:auto"> Early stopping on val_loss, patience 10</label></div>
+<div class="card"><div style="display:flex;align-items:center"><h6 style="margin:0">Architecture · 12,481 parameters</h6><span class="sp" style="flex:1"></span>${seg()}</div>
+<div data-part="form" style="margin-top:8px"><table><tr><th>Layer</th><th class="n">Parameters</th></tr><tr><td>Input · 31 features</td><td class="n">—</td></tr><tr><td>Dense 128 · ReLU · dropout 0.2</td><td class="n">4,096</td></tr><tr><td>Dense 64 · ReLU · dropout 0.2</td><td class="n">8,256</td></tr><tr><td>Output 1 · sigmoid</td><td class="n">65</td></tr></table></div>
+<div data-part="code" style="margin-top:8px"><pre class="mono">model = nn.Sequential(
+    nn.Linear(31, 128), nn.ReLU(), nn.Dropout(0.2),
+    nn.Linear(128, 64), nn.ReLU(), nn.Dropout(0.2),
+    nn.Linear(64, 1), nn.Sigmoid(),
+)</pre></div></div></div></div>
+<div class="bar"><button>← Back</button><span class="sp"></span><select><option>Run on: GPU</option><option>Run on: CPU</option></select><button class="primary" onclick="go('run')">Train</button></div>`},
+run:{label:'Training run',id:'SCR-ML-03',html:()=>`
+<div class="bar"><button class="ghost" onclick="go('mlsetup')" aria-label="Back">←</button><span class="t">Run #14</span><span class="chip run">● Running · epoch 62 / 100</span><span>4 m elapsed · about 2 m left</span><span class="sp"></span><button>■ Stop</button></div>
+<div class="bar"><button>Training</button><button class="ghost">Evaluation</button><button class="ghost">Explanation</button><button class="ghost">Parameters</button><button class="ghost">Code</button><button class="ghost">Logs</button></div>
+<div class="mainarea"><div class="grid2"><div class="card"><h6>Loss — <span style="color:var(--c1)">train</span> · <span style="color:var(--c2)">validation</span></h6>${line('0,10 40,45 80,65 120,78 160,86 186,90','0,14 40,50 80,66 120,74 160,78 186,79')}</div>
+<div class="card"><h6>AUC — <span style="color:var(--c1)">train</span> · <span style="color:var(--c2)">validation</span></h6>${line('0,110 40,70 80,45 120,30 160,22 186,18','0,112 40,76 80,54 120,42 160,38 186,37')}</div></div>
+<p>Best so far: epoch 55 · val_loss 0.312 · checkpoint saved<br>GPU memory 3.1 / 16 GB · utilisation 84 %</p>
+<button disabled>Register model</button> <span class="note" style="margin:0">available when the run has succeeded</span></div>
+<div class="status">Neural network 128-64 · Adam 0.001 · GPU 0 · data: customers v12 · by Lin</div>`}
+};
+function go(k){location.hash=k}
+function mode(btn,m){const box=btn.closest('.panel,.cell,.card');btn.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===btn));box.querySelectorAll('[data-part]').forEach(p=>p.classList.toggle('hide',m!=='split'&&p.dataset.part!==m))}
+function render(){const k=S[location.hash.slice(1)]?location.hash.slice(1):'workspace';
+document.getElementById('nav').innerHTML='<h4>Screens</h4>'+Object.entries(S).map(([id,s])=>`<a href="#${id}" class="${id===k?'on':''}" title="${s.id}"><span>${s.label}</span></a>`).join('')+`<h4>Specification</h4><a><span class="mono">${S[k].id}</span></a>`;
+document.getElementById('main').innerHTML=S[k].html();document.title='DataLab wireframes — '+S[k].label}
+addEventListener('hashchange',render);addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('tr.click'))e.target.click()});render();
+</script>
+</body>
+</html>
