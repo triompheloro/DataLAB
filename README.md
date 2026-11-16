@@ -13,8 +13,8 @@ holds the specification that development agents will implement.
 
 | Folder | Content | Status |
 |---|---|---|
-| [docs/00-vision](docs/00-vision/) | Product vision, personas, competitive analysis, scope, glossary | Draft, awaiting review |
-| docs/01-requirements | Functional and non-functional requirements, user stories | Not started |
+| [docs/00-vision](docs/00-vision/) | Product vision, personas, competitive analysis, scope, glossary | Validated |
+| [docs/01-requirements](docs/01-requirements/) | Functional and non-functional requirements, user stories, release plan | Draft, awaiting review |
 | docs/03-ux | Navigation, user flows, screen specifications, wireframes, design system | Not started |
 | docs/02-architecture | Architecture decision records, C4 model, data model, deployment | Not started |
 | docs/04-security | Threat model, authentication, authorization, audit | Not started |

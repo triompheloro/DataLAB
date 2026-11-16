@@ -19,7 +19,11 @@ in the first column and no synonym.
 | Relationship | A declared link between columns of two datasets, used to combine them automatically |
 | Measure | A named, reusable aggregation defined in the data model (for example total revenue) |
 | Calculated column | A column defined by an expression evaluated for each row |
-| Sheet | A spreadsheet document: a grid with formulas, optionally bound to a dataset |
+| Expression | A formula in the Excel-like expression language, or its Python or SQL alternative, that computes a value |
+| Sheet | A spreadsheet document made of tabs; each tab is a free grid or a dataset view |
+| Dataset view | A sheet tab bound to a dataset, where operations apply to whole columns on the full data |
+| Environment | A named set of Python packages available to a kernel or training job |
+| Sandbox | The isolated, resource-limited container in which user code runs |
 | Pivot table | A cross-tabulation of a dataset by rows, columns and aggregated values |
 | Dashboard | A document made of pages that arrange visuals and filters |
 | Visual | One chart, table or value on a dashboard page |

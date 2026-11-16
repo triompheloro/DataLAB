@@ -16,12 +16,11 @@ One thin, end-to-end slice per module.
 | Notebooks | Python and SQL cells; graphical cells for the same operations as Connect & Prepare and Machine Learning, plus chart and descriptive statistics, each showing editable generated code; read and write governed datasets; isolated execution |
 | Machine Learning | Tabular data only. Preprocessing and feature engineering as graphical steps with editable code (missing-value imputation, encoding of categories, scaling, binning, date and text-length features, outlier handling, feature selection, train/validation/test split); training of classical models (regression, classification, clustering) and of neural networks (fully connected networks configured by form: layers, activation, optimiser, epochs, early stopping), or any model in hand-written Python; training runs as background jobs with live loss and metric curves, on a GPU when the server has one; experiment tracking (parameters, metrics, code version, dataset version) and run comparison; model registry with versions; batch prediction written back as a dataset |
 | Workspace & Administration | Local accounts and single sign-on (OIDC); workspaces; roles (administrator, editor, viewer); object permissions; row-level security; audit log; encrypted connection credentials |
+| Collaboration | Simultaneous editing of every document type by several users, presence indicators, comments, version history |
 | Platform | Single-command install with Docker Compose; offline operation; backup and restore procedure; English and French interface |
 
 ## Deferred to later releases
 
-- Real-time collaborative editing (several cursors in one document); the first release uses
-  locking and version history.
 - Additional connectors (cloud warehouses, REST APIs, NoSQL, streaming).
 - Maps and custom chart plug-ins.
 - Machine learning on images, free text, audio and time series (convolutional, recurrent and
@@ -48,11 +47,12 @@ One thin, end-to-end slice per module.
 - Compatibility with Power BI (`.pbix`) or Tableau (`.twbx`) file formats.
 - Excel macro (VBA) execution.
 
-## Open points to settle in the requirements phase
+## Decisions taken in the requirements phase
 
-1. The expression language for measures and sheet formulas: one shared Excel-like language, or SQL
-   expressions for measures and Excel-like formulas for sheets.
-2. The size of the core formula set for Sheets.
-3. Whether graphical neural network training in the first release is limited to tabular data
-   (current proposal) or must also cover images or text.
-4. Target data volume for interactive response (proposed: 10 million rows per dataset on one server).
+| Topic | Decision | Requirement |
+|---|---|---|
+| Expression language | Excel-like by default; Python (pandas style) or SQL selectable per measure or calculated column | `FR-EXPR` |
+| Sheets formula set | At least 150 functions, list fixed in the API contracts phase | `FR-EXPR-004` |
+| Graphical neural network training | Tabular data only in the first release | `FR-ML-031`, `FR-ML-038` |
+| Data volume | Interactive response on 100 million rows per dataset on the reference server (16 cores, 64 GB) | `NFR-PERF` |
+| Collaboration | Simultaneous editing in the first release | `FR-COLLAB` |
