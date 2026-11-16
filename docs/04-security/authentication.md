@@ -1,0 +1,99 @@
+# Authentication
+
+Decision: [ADR-0013](../02-architecture/adr/0013-authentication.md). Passwords and two-factor
+secrets are handled only by the identity server (Keycloak). DataLab is an OpenID Connect client and
+owns sessions and tokens.
+
+## Identity server settings
+
+The `datalab` realm is created by `datalab install` from a template in `images/keycloak/`. These
+values are the defaults; those marked * can be changed in DataLab's administration screen, which
+writes them through the Keycloak administration API.
+
+| Setting | Value | Requirement |
+|---|---|---|
+| Password hashing | Argon2id | `NFR-SEC-003` |
+| Password policy * | Minimum 12 characters, maximum 128, no composition rule, not the email, not in the shipped list of common passwords, not one of the last 3 | `FR-WS-002` |
+| Two-factor * | Time-based one-time code, optional per user, can be made mandatory for all local accounts; 10 single-use recovery codes | `FR-WS-003` |
+| Brute-force protection * | After 5 failures: wait doubling from 30 s up to 15 min; counters per account and per address; the user and administrators are notified | `FR-WS-004` |
+| Sign-in error | One message for unknown email and wrong password | `T-NET-07` |
+| Password reset * | Single-use link, valid 30 minutes, sent by email when a mail server is configured; otherwise a platform administrator sets a temporary password that must be changed at first sign-in | `FR-WS-008` |
+| Self-registration | Off. Accounts are created by invitation or on first single sign-on | `FR-WS-020` |
+| Email as user name | Yes; emails are unique and compared case-insensitively | — |
+| Client | One confidential client for the API service; authorisation code flow with PKCE; exact redirect address; no implicit or password grant | — |
+| Tokens from the identity server | Used once at sign-in to create the DataLab session, then discarded. Never sent to the browser | — |
+| Administration console | Reachable only from the allowed client ranges and only by platform administrators; the service account used by DataLab is limited to the `datalab` realm | — |
+| Company single sign-on * | Identity brokering (OpenID Connect); first sign-in creates the account; groups read from a configured claim | `FR-WS-006` |
+
+**First administrator.** On first visit, when no user exists, the installer's one-time setup code
+(printed by `datalab install`) is required to create the first platform administrator. There is no
+default account (`NFR-SEC-035`).
+
+**Lockout safety.** Disabling a sign-in method is refused if it would leave no platform
+administrator able to sign in. `datalab doctor --reset-admin` on the host creates a one-time
+recovery link; this is audited.
+
+## Sessions
+
+| Property | Value |
+|---|---|
+| Identifier | 256 random bits, sent as cookie `__Host-dl_session`: `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/` |
+| Storage | PostgreSQL, keyed by the SHA-256 of the identifier; cached in Valkey for 60 s |
+| Content | User id, creation time, last activity, address and browser at creation, authentication method, two-factor used |
+| Idle timeout | 8 hours by default, configurable (`FR-WS-005`) |
+| Maximum lifetime | 7 days by default, configurable |
+| Renewal | The identifier is replaced at sign-in and when privileges change (new role, two-factor completed) |
+| Revocation | Immediate: on sign-out, by the user from their session list, on deactivation (`FR-WS-021`), on password change, on back-channel logout from the identity server |
+| Re-authentication | Required (within the last 10 minutes) before: creating an API token, changing two-factor, changing authentication settings, rotating keys, deleting a workspace, exporting the audit log |
+| CSRF | A token bound to the session, sent in the `X-DL-CSRF` header on every state-changing request; the `Origin` header must match the public host name |
+
+## Tokens
+
+Every credential other than the session cookie is one of these. No other kind may be added without
+updating this table and the threat model.
+
+| Token | Issued to | Bound to | Lifetime | Form and storage | Accepted on |
+|---|---|---|---|---|---|
+| Personal API token | A user, on request (`FR-WS-007`) | User, scopes, optional workspace, optional address range | Chosen by the user, at most 1 year | `dlp_` + 256 random bits; shown once; stored as SHA-256; last use recorded | `/api` (header `Authorization: Bearer`) |
+| Document token | A browser opening a document | User, document, access level (read or write) | 5 minutes, renewed while the document is open | Signed | `/sync` only |
+| Kernel token | A browser attaching to a notebook kernel | User, notebook | 5 minutes, renewed | Signed | `/kernels` only |
+| Sandbox token | A sandbox, through the launcher | User, workspace, object, sandbox id | 15 minutes, renewed by the launcher while the sandbox lives | Signed | Sandbox data access listener only |
+| Service credential | Each DataLab service | Service name | Until rotated | Client certificate from the installation's private authority | Internal network only |
+| Embed token (R2) | An embedding application | Dashboard, user attributes | Minutes | Signed | Embed route only |
+| Setup code | The operator at install | First administrator creation | Until used, at most 24 hours | Random; stored hashed | Setup page only |
+
+**Signed tokens** use one format: Ed25519 signature, fixed algorithm (the verifier never reads the
+algorithm from the token), claims `iss`, `aud` (the single endpoint family that accepts it), `sub`,
+`exp`, `jti` and the bindings above. The signing key is in the secrets volume and rotated with
+`datalab rotate-key`; two keys are accepted during rotation. A token presented on an endpoint other
+than its audience is refused and audited.
+
+**Personal API token scopes:** `read` (documents and data the user can view), `write` (documents),
+`run` (jobs and code), `admin` (administration endpoints, only if the user is an administrator). A
+token never exceeds the user's own rights and stops working when the user is deactivated.
+
+## Running as a user without the user
+
+Scheduled jobs run with their owner's rights (`FR-WS-061`). The worker does not hold a user token:
+it asks the API service for a security context for the job's owner at execution time. If the owner
+is deactivated or has lost the needed permission, the job is suspended and administrators are
+notified.
+
+## Rate limits
+
+| Endpoint | Limit (default) |
+|---|---|
+| Sign-in, password reset, setup | 10 per minute per address, in addition to account lockout |
+| API with a personal token | 600 requests per minute per token |
+| API with a session | 1,200 requests per minute per user |
+| Sandbox data access | Per sandbox, sized by its resources |
+
+Exceeding a limit returns status 429 with the time to wait. Limits are counted in Valkey; if Valkey
+is unavailable, the sign-in limits fall back to PostgreSQL and the others are relaxed.
+
+## Verification
+
+- Automated tests for every row of the session and token tables: expiry, wrong audience, revoked
+  user, replay after sign-out, tampered signature.
+- Sign-in flows (password, two-factor, single sign-on, reset, lockout) are covered by end-to-end
+  tests against the bundled identity server.

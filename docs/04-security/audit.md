@@ -1,0 +1,118 @@
+# Audit log
+
+Requirements: `FR-WS-050`…`-055`. The audit log answers "who did what, to what, when, from where,
+and did it succeed" for every security-relevant action, and makes later alteration detectable.
+
+It is distinct from service logs ([deployment.md](../02-architecture/deployment.md)), which are for
+operation and are not evidence.
+
+## Entry format
+
+| Field | Content |
+|---|---|
+| `seq` | Sequence number, strictly increasing, no gaps |
+| `time` | Server time in UTC, microseconds |
+| `actor_id`, `actor_type` | User id, or `system` / `scheduler` / `operator`; never the email |
+| `on_behalf_of` | Set for view-as, scheduled jobs (owner) and sandbox calls (running user) |
+| `auth` | `session`, `api_token` (with token id), `sandbox_token`, `service` |
+| `source_addr` | Client address as seen by the gateway |
+| `event` | Name from the catalogue below |
+| `workspace_id`, `object_type`, `object_id` | Target |
+| `outcome` | `success`, `denied`, `error` |
+| `details` | Event-specific, schema per event; identifiers and counts only |
+| `correlation_id` | Links to service logs and traces |
+| `prev_hash`, `hash` | Chain (below) |
+
+**Never in an entry** (`FR-WS-051`): data values, filter values typed by users, query text, secret
+values, tokens, passwords, file contents. A query is recorded by its dataset ids, row count and
+duration, not by its SQL.
+
+## Event catalogue
+
+| Area | Events |
+|---|---|
+| Authentication | `auth.sign_in`, `auth.sign_in_failed`, `auth.sign_out`, `auth.locked`, `auth.two_factor_changed`, `auth.password_reset`, `auth.session_revoked`, `auth.token_created`, `auth.token_revoked`, `auth.token_rejected` |
+| Users and groups | `user.invited`, `user.created`, `user.deactivated`, `user.reactivated`, `user.deleted`, `user.attribute_changed`, `group.created`, `group.deleted`, `group.member_added`, `group.member_removed`, `user.platform_admin_changed` |
+| Workspaces | `workspace.created`, `workspace.deleted`, `workspace.member_added`, `workspace.member_removed`, `workspace.role_changed`, `workspace.capability_changed`, `workspace.quota_changed`, `workspace.admin_taken`, `workspace.exported`, `workspace.imported` |
+| Permissions | `permission.granted`, `permission.revoked`, `object.restricted_changed`, `object.shared_outside`, `object.owner_changed`, `admin.view_as_started`, `admin.view_as_ended` |
+| Objects | `object.created`, `object.renamed`, `object.moved`, `object.published`, `object.version_restored`, `object.deleted`, `object.restored`, `object.purged` |
+| Data rules | `rls.rule_created`, `rls.rule_changed`, `rls.rule_deleted`, `dataset.sensitive_changed`, `dataset.access_through_documents_changed`, `dataset.derived_released` |
+| Data access | `data.read` (one entry per user, dataset and 5-minute window, with query count and rows returned), `data.exported`, `data.denied`, `data.written` |
+| Connections and secrets | `connection.created`, `connection.changed`, `connection.used` (per user and window), `connection.tls_verification_disabled`, `secret.created`, `secret.replaced`, `secret.deleted`, `secret.read` |
+| Code | `code.kernel_started`, `code.kernel_stopped`, `code.executed` (per cell run: notebook, cell id, duration; not the source), `code.job_started`, `code.job_ended`, `environment.built` |
+| Machine learning | `model.registered`, `model.stage_changed`, `model.deleted`, `model.downloaded`, `prediction.batch_run` |
+| Jobs | `schedule.created`, `schedule.changed`, `schedule.deleted`, `schedule.suspended`, `job.run`, `job.failed` |
+| Platform | `settings.changed` (name of the setting, not secret values), `auth_settings.changed`, `egress.allow_list_changed`, `key.rotated`, `audit.exported`, `audit.retention_applied`, `audit.verified`, `backup.completed`, `restore.completed`, `upgrade.completed`, `operator.admin_reset` |
+| Privacy | `privacy.export_requested`, `privacy.deletion_requested`, `privacy.deletion_completed` |
+
+Denied attempts are recorded for every action in the catalogue. Read access to documents
+(`object.opened`) is recorded per user, object and day, to keep volume reasonable.
+
+Adding an API endpoint that changes state requires declaring its audit event; a build check fails
+if a state-changing endpoint has none.
+
+## Writing
+
+- The audit writer is a component of the API service; other services send their events to it.
+- The entry is written **in the same database transaction** as the action it records. If the audit
+  entry cannot be written, the action fails. For `data.read` windows and denied attempts, which
+  have no transaction of their own, entries are written asynchronously within 5 seconds and a loss
+  is itself logged at restart.
+- The database role of the API service has `INSERT` and `SELECT` on the audit table, no `UPDATE`,
+  no `DELETE`. Retention is applied by a separate role used only by the retention job.
+
+## Tamper evidence
+
+```mermaid
+flowchart LR
+    E1["entry n-1<br/>hash H(n-1)"] --> E2["entry n<br/>hash = SHA-256( H(n-1) + canonical entry n )"] --> E3["entry n+1"]
+    E2 --> CP["Daily checkpoint<br/>seq, hash, time<br/>HMAC with the audit key"]
+    CP --> FW["Forwarded to the<br/>external collector"]
+```
+
+- Each entry's hash covers the previous hash and a canonical serialisation of its own fields, so
+  changing, removing or inserting an entry breaks every later hash (`FR-WS-052`).
+- Every day, and at every key rotation, a **checkpoint** records the last sequence number and
+  hash, authenticated with the audit checkpoint key held on the secrets volume, outside the
+  database.
+- `datalab doctor --verify-audit` and the administration screen recompute the chain and verify the
+  checkpoints; the result is itself audited (`audit.verified`). A scheduled verification runs
+  weekly and alerts platform administrators on failure.
+- **Limit:** someone controlling both the database and the secrets volume can rebuild a consistent
+  chain. Continuous forwarding to an external collector (below) is the control against that, and
+  the health page warns when forwarding is not configured.
+
+## Reading and exporting
+
+| Who | Sees |
+|---|---|
+| Platform administrator | All entries (`FR-WS-053`) |
+| Workspace administrator | Entries whose `workspace_id` is their workspace |
+| User | Their own sign-ins, sessions and tokens, in their profile |
+
+Search by time range, actor, event, object, outcome and address. Export as JSON lines or CSV, with
+the chain hashes, is itself audited and needs re-authentication.
+
+## Forwarding
+
+Entries are forwarded continuously, in order, as JSON lines to syslog over TLS or to a file on a
+mounted path (`FR-WS-054`). Delivery is at-least-once with the sequence number for de-duplication;
+a backlog is kept and its size shown on the health page.
+
+## Retention
+
+- Default 1 year, configurable, minimum 90 days (`FR-WS-055`).
+- The audit table is partitioned by month. The retention job drops whole months older than the
+  limit, keeps their checkpoints, and writes
+  `audit.retention_applied` with the range removed, so the chain remains verifiable from the oldest
+  kept checkpoint.
+- When a user account is deleted, audit entries keep the `actor_id`; the link from id to person is
+  removed with the account ([privacy.md](privacy.md)).
+
+## Verification
+
+- A test per event: performing the action produces exactly the expected entry, and the entry
+  contains none of a set of planted sensitive values.
+- Tamper tests: modify, delete and insert an entry directly in the database; verification must
+  report the first broken sequence number.
+- Failure test: with the audit table made unwritable, state-changing requests fail.

@@ -290,14 +290,18 @@ erDiagram
     }
     AUDIT_EVENT {
         bigint seq PK
-        timestamptz at
-        uuid user_id
+        timestamptz time
+        uuid actor_id
+        text actor_type "user | system | scheduler | operator"
+        uuid on_behalf_of
+        text auth "session | api_token | sandbox_token | service"
         inet source_addr
-        text action
+        text event
+        text object_type
         uuid object_id
         uuid workspace_id
-        text via "ui | api | notebook | schedule"
-        text outcome
+        text outcome "success | denied | error"
+        text correlation_id
         jsonb details "never data values or secrets"
         bytea prev_hash
         bytea hash

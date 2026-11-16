@@ -38,6 +38,7 @@
 | FR-WS-035 | A user sees the data in a shared document only if they also have view permission on the underlying dataset, or if the dataset's owner allows access through documents. | R1 |
 | FR-WS-036 | A "who can access this" panel on every object lists the users and groups with access and the reason (role, folder or direct grant). | R1 |
 | FR-WS-037 | An administrator can view DataLab as another user sees it, read-only, to verify permissions. This is audited. | R1 |
+| FR-WS-038 | A folder or object can be marked restricted: workspace roles then give no access to it and only explicit grants apply; workspace administrators keep management rights. | R1 |
 
 ## Row-level security
 
@@ -83,3 +84,8 @@
 | FR-WS-082 | The platform sends no usage data anywhere. The interface loads no resource from outside the deployment. | R1 |
 | FR-WS-083 | A workspace can be exported to and imported from an archive (documents and definitions, with or without data), to move it between deployments. | R1 |
 | FR-WS-084 | A user can export their personal data and request deletion of their account. | R1 |
+| FR-WS-085 | A column can be tagged as personal data with a category (identifier, contact, financial, health, other); the catalogue can be filtered on it and the tag follows lineage. | R1 |
+| FR-WS-086 | A platform administrator can produce a personal data report: datasets with personal columns, their source, owner, who has access, refresh schedule and retention. | R1 |
+| FR-WS-087 | A dataset can have a retention rule (a date column and a duration); rows older than the limit are removed at each refresh. | R1 |
+| FR-WS-088 | A user with manage permission on a dataset can purge its previous versions, cached results and derived exports immediately. | R1 |
+| FR-WS-089 | A privacy notice, editable by the platform administrator, is linked from the sign-in screen and the profile. | R1 |

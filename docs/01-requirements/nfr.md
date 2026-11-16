@@ -64,6 +64,12 @@ Detailed in the security phase (`docs/04-security`). These are the binding outco
 | NFR-SEC-033 | The project publishes a security policy with a private reporting channel, and security fixes are released for the current and previous minor versions. |
 | NFR-SEC-034 | A threat model is maintained with the code and reviewed for every change that adds an entry point or a trust boundary. |
 | NFR-SEC-035 | Default installation is secure without further configuration: no default password, secrets generated at install, debug features off. |
+| NFR-SEC-036 | DataLab is deployed on an internal network: the gateway accepts clients only from address ranges set by the operator (private ranges by default) and publishes no port other than HTTPS and its redirect. |
+| NFR-SEC-037 | Data files (extracts, uploads, models, outputs) are not encrypted by DataLab. The product runs unchanged on a volume encrypted by the operating system; the administrator guide documents this and the health check reports whether the volumes are on an encrypted device. |
+| NFR-SEC-038 | An inventory of the personal data DataLab stores about its users is kept with the code; nothing outside it is collected; deleting an account removes or pseudonymises every item of it. |
+| NFR-SEC-039 | A mapping of every OWASP ASVS level 2 requirement to a DataLab control and an automated test is kept with the code and checked in continuous integration. |
+| NFR-SEC-040 | Platform administrators can produce dated access review and evidence reports (accounts, roles, grants, authentication settings, audit verification, backups, versions) for external audits. |
+| NFR-SEC-041 | Platform administrators have no implicit access to workspace data; taking administration of a workspace requires a reason, is audited and notifies its administrators. |
 
 ## Reliability and data safety — `NFR-REL`
 
