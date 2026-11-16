@@ -19,7 +19,7 @@ holds the specification that development agents will implement.
 | [docs/02-architecture](docs/02-architecture/) | Architecture decision records, C4 model, data model, deployment | Validated |
 | [docs/04-security](docs/04-security/) | Threat model, authentication, authorization, secrets, audit, privacy, compliance | Validated |
 | [docs/05-api](docs/05-api/) | API conventions and resource catalogue, query, chart and step formats, expression language, file format, Python library | Validated |
-| docs/06-quality | Test strategy, definition of done, CI/CD, conventions | Not started |
+| [docs/06-quality](docs/06-quality/) | Test strategy, definition of done, CI/CD, conventions, review, licence and contribution rules | Validated |
 | docs/07-roadmap | Milestones, work packages for agents, traceability matrix | Not started |
 
 ## Conventions

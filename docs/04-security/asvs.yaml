@@ -1,0 +1,83 @@
+# OWASP ASVS level 2 mapping for DataLab (NFR-SEC-005, NFR-SEC-039).
+#
+# STATUS OF THIS FILE: structure and chapter-level mapping only.
+# The requirement-level entries are NOT written yet. They must be copied from the
+# official text of the pinned ASVS edition by the work package that sets up the
+# check (milestone M1), never from memory, and completed by each work package
+# that implements a control. Until every level-2 requirement has an entry with a
+# passing test, DataLab makes no statement of conformity (see compliance.md).
+#
+# Rules checked by `just lint` once the file is populated:
+#   - every level-1 and level-2 requirement of the pinned edition has one entry;
+#   - status is one of: met | not_applicable | operator | gap;
+#   - `met` needs at least one control and one test that exists and passes;
+#   - `not_applicable` and `operator` need a reason;
+#   - `gap` needs an exception with an owner and an expiry date, or it blocks
+#     the release (release gate in compliance.md).
+
+asvs_version: "4.0.3"   # pinned edition; the chapter names below follow it.
+                        # Moving to ASVS 5.0 is an open decision (different
+                        # chapter structure); take it before M1 populates the file.
+level: 2
+
+# Entry format (example, not a real mapping):
+#
+#   - id: "V3.4.1"
+#     status: met
+#     control: "Session cookie __Host-dl_session is Secure"
+#     spec: "docs/04-security/authentication.md#sessions"
+#     requirements: ["NFR-SEC-003"]
+#     tests: ["tests/security/test_session_cookie.py::test_cookie_attributes"]
+#
+#   - id: "Vx.y.z"
+#     status: operator
+#     reason: "Business data files are not encrypted by DataLab (accepted risk R1);
+#              the operator encrypts the volume. Stated in the administrator guide."
+
+chapters:
+  - id: V1
+    name: Architecture, design and threat modelling
+    spec: [docs/04-security/threat-model.md, docs/02-architecture/README.md]
+  - id: V2
+    name: Authentication
+    spec: [docs/04-security/authentication.md]
+    note: Most controls are delegated to the bundled identity server (Keycloak); entries cite its realm settings and the test that checks them.
+  - id: V3
+    name: Session management
+    spec: [docs/04-security/authentication.md]
+  - id: V4
+    name: Access control
+    spec: [docs/04-security/authorization.md]
+  - id: V5
+    name: Validation, sanitisation and encoding
+    spec: [docs/04-security/application-security.md]
+  - id: V6
+    name: Stored cryptography
+    spec: [docs/04-security/secrets-and-crypto.md]
+  - id: V7
+    name: Error handling and logging
+    spec: [docs/04-security/audit.md, docs/04-security/application-security.md]
+  - id: V8
+    name: Data protection
+    spec: [docs/04-security/privacy.md, docs/04-security/secrets-and-crypto.md]
+    note: Known deviation — data at rest is an operator control (accepted risk R1).
+  - id: V9
+    name: Communications
+    spec: [docs/04-security/secrets-and-crypto.md]
+  - id: V10
+    name: Malicious code
+    spec: [docs/04-security/application-security.md]
+  - id: V11
+    name: Business logic
+    spec: [docs/04-security/authentication.md, docs/02-architecture/sandbox.md]
+  - id: V12
+    name: Files and resources
+    spec: [docs/04-security/application-security.md]
+  - id: V13
+    name: API and web services
+    spec: [docs/04-security/application-security.md]
+  - id: V14
+    name: Configuration
+    spec: [docs/04-security/application-security.md, docs/02-architecture/deployment.md]
+
+requirements: []   # populated from M1 onward, as described above

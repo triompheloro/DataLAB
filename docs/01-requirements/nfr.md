@@ -97,6 +97,7 @@ Detailed in the security phase (`docs/04-security`). These are the binding outco
 | NFR-USE-007 | Any operation longer than 1 s shows progress; longer than 10 s can be cancelled. |
 | NFR-USE-008 | Each module provides sample data and a guided first-use tour that can be dismissed and replayed. |
 | NFR-USE-009 | Help for the current screen opens inside the application and works offline. |
+| NFR-USE-010 | The interface works in the last two major versions of Chrome, Edge, Firefox and Safari. |
 
 ## Operations — `NFR-OPS`
 
