@@ -1,0 +1,223 @@
+# Resource catalogue
+
+Every operation of the HTTP API, grouped by module. Paths are relative to `/api/v1`. Rules common
+to all are in [conventions.md](conventions.md).
+
+Columns:
+
+- **Requires** — the permission level on the object (`view`, `edit`, `manage`), a workspace role,
+  a capability, or `platform admin` ([authorization.md](../04-security/authorization.md)).
+  `signed in` means any authenticated user; results are always filtered to what the caller may see.
+- **Audit** — the event written ([audit.md](../04-security/audit.md)); `—` for reads that are not
+  in the catalogue.
+- Operations returning **202** start a job.
+
+## Session and profile
+
+| Operation | Purpose | Requires | Audit |
+|---|---|---|---|
+| `GET /auth/start` | Redirect to the identity server (`FR-WS-001`) | — | — |
+| `GET /auth/callback` | Complete sign-in, create the session | — | `auth.sign_in` |
+| `POST /auth/logout` | End the session | signed in | `auth.sign_out` |
+| `POST /auth/reauthenticate` | Start a fresh authentication for sensitive actions | signed in | `auth.sign_in` |
+| `GET /me` | Profile, preferences, workspaces, platform flag | signed in | — |
+| `PATCH /me` | Display name, language, regional format, theme, density (`FR-NAV-006`, `-007`) | signed in | — |
+| `GET /me/sessions`, `DELETE /me/sessions/{id}` | List and revoke own sessions (`FR-WS-005`) | signed in | `auth.session_revoked` |
+| `GET /me/tokens`, `POST /me/tokens`, `DELETE /me/tokens/{id}` | Personal API tokens (`FR-WS-007`); the value is returned once, on creation | signed in, recent authentication to create | `auth.token_created`, `auth.token_revoked` |
+| `GET /me/recent`, `GET /me/favourites`, `PUT /me/favourites/{object_id}`, `DELETE /me/favourites/{object_id}` | Home page content (`FR-NAV-001`) | signed in | — |
+| `GET /me/notifications`, `POST /me/notifications/read` | Notification list (`FR-COLLAB-009`, `FR-WS-064`) | signed in | — |
+| `POST /me/data-export` (202) | Export own personal data (`FR-WS-084`) | signed in | `privacy.export_requested` |
+| `POST /me/deletion-request` | Ask for account deletion (`FR-WS-084`) | signed in | `privacy.deletion_requested` |
+| `GET /events` | Server event stream ([realtime.md](realtime.md)) | signed in | — |
+
+## Users and groups
+
+| Operation | Purpose | Requires | Audit |
+|---|---|---|---|
+| `GET /users`, `GET /users/{id}` | Directory: id, name, email, status. Non-administrators see only people who share a workspace with them | signed in | — |
+| `POST /users/invitations` | Invite a user (`FR-WS-020`) | platform admin | `user.invited` |
+| `PATCH /users/{id}` | Attributes, platform flag | platform admin | `user.attribute_changed`, `user.platform_admin_changed` |
+| `POST /users/{id}/deactivate`, `/reactivate` | (`FR-WS-021`) | platform admin | `user.deactivated`, `user.reactivated` |
+| `DELETE /users/{id}` | Delete with reassignment of objects; body names the new owner ([privacy.md](../04-security/privacy.md)) | platform admin | `user.deleted`, `privacy.deletion_completed` |
+| `GET /groups`, `POST /groups`, `PATCH /groups/{id}`, `DELETE /groups/{id}` | Groups (`FR-WS-020`) | platform admin to change | `group.created`, `group.deleted` |
+| `PUT /groups/{id}/members/{user_id}`, `DELETE …` | Membership | platform admin | `group.member_added`, `group.member_removed` |
+
+## Workspaces
+
+| Operation | Purpose | Requires | Audit |
+|---|---|---|---|
+| `GET /workspaces`, `GET /workspaces/{id}` | Workspaces the caller belongs to | member | — |
+| `POST /workspaces` | Create (`FR-WS-022`) | allowed to create | `workspace.created` |
+| `PATCH /workspaces/{id}` | Name, description, default theme | workspace admin | `settings.changed` |
+| `DELETE /workspaces/{id}` | Delete | workspace admin, recent authentication | `workspace.deleted` |
+| `GET /workspaces/{id}/members`, `PUT /workspaces/{id}/members/{principal_id}`, `DELETE …` | Members and roles (`FR-WS-023`) | workspace admin to change | `workspace.member_added`, `workspace.role_changed`, `workspace.member_removed` |
+| `GET /workspaces/{id}/capabilities`, `PUT /workspaces/{id}/capabilities` | Capability defaults per role and grants (`FR-WS-033`) | workspace admin | `workspace.capability_changed` |
+| `GET /workspaces/{id}/quotas`, `PUT …` | Quotas (`FR-WS-025`) | read: workspace admin; write: platform admin | `workspace.quota_changed` |
+| `GET /workspaces/{id}/usage` | Storage and compute against quotas (`FR-WS-026`) | workspace admin | — |
+| `GET /workspaces/{id}/secrets`, `PUT /workspaces/{id}/secrets/{name}`, `DELETE …` | Secrets: names and dates only are readable (`FR-NB-046`) | `secret.manage` | `secret.created`, `secret.replaced`, `secret.deleted` |
+| `GET /workspaces/{id}/recycle-bin`, `POST /objects/{id}/restore`, `DELETE /objects/{id}/purge` | Recycle bin (`FR-VER-004`) | editor (own) or workspace admin | `object.restored`, `object.purged` |
+| `POST /workspaces/{id}/export` (202), `POST /workspaces/import` (202) | Archive export and import (`FR-WS-083`) | workspace admin | `workspace.exported`, `workspace.imported` |
+| `POST /workspaces/{id}/take-administration` | Platform administrator joins as administrator, with a reason (`NFR-SEC-041`) | platform admin | `workspace.admin_taken` |
+| `GET /workspaces/{id}/audit` | Audit entries of the workspace (`FR-WS-053`) | workspace admin | — |
+
+## Catalogue: folders, objects, search
+
+| Operation | Purpose | Requires | Audit |
+|---|---|---|---|
+| `GET /folders/{id}`, `POST /folders`, `PATCH /folders/{id}`, `DELETE /folders/{id}` | Folders (`FR-NAV-002`) | view / editor / manage | `object.created`, `object.renamed`, `object.moved`, `object.deleted` |
+| `GET /objects` | List by workspace, folder, type, tag, owner (`FR-NAV-004`) | signed in | — |
+| `GET /objects/{id}` | The common envelope of any object | view | — |
+| `PATCH /objects/{id}` | Name, description, tags, folder (move), owner, restricted flag (`FR-WS-038`) | edit; manage for move, owner and restricted | `object.renamed`, `object.moved`, `object.owner_changed`, `object.restricted_changed` |
+| `DELETE /objects/{id}` | To the recycle bin; refused with the list of dependents unless `force` after display (`FR-LIN-003`) | manage | `object.deleted` |
+| `POST /objects/{id}/duplicate` | Copy, optionally to another folder or workspace | view on source, editor on target | `object.created` |
+| `GET /objects/{id}/permissions`, `PUT /objects/{id}/permissions` | Direct grants (`FR-WS-032`, `-034`) | manage | `permission.granted`, `permission.revoked`, `object.shared_outside` |
+| `GET /objects/{id}/access` | "Who can access this", with reasons (`FR-WS-036`) | manage | — |
+| `GET /objects/{id}/lineage` | Upstream and downstream graph, limited to visible nodes (`FR-LIN-001`, `-002`) | view | — |
+| `GET /objects/{id}/dependents` | Documents that would break (`FR-LIN-003`) | view | — |
+| `GET /search` | Global search by name, description, tag, column name (`FR-NAV-003`) | signed in | — |
+| `GET /objects/{id}/comments`, `POST /objects/{id}/comments`, `PATCH /comments/{id}`, `POST /comments/{id}/resolve`, `DELETE /comments/{id}` | Comment threads anchored to an element id (`FR-COLLAB-008`) | view | — |
+
+## Documents
+
+Common to recipes, data models, sheets, dashboards, notebooks and experiments.
+
+| Operation | Purpose | Requires | Audit |
+|---|---|---|---|
+| `POST /documents` | Create a document of a kind in a folder, optionally from a template or a source object | editor | `object.created` |
+| `GET /documents/{id}/content` | Materialised content; `version=published` (default for viewers), `draft`, or a number | view (published) / edit (draft, history) | — |
+| `PUT /documents/{id}/content` | Replace the draft from a script; validated, merged as one change | edit | — |
+| `POST /documents/{id}/token` | Document token for the sync channel ([realtime.md](realtime.md)) | edit (write token) | — |
+| `GET /documents/{id}/versions`, `POST /documents/{id}/versions` | History; name a version (`FR-VER-001`) | edit | — |
+| `GET /documents/{id}/versions/{n}/diff?against=m` | Structured comparison (`FR-VER-002`) | edit | — |
+| `POST /documents/{id}/versions/{n}/restore` | Restore as a new version (`FR-VER-002`) | edit | `object.version_restored` |
+| `POST /documents/{id}/validate` | Problems that would block publishing | edit | — |
+| `POST /documents/{id}/publish` | Publish the current draft (`FR-VER-003`); may return 202 when it starts a refresh | edit | `object.published` |
+| `POST /documents/{id}/discard-changes` | Return the draft to the published version | edit | — |
+| `GET /documents/{id}/files` | Export in the text file format, as an archive ([file-format.md](file-format.md), `FR-VER-005`) | edit, and `data.export` if data is included | `data.exported` when data is included |
+| `POST /documents/import` | Import from the text file format | editor | `object.created` |
+| `GET /documents/{id}/script` | Whole recipe or notebook as one script (`FR-CODE-008`) | edit | — |
+
+## Connect and prepare
+
+| Operation | Purpose | Requires | Audit |
+|---|---|---|---|
+| `GET /connector-types` | Available connectors with their configuration schema (`FR-PREP-011`) | signed in | — |
+| `POST /connections`, `GET /connections/{id}`, `PATCH /connections/{id}` | Connections; credentials are write-only (`FR-PREP-004`, `-006`) | editor / view / edit | `connection.created`, `connection.changed` |
+| `POST /connections/test` , `POST /connections/{id}/test` | Test before or after saving (`FR-PREP-005`) | editor / `connection.use` | `connection.used` |
+| `GET /connections/{id}/schemas`, `GET /connections/{id}/tables?schema=…`, `GET /connections/{id}/tables/{name}/columns` | Browse the source | `connection.use` | `connection.used` |
+| `POST /uploads` … | Upload a file ([conventions.md](conventions.md)); parsed in a sandbox | editor | `object.created` |
+| `POST /uploads/{id}/inspect` | Detected format, delimiter, encoding, header, column types, first rows | uploader | — |
+| `GET /datasets/{id}` | Dataset details: columns, tags, storage mode, current version, statistics | view | — |
+| `PATCH /datasets/{id}/columns/{name}` | Display name, description, format, sensitive and personal tags (`FR-PREP-068`, `FR-WS-085`) | edit; workspace admin for sensitive | `dataset.sensitive_changed` |
+| `GET /datasets/{id}/profile` | Column profiles of the current version (`FR-PREP-025`) | view | — |
+| `POST /datasets/{id}/refresh` (202) | Refresh now (`FR-PREP-063`, `-065`) | edit | `job.run` |
+| `GET /datasets/{id}/refreshes` | Refresh history | view | — |
+| `GET /datasets/{id}/versions`, `POST /datasets/{id}/purge` | Extract versions; purge old versions and caches (`FR-WS-088`) | view / manage | `object.purged` |
+| `PATCH /datasets/{id}/settings` | Storage mode (extract or live, `FR-PREP-061`), incremental key, retention rule (`FR-WS-087`), access through documents (`FR-WS-035`) | manage | `dataset.access_through_documents_changed`, `settings.changed` |
+| `GET /datasets/{id}/security-rules`, `PUT /datasets/{id}/security-rules` | Row-level security rules (`FR-WS-040`) | workspace admin | `rls.rule_created`, `rls.rule_changed`, `rls.rule_deleted` |
+| `POST /datasets/{id}/security-rules/preview` | Row counts visible to a given user | workspace admin | `admin.view_as_started` |
+| `POST /datasets/{id}/release-derived` | Lift the "derived from secured data" restriction (`FR-WS-046`) | workspace admin | `dataset.derived_released` |
+| `POST /recipes/{id}/preview` | Rows and profiles after a step of the draft (`FR-PREP-021`, `-022`); see [data-queries.md](data-queries.md) | edit | `data.read` |
+| `GET /recipes/{id}/pushdown` | The query sent to the source (`FR-PREP-027`) | edit | — |
+| `GET /step-types` | Catalogue of step types with parameter schemas and form descriptions ([steps.md](steps.md)) | signed in | — |
+| `POST /steps/generate`, `POST /steps/match` | Code from parameters; parameters from edited code (`FR-CODE-005`, `-006`) | signed in | — |
+
+## Data model and expressions
+
+| Operation | Purpose | Requires | Audit |
+|---|---|---|---|
+| `GET /models/{id}/fields` | Published field list for authors: datasets, columns, measures, hierarchies, hidden flags (`FR-MODEL-014`) | view | — |
+| `POST /models/{id}/suggest-relationships` | Proposed relationships (`FR-MODEL-005`) | edit | — |
+| `POST /models/{id}/check-relationship` | Verify a cardinality against the data (`FR-MODEL-004`) | edit | `data.read` |
+| `POST /models/{id}/rename` | Rename a column or measure everywhere it is used (`FR-MODEL-019`) | edit, and edit on affected documents | `object.renamed` |
+| `POST /expressions/check` | Parse and type-check an expression in a given context; diagnostics, completions (`FR-EXPR-009`, `-010`) | view on the context | — |
+| `GET /expressions/functions` | Function library with signatures and documentation ([expression-language.md](expression-language.md)) | signed in | — |
+| `POST /query/semantic`, `/query/rows`, `/query/sql`, `/query/batch`, `POST /query/{id}/cancel` | Data queries ([data-queries.md](data-queries.md), `FR-MODEL-022`) | view on the data, see that page | `data.read` |
+| `POST /exports` (202) | Export a query result or a document as CSV, Excel, Parquet, PDF or image | `data.export` | `data.exported` |
+
+## Sheets and dashboards
+
+Editing goes through the sync channel; these operations serve readers, scripts and exports.
+
+| Operation | Purpose | Requires | Audit |
+|---|---|---|---|
+| `GET /sheets/{id}/values?range=Tab!A1:D20` | Calculated values of a range, server-side | view | `data.read` |
+| `PUT /sheets/{id}/values` | Write values or formulas to a range from a script | edit | — |
+| `POST /sheets/import` (202) | Create a sheet from an `.xlsx` file | editor | `object.created` |
+| `GET /dashboards/{id}/pages/{page}/queries` | The batch of queries of a page, for the given filter state | view | — |
+| `GET /dashboards/{id}/bookmarks`, `POST …`, `DELETE …` | Saved filter states (`FR-DASH-048`) | view (own), edit (shared) | — |
+| `GET /themes`, `POST /themes`, `PATCH /themes/{id}` | Dashboard themes (`FR-DASH-009`) | view / editor | — |
+
+## Notebooks
+
+| Operation | Purpose | Requires | Audit |
+|---|---|---|---|
+| `GET /notebooks/{id}/kernel` | Kernel state, environment, resources, who is attached | view | — |
+| `POST /notebooks/{id}/kernel/start`, `/stop`, `/restart`, `/interrupt` | Kernel control (`FR-NB-003`) | edit + `code.run` | `code.kernel_started`, `code.kernel_stopped` |
+| `POST /notebooks/{id}/kernel/token` | Kernel token for the kernel channel ([realtime.md](realtime.md)) | edit + `code.run` | — |
+| `GET /notebooks/{id}/outputs/{output_id}` | A stored output; dataframe outputs are queried through `/query/rows` with the output as source (`FR-NB-007`) | view | — |
+| `POST /notebooks/{id}/run` (202) | Run the whole notebook as a job, with parameters | edit + `code.run` | `code.job_started` |
+| `GET /environments`, `GET /environments/{id}` | Environments and their packages (`FR-NB-041`, `-042`) | signed in | — |
+| `POST /environments` (202), `DELETE /environments/{id}` | Build or remove an environment | `environment.build` | `environment.built` |
+
+## Machine learning
+
+| Operation | Purpose | Requires | Audit |
+|---|---|---|---|
+| `POST /experiments/{id}/inspect-target` | Data problems for a target and features (`FR-ML-003`) | edit | `data.read` |
+| `GET /experiments/{id}/runs` | Runs with parameters and final metrics; filter and sort by any of them | view | — |
+| `POST /experiments/{id}/runs` (202) | Start a training run or a hyperparameter search (`FR-ML-036`); resources in the body | edit + `code.run`, `compute.gpu` if a GPU is asked | `code.job_started` |
+| `GET /runs/{id}` | Parameters, metrics summary, environment digest, dataset version, code (`FR-ML-060`) | view | — |
+| `GET /runs/{id}/metrics?keys=…&max_points=…` | Metric series, down-sampled on request | view | — |
+| `GET /runs/{id}/artifacts`, `GET /runs/{id}/artifacts/{path}` | Artifacts | view | — |
+| `POST /runs/{id}/rerun` (202) | Reproduce from recorded code, data version and environment (`FR-ML-061`) | edit + `code.run` | `code.job_started` |
+| `GET /experiments/{id}/compare?runs=a,b,c` | Parameter differences, metric table, curves (`FR-ML-063`) | view | — |
+| `POST /registered-models/import` (202) | Import a model file trained elsewhere, with a declared schema; inspected in a sandbox (`FR-ML-086`) | `model.register` | `model.registered` |
+| `POST /runs/{id}/stop` | Stop and keep the best checkpoint (`FR-ML-043`) | edit | `code.job_ended` |
+| `DELETE /runs/{id}` | Delete a run not referenced by a registered version | edit | `object.deleted` |
+| `POST /registered-models` , `POST /registered-models/{id}/versions` | Register a run's model | `model.register` | `model.registered` |
+| `GET /registered-models/{id}`, `GET /registered-models/{id}/versions/{n}` | Versions with schema, metrics, lineage, "contains code" flag | view | — |
+| `POST /registered-models/{id}/versions/{n}/stage` | Change stage | `model.promote` | `model.stage_changed` |
+| `GET /registered-models/{id}/versions/{n}/files` | Download model files (ONNX where available, `FR-ML-085`) | view + `data.export` | `model.downloaded` |
+| `POST /registered-models/{id}/versions/{n}/predict` (202) | Batch prediction on a dataset into a dataset | view on model and input, editor on target folder, `code.run` | `prediction.batch_run` |
+
+## Jobs and schedules
+
+| Operation | Purpose | Requires | Audit |
+|---|---|---|---|
+| `GET /jobs`, `GET /jobs/{id}`, `GET /jobs/{id}/logs` | Own jobs; all jobs of a workspace for its administrators (`FR-WS-062`) | owner or workspace admin | — |
+| `POST /jobs/{id}/cancel`, `POST /jobs/{id}/retry` | | owner or workspace admin | `job.run` |
+| `GET /schedules`, `POST /schedules`, `PATCH /schedules/{id}`, `DELETE /schedules/{id}` | Schedules on a refresh, a notebook run or a batch prediction (`FR-WS-060`) | manage on the target | `schedule.created`, `schedule.changed`, `schedule.deleted` |
+| `POST /schedules/{id}/pause`, `/resume`, `/run-now` | | manage on the target | `schedule.changed`, `job.run` |
+| `GET /webhooks`, `POST /webhooks`, `DELETE /webhooks/{id}` | Outgoing webhooks to allowed destinations (`FR-WS-065`) | workspace admin | `settings.changed` |
+
+## Platform administration
+
+All require `platform admin` and the `admin` token scope.
+
+| Operation | Purpose | Audit |
+|---|---|---|
+| `GET /admin/settings`, `PATCH /admin/settings` | Platform settings, including job hours and concurrency (`FR-WS-066`) and the privacy notice (`FR-WS-089`) | `settings.changed` |
+| `GET /admin/auth`, `PATCH /admin/auth`, `POST /admin/auth/test` | Authentication settings, written to the identity server | `auth_settings.changed` |
+| `GET /admin/network`, `PUT /admin/network` | Allowed outgoing destinations (`NFR-SEC-022`) | `egress.allow_list_changed` |
+| `GET /admin/workspaces` | All workspaces with owners and usage; no access to content | — |
+| `GET /admin/audit`, `POST /admin/audit/export` (202), `POST /admin/audit/verify` (202) | Search, export and verify the audit log (`FR-WS-053`) | `audit.exported`, `audit.verified` |
+| `GET /admin/health` | Services, versions, queues, storage, keys, backups, isolation levels (`FR-WS-080`) | — |
+| `GET /admin/licences` | Third-party notices | — |
+| `POST /admin/reports/access-review` (202), `/personal-data` (202), `/evidence-pack` (202) | Reports (`NFR-SEC-040`, `FR-WS-086`) | `audit.exported` |
+| `POST /admin/sessions/revoke-all` | Sign everyone out | `auth.session_revoked` |
+
+## Sandbox listener
+
+`/sandbox/v1`, reachable only from the sandbox network, authenticated by the sandbox token. It
+offers the subset used by the Python library, with identical request and response formats:
+
+| Operation | Maps to |
+|---|---|
+| `POST /sandbox/v1/query/rows`, `/semantic`, `/sql` | The query endpoints |
+| `POST /sandbox/v1/connections/{name}/query` | Run SQL through a connection; credentials stay on the server (`FR-NB-045`) |
+| `POST /sandbox/v1/datasets/write` | Write a dataframe as a dataset (`FR-NB-027`) |
+| `GET /sandbox/v1/secrets/{name}` | Read a workspace secret (`FR-NB-046`) |
+| `POST /sandbox/v1/runs`, `/runs/{id}/params`, `/metrics`, `/artifacts`, `/model`, `/heartbeat` | Experiment tracking |
+| `GET /sandbox/v1/models/{name}/versions/{n}/files` | Load a model inside the sandbox (`FR-ML-087`) |
+| `GET /sandbox/v1/context` | The notebook or job, its parameters, the running user's display name |

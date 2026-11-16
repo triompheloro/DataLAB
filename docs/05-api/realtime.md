@@ -1,0 +1,184 @@
+# Real-time channels
+
+Three channels carry live traffic. All are internal contracts: browser and server are released
+together ([README.md](README.md#stability)).
+
+| Channel | Transport | Carries | Authentication |
+|---|---|---|---|
+| Document sync | WebSocket `/sync/v1/{document_id}` | Document edits and presence | Document token |
+| Kernel | WebSocket `/kernels/v1/{notebook_id}` | Code execution and kernel messages | Kernel token |
+| Server events | Server-sent events `GET /api/v1/events` | Notifications and status changes | Session |
+
+Common rules for the two WebSockets:
+
+- The `Origin` header must be the application's.
+- The token is sent in the first message, never in the address. The server closes the connection
+  if no valid `auth` arrives within 5 seconds.
+- Tokens last 5 minutes; the client sends a fresh one with `refresh` before expiry. A connection
+  whose token expires is closed with code 4401.
+- Text frames are JSON control messages `{ "type": "…", … }`; binary frames are defined per channel.
+- Heartbeat: protocol-level ping every 20 seconds; a side silent for 45 seconds is disconnected.
+- Close codes: 4400 malformed, 4401 unauthenticated or expired, 4403 permission lost, 4404
+  unknown document, 4409 schema violation (resynchronise), 4413 message too large, 4429 rate
+  limit, 4500 server fault.
+
+## Document sync
+
+Design in [collaboration.md](../02-architecture/collaboration.md).
+
+### Session
+
+```mermaid
+sequenceDiagram
+    participant C as Browser
+    participant A as API service
+    participant S as Sync service
+    C->>A: POST /api/v1/documents/{id}/token
+    A-->>C: token (user, document, read or write, 5 min)
+    C->>S: open WebSocket /sync/v1/{id}
+    C->>S: auth (token, client schema)
+    S-->>C: ready (schema version, access, server time)
+    C->>S: binary: sync step 1 (state vector)
+    S-->>C: binary: sync step 2 (missing updates)
+    S-->>C: binary: sync step 1
+    C->>S: binary: sync step 2 (offline edits)
+    loop while open
+        C->>S: binary: update
+        S-->>C: ack (sequence number)
+        S-->>C: binary: updates of others, awareness
+    end
+```
+
+### Binary frames
+
+```
+frame   = channel (varuint) , kind (varuint) , payload
+kind 0  = sync        payload: a Yjs sync protocol message (step 1, step 2 or update)
+kind 1  = awareness   payload: a Yjs awareness protocol message
+```
+
+`channel` 0 is the document root. Sheets load their cell blocks as separate sub-documents on
+demand; each open block is given a channel number:
+
+| Control message | Direction | Meaning |
+|---|---|---|
+| `{type: "open_block", block: "tab1/12", channel: 7}` | client → server | Start synchronising a block on a channel |
+| `{type: "close_block", channel: 7}` | client → server | Stop |
+| `{type: "block_ready", channel: 7}` | server → client | The block is loaded |
+
+### Control messages
+
+| Message | Direction | Meaning |
+|---|---|---|
+| `auth {token, client_schema}` | → server | First message |
+| `ready {schema_version, access, server_time}` | → client | `access` is `write` or `read` (read-only connections receive updates and may send awareness only) |
+| `refresh {token}` | → server | New token before expiry |
+| `ack {seq}` | → client | The update is persisted (`NFR-REL-001`); the editor's "saved" indicator follows it |
+| `reject {reason, path}` | → client | The update broke the document schema or a size limit; the client must discard local state and resynchronise |
+| `revoked {reason}` | → client | Permission changed; the connection closes with 4403 |
+| `version {number, kind, author_id}` | → client | A version or a publication was recorded |
+| `migrate {schema_version}` | → client | The document was migrated; the client must reload if its build is older |
+
+### Presence
+
+The awareness state of each client is a small JSON object, validated and size-limited by the
+server:
+
+```json
+{
+  "user": { "id": "…", "name": "Amina", "color": "presence-3" },
+  "selection": { "kind": "cell", "tab": "t_1", "range": "B4:C9" },
+  "editing": { "element": "c_7ha2p0", "field": "source" },
+  "view": { "tab": "t_1" }
+}
+```
+
+`selection.kind` is `cell`, `visual`, `step`, `notebook_cell`, `measure` or `relationship`
+(`FR-COLLAB-004`). The `user` part is set by the server from the token: a client cannot present
+itself as someone else.
+
+### Limits
+
+| Limit | Value |
+|---|---|
+| One update message | 1 MB |
+| Updates per second per client | 60, bursts of 200 |
+| Clients per document | 50 |
+| Document size (compacted) | 100 MB for a sheet across blocks; 20 MB for other kinds |
+
+## Kernel channel
+
+One shared kernel per notebook (`FR-COLLAB-007`). Messages are JSON; they mirror the Jupyter
+messaging protocol in a reduced, validated form
+([ADR-0011](../02-architecture/adr/0011-jupyter-kernel-protocol.md)). The gateway never forwards a
+raw kernel message.
+
+### Client → server
+
+| Message | Meaning |
+|---|---|
+| `auth {token}`, `refresh {token}` | As above |
+| `execute {request_id, cell_id, source, source_hash}` | Run a cell. The source is sent, not read from the document, so what runs is exactly what the user saw; the gateway records it with the output |
+| `execute_many {request_id, cells: [{cell_id, source, source_hash}], stop_on_error}` | Run several cells in order (`FR-NB-003`) |
+| `interrupt {}` | Interrupt the running cell |
+| `clear_queue {}` | Remove queued cells |
+| `complete {request_id, cell_id, source, cursor}` | Completion (`FR-NB-011`) |
+| `inspect {request_id, cell_id, source, cursor}` | Documentation on hover, signature help |
+| `variables {request_id}` | List of variables (`FR-NB-010`) |
+| `input_reply {request_id, value}` | Answer to an input request |
+| `widget {comm_id, data}` | Message to an interactive output |
+
+### Server → client
+
+Broadcast to every editor attached to the notebook, unless marked *requester only*.
+
+| Message | Meaning |
+|---|---|
+| `ready {kernel: {status, environment_id, resources, started_at}, queue: […]}` | After `auth` |
+| `kernel_status {status}` | `starting`, `idle`, `busy`, `restarting`, `dead`, `stopped` |
+| `queue {items: [{request_id, cell_id, user_id}]}` | Current execution queue |
+| `execute_start {request_id, cell_id, user_id, execution_count}` | A cell starts; `user_id` is the runner |
+| `stream {cell_id, name, text}` | `stdout` or `stderr` text, coalesced |
+| `output {cell_id, output_id, mime, data \| ref, metadata}` | A rich output. Small outputs are inline; large ones are a reference fetched from the API. HTML is already sanitised |
+| `dataframe {cell_id, output_id, columns, row_count}` | A dataframe output: only its description; rows are fetched with a rows query (`FR-NB-007`) |
+| `clear_output {cell_id, wait}` | |
+| `error {cell_id, name, message, traceback}` | Traceback with internal paths removed |
+| `execute_done {request_id, cell_id, status, duration_ms}` | `ok`, `error` or `aborted`. The gateway then writes the output references into the document through the sync service |
+| `input_request {request_id, prompt, password}` | *Runner only* |
+| `complete_reply`, `inspect_reply`, `variables_reply` | *Requester only* |
+| `widget {comm_id, data}` | |
+| `notice {code, message}` | For example `different_data_access`: editors of this notebook have different access to a loaded dataset ([threat-model.md](../04-security/threat-model.md), `T-SBX-05`) |
+
+### Rules
+
+- A user needs edit permission and `code.run` to obtain a kernel token; viewers of a published
+  notebook see stored outputs through the API and never connect.
+- Before each execution the gateway sets the sandbox's active token to the runner's
+  ([sandbox.md](../02-architecture/sandbox.md)).
+- Output limits: 1 MB per stream message after coalescing, 10 MB per output, 100 MB per cell;
+  beyond, the output is truncated with a notice.
+- If the gateway restarts, clients reconnect and receive `ready` with the current state; outputs
+  produced meanwhile are replayed from the stored outputs.
+
+## Server events
+
+`GET /api/v1/events` with `Accept: text/event-stream`. One stream per browser tab; the client
+states what it watches with query parameters (`workspace_id`, `object_id`, `job_id`, repeated).
+`Last-Event-ID` resumes after a disconnection; the server keeps 5 minutes of events per user.
+
+| Event | Data | Sent to |
+|---|---|---|
+| `notification` | `{id, kind, title, object_id, created_at}` | The user (`FR-COLLAB-009`, `FR-WS-064`) |
+| `job.updated` | `{id, type, status, progress, stage}` | The job's owner and watchers |
+| `run.metric` | `{run_id, key, step, value}` batched every second | Watchers of the run (live training curves) |
+| `run.updated` | `{run_id, status}` | Watchers of the experiment |
+| `dataset.version` | `{dataset_id, version}` | Watchers of the dataset and of documents that use it: open dashboards and sheets re-query |
+| `document.published` | `{document_id, version}` | Viewers of the document (`FR-COLLAB-010`) |
+| `comment.changed` | `{object_id, thread_id}` | Watchers of the object |
+| `object.changed` | `{object_id, change}` | Watchers of the folder: rename, move, delete |
+| `permission.changed` | `{object_id}` | The affected user: the interface reloads what it may show |
+| `session.ended` | `{reason}` | The user: sign-out, revocation, deactivation |
+| `system` | `{kind: "maintenance" \| "upgrade", at}` | Everyone |
+
+Events carry identifiers and status only, never data values. Every event is filtered by the
+recipient's permissions at send time.

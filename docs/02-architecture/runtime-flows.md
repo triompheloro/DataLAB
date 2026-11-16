@@ -13,11 +13,11 @@ sequenceDiagram
     participant B as Browser
     participant A as API service
     participant I as Identity server (Keycloak)
-    B->>A: GET /api/auth/start
+    B->>A: GET /api/v1/auth/start
     A-->>B: redirect to identity server (state, nonce, PKCE challenge)
     B->>I: password and one-time code,<br/>or company single sign-on
     I-->>B: redirect back with code
-    B->>A: GET /api/auth/callback?code&state
+    B->>A: GET /api/v1/auth/callback?code&state
     A->>I: exchange code (PKCE verifier)
     I-->>A: ID token
     A->>A: verify signature, nonce, audience;<br/>create or update user and groups;<br/>create session; audit
@@ -33,7 +33,7 @@ sequenceDiagram
     participant Q as Query service
     participant C as Result cache
     participant D as DuckDB
-    B->>A: POST /api/query/semantic (model, fields, measures, filters)
+    B->>A: POST /api/v1/query/semantic (model, fields, measures, filters)
     A->>A: session → user; check view permission on dashboard and model;<br/>build security context; audit "read data"
     A->>Q: semantic query + security context
     Q->>Q: plan; compile measures; security rewrite
@@ -65,7 +65,7 @@ sequenceDiagram
     S->>S: validate, persist
     S-->>B: acknowledged
     Note over B: after 400 ms without edits
-    B->>A: POST /api/recipes/{id}/preview (draft state vector, step id, sample mode)
+    B->>A: POST /api/v1/recipes/{id}/preview (draft state vector, step id, sample mode)
     A->>S: ensure draft at that state is persisted
     A->>Q: rows query on the draft recipe up to the step
     Q->>Q: build plan from steps; pushdown or sample; execute
@@ -86,7 +86,7 @@ sequenceDiagram
     participant W as Worker
     participant Q as Query service
     participant F as File storage
-    B->>A: POST /api/documents/{id}/publish
+    B->>A: POST /api/v1/documents/{id}/publish
     A->>A: materialise and validate; new published version;<br/>update lineage; enqueue refresh job; audit
     A-->>B: job id
     W->>Q: build extract (dataset, recipe version, run-as security context)

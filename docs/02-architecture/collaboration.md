@@ -96,8 +96,9 @@ stateDiagram-v2
   service.
 - **Restore** creates a new CRDT state equal to the old version and records it as a new version
   (`FR-VER-002`).
-- **Text file format (`FR-VER-005`):** the materialised JSON, with stable key order, is the export
-  format. Import builds a new CRDT document from it.
+- **Text file format (`FR-VER-005`):** `dl-doc` converts the materialised form to and from a folder
+  of text files (YAML for structure, separate files for code), specified in
+  [file-format.md](../05-api/file-format.md). Import builds or updates a CRDT document from it.
 
 ## Notebooks: shared kernel
 
