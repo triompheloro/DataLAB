@@ -21,6 +21,10 @@ The application shell and editor frame are defined in
 +------------------------------------------+
 ```
 
+- This screen is served by the bundled identity server (Keycloak) with the DataLab theme: same
+  tokens, fonts and languages as the application
+  ([ADR-0013](../02-architecture/adr/0013-authentication.md)). In external-only mode the user is
+  sent straight to the organisation's provider.
 - If only one method is enabled, the other block and the separator are not shown.
 - After a correct password, a second step asks for the one-time code when two-factor is on.
 - Errors never say whether the email exists: "Email or password is incorrect."

@@ -1,0 +1,349 @@
+# Data model
+
+DataLab stores three kinds of data in three places:
+
+| Kind | Where | Examples |
+|---|---|---|
+| Metadata and documents | PostgreSQL | Users, permissions, object catalogue, document content, jobs, runs, audit |
+| Bulk data | File storage (mounted volume) | Extracts (Parquet), uploads, model files, checkpoints, notebook outputs, exports |
+| Disposable data | Valkey | Query result cache, rate limit counters, presence |
+
+Passwords and two-factor secrets are not in this schema: they live in the bundled identity server
+(Keycloak), which has its own database in the same PostgreSQL instance
+([ADR-0013](adr/0013-authentication.md)). DataLab keeps a `USER` row per person for permissions,
+ownership and audit, linked by the token subject.
+
+Losing Valkey loses nothing. Backups cover PostgreSQL, file storage and the encryption key
+([deployment.md](deployment.md)).
+
+## Metadata schema — identity and access
+
+```mermaid
+erDiagram
+    USER ||--o{ GROUP_MEMBER : "belongs to"
+    GROUP ||--o{ GROUP_MEMBER : has
+    USER ||--o{ SESSION : has
+    USER ||--o{ API_TOKEN : owns
+    USER ||--o{ USER_ATTRIBUTE : has
+    WORKSPACE ||--o{ WORKSPACE_MEMBER : has
+    WORKSPACE ||--o{ FOLDER : contains
+    FOLDER ||--o{ FOLDER : contains
+    FOLDER ||--o{ OBJECT : contains
+    OBJECT ||--o{ PERMISSION : "granted by"
+    FOLDER ||--o{ PERMISSION : "granted by"
+    WORKSPACE ||--o{ WORKSPACE_PERMISSION : sets
+    WORKSPACE ||--o{ SECRET : holds
+
+    USER {
+        uuid id PK
+        text email UK
+        text display_name
+        text subject UK "identity server subject"
+        text origin "local | federated"
+        text status "active | deactivated"
+        bool is_platform_admin
+        timestamptz last_sign_in
+    }
+    GROUP {
+        uuid id PK
+        text name
+        text origin "local | federated"
+    }
+    WORKSPACE {
+        uuid id PK
+        text name
+        bool is_personal
+        jsonb quotas
+    }
+    WORKSPACE_MEMBER {
+        uuid workspace_id FK
+        uuid principal_id "user or group"
+        text principal_type
+        text role "admin | editor | viewer"
+    }
+    OBJECT {
+        uuid id PK
+        uuid workspace_id FK
+        uuid folder_id FK
+        text type "connection | dataset | data_model | sheet | dashboard | notebook | experiment | registered_model"
+        text name
+        text description
+        uuid owner_id FK
+        text[] tags
+        timestamptz deleted_at "recycle bin"
+        tsvector search
+    }
+    PERMISSION {
+        uuid id PK
+        uuid target_id "object or folder"
+        uuid principal_id
+        text principal_type
+        text level "view | edit | manage"
+    }
+    WORKSPACE_PERMISSION {
+        uuid workspace_id FK
+        uuid principal_id "role, user or group"
+        text capability "export | sensitive | run_code | gpu | use_connection | register_model | promote_model"
+        uuid scope_id "connection id when relevant"
+        bool allowed
+    }
+    SECRET {
+        uuid id PK
+        uuid workspace_id FK
+        text name
+        bytea value_enc
+    }
+```
+
+`OBJECT` is the common catalogue row for everything shown in the workspace browser. Each type has
+its own table keyed by the same `id` (below). Search, permissions, lineage, favourites, comments
+and the recycle bin all work on `OBJECT`, so they are implemented once.
+
+## Metadata schema — data and documents
+
+```mermaid
+erDiagram
+    OBJECT ||--o| CONNECTION : is
+    OBJECT ||--o| DATASET : is
+    OBJECT ||--o| DOCUMENT : is
+    DATASET ||--o{ DATASET_COLUMN : has
+    DATASET ||--o{ DATASET_VERSION : has
+    DATASET ||--o{ RLS_RULE : "restricted by"
+    DATASET }o--o| CONNECTION : "reads from"
+    DOCUMENT ||--o{ DOC_UPDATE : "edited by"
+    DOCUMENT ||--o{ DOC_VERSION : has
+    DOCUMENT ||--o{ COMMENT_THREAD : has
+    COMMENT_THREAD ||--o{ COMMENT : has
+    OBJECT ||--o{ LINEAGE_EDGE : "depends on"
+
+    CONNECTION {
+        uuid id PK
+        text driver
+        jsonb settings "host, port, database, tls"
+        bytea credentials_enc
+    }
+    DATASET {
+        uuid id PK
+        uuid recipe_doc_id FK "the recipe document"
+        text storage "extract | live"
+        uuid current_version_id FK
+        bool rls_enabled
+        bool access_through_documents
+        bool derived_from_secured
+        jsonb incremental "column, mode"
+    }
+    DATASET_COLUMN {
+        uuid id PK
+        uuid dataset_id FK
+        text name
+        text type
+        text description
+        text semantic_type
+        bool sensitive
+        int position
+    }
+    DATASET_VERSION {
+        uuid id PK
+        uuid dataset_id FK
+        int number
+        text path "directory of Parquet files"
+        bigint row_count
+        bigint bytes
+        jsonb schema
+        timestamptz created_at
+        timestamptz expires_at "null while pinned or current"
+    }
+    RLS_RULE {
+        uuid id PK
+        uuid dataset_id FK
+        text name
+        text expression "FR-EXPR, stored in English form"
+        uuid[] principals
+    }
+    DOCUMENT {
+        uuid id PK
+        text kind "recipe | data_model | sheet | dashboard | notebook | experiment"
+        int schema_version
+        bytea snapshot "compacted CRDT state"
+        bigint snapshot_seq
+        uuid published_version_id FK
+    }
+    DOC_UPDATE {
+        bigint seq PK
+        uuid document_id FK
+        bytea update "CRDT update"
+        uuid user_id FK
+        timestamptz at
+    }
+    DOC_VERSION {
+        uuid id PK
+        uuid document_id FK
+        bytea state "CRDT state at this version"
+        jsonb materialised "plain JSON for services"
+        text name
+        bool is_published
+        uuid[] authors
+        timestamptz at
+    }
+    LINEAGE_EDGE {
+        uuid from_id "upstream object, or source"
+        uuid to_id "downstream object"
+        text kind "reads | uses | produces"
+    }
+```
+
+- A **document** is the editable content of a recipe, data model, sheet, dashboard, notebook or
+  experiment setup. Its live state is a CRDT ([collaboration.md](collaboration.md)); services read
+  the `materialised` JSON of a version, never the CRDT bytes.
+- A **dataset** always has a recipe document, even when the recipe is a single source step.
+- `LINEAGE_EDGE` rows are rewritten each time a document is published.
+
+## Metadata schema — jobs, machine learning, audit
+
+```mermaid
+erDiagram
+    OBJECT ||--o{ SCHEDULE : has
+    SCHEDULE ||--o{ JOB : fires
+    JOB ||--o{ JOB : "triggers"
+    OBJECT ||--o| EXPERIMENT : is
+    EXPERIMENT ||--o{ RUN : has
+    RUN ||--o{ RUN_METRIC : logs
+    RUN ||--o{ RUN_ARTIFACT : stores
+    RUN }o--|| DATASET_VERSION : "trained on"
+    RUN }o--|| ENVIRONMENT : "ran in"
+    OBJECT ||--o| REGISTERED_MODEL : is
+    REGISTERED_MODEL ||--o{ MODEL_VERSION : has
+    MODEL_VERSION }o--|| RUN : "comes from"
+    KERNEL_SESSION }o--|| ENVIRONMENT : uses
+
+    SCHEDULE {
+        uuid id PK
+        uuid object_id FK
+        text action "refresh | run_notebook | predict"
+        jsonb trigger "cron + tz | interval | after job"
+        uuid owner_id FK
+        bool enabled
+        jsonb params
+        jsonb notify
+    }
+    JOB {
+        uuid id PK
+        text type "refresh | notebook | training | prediction | export | environment_build"
+        uuid object_id FK
+        uuid run_as FK
+        uuid parent_job_id FK
+        text status "queued | running | succeeded | failed | stopped | cancelled"
+        int attempt
+        jsonb resources "cpu, memory, gpu"
+        text error
+        text log_path
+        timestamptz queued_at
+        timestamptz started_at
+        timestamptz finished_at
+    }
+    RUN {
+        uuid id PK
+        uuid experiment_id FK
+        int number
+        uuid job_id FK
+        jsonb params
+        jsonb final_metrics
+        text pipeline_code
+        uuid dataset_version_id FK
+        uuid environment_id FK
+        bigint seed
+        uuid parent_run_id FK "hyperparameter search"
+        text model_path
+    }
+    RUN_METRIC {
+        uuid run_id FK
+        text name
+        int step
+        float8 value
+        timestamptz at
+    }
+    MODEL_VERSION {
+        uuid id PK
+        uuid model_id FK
+        int number
+        uuid run_id FK
+        text stage "none | staging | production | archived"
+        jsonb input_schema
+        jsonb output_schema
+        text path
+        text format
+    }
+    ENVIRONMENT {
+        uuid id PK
+        text name
+        jsonb packages
+        text image_ref
+        text status
+    }
+    KERNEL_SESSION {
+        uuid id PK
+        uuid notebook_id FK
+        uuid environment_id FK
+        text sandbox_id
+        text status
+        timestamptz last_activity
+    }
+    AUDIT_EVENT {
+        bigint seq PK
+        timestamptz at
+        uuid user_id
+        inet source_addr
+        text action
+        uuid object_id
+        uuid workspace_id
+        text via "ui | api | notebook | schedule"
+        text outcome
+        jsonb details "never data values or secrets"
+        bytea prev_hash
+        bytea hash
+    }
+```
+
+- `AUDIT_EVENT` is append-only. The application's database role has `INSERT` and `SELECT` on it and
+  nothing else. Each row stores the hash of the previous row and its own hash, so removal or
+  alteration is detectable (`FR-WS-052`). The table is partitioned by month for retention.
+- `RUN_METRIC` is partitioned by experiment; per-step metrics of large runs are down-sampled for
+  display, never on write.
+
+## Conventions for the schema
+
+- Primary keys are UUIDv7 (time-ordered) except sequences that need a strict order (`DOC_UPDATE`,
+  `AUDIT_EVENT`).
+- All timestamps are `timestamptz` in UTC.
+- Every table that belongs to a workspace carries `workspace_id`, and PostgreSQL row-level security
+  policies restrict the application role to the workspaces of the current request as a second
+  line of defence behind the authorisation component.
+- Encrypted columns end in `_enc` and use envelope encryption (see the security phase).
+- Schema changes are Alembic migrations, each reversible, each tested against a copy of the
+  previous release's schema (`NFR-REL-006`).
+
+## File storage layout
+
+All paths are relative to the storage root and are accessed through a storage interface with two
+implementations: local directory (R1) and S3-compatible object storage (R2).
+
+```
+extracts/{dataset_id}/{version_number}/part-{n}.parquet    written once, never modified
+uploads/{workspace_id}/{upload_id}/original                 the file as uploaded
+uploads/{workspace_id}/{upload_id}/parsed.parquet           after isolated parsing
+models/{run_id}/model/                                      model files and fitted pipeline
+models/{run_id}/checkpoints/{epoch}/                        training checkpoints
+artifacts/{run_id}/{name}                                   logged artefacts
+outputs/{notebook_id}/{output_id}                           notebook outputs (images, large tables)
+exports/{job_id}/{file}                                     generated exports, removed after 24 h
+logs/{job_id}.log                                           job logs
+cache/results/{hash}.arrow                                  large query results, disposable
+```
+
+- Files are immutable once written. A new extract is written to a new version directory, then
+  `DATASET.current_version_id` is updated in one transaction: this is the atomic swap of
+  `FR-PREP-063`.
+- Old versions are deleted by a retention job after `expires_at`, unless pinned by a run
+  (`FR-PREP-067`).
+- Parquet files are sorted and partitioned according to the dataset's most filtered columns,
+  chosen from query statistics, to allow row-group pruning.

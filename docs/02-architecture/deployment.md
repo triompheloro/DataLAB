@@ -1,0 +1,176 @@
+# Deployment
+
+R1 is deployed with Docker Compose on one Linux server (`NFR-OPS-001`). Decision:
+[ADR-0017](adr/0017-docker-compose-first.md).
+
+## Topology
+
+```mermaid
+flowchart TB
+    user([Browser]) -->|443| gw
+
+    subgraph host [Linux server]
+        subgraph edge [network: edge]
+            gw[gateway<br/>Caddy]
+        end
+        subgraph internal [network: internal]
+            api[api ×N]
+            sync[sync]
+            query[query]
+            worker[worker]
+            launcher[launcher]
+            kc[keycloak]
+            pg[(postgres)]
+            vk[(valkey)]
+        end
+        subgraph sbx [network: sandbox — no route to internal]
+            egress[egress-proxy<br/>allow-list]
+            k1[kernel sandboxes]
+            t1[training and task sandboxes]
+        end
+        vol1[/volume: pgdata/]
+        vol2[/volume: storage/]
+        vol3[/volume: secrets/]
+        rt{{container runtime<br/>+ gVisor}}
+        gpu{{NVIDIA GPU<br/>optional}}
+    end
+
+    gw --> api
+    gw --> sync
+    gw --> kc
+    kc --> pg
+    api --> pg & vk & query & launcher & kc
+    sync --> pg
+    worker --> pg & query & launcher
+    query --> vk & pg
+    query --- vol2
+    api --- vol2
+    pg --- vol1
+    api --- vol3
+    launcher --> rt
+    rt --> k1 & t1
+    t1 --- gpu
+    k1 & t1 -->|data access API only| api
+    k1 & t1 -.->|if allowed| egress
+```
+
+| Service | Image | Networks | Volumes | Notes |
+|---|---|---|---|---|
+| `gateway` | Caddy + built web app | edge, internal | certificates | Only service with a published port (443, and 80 for redirect) |
+| `api` | Python | internal, sandbox (data access listener only) | storage, secrets (read-only) | Stateless; two listeners: main API and sandbox data access, on different ports and networks |
+| `sync` | Rust | internal | — | |
+| `query` | Python + DuckDB | internal | storage | Sized by `DL_QUERY_MEMORY`, `DL_QUERY_WORKERS` |
+| `worker` | Python | internal | storage | Also runs the scheduler (one leader by database lock) |
+| `launcher` | Python | internal | container runtime socket | The only service with the socket; read-only root file system |
+| `keycloak` | Keycloak + DataLab theme | internal | — | Identity server; database `keycloak` in `postgres`; only `/auth` sign-in paths are routed by the gateway, the console only for platform administrators; not started when `DL_AUTH_BUNDLED_IDP=false` |
+| `postgres` | PostgreSQL | internal | pgdata | Two databases: `datalab` and `keycloak`, separate roles |
+| `valkey` | Valkey | internal | — | No persistence |
+| `egress-proxy` | Forward proxy | sandbox, edge | — | Started only when the allow-list is not empty |
+| sandboxes | Environment images | sandbox | scratch (ephemeral) | Created by the launcher, not declared in the Compose file |
+
+All images run as non-root with a read-only root file system (`NFR-SEC-032`).
+
+## Installation
+
+```
+curl -fsSL <release>/datalab.tar.gz | tar xz && cd datalab     # or copy the offline archive
+./datalab install
+```
+
+`datalab` is a small command-line tool shipped with the release. `install`:
+
+1. Checks prerequisites: Docker Engine and Compose plugin versions, gVisor runtime (installs it or
+   explains how), free disk space, GPU toolkit if a GPU is present.
+2. Loads images from the offline archive if present, otherwise pulls signed images and verifies
+   signatures (`NFR-SEC-031`).
+3. Generates secrets: database passwords, service credentials, session signing key, the data
+   encryption key (`NFR-SEC-035`). Writes them to the `secrets` volume with restrictive permissions.
+4. Asks for the public host name; obtains a certificate automatically, or uses a provided one, or
+   generates a self-signed one for offline use.
+5. Starts the stack, runs migrations, creates the `datalab` realm and the API service's client in
+   Keycloak, waits for health, prints the URL. The first visit creates the first administrator.
+
+Other commands: `datalab status`, `upgrade`, `backup`, `restore`, `rotate-key`, `logs`, `doctor`,
+`build-gpu-image`.
+
+The release contains only open-source software
+([ADR-0018](adr/0018-open-source-components-only.md)). `datalab build-gpu-image` is run by an
+operator who has an NVIDIA GPU: it builds the GPU sandbox image locally, downloading the CUDA build
+of PyTorch, which DataLab does not redistribute.
+
+## Configuration
+
+One file, `datalab.env`, documented variable by variable (`NFR-OPS-003`). Main groups:
+
+| Group | Examples |
+|---|---|
+| Public address and TLS | `DL_HOSTNAME`, `DL_TLS_MODE` (`auto`, `provided`, `self-signed`) |
+| Authentication | `DL_AUTH_BUNDLED_IDP` (default `true`), `DL_OIDC_ISSUER` (default: the bundled Keycloak realm), `DL_OIDC_CLIENT_ID`, `DL_OIDC_GROUPS_CLAIM` |
+| Resources | `DL_QUERY_MEMORY`, `DL_QUERY_WORKERS`, `DL_SANDBOX_DEFAULT_MEMORY`, `DL_GPU_ENABLED` |
+| Limits | `DL_UPLOAD_MAX_BYTES`, `DL_SESSION_IDLE_MINUTES`, `DL_AUDIT_RETENTION_DAYS` |
+| Network | `DL_EGRESS_ALLOW`, `DL_SMTP_URL`, `DL_PACKAGE_INDEX_URL` |
+| Storage | `DL_STORAGE_PATH`, `DL_PGDATA_PATH` |
+
+Settings that administrators change at run time (quotas, environments, allowed destinations) are
+stored in the database and edited in the administration screens; the file holds only what is
+needed to start.
+
+## Sizing
+
+| Profile | CPU | Memory | Allocation |
+|---|---|---|---|
+| Minimum (evaluation) | 4 cores | 16 GB | query 4 GB, postgres 1 GB, keycloak 1 GB, services 2 GB, sandboxes 5 GB |
+| Reference (`NFR-PERF`) | 16 cores | 64 GB | query 24 GB, postgres 4 GB, keycloak 1 GB, services 4 GB, sandboxes 27 GB |
+
+`datalab install` proposes an allocation from the detected hardware.
+
+## Observability
+
+- **Health:** every service exposes `/healthz` (process alive) and `/readyz` (dependencies
+  reachable); Compose health checks and `datalab status` use them (`NFR-OPS-004`).
+- **Logs:** JSON lines on standard output with time, level, service, correlation id, user id (not
+  email), message. Never data values, credentials or tokens.
+- **Metrics:** Prometheus format on an internal port per service: request rates and durations,
+  query durations and queue length, cache hit ratio, sandbox counts and resource use, job queue
+  depth, sync connections.
+- **Traces:** OpenTelemetry; the correlation id is created at the gateway and propagated to every
+  service and into job records (`NFR-OPS-005`). Export is off by default and goes only to a
+  collector configured by the operator.
+
+## Backup and restore
+
+`datalab backup <destination>` produces a consistent backup without stopping the service
+(`NFR-REL-004`):
+
+1. PostgreSQL base backup with continuous archiving of the write-ahead log (recovery point of
+   minutes — `NFR-REL-005`). It covers both databases, so accounts and passwords held by Keycloak
+   are restored together with DataLab's users.
+2. File storage copied incrementally. Files are immutable, so copying after the database snapshot
+   is consistent: every file the database refers to exists in the copy.
+3. The `secrets` volume, encrypted with a passphrase given by the operator. Without the data
+   encryption key, stored credentials cannot be decrypted.
+
+`datalab restore <source>` rebuilds a server from a backup. Continuous integration runs a backup
+and a restore on every release candidate and compares the result.
+
+Not backed up: Valkey, the result cache, exports, sandbox scratch space.
+
+## Upgrade
+
+`datalab upgrade <version>`:
+
+1. Takes a backup.
+2. Pulls or loads the new images and verifies signatures.
+3. Stops services, runs database and document-format migrations, starts the new version.
+4. Runs smoke checks. On failure, restores the previous images and the backup automatically.
+5. Until the operator runs `datalab upgrade --confirm`, `datalab upgrade --rollback` returns to the
+   previous version (`NFR-REL-006`).
+
+Supported path: from any release of the previous minor version.
+
+## Later: Kubernetes (R2)
+
+The same images are deployed by a Helm chart (`NFR-OPS-007`). Differences: sandboxes are pods
+created by a Kubernetes implementation of the launcher with a gVisor runtime class and network
+policies; file storage is S3-compatible; `api` and `query` scale horizontally; `sync` routes
+documents by id.
