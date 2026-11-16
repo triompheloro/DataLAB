@@ -133,5 +133,56 @@ Security.
 | Audit | `SCR-ADM-04` |
 | Health | Status of each service, version, queue lengths, storage use, GPU presence, last backup time; licence notices of bundled components |
 
+| Reports | `SCR-ADM-06` |
+| Privacy notice | Rich-text editor for the notice, in English and French, with preview and date of last change; shown through the links of `SCR-SHELL-01` and `SCR-SHELL-09` (`FR-WS-089`) |
+
 - Every settings form states the effect of a change before saving, and risky changes (authentication,
-  network) require typing the administrator's password again.
+  network) require the administrator to sign in again.
+- **Workspaces section — taking administration** (`NFR-SEC-041`): a platform administrator sees
+  workspaces without their content. `Take administration…` asks for a reason (required text),
+  states that the workspace's administrators will be notified and the action audited, and adds the
+  platform administrator as workspace administrator. `Leave` removes it.
+
+## SCR-ADM-06 — Reports
+
+**Purpose:** produce evidence for audits and privacy obligations. **Covers:** `NFR-SEC-040`,
+`FR-WS-086`. Path: Administration ▸ Reports.
+
+```
++--------------------------------------------------------------------------+
+| Reports                                                                  |
++--------------------------------------------------------------------------+
+| Access review          Who has access to what          [ Generate… ]     |
+| Authentication         Current sign-in settings        [ Generate… ]     |
+| Personal data          Datasets with personal columns  [ Generate… ]     |
+| Evidence pack          All reports for a period        [ Generate… ]     |
++--------------------------------------------------------------------------+
+| Generated reports                                                        |
+| 12 Mar 14:02   Access review · Sales team   Amina   CSV PDF   [ Download ]|
+| 01 Mar 09:00   Evidence pack · Feb 2026     Amina   ZIP       [ Download ]|
++--------------------------------------------------------------------------+
+```
+
+- `Generate…` opens a dialog: scope (all workspaces or one), period where relevant, format (CSV,
+  PDF). Generation is a job; the row appears with progress, then a download.
+- **Access review** lists, per user: status, last sign-in, two-factor state, groups, workspace
+  roles, capabilities, direct grants and outside shares. Workspace administrators can generate it
+  for their own workspace from workspace settings.
+- **Personal data** lists datasets holding columns tagged as personal data, with category,
+  source, owner, who has access, refresh schedule and retention rule (`FR-WS-086`).
+- Each report states its generation date and is signed; generating and downloading are audited.
+- Reports never contain data values, only metadata.
+- **Empty state:** "No report generated yet."
+
+## Dataset page — privacy and retention additions
+
+These complete `SCR-PREP-04` (dataset page). **Covers:** `FR-WS-085`, `-087`, `-088`.
+
+- **Columns tab:** each column has a `Personal data` selector (none, identifier, contact,
+  financial, health, other) beside the existing `Sensitive` switch. A tagged column shows a chip
+  in every field list; the catalogue filter `Personal data: yes` finds its dataset.
+- **Settings tab ▸ Retention:** a date column and a duration ("Remove rows older than 24 months
+  by `order_date`"). Saving states how many rows the next refresh would remove.
+- **Settings tab ▸ Purge:** `Purge previous versions…` (manage permission) lists what will be
+  deleted — previous extract versions, cached results, derived exports — with sizes, and asks for
+  confirmation by typing the dataset name. It cannot be undone and is audited.

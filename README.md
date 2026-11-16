@@ -4,7 +4,7 @@ DataLab is an open-source, self-hosted platform for data analysis and data scien
 preparation, spreadsheets, a semantic data model, dashboards and notebooks together in one web
 application, so that the same data moves between them without exports.
 
-**Status:** specification in progress. No application code exists yet. This repository currently
+**Status:** specification complete and validated. No application code exists yet. This repository
 holds the specification that development agents will implement.
 
 **License:** AGPL-3.0-or-later (planned).
@@ -20,7 +20,9 @@ holds the specification that development agents will implement.
 | [docs/04-security](docs/04-security/) | Threat model, authentication, authorization, secrets, audit, privacy, compliance | Validated |
 | [docs/05-api](docs/05-api/) | API conventions and resource catalogue, query, chart and step formats, expression language, file format, Python library | Validated |
 | [docs/06-quality](docs/06-quality/) | Test strategy, definition of done, CI/CD, conventions, review, licence and contribution rules | Validated |
-| docs/07-roadmap | Milestones, work packages for agents, traceability matrix | Not started |
+| [docs/07-roadmap](docs/07-roadmap/) | Backlog, work package sheets for agents, traceability matrix | Validated |
+
+Development agents start from [CLAUDE.md](CLAUDE.md).
 
 ## Conventions
 

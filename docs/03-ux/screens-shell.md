@@ -30,7 +30,10 @@ The application shell and editor frame are defined in
 - Errors never say whether the email exists: "Email or password is incorrect."
 - A locked account shows when the user can try again.
 - After sign-in the user returns to the link they first asked for.
-- **First run:** when no user exists, this screen is replaced by "Create the first administrator".
+- **First run:** when no user exists, this screen is replaced by "Create the first administrator",
+  which asks for the one-time setup code printed by the installer.
+- A `Privacy notice` link under the form opens the notice written by the platform administrator
+  (`FR-WS-089`); it is hidden when no notice has been written.
 
 ## SCR-SHELL-02 — Home
 
@@ -129,6 +132,12 @@ The application shell and editor frame are defined in
 - The warning appears when a grantee lacks access to an underlying dataset (`FR-WS-035`). `Fix…`
   offers: grant view on the dataset, or allow access through documents (if the user manages the dataset).
 - When the dataset has row-level security, a note says "Each person sees only the rows their rules allow."
+- **Restricted** (`FR-WS-038`): a switch `Restrict access`, available on folders and objects to
+  users with manage permission. Turning it on states the effect before saving: "Workspace roles
+  will no longer give access. Only the people listed here keep access; workspace administrators
+  can still manage it." Lines "from workspace" disappear from the list. A restricted folder or
+  object shows a lock icon in the workspace browser (`SCR-SHELL-03`) and in breadcrumbs; users
+  without access do not see it at all.
 
 ## SCR-SHELL-06 — History panel
 
@@ -168,7 +177,8 @@ The application shell and editor frame are defined in
 
 ## SCR-SHELL-09 — User settings
 
-Tabs: **Profile** (name, picture, personal data export, account deletion — `FR-WS-084`);
+Tabs: **Profile** (name, picture, personal data export, account deletion — `FR-WS-084`; link to
+the privacy notice — `FR-WS-089`);
 **Preferences** (language, regional format, theme, density, form/code default); **Sessions**
 (list, revoke — `FR-WS-005`); **API tokens** (create with scope and expiry, shown once, revoke —
 `FR-WS-007`); **Security** (password, two-factor — `FR-WS-003`).
