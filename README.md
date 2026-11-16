@@ -1,0 +1,30 @@
+# DataLab
+
+DataLab is an open-source, self-hosted platform for data analysis and data science. It brings data
+preparation, spreadsheets, a semantic data model, dashboards and notebooks together in one web
+application, so that the same data moves between them without exports.
+
+**Status:** specification in progress. No application code exists yet. This repository currently
+holds the specification that development agents will implement.
+
+**License:** AGPL-3.0-or-later (planned).
+
+## Specification map
+
+| Folder | Content | Status |
+|---|---|---|
+| [docs/00-vision](docs/00-vision/) | Product vision, personas, competitive analysis, scope, glossary | Draft, awaiting review |
+| docs/01-requirements | Functional and non-functional requirements, user stories | Not started |
+| docs/03-ux | Navigation, user flows, screen specifications, wireframes, design system | Not started |
+| docs/02-architecture | Architecture decision records, C4 model, data model, deployment | Not started |
+| docs/04-security | Threat model, authentication, authorization, audit | Not started |
+| docs/05-api | API contracts and file formats | Not started |
+| docs/06-quality | Test strategy, definition of done, CI/CD, conventions | Not started |
+| docs/07-roadmap | Milestones, work packages for agents, traceability matrix | Not started |
+
+## Conventions
+
+- Documents are Markdown; diagrams are Mermaid, embedded in the documents.
+- Every requirement has a stable identifier (`FR-<MODULE>-nnn`, `NFR-<AREA>-nnn`) that is reused in
+  screens, architecture, tests and work packages.
+- Each phase is reviewed and committed before the next one starts.
