@@ -23,6 +23,7 @@ erDiagram
     USER ||--o{ GROUP_MEMBER : "belongs to"
     GROUP ||--o{ GROUP_MEMBER : has
     USER ||--o{ SESSION : has
+    SESSION ||--o{ SIGN_IN_REQUEST : "re-authenticated by"
     USER ||--o{ API_TOKEN : owns
     USER ||--o{ USER_ATTRIBUTE : has
     WORKSPACE ||--o{ WORKSPACE_MEMBER : has
@@ -59,6 +60,15 @@ erDiagram
         text name PK
         text value
         text source "administrator | identity_provider"
+    }
+    SIGN_IN_REQUEST {
+        bytea state_hash PK "SHA-256 of the state"
+        text nonce
+        text code_verifier "PKCE"
+        text return_to "same-origin path"
+        uuid reauthenticated_session_id FK "re-authentication of this session"
+        timestamptz created_at
+        timestamptz expires_at "10 minutes"
     }
     SESSION {
         uuid id PK

@@ -49,14 +49,16 @@ recovery link; this is audited.
 | Property | Value |
 |---|---|
 | Identifier | 256 random bits, sent as cookie `__Host-dl_session`: `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/` |
-| Storage | PostgreSQL, keyed by the SHA-256 of the identifier; cached in Valkey for 60 s |
+| Storage | PostgreSQL, keyed by the SHA-256 of the identifier; the last activity is written at most once a minute. (A Valkey cache of 60 s may be added for performance; revocation must then delete the cached entry) |
 | Content | User id, creation time, last activity, address and browser at creation, authentication method, two-factor used |
-| Idle timeout | 8 hours by default, configurable (`FR-WS-005`) |
-| Maximum lifetime | 7 days by default, configurable |
+| Idle timeout | 8 hours by default, `DL_SESSION_IDLE_MINUTES` (`FR-WS-005`) |
+| Maximum lifetime | 7 days by default, `DL_SESSION_MAX_HOURS` |
 | Renewal | The identifier is replaced at sign-in and when privileges change (new role, two-factor completed) |
 | Revocation | Immediate: on sign-out, by the user from their session list, on deactivation (`FR-WS-021`), on password change, on back-channel logout from the identity server |
 | Re-authentication | Required (within the last 10 minutes) before: creating an API token, changing two-factor, changing authentication settings, rotating keys, deleting a workspace, exporting the audit log |
-| CSRF | A token bound to the session, sent in the `X-DL-CSRF` header on every state-changing request; the `Origin` header must match the public host name |
+| CSRF | A token bound to the session: derived from its identifier (SHA-256 with a fixed label), so it changes with the session and reveals nothing of it. The page reads it from the cookie `__Host-dl_csrf` (Secure, SameSite=Lax, readable by script) and sends it in the `X-DL-CSRF` header on every state-changing request; the `Origin` header must be `https://<DL_HOSTNAME>`. A refusal answers 403 |
+| Sign-in request | Between `/auth/start` and `/auth/callback`: the state (only its SHA-256 is stored), the nonce, the PKCE verifier and the path to return to, in PostgreSQL for 10 minutes and used once; the state is also in the cookie `__Host-dl_sign_in` of the browser that started, and the callback refuses a state that is not this browser's |
+| User | Found by the identity token's subject, never by email. The token's email and name update the user at each sign-in; an email held by another user refuses the sign-in. The platform flag follows the realm role `platform-admin` (claim `datalab_roles`); two-factor is read from the `amr` claim |
 
 ## Tokens
 

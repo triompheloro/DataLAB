@@ -129,7 +129,7 @@ One file, `datalab.env`, documented variable by variable (`NFR-OPS-003`). Main g
 | Public address and TLS | `DL_HOSTNAME`, `DL_TLS_MODE` (`auto`, `provided`, `self-signed`; default `self-signed`), `DL_ACME_CA` (the internal ACME server's directory, for `auto`), `DL_INTERNAL_TLS` (default `on`: TLS 1.3 between services; `off` only for development and tests) |
 | Authentication | `DL_AUTH_BUNDLED_IDP` (default `true`), `DL_OIDC_ISSUER` (default: the bundled Keycloak realm), `DL_OIDC_CLIENT_ID`, `DL_OIDC_GROUPS_CLAIM` |
 | Resources | `DL_QUERY_MEMORY`, `DL_QUERY_WORKERS`, `DL_SANDBOX_DEFAULT_MEMORY`, `DL_GPU_ENABLED` |
-| Limits | `DL_UPLOAD_MAX_BYTES`, `DL_SESSION_IDLE_MINUTES`, `DL_AUDIT_RETENTION_DAYS` |
+| Limits | `DL_UPLOAD_MAX_BYTES`, `DL_SESSION_IDLE_MINUTES` (default 480), `DL_SESSION_MAX_HOURS` (default 168), `DL_AUDIT_RETENTION_DAYS` |
 | Network | `DL_ALLOWED_CLIENT_RANGES` (default: private ranges), `DL_TRUSTED_PROXIES`, `DL_OUTPUT_HOSTNAME`, `DL_EGRESS_ALLOW`, `DL_SMTP_URL`, `DL_PACKAGE_INDEX_URL` |
 | Storage | `DL_STORAGE_PATH`, `DL_PGDATA_PATH` |
 | Metadata database | `DL_DATABASE_HOST`, `DL_DATABASE_PORT`, `DL_DATABASE_NAME`, `DL_DATABASE_USER` (the services' role, member of `datalab_app`; its password is the secret `database_password`), `DL_DATABASE_MIGRATION_USER` (owner of the schema; secret `database_migration_password`), `DL_DATABASE_POOL_SIZE`, `DL_DATABASE_POOL_MAX_OVERFLOW`, `DL_DATABASE_MIGRATE` (`auto`: the API service applies migrations at start with the migration role; `off`: `python -m datalab_api.db migrate` does) |
