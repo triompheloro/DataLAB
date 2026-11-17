@@ -1,0 +1,58 @@
+{
+  "errors": {
+    "malformed_request": {
+      "title": "The request is not valid",
+      "detail": "Check the fields listed below and send the request again."
+    },
+    "not_authenticated": {
+      "title": "You are not signed in",
+      "detail": "Sign in, or send a valid API token, and try again."
+    },
+    "permission_denied": {
+      "title": "You do not have permission to do this",
+      "detail": "Ask an owner of the object or an administrator for access."
+    },
+    "not_found": {
+      "title": "Not found",
+      "detail": "It does not exist, or you do not have access to it."
+    },
+    "method_not_allowed": {
+      "title": "This action is not available here",
+      "detail": "The address does not accept this kind of request."
+    },
+    "conflict": {
+      "title": "This conflicts with the current state",
+      "detail": "Reload to see the latest version, then try again."
+    },
+    "precondition_failed": {
+      "title": "It was changed by someone else",
+      "detail": "Reload to see the latest version, then apply your change again."
+    },
+    "payload_too_large": {
+      "title": "The request is too large",
+      "detail": "Send a smaller file or fewer items at once."
+    },
+    "validation_failed": {
+      "title": "The request breaks a rule",
+      "detail": "Correct the problems listed below and try again."
+    },
+    "rate_limited": {
+      "title": "Too many requests",
+      "detail": "Wait a moment, then try again."
+    },
+    "internal_error": {
+      "title": "Something went wrong on the server",
+      "detail": "Try again. If it happens again, give this reference to your administrator."
+    },
+    "service_unavailable": {
+      "title": "The service is not available right now",
+      "detail": "It may be starting or under maintenance. Try again in a moment."
+    }
+  },
+  "fields": {
+    "missing": "This field is required",
+    "unknown_field": "This field is not accepted",
+    "invalid_json": "The body is not valid JSON",
+    "invalid_value": "This value is not valid"
+  }
+}
