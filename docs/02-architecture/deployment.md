@@ -108,8 +108,8 @@ curl -fsSL <release>/datalab.tar.gz | tar xz && cd datalab     # or copy the off
    generates a self-signed one for offline use.
 5. Starts the stack, runs migrations, creates the `datalab` realm and the API service's client in
    Keycloak (imported at its first start from the template in `images/keycloak/`), waits for
-   health and for the realm to answer, prints the URL. The first visit creates the first
-   administrator. With `DL_AUTH_BUNDLED_IDP=false`, it first checks that `DL_OIDC_ISSUER`
+   health and for the realm to answer, prints the URL and, when it generated the secrets, the
+   one-time setup code. The first visit creates the first administrator with that code. With `DL_AUTH_BUNDLED_IDP=false`, it first checks that `DL_OIDC_ISSUER`
    answers with a discovery document naming itself, and does not start Keycloak.
 
 Other commands: `datalab status`, `upgrade`, `backup`, `restore`, `rotate-key`, `logs`, `doctor`,

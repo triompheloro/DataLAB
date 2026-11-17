@@ -9,11 +9,15 @@ secrets, and brings the stack up to date.
 
 Secrets are generated in a private temporary folder, copied into the volume by a container
 running as the DataLab user, and the folder is deleted. They never reach `datalab.env`, the
-Compose file or the terminal.
+Compose file or the terminal, with one exception: the one-time setup code of the first
+administrator, printed once by the install that generates it (authentication.md, "Tokens") and
+kept only as its SHA-256.
 """
 
 import argparse
+import base64
 import contextlib
+import hashlib
 import io
 import ipaddress
 import json
@@ -261,6 +265,21 @@ def password() -> str:
     return secrets.token_urlsafe(32)
 
 
+SETUP_CODE_LIFETIME: Final = 24 * 3600
+
+
+def setup_code() -> str:
+    """A one-time setup code: 160 random bits in base 32, in groups of four."""
+    raw = base64.b32encode(secrets.token_bytes(20)).decode()
+    return "-".join(raw[index : index + 4] for index in range(0, len(raw), 4))
+
+
+def setup_record(code: str, now: float) -> str:
+    """What the identity server keeps of the setup code: its SHA-256 and its expiry."""
+    digest = hashlib.sha256(code.replace("-", "").upper().encode()).hexdigest()
+    return json.dumps({"sha256": digest, "expires": int(now) + SETUP_CODE_LIFETIME})
+
+
 def openssl(*arguments: str | Path) -> None:
     checked(["openssl", *map(str, arguments)])
 
@@ -354,8 +373,9 @@ def generate(
     provided: tuple[Path, Path] | None = None,
     acme_root: Path | None = None,
     smtp_password: str | None = None,
-) -> None:
+) -> str:
     """Every secret of an installation, laid out as the secrets volume: one folder per service.
+    Returns the first administrator's setup code, which is kept only as its digest.
 
     - Passwords of PostgreSQL's three roles and of Valkey.
     - The installation's authority, which issues each service's certificate. Its key stays in
@@ -422,6 +442,10 @@ def generate(
     )
     if smtp_password is not None:
         (folder / "keycloak" / "smtp_password").write_text(smtp_password, encoding="utf-8")
+    code = setup_code()
+    (folder / "keycloak" / "setup_code").write_text(
+        setup_record(code, time.time()), encoding="utf-8"
+    )
 
     keys = folder / "api" / "keys"
     keys.mkdir()
@@ -446,6 +470,7 @@ def generate(
         public.mkdir()
         shutil.copy(acme_root, public / "acme-root.pem")
     shutil.copy(root, folder / "authority.pem")
+    return code
 
 
 def valkey_configuration(secret: str) -> str:
@@ -553,11 +578,12 @@ def store_secrets(
     certificate_files: tuple[Path, Path] | None,
     acme_root: Path | None = None,
     smtp_password: str | None = None,
-) -> None:
-    """Generate the secrets into the secrets volume, unless an installation already did."""
+) -> str | None:
+    """Generate the secrets into the secrets volume, unless an installation already did; return
+    the setup code of a new installation."""
     if secrets_complete(context):
         print("Secrets: kept from the existing installation.")
-        return
+        return None
     checked(
         [
             "docker",
@@ -571,7 +597,7 @@ def store_secrets(
         ]
     )
     with private_folder() as folder:
-        generate(
+        code = generate(
             folder,
             values["DL_HOSTNAME"],
             values.get("DL_TLS_MODE", "self-signed"),
@@ -607,6 +633,7 @@ def store_secrets(
         f"Secrets: generated. The installation's authority, to distribute to clients in "
         f"self-signed mode: {authority_copy}"
     )
+    return code
 
 
 # --- Prerequisites -----------------------------------------------------------------------
@@ -732,7 +759,9 @@ def install(arguments: argparse.Namespace, context: Context) -> int:
     smtp_password = None
     if arguments.smtp_password_file:
         smtp_password = Path(arguments.smtp_password_file).read_text(encoding="utf-8").strip()
-    store_secrets(context, values, provided, acme_root, smtp_password)
+    code = store_secrets(context, values, provided, acme_root, smtp_password)
+    # Printed now, before anything can fail: a later run keeps the secrets and cannot show it.
+    print_setup_code(code, values)
     print("Services: starting…")
     checked(context.compose("up", "--detach", "--remove-orphans"), context=context)
     wait_until_healthy(context, arguments.timeout)
@@ -740,6 +769,17 @@ def install(arguments: argparse.Namespace, context: Context) -> int:
         wait_for_realm(context, arguments.timeout)
     print(f"DataLab is running: https://{values['DL_HOSTNAME']}/")
     return 0
+
+
+def print_setup_code(code: str | None, values: dict[str, str]) -> None:
+    """Printed once, by the install that generated it: only its digest is kept
+    (authentication.md, "First administrator")."""
+    if code is not None and bundled_identity(values):
+        print(
+            f"First administrator: once DataLab is running, open https://{values['DL_HOSTNAME']}/"
+            f" and enter the setup code {code}"
+        )
+        print("It works once, within 24 hours. Keep it until then: it is not shown again.")
 
 
 def report_ranges(values: dict[str, str]) -> bool:
