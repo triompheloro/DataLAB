@@ -12,10 +12,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import spec_index  # The tools folder is not a package: imported after the path is set.
 
+TYPESCRIPT = re.compile(
+    r"\b(?:it|test|describe)\.(?:skip|skipIf|runIf|todo|fixme)\b|\bx(?:it|test|describe)\("
+)
 MARKERS = {
-    ".py": re.compile(r"pytest\.mark\.(?:skip|skipif|xfail)\b|pytest\.(?:skip|xfail)\("),
-    ".ts": re.compile(r"\b(?:it|test|describe)\.(?:skip|todo|fixme)\b"),
-    ".tsx": re.compile(r"\b(?:it|test|describe)\.(?:skip|todo|fixme)\b"),
+    ".py": re.compile(
+        r"pytest\.mark\.(?:skip|skipif|xfail)\b|pytest\.(?:skip|xfail|importorskip)\("
+        r"|unittest\.(?:skip|skipIf|skipUnless|expectedFailure)\b"
+    ),
+    ".ts": TYPESCRIPT,
+    ".tsx": TYPESCRIPT,
     ".rs": re.compile(r"#\[ignore\b"),
 }
 ISSUE = re.compile(r"#\d+")

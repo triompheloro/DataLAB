@@ -404,13 +404,17 @@ jobs:
         if: needs.changes.outputs.code != 'false' || needs.changes.outputs.requirements != 'false'
         with:
           parts: all
-      # The work package of a branch wp/<id>-… must have a passing test for each requirement.
+      # The work package the pull request cites must have a passing test for each requirement.
       - if: needs.changes.outputs.code != 'false' || needs.changes.outputs.requirements != 'false'
         env:
-          BRANCH: ${{ github.head_ref }}
+          BODY: ${{ github.event.pull_request.body }}
+          EVENT: ${{ github.event_name }}
         run: |
-          work_package=""
-          if [[ "$BRANCH" =~ ^wp/([A-Z0-9]+-[0-9]+|S[0-9]+)- ]]; then work_package="WP-${BASH_REMATCH[1]}"; fi
+          work_package="$(printf '%s' "$BODY" | grep -oE 'WP-(M[0-9]+-[0-9]{2}|S[0-9]+)' | head -n 1 || true)"
+          if [[ "$EVENT" == pull_request && -z "$work_package" ]]; then
+            echo "The pull request description cites no work package (WP-…)."; exit 1
+          fi
+          # In the merge queue the pull request was already checked; done packages still are.
           just test test-integration coverage-requirements "$work_package"
       - if: needs.changes.outputs.code == 'false' && needs.changes.outputs.requirements == 'false'
         run: echo "Not needed for this change."

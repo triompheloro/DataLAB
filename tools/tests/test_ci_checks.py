@@ -111,6 +111,10 @@ def test_a_skipped_test_needs_an_issue_reference_in_three_languages() -> None:
     assert skipped_tests.problems(fixture) == [
         "crates/dl-demo/src/lib.rs:3: skipped test without an issue reference (#123)",
         "packages/demo/tests/skips.test.ts:2: skipped test without an issue reference (#123)",
-        "services/demo/tests/test_skips.py:5: skipped test without an issue reference (#123)",
+        "packages/demo/tests/skips.test.ts:4: skipped test without an issue reference (#123)",
+        "packages/demo/tests/skips.test.ts:5: skipped test without an issue reference (#123)",
+        "services/demo/tests/test_skips.py:7: skipped test without an issue reference (#123)",
+        "services/demo/tests/test_skips.py:18: skipped test without an issue reference (#123)",
+        "services/demo/tests/test_skips.py:21: skipped test without an issue reference (#123)",
     ]
     assert skipped_tests.problems(Path(__file__).resolve().parents[2]) == []
