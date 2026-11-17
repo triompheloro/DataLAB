@@ -156,3 +156,11 @@ def test_rewrap_runs_as_the_services_role_with_the_master_keys(
     # A rotation that expects another current key stops instead of re-wrapping.
     assert cli.main(["db", "rewrap", "--expect", "b" * 32]) == 3
     assert "the current master key is not" in capsys.readouterr().err
+    # A data key left under another master key fails the command (it cannot be confirmed).
+
+    async def one_left(connection: object, master_key_id: str) -> int:
+        return 1
+
+    monkeypatch.setattr("datalab_api.db.encryption.count_not_under", one_left)
+    assert cli.main(expect) == 4
+    assert "still under another master key" in capsys.readouterr().err
