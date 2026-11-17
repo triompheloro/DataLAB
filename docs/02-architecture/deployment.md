@@ -62,7 +62,7 @@ flowchart TB
 | `query` | Python + DuckDB | internal | storage | Sized by `DL_QUERY_MEMORY`, `DL_QUERY_WORKERS` |
 | `worker` | Python | internal | storage | Also runs the scheduler (one leader by database lock) |
 | `launcher` | Python | internal | container runtime socket | The only service with the socket; read-only root file system |
-| `keycloak` | Keycloak + DataLab theme | internal | — | Identity server; database `keycloak` in `postgres`; only `/auth` sign-in paths are routed by the gateway, the console only for platform administrators; not started when `DL_AUTH_BUNDLED_IDP=false` |
+| `keycloak` | Keycloak + DataLab theme | internal | secrets (read-only); tmpfs for its data folder | Identity server; database `keycloak` in `postgres`, reached with TLS and a client certificate naming the `keycloak` role; only the `datalab` realm's paths under `/auth` (its pages, their resources, its console and that console's interface) are routed by the gateway, every other `/auth` path is not found; the console only for platform administrators; Compose profile `identity`, not started when `DL_AUTH_BUNDLED_IDP=false` |
 | `migrate` | Python (the API image) | internal | secrets (read-only) | One-shot: applies the migrations as the schema owner, then exits; `api` starts after it |
 | `postgres` | PostgreSQL | internal | pgdata | Two databases: `datalab` and `keycloak`, separate roles |
 | `valkey` | Valkey | internal | — | No persistence |
@@ -74,13 +74,17 @@ user (uid 10001) in every container, no capability, no privilege gain. The gatew
 unprivileged ports inside its container, published as 443 and 80.
 
 The secrets volume holds one folder per service (`api`, `migrate`, `postgres`, `valkey`,
-`gateway`), and each service mounts only its own, read-only. Each folder has `tls/` with the
+`gateway`, `keycloak`), and each service mounts only its own, read-only. Each folder has `tls/` with the
 installation authority's root and the service's certificate, valid as server and client. The
 gateway's certificate, and the API's health probe's, come from a second authority, of the API's
 callers: the only certificates the API accepts. Both authorities' keys stay in the volume's
 `authority/` folder, which no service mounts, so certificates can be renewed or issued to a
 service added later. The API's folder also holds `keys/`: the master keys
-(`keys/master/<id>.key` and `current`), the token signing key and the audit checkpoint key.
+(`keys/master/<id>.key` and `current`), the token signing key and the audit checkpoint key, and
+`oidc_client_secret`, the secret of its client at the identity server. The identity server's
+folder holds its database password, the password of its bootstrap administrator (in the `master`
+realm, which nothing routes), the same client secret, and `smtp_password` when the mail server
+needs one (`datalab install --smtp-password-file`).
 
 The gateway's ports are published on IPv4 only: Docker relays IPv6 clients through a proxy that
 hides their address, which would defeat the allowed client ranges.
@@ -103,7 +107,10 @@ curl -fsSL <release>/datalab.tar.gz | tar xz && cd datalab     # or copy the off
 4. Asks for the public host name; obtains a certificate automatically, or uses a provided one, or
    generates a self-signed one for offline use.
 5. Starts the stack, runs migrations, creates the `datalab` realm and the API service's client in
-   Keycloak, waits for health, prints the URL. The first visit creates the first administrator.
+   Keycloak (imported at its first start from the template in `images/keycloak/`), waits for
+   health and for the realm to answer, prints the URL. The first visit creates the first
+   administrator. With `DL_AUTH_BUNDLED_IDP=false`, it first checks that `DL_OIDC_ISSUER`
+   answers with a discovery document naming itself, and does not start Keycloak.
 
 Other commands: `datalab status`, `upgrade`, `backup`, `restore`, `rotate-key`, `logs`, `doctor`,
 `build-gpu-image`.

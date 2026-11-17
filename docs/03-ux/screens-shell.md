@@ -28,7 +28,9 @@ The application shell and editor frame are defined in
 - If only one method is enabled, the other block and the separator are not shown.
 - After a correct password, a second step asks for the one-time code when two-factor is on.
 - Errors never say whether the email exists: "Email or password is incorrect."
-- A locked account shows when the user can try again.
+- A locked account gets the same message as a wrong password, which says that after several
+  attempts the user should wait a few minutes: naming the lock would tell that the email exists
+  (`T-NET-07`).
 - After sign-in the user returns to the link they first asked for.
 - **First run:** when no user exists, this screen is replaced by "Create the first administrator",
   which asks for the one-time setup code printed by the installer.

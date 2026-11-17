@@ -15,6 +15,14 @@ GATEWAY = {
     "DL_ALLOWED_CLIENT_RANGES",
     "DL_TRUSTED_PROXIES",
 }
+# Read by the operator tool and the identity server's entry point (images/keycloak).
+IDENTITY = {
+    "DL_AUTH_BUNDLED_IDP",
+    "DL_OIDC_ISSUER",
+    "DL_OIDC_CLIENT_ID",
+    "DL_OIDC_GROUPS_CLAIM",
+    "DL_SMTP_URL",
+}
 ENTRY = re.compile(
     r"^# (?P<doc>[^-\n].*)\n#?(?P<name>DL_[A-Z0-9_]+)=(?P<default>.*)$", re.MULTILINE
 )
@@ -31,10 +39,10 @@ def test_the_example_file_documents_every_variable_with_its_default() -> None:
         for settings in (ApiSettings, DatabaseSettings)
         for variable in config.variables(settings)
     }
-    # The gateway reads its variables itself (images/gateway/entrypoint.sh); the services' are
-    # declared by their settings classes.
+    # The gateway and the identity server read their variables themselves (their entry points);
+    # the services' are declared by their settings classes.
     assert {name: documented[name] for name in declared} == declared
-    assert set(documented) - set(declared) == GATEWAY
+    assert set(documented) - set(declared) == GATEWAY | IDENTITY
 
 
 @pytest.mark.req("NFR-OPS-003")

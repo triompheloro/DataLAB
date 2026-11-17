@@ -58,7 +58,12 @@ class Stack:
             str(self.env_file),
             *arguments,
         ]
-        environment = {**os.environ, "DATALAB_ENV_FILE": str(self.env_file)}
+        # Every profile, so that commands such as `down` reach the identity server too.
+        environment = {
+            **os.environ,
+            "DATALAB_ENV_FILE": str(self.env_file),
+            "COMPOSE_PROFILES": "identity",
+        }
         return subprocess.run(  # noqa: S603 - docker with fixed arguments
             command, capture_output=True, text=True, check=check, env=environment, timeout=900
         )

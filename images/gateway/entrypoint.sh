@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Writes the parts of the gateway configuration that depend on datalab.env, then starts Caddy
 # (`validate` checks the configuration instead). Variables (deployment.md, "Configuration"):
-# DL_HOSTNAME, DL_TLS_MODE, DL_ACME_CA, DL_ALLOWED_CLIENT_RANGES, DL_TRUSTED_PROXIES. Lists may
+# DL_HOSTNAME, DL_TLS_MODE, DL_ACME_CA, DL_ALLOWED_CLIENT_RANGES, DL_TRUSTED_PROXIES,
+# DL_AUTH_BUNDLED_IDP. Lists may
 # be separated by commas or spaces.
 set -eu
 : "${DL_HOSTNAME:?DL_HOSTNAME is required}"
@@ -52,6 +53,27 @@ esac
   fi
   printf '}\n'
 } > "$generated/servers.caddy"
+
+# The bundled identity server (DL_AUTH_BUNDLED_IDP, default true): only the `datalab` realm's
+# pages, their resources and that realm's administration console are routed (deployment.md,
+# `keycloak`); the `master` realm and every other path under /auth are not found.
+if [ "${DL_AUTH_BUNDLED_IDP:-true}" = false ]; then
+  : > "$generated/identity.caddy"
+else
+  cat > "$generated/identity.caddy" <<'CADDY'
+@identity path /auth/realms/datalab/* /auth/resources/* /auth/admin/datalab/console/* /auth/admin/realms/datalab/* /auth/admin/serverinfo
+handle @identity {
+	reverse_proxy https://keycloak:8443 {
+		transport http {
+			tls_trust_pool file /run/secrets/datalab/tls/ca.pem
+			tls_server_name keycloak
+		}
+	}
+}
+@identity_other path /auth /auth/*
+respond @identity_other 404
+CADDY
+fi
 
 if [ "${1:-}" = validate ]; then
   exec caddy validate --config /etc/datalab/Caddyfile --adapter caddyfile

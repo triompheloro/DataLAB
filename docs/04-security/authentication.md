@@ -14,16 +14,21 @@ writes them through the Keycloak administration API.
 |---|---|---|
 | Password hashing | Argon2id | `NFR-SEC-003` |
 | Password policy * | Minimum 12 characters, maximum 128, no composition rule, not the email, not in the shipped list of common passwords, not one of the last 3 | `FR-WS-002` |
-| Two-factor * | Time-based one-time code, optional per user, can be made mandatory for all local accounts; 10 single-use recovery codes | `FR-WS-003` |
-| Brute-force protection * | After 5 failures: wait doubling from 30 s up to 15 min; counters per account and per address; the user and administrators are notified | `FR-WS-004` |
-| Sign-in error | One message for unknown email and wrong password | `T-NET-07` |
-| Password reset * | Single-use link, valid 30 minutes, sent by email when a mail server is configured; otherwise a platform administrator sets a temporary password that must be changed at first sign-in | `FR-WS-008` |
+| Two-factor * | Time-based one-time code (6 digits, 30 s), optional per user, can be made mandatory for all local accounts; 12 single-use recovery codes (the identity server's fixed number) | `FR-WS-003` |
+| Brute-force protection * | After 5 failures, the account waits 30 s, then 30 s more after each further failure, up to 15 min (the identity server lengthens the wait linearly; it cannot double it); failures are forgotten after 12 hours; counters per account at the identity server, per address by the sign-in rate limit; the user and administrators are notified | `FR-WS-004` |
+| Sign-in error | One message for unknown email, wrong password, and a locked or disabled account | `T-NET-07` |
+| Password reset * | Single-use link, valid 30 minutes, sent by email when a mail server is configured (`DL_SMTP_URL`; its password is the secret `smtp_password`); otherwise a platform administrator sets a temporary password that must be changed at first sign-in | `FR-WS-008` |
 | Self-registration | Off. Accounts are created by invitation or on first single sign-on | `FR-WS-020` |
 | Email as user name | Yes; emails are unique and compared case-insensitively | — |
 | Client | One confidential client for the API service; authorisation code flow with PKCE; exact redirect address; no implicit or password grant | — |
 | Tokens from the identity server | Used once at sign-in to create the DataLab session, then discarded. Never sent to the browser | — |
-| Administration console | Reachable only from the allowed client ranges and only by platform administrators; the service account used by DataLab is limited to the `datalab` realm | — |
+| Administration console | The `datalab` realm's own console, reachable only from the allowed client ranges and only by platform administrators (realm role `platform-admin`, which holds that realm's administration roles); the `master` realm is never routed by the gateway; the service account used by DataLab is limited to the `datalab` realm | — |
+| Sign-in pages | Served by the identity server under `/auth` with its own content security policy: every resource from the same origin, no framing; inline scripts of the identity server's pages are allowed there only | `T-NET-02`, `T-NET-08` |
 | Company single sign-on * | Identity brokering (OpenID Connect); first sign-in creates the account; groups read from a configured claim | `FR-WS-006` |
+
+**Settings check.** `tests/security/test_identity_server.py` reads the running realm of an
+installed stack and compares each setting of this table with its value here, one test per
+setting.
 
 **First administrator.** On first visit, when no user exists, the installer's one-time setup code
 (printed by `datalab install`) is required to create the first platform administrator. There is no
