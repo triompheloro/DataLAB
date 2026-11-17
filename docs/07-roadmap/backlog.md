@@ -49,7 +49,7 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M1-02](work-packages/WP-M1-02.md) | Set up continuous integration and repository checks | `NFR-MNT-001` (licence check), `-002`, `-004`, `-008`, `NFR-SEC-030` (pin, scan) | M1-01 | done |
 | [WP-M1-03](work-packages/WP-M1-03.md) | Build the common service library | `NFR-OPS-003`, `-004`, `-005` (correlation identifier), `NFR-REL-007` | M1-02 | done |
 | [WP-M1-04](work-packages/WP-M1-04.md) | Create the metadata database foundation | `NFR-SEC-008` (parameterised queries) | M1-03 | done |
-| [WP-M1-05](work-packages/WP-M1-05.md) | Deploy the stack with one command behind the gateway | `NFR-OPS-001`, `NFR-SEC-001`, `-032`, `-035`, `-036` | M1-03 | in progress |
+| [WP-M1-05](work-packages/WP-M1-05.md) | Deploy the stack with one command behind the gateway | `NFR-OPS-001`, `NFR-SEC-001`, `-032`, `-035`, `-036` | M1-03 | in review |
 | [WP-M1-09](work-packages/WP-M1-09.md) | Implement the secrets envelope and key rotation | `NFR-SEC-002` | M1-04 | ready |
 | [WP-M1-10](work-packages/WP-M1-10.md) | Implement the audit log writer and its hash chain | `FR-WS-050` (mechanism), `-051`, `-052` | M1-04, M1-09 | ready |
 | [WP-M1-06](work-packages/WP-M1-06.md) | Package the identity server | `FR-WS-001` (realm), `-002`, `-003`, `-004`, `-008`, `NFR-SEC-003` (passwords) | M1-05 | ready |
