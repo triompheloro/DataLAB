@@ -2,8 +2,8 @@
 """The OpenID Connect client's refusals of what an issuer may answer (WP-M1-07)."""
 
 import json
-from datetime import UTC, datetime
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
