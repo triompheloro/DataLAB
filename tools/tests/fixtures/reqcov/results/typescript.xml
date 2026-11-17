@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="UTF-8" ?><testsuites><testsuite name="packages/demo/tests/demo.test.ts"><testcase classname="packages/demo/tests/demo.test.ts" name="fails on purpose [FR-DEMO-002]"><failure message="expected"/></testcase></testsuite></testsuites>

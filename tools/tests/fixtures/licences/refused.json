@@ -1,0 +1,4 @@
+[
+  { "ecosystem": "npm", "name": "left-pad", "version": "1.0.0", "licence": "MIT" },
+  { "ecosystem": "npm", "name": "copyleft-only", "version": "2.0.0", "licence": "GPL-2.0-only" }
+]

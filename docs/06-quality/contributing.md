@@ -13,8 +13,8 @@
 
 Dependency licence allow-list (kept as a file in `tools/`, changed only by a reviewed pull
 request): MIT, BSD-2-Clause, BSD-3-Clause, ISC, Apache-2.0, MPL-2.0, LGPL-2.1-or-later,
-LGPL-3.0-or-later, GPL-3.0-or-later, AGPL-3.0-or-later, PostgreSQL, Python-2.0, Unicode, Zlib,
-CC0-1.0, 0BSD, and OFL-1.1 for fonts ([ADR-0018](../02-architecture/adr/0018-open-source-components-only.md)). Refused: SSPL, Business Source License, Elastic License, Commons Clause,
+LGPL-3.0-or-later, GPL-3.0-or-later, AGPL-3.0-or-later, PostgreSQL, Python-2.0, PSF-2.0, Unicode,
+Zlib, CC0-1.0, 0BSD, BlueOak-1.0.0, Unlicense, and OFL-1.1 for fonts ([ADR-0018](../02-architecture/adr/0018-open-source-components-only.md)). Refused: SSPL, Business Source License, Elastic License, Commons Clause,
 "source-available" terms, GPL-2.0-only (incompatible with AGPL-3.0), and anything unknown. A
 dependency whose licence the tool cannot determine is treated as refused until a human records it.
 

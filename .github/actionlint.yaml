@@ -1,0 +1,4 @@
+# Label of the project owner's self-hosted runner (ci-cd.md, "Scheduled runs").
+self-hosted-runner:
+  labels:
+    - datalab-reference

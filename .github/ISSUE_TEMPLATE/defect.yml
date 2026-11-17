@@ -1,0 +1,27 @@
+name: Defect
+description: Something does not behave as the specification says.
+labels: [defect]
+body:
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity (docs/06-quality/definition-of-done.md, "Defect severity")
+      options: [Blocking, Major, Minor, Cosmetic]
+    validations:
+      required: true
+  - type: input
+    id: requirement
+    attributes:
+      label: Requirement, screen or work package concerned
+      placeholder: FR-…, SCR-…, WP-…
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce, expected and actual result
+      description: Never paste real data, secrets or tokens.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit

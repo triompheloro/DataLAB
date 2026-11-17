@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest"><testcase classname="services.demo.tests.test_demo" name="test_passes"/></testsuite></testsuites>

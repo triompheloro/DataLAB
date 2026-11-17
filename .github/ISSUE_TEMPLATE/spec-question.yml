@@ -1,0 +1,30 @@
+name: Specification question
+description: The specification is wrong, contradictory or silent on something that changes behaviour (docs/06-quality/review.md).
+title: "spec-question: "
+labels: [spec-question]
+body:
+  - type: input
+    id: documents
+    attributes:
+      label: Documents and identifiers concerned
+      placeholder: docs/…, FR-…, ADR-…, WP-…
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options seen
+    validations:
+      required: true
+  - type: textarea
+    id: recommendation
+    attributes:
+      label: Recommended option and why
+    validations:
+      required: true
