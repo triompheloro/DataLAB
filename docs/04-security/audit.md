@@ -42,7 +42,7 @@ duration, not by its SQL.
 | Code | `code.kernel_started`, `code.kernel_stopped`, `code.executed` (per cell run: notebook, cell id, duration; not the source), `code.job_started`, `code.job_ended`, `environment.built` |
 | Machine learning | `model.registered`, `model.stage_changed`, `model.deleted`, `model.downloaded`, `prediction.batch_run` |
 | Jobs | `schedule.created`, `schedule.changed`, `schedule.deleted`, `schedule.suspended`, `job.run`, `job.failed` |
-| Platform | `settings.changed` (name of the setting, not secret values), `auth_settings.changed`, `egress.allow_list_changed`, `key.rotated`, `audit.exported`, `audit.retention_applied`, `audit.verified`, `backup.completed`, `restore.completed`, `upgrade.completed`, `operator.admin_reset` |
+| Platform | `settings.changed` (name of the setting, not secret values), `auth_settings.changed`, `egress.allow_list_changed`, `key.rotated`, `audit.exported`, `audit.retention_applied`, `audit.verified`, `audit.reanchored`, `backup.completed`, `restore.completed`, `upgrade.completed`, `operator.admin_reset` |
 | Privacy | `privacy.export_requested`, `privacy.deletion_requested`, `privacy.deletion_completed` |
 
 Denied attempts are recorded for every action in the catalogue. Read access to documents
@@ -82,8 +82,19 @@ flowchart LR
   the entry at the anchor's sequence number still has the anchor's hash and that the chain links
   from there to the last entry. If not, it records nothing, logs at level error, and records
   `audit.verified` with outcome `error`; later checkpoints keep refusing until the operator acts.
-  A missing anchor while the database holds checkpoints is refused the same way. The anchor is
-  written only after the checkpoint's transaction has committed, and never moves back.
+  A missing, unreadable or unauthentic anchor while the database holds checkpoints is refused the
+  same way. The anchor is written only after the checkpoint's transaction has committed, never
+  moves back, and its writers are serialised by a lock file next to it.
+- **Re-anchoring.** After investigating, the operator runs `datalab doctor --re-anchor`: it
+  verifies, records `audit.reanchored` with what the verification found (entry count, checkpoint
+  count, first broken sequence number), checkpoints the current last entry and rewrites the
+  anchor. Checkpoints then resume. The `audit.reanchored` entry, covered from then on by the
+  chain and the new anchor, is the lasting record of the break; verification still reports it
+  wherever the database keeps a checkpoint that disagrees. Re-anchoring accepts the state, it
+  does not hide that something happened.
+- **A refused checkpoint never blocks a key rotation:** `key.rotated` is recorded and the rotation
+  succeeds, with a warning, so that someone who broke the chain cannot stop the rotation that
+  answers the incident.
 - Entries written since the last checkpoint are protected by the chain alone until the next one.
 - Values are hashed in the form PostgreSQL returns them (addresses compressed and lower case,
   without a zone, which is refused; UUIDs, no negative zero), so verification recomputes the same bytes. A writer holds the chain's

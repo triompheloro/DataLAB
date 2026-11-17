@@ -23,6 +23,8 @@ wait into an error).
 """
 
 import asyncio
+import contextlib
+import fcntl
 import hashlib
 import hmac
 import ipaddress
@@ -31,8 +33,9 @@ import math
 import os
 import re
 import stat
+import tempfile
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -63,6 +66,7 @@ MAX_NUMBER: Final = 2**53
 MAX_LIST: Final = 50
 KEY_BYTES: Final = 32
 ANCHOR_FILE: Final = "checkpoint.json"
+LOCK_FILE: Final = ".checkpoint.lock"
 CANONICAL_FIELDS: Final = (
     "seq",
     "time",
@@ -291,6 +295,28 @@ class Anchor:
         self.path = folder / ANCHOR_FILE
 
     def write(self, mark: Mark) -> None:
+        """Replace the anchor with `mark`, atomically, under the anchor's lock."""
+        with self._locked():
+            self._replace(mark)
+
+    def advance(self, mark: Mark) -> None:
+        """Write `mark` unless the anchor already names a later checkpoint. Writers in other
+        processes (the API's replicas, the operator's commands) are serialised by a lock file."""
+        with self._locked():
+            newest = self._read()
+            if newest is None or newest.seq <= mark.seq:
+                self._replace(mark)
+
+    @contextlib.contextmanager
+    def _locked(self) -> Iterator[None]:
+        descriptor = os.open(self.path.with_name(LOCK_FILE), os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(descriptor)  # closing releases the lock
+
+    def _replace(self, mark: Mark) -> None:
         content = json.dumps(
             {
                 "seq": mark.seq,
@@ -300,21 +326,27 @@ class Anchor:
                 "mac": mark.mac.hex(),
             }
         ).encode()
-        temporary = self.path.with_name(f".{ANCHOR_FILE}.tmp")
-        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(descriptor, "wb") as file:
-            file.write(content)
-            file.flush()
-            os.fsync(file.fileno())
-        os.replace(temporary, self.path)
-
-    def advance(self, mark: Mark) -> None:
-        """Write `mark` unless the anchor already names a later checkpoint."""
-        newest = self.read()
-        if newest is None or newest.seq <= mark.seq:
-            self.write(mark)
+        descriptor, temporary = tempfile.mkstemp(dir=self.path.parent, prefix=f".{ANCHOR_FILE}.")
+        try:
+            with os.fdopen(descriptor, "wb") as file:
+                file.write(content)
+                file.flush()
+                os.fsync(file.fileno())
+            os.replace(temporary, self.path)
+        except BaseException:
+            Path(temporary).unlink(missing_ok=True)
+            raise
+        folder = os.open(self.path.parent, os.O_RDONLY)
+        try:
+            os.fsync(folder)  # the rename itself survives a crash
+        finally:
+            os.close(folder)
 
     def read(self) -> Mark | None:
+        with self._locked():
+            return self._read()
+
+    def _read(self) -> Mark | None:
         try:
             content = json.loads(self.path.read_bytes())
             return Mark(
@@ -385,9 +417,25 @@ async def checkpoint(
     once the transaction has committed (`Anchor.advance`), never before."""
     await _lock(connection)
     await _check_since_anchor(connection, key, anchor.read())
+    return await _mark(connection, key, clock)
+
+
+async def _mark(
+    connection: AsyncConnection, key: CheckpointKey, clock: Clock | None
+) -> Mark | None:
     seq, hash_value = await _last(connection)
     if seq == 0:
         return None
+    return await _mark_entry(connection, key, seq, hash_value, clock)
+
+
+async def _mark_entry(
+    connection: AsyncConnection,
+    key: CheckpointKey,
+    seq: int,
+    hash_value: bytes,
+    clock: Clock | None,
+) -> Mark:
     time = _now(clock)
     mark = Mark(seq, hash_value, time, key.id, key.mac(seq, hash_value, time))
     await connection.execute(
@@ -413,6 +461,38 @@ async def checkpointed(database: Database, key: CheckpointKey, anchor: Anchor, a
         return 0
     anchor.advance(mark)
     return mark.seq
+
+
+async def reanchor(
+    database: Database, key: CheckpointKey, anchor: Anchor, actor: Actor
+) -> Verification:
+    """After the operator has investigated a refused checkpoint: verify, record
+    `audit.reanchored` with what the verification found, and checkpoint the current head without
+    the check since the anchor, then rewrite the anchor (audit.md, "Tamper evidence"). The record
+    of the break is that entry, covered from then on by the chain and the new anchor."""
+    async with database.transaction() as connection:
+        await _lock(connection)
+        result = await verify(connection, key, anchor)
+        details: dict[str, object] = {
+            "entry_count": result.checked,
+            "checkpoint_count": result.checkpoints,
+        }
+        if result.first_broken_seq is not None:
+            details["first_broken_seq"] = result.first_broken_seq
+        seq = await record(
+            connection,
+            Entry(
+                event="audit.reanchored",
+                actor=actor,
+                auth=Auth.service(),
+                outcome="success",
+                details=details,
+            ),
+        )
+        _, hash_value = await _last(connection)
+        mark = await _mark_entry(connection, key, seq, hash_value, None)
+    anchor.write(mark)
+    return result
 
 
 # --- Verification ------------------------------------------------------------------------
@@ -462,7 +542,11 @@ async def verify(connection: AsyncConnection, key: CheckpointKey, anchor: Anchor
     ).all()
     marks = [Mark(r.seq, bytes(r.hash), r.time, r.key_id, bytes(r.mac)) for r in rows]
     count = len(marks)
-    wanted, refused = _expected_hashes(marks, anchor.read(), {key.id: key})
+    try:
+        outside = anchor.read()
+    except AuditError as error:
+        return Verification(False, 0, count, None, str(error))
+    wanted, refused = _expected_hashes(marks, outside, {key.id: key})
     if refused is not None:
         return refused
     previous, expected = GENESIS, 1

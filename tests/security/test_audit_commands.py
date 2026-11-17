@@ -147,6 +147,9 @@ def test_doctor_verifies_the_audit_log_of_an_installation(stack: Stack) -> None:
     assert stack.tool("rotate-key", "master", "--confirm", check=False).returncode == 0
     checked = stack.tool("doctor", "--verify-audit", check=False)
     assert "Audit log: intact" in checked.stdout, checked.stdout + checked.stderr
+    reanchored = stack.tool("doctor", "--re-anchor", "--verify-audit", check=False)
+    assert "re-anchored at its last entry; it was intact" in reanchored.stdout, reanchored.stdout
+    assert "Audit log: intact" in reanchored.stdout, reanchored.stdout
     listing = stack.compose(
         "exec",
         "-T",
@@ -172,7 +175,11 @@ def test_doctor_verifies_the_audit_log_of_an_installation(stack: Stack) -> None:
     recorded = json.loads(listing)
     steps = [details["step"] for event, details in recorded if event == "key.rotated"]
     assert steps[-2:] == ["rewrapped", "confirmed"]
-    assert recorded[-1][0] == "audit.verified"
+    assert [event for event, _ in recorded[-3:]] == [
+        "audit.verified",
+        "audit.reanchored",
+        "audit.verified",
+    ]
 
 
 def test_a_checkpoint_after_tampering_is_refused(
@@ -192,5 +199,13 @@ def test_a_checkpoint_after_tampering_is_refused(
     asyncio.run(tamper())
     capsys.readouterr()
     assert cli.main(["audit", "checkpoint"]) == 1
-    assert "Audit checkpoint refused" in capsys.readouterr().out
+    assert "Audit checkpoint refused" in capsys.readouterr().err
     assert events(postgres, configured)[-1][:2] == ("audit.verified", "error")
+    # A rotation is still recorded and still succeeds: breaking the chain blocks no rotation.
+    assert cli.main(["audit", "rotated", "master", "c" * 32, "confirmed"]) == 0
+    assert "Audit checkpoint refused" in capsys.readouterr().err
+    assert [event for event, _, _ in events(postgres, configured)].count("key.rotated") == 2
+    # After the investigation, the operator re-anchors, and checkpoints resume.
+    assert cli.main(["audit", "reanchor"]) == 0
+    assert "re-anchored at its last entry; it was NOT INTACT" in capsys.readouterr().out
+    assert cli.main(["audit", "checkpoint"]) == 0

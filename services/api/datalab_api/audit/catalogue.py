@@ -144,7 +144,9 @@ EVENTS: Final[dict[str, frozenset[str]]] = {
     **_events("audit.exported", fields=frozenset({"entry_count", "format"})),
     **_events("audit.retention_applied", fields=frozenset({"first_seq", "last_seq"})),
     **_events(
-        "audit.verified", fields=frozenset({"entry_count", "checkpoint_count", "first_broken_seq"})
+        "audit.verified",
+        "audit.reanchored",
+        fields=frozenset({"entry_count", "checkpoint_count", "first_broken_seq"}),
     ),
     **_events(
         "backup.completed", "restore.completed", "upgrade.completed", fields=frozenset({"version"})

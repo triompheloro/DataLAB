@@ -3,9 +3,13 @@
 
 - `python -m datalab_api.audit verify` recomputes the chain and checks the checkpoints, records
   `audit.verified`, and exits 1 when the log is not intact (`datalab doctor --verify-audit`);
-- `python -m datalab_api.audit checkpoint` records a checkpoint of the last entry;
+- `python -m datalab_api.audit checkpoint` records a checkpoint of the last entry, and exits 1
+  when it is refused because the log changed since the anchor;
+- `python -m datalab_api.audit reanchor`, after the operator has investigated a refusal, records
+  `audit.reanchored` and checkpoints the current head (`datalab doctor --re-anchor`);
 - `python -m datalab_api.audit rotated <key> <key id> <step>` records `key.rotated` and a
-  checkpoint, as every key rotation does (secrets-and-crypto.md, "Rotation"; audit.md).
+  checkpoint, as every key rotation does (secrets-and-crypto.md, "Rotation"; audit.md); a refused
+  checkpoint is reported but does not fail the rotation.
 """
 
 import asyncio
@@ -21,7 +25,9 @@ from datalab_api.audit import service
 from datalab_api.audit.schemas import Actor, AuditError, Auth, Entry
 from datalab_api.settings import ApiSettings
 
-USAGE: Final = "usage: python -m datalab_api.audit verify|checkpoint|rotated <key> <key id> <step>"
+USAGE: Final = (
+    "usage: python -m datalab_api.audit verify|checkpoint|reanchor|rotated <key> <key id> <step>"
+)
 KEY_FILE: Final = "keys/audit_checkpoint.key"
 KEYS: Final = ("master",)
 STEPS: Final = ("rewrapped", "confirmed")
@@ -64,14 +70,27 @@ async def _run(
     try:
         if action == "verify":
             return await _verify(database, key, anchor)
+        if action == "reanchor":
+            result = await service.reanchor(database, key, anchor, Actor.operator())
+            print(
+                f"Audit log re-anchored at its last entry; it was "
+                f"{'intact' if result.intact else 'NOT INTACT'}"
+                + (f": {result.reason}" if result.reason else "")
+            )
+            return 0
         if rotation is not None:
             async with database.transaction() as connection:
                 await service.record(connection, rotation)
         try:
             seq = await service.checkpointed(database, key, anchor, Actor.operator())
         except service.ChainBrokenError as error:
-            print(f"Audit checkpoint refused: {error}; run datalab doctor --verify-audit")
-            return 1
+            print(
+                f"Audit checkpoint refused: {error}; run datalab doctor --verify-audit",
+                file=sys.stderr,
+            )
+            # A rotation is recorded even so: an attacker who breaks the chain must not block
+            # the key rotation that answers the incident.
+            return 0 if rotation is not None else 1
         print(f"Audit checkpoint at entry {seq}")
         return 0
     finally:
@@ -81,7 +100,9 @@ async def _run(
 def main(argv: list[str]) -> int:
     action = argv[1] if len(argv) > 1 else ""
     rotation = _rotation(argv[2:]) if action == "rotated" else None
-    valid = (action in {"verify", "checkpoint"} and len(argv) == 2) or rotation is not None
+    valid = (action in {"verify", "checkpoint", "reanchor"} and len(argv) == 2) or (
+        rotation is not None
+    )
     if not valid:
         print(USAGE, file=sys.stderr)
         return 2

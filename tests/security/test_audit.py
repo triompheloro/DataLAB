@@ -478,12 +478,15 @@ async def test_a_missing_anchor_is_detected(
     assert "outside the database is missing" in result.reason
 
 
-async def test_an_anchor_that_cannot_be_read_is_an_error(
+async def test_an_anchor_that_cannot_be_read_is_reported(
     migrated: ScratchDatabase, key: service.CheckpointKey, anchor: service.Anchor
 ) -> None:
     anchor.path.write_text("{not json", encoding="utf-8")
+    result = await verify(migrated, key, anchor)
+    assert not result.intact
+    assert "anchor cannot be read" in result.reason
     with pytest.raises(AuditError, match="anchor cannot be read"):
-        await verify(migrated, key, anchor)
+        await service.checkpointed(migrated.runtime(), key, anchor, Actor.system())
 
 
 async def test_an_anchor_that_disagrees_with_the_database_is_detected(
@@ -741,3 +744,91 @@ async def test_stopping_a_task_waits_until_it_has_ended() -> None:
     await asyncio.sleep(0)
     await service.stop(task)
     assert task.cancelled()
+
+
+def test_concurrent_anchor_writers_leave_it_readable_at_the_largest_mark(
+    key: service.CheckpointKey, anchor: service.Anchor
+) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import UTC, datetime
+
+    time = datetime(2026, 11, 17, tzinfo=UTC)
+    marks = [
+        service.Mark(seq, bytes([seq]) * 32, time, key.id, key.mac(seq, bytes([seq]) * 32, time))
+        for seq in range(1, 61)
+    ]
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        list(pool.map(anchor.advance, reversed(marks)))
+    assert anchor.read() == marks[-1]
+    assert sorted(path.name for path in anchor.path.parent.iterdir()) == [
+        ".checkpoint.lock",
+        "checkpoint.json",
+    ]
+
+
+async def test_re_anchoring_records_the_break_and_lets_checkpoints_resume(
+    migrated: ScratchDatabase, key: service.CheckpointKey, anchor: service.Anchor
+) -> None:
+    await write(migrated, 4)
+    await service.checkpointed(migrated.runtime(), key, anchor, Actor.operator())
+    await rewrite_tail(migrated, 3)
+    with pytest.raises(service.ChainBrokenError):
+        await service.checkpointed(migrated.runtime(), key, anchor, Actor.system())
+    found = await service.reanchor(migrated.runtime(), key, anchor, Actor.operator())
+    assert (found.intact, found.first_broken_seq) == (False, 4)
+    async with migrated.runtime().transaction() as connection:
+        reanchored = (
+            await connection.execute(
+                select(tables.audit_event).where(tables.audit_event.c.event == "audit.reanchored")
+            )
+        ).one()
+    assert (reanchored.actor_type, reanchored.outcome) == ("operator", "success")
+    assert reanchored.details["first_broken_seq"] == 4
+    assert anchor.read().seq == reanchored.seq  # type: ignore[union-attr]  # the anchor exists
+    await write(migrated, 1)
+    assert await service.checkpointed(migrated.runtime(), key, anchor, Actor.system()) > 0
+    # The record of the break is the audit.reanchored entry, covered by the chain and the anchor.
+    assert (await verify(migrated, key, anchor)).intact
+
+
+async def test_re_anchoring_replaces_a_lost_or_unreadable_anchor(
+    migrated: ScratchDatabase, key: service.CheckpointKey, anchor: service.Anchor
+) -> None:
+    await write(migrated, 2)
+    await service.checkpointed(migrated.runtime(), key, anchor, Actor.operator())
+    anchor.path.write_text("{torn", encoding="utf-8")
+    found = await service.reanchor(migrated.runtime(), key, anchor, Actor.operator())
+    assert "anchor cannot be read" in found.reason
+    assert (await verify(migrated, key, anchor)).intact
+
+
+async def test_re_anchoring_an_empty_log_writes_no_anchor(
+    migrated: ScratchDatabase, key: service.CheckpointKey, anchor: service.Anchor
+) -> None:
+    found = await service.reanchor(migrated.runtime(), key, anchor, Actor.operator())
+    assert found.intact
+    assert anchor.read() is not None  # the audit.reanchored entry itself is checkpointed
+
+
+def test_a_failed_anchor_write_leaves_the_old_anchor_and_no_temporary_file(
+    key: service.CheckpointKey, anchor: service.Anchor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datetime import UTC, datetime
+
+    time = datetime(2026, 11, 17, tzinfo=UTC)
+    first = service.Mark(1, bytes(32), time, key.id, key.mac(1, bytes(32), time))
+    anchor.write(first)
+
+    def refuse(source: object, target: object) -> None:
+        raise OSError("the disk is full")
+
+    monkeypatch.setattr(os, "replace", refuse)
+    later = service.Mark(2, bytes(32), time, key.id, key.mac(2, bytes(32), time))
+    with pytest.raises(OSError, match="disk is full"):
+        anchor.advance(later)
+    monkeypatch.undo()
+    assert anchor.read() == first
+    assert sorted(path.name for path in anchor.path.parent.iterdir()) == [
+        ".checkpoint.lock",
+        "checkpoint.json",
+    ]

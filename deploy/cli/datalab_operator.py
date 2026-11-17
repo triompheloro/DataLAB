@@ -650,6 +650,18 @@ def report_ranges(values: dict[str, str]) -> bool:
     return bool(public or invalid)
 
 
+def audit_command(context: Context, action: str) -> tuple[int, str]:
+    """Run an audit command in the API image; its exit code and the last line it printed."""
+    result = run(
+        context.compose(
+            "run", "--rm", "--no-deps", "-T", "api", "python", "-m", "datalab_api.audit", action
+        ),
+        context=context,
+    )
+    output = (result.stdout or b"").decode().strip().splitlines()
+    return result.returncode, output[-1] if output else f"Audit log: the {action} could not run"
+
+
 def doctor(arguments: argparse.Namespace, context: Context) -> int:
     if not context.env_file.exists():
         raise OperatorError(f"no configuration at {context.env_file}; run `datalab install` first")
@@ -663,25 +675,14 @@ def doctor(arguments: argparse.Namespace, context: Context) -> int:
     if not problems and not sandbox_runtime():
         print("Warning: the gVisor runtime (runsc) is not installed")
     audit_broken = False
+    if arguments.re_anchor:
+        # After an investigation: records audit.reanchored and re-anchors at the last entry.
+        print(audit_command(context, "reanchor")[1])
     if arguments.verify_audit:
         # Recomputes the chain, checks the checkpoints, and records audit.verified.
-        result = run(
-            context.compose(
-                "run",
-                "--rm",
-                "--no-deps",
-                "-T",
-                "api",
-                "python",
-                "-m",
-                "datalab_api.audit",
-                "verify",
-            ),
-            context=context,
-        )
-        output = (result.stdout or b"").decode().strip().splitlines()
-        print(output[-1] if output else "Audit log: the verification could not run")
-        audit_broken = result.returncode != 0
+        code, line = audit_command(context, "verify")
+        print(line)
+        audit_broken = code != 0
     return 1 if problems or warned or audit_broken else 0
 
 
@@ -903,6 +904,11 @@ def parser() -> argparse.ArgumentParser:
         "--verify-audit",
         action="store_true",
         help="also verify the audit log's chain and checkpoints",
+    )
+    checking.add_argument(
+        "--re-anchor",
+        action="store_true",
+        help="after investigating a refused audit checkpoint: record it and re-anchor the log",
     )
     checking.set_defaults(handler=doctor)
     return main
