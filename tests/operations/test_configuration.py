@@ -34,6 +34,7 @@ tool = operator_tool()
         ({"DL_ALLOWED_CLIENT_RANGES": "10.0.0.0/33"}, "10.0.0.0/33 is not an address range"),
         ({"DL_TRUSTED_PROXIES": "proxy.example"}, "DL_TRUSTED_PROXIES: proxy.example"),
         ({"DL_TLS_MODE": "letsencrypt"}, "DL_TLS_MODE: must be one of"),
+        ({"DL_HOSTNAME": "bad host}"}, "DL_HOSTNAME: must be a host name or an address"),
         ({"DL_TLS_MODE": "auto"}, "DL_ACME_CA: must be one https:// address"),
         (
             {"DL_TLS_MODE": "auto", "DL_ACME_CA": "https://acme.internal/dir\n}"},
@@ -208,3 +209,36 @@ def test_the_gateway_refuses_an_invalid_configuration(
     result = gateway_validates(gateway_secrets, *environment)
     assert result.returncode != 0
     assert message in result.stderr
+
+
+class FakeVolume:
+    """Stands for docker: the volume exists, and the marker check answers `code`."""
+
+    def __init__(self, code: int) -> None:
+        self.code = code
+        self.commands: list[list[str]] = []
+
+    def __call__(self, command: list[str], **options: object) -> subprocess.CompletedProcess[bytes]:
+        self.commands.append(list(command))
+        code = self.code if "test" in command else 0
+        return subprocess.CompletedProcess(command, code, b"", b"")
+
+
+@pytest.mark.parametrize(("code", "message"), [(1, "is incomplete"), (125, "cannot read")])
+def test_secrets_are_never_deleted_when_the_volume_is_incomplete_or_unreadable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, code: int, message: str
+) -> None:
+    docker = FakeVolume(code)
+    monkeypatch.setattr(tool, "run", docker)
+    context = tool.Context(env_file=tmp_path / "datalab.env", project="datalab-x")
+    with pytest.raises(tool.OperatorError, match=message):
+        tool.store_secrets(context, {"DL_HOSTNAME": "localhost"}, None)
+    assert not any("rm" in command or "create" in command for command in docker.commands)
+
+
+def test_complete_secrets_are_kept(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    docker = FakeVolume(0)
+    monkeypatch.setattr(tool, "run", docker)
+    context = tool.Context(env_file=tmp_path / "datalab.env", project="datalab-x")
+    tool.store_secrets(context, {"DL_HOSTNAME": "localhost"}, None)
+    assert not any("create" in command for command in docker.commands)

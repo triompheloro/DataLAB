@@ -172,6 +172,9 @@ def check_configuration(values: dict[str, str]) -> None:
     proxies = [item for item in re.split(r"[,\s]+", values.get("DL_TRUSTED_PROXIES", "")) if item]
     _, invalid_proxies = public_ranges(proxies)
     problems = [f"DL_ALLOWED_CLIENT_RANGES: {item} is not an address range" for item in invalid]
+    hostname = values.get("DL_HOSTNAME", "")
+    if not (HOSTNAME.fullmatch(hostname) or _is_address(hostname)):
+        problems.append("DL_HOSTNAME: must be a host name or an address")
     problems += [f"DL_TRUSTED_PROXIES: {item} is not an address range" for item in invalid_proxies]
     mode = values.get("DL_TLS_MODE", "self-signed")
     if mode not in TLS_MODES:
@@ -431,26 +434,37 @@ def volume_exists(context: Context) -> bool:
 
 
 def secrets_complete(context: Context) -> bool:
-    """The secrets volume exists and a previous installation finished writing it."""
-    return (
-        volume_exists(context)
-        and run(
-            [
-                "docker",
-                "run",
-                "--rm",
-                "--network",
-                "none",
-                "--entrypoint",
-                "test",
-                "-v",
-                f"{context.secrets_volume}:/run/secrets/datalab:ro",
-                "datalab/api:dev",
-                "-f",
-                f"/run/secrets/datalab/{INSTALLED_MARKER}",
-            ]
-        ).returncode
-        == 0
+    """True when a previous installation finished writing the secrets volume, False when there
+    is no volume. Anything else, an incomplete volume or a check that could not run, stops the
+    installation: secrets are never deleted or replaced by the tool."""
+    if not volume_exists(context):
+        return False
+    found = run(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--entrypoint",
+            "test",
+            "-v",
+            f"{context.secrets_volume}:/run/secrets/datalab:ro",
+            "datalab/api:dev",
+            "-f",
+            f"/run/secrets/datalab/{INSTALLED_MARKER}",
+        ]
+    )
+    if found.returncode == 0:
+        return True
+    if found.returncode == 1:
+        raise OperatorError(
+            f"the secrets volume {context.secrets_volume} is incomplete (an earlier install was "
+            "interrupted). If no installation uses it, remove it with "
+            f"`docker volume rm {context.secrets_volume}` and run install again"
+        )
+    raise OperatorError(
+        f"cannot read the secrets volume {context.secrets_volume}; nothing was changed"
     )
 
 
@@ -464,9 +478,6 @@ def store_secrets(
     if secrets_complete(context):
         print("Secrets: kept from the existing installation.")
         return
-    if volume_exists(context):
-        # Left by an interrupted install: it is incomplete, so it is made again.
-        checked(["docker", "volume", "rm", context.secrets_volume])
     checked(
         [
             "docker",
