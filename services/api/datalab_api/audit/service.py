@@ -9,9 +9,10 @@
   verification recomputes the same bytes. Writers take a transaction-level advisory lock, so the
   sequence has no duplicate and no gap even with concurrent writers.
 - `checkpoint(connection, key, anchor)` records the last sequence number and hash, authenticated
-  with HMAC-SHA-256 and the audit checkpoint key of the secrets volume, in the database and in
-  the anchor: a file outside the database, which someone with only database access cannot
-  change.
+  with HMAC-SHA-256 and the audit checkpoint key of the secrets volume, after checking the chain
+  since the anchor: a copy of the latest checkpoint in a file outside the database, which someone
+  with only database access cannot change. `checkpointed(database, ...)` commits the checkpoint,
+  then advances the anchor.
 - `verify(connection, key, anchor)` recomputes the chain, checks the checkpoints and the anchor,
   and names the first broken sequence number.
 
@@ -22,7 +23,6 @@ wait into an error).
 """
 
 import asyncio
-import contextlib
 import hashlib
 import hmac
 import ipaddress
@@ -131,9 +131,12 @@ def _address(value: str | None) -> str | None:
     if value is None:
         return None
     try:
-        return str(ipaddress.ip_address(value))
+        address = ipaddress.ip_address(value)
     except ValueError:
         raise AuditError("a source address is an IP address") from None
+    if isinstance(address, ipaddress.IPv6Address) and address.scope_id is not None:
+        raise AuditError("a source address has no zone")  # inet would drop it
+    return str(address)
 
 
 def _check(entry: Entry) -> dict[str, object]:
@@ -305,6 +308,12 @@ class Anchor:
             os.fsync(file.fileno())
         os.replace(temporary, self.path)
 
+    def advance(self, mark: Mark) -> None:
+        """Write `mark` unless the anchor already names a later checkpoint."""
+        newest = self.read()
+        if newest is None or newest.seq <= mark.seq:
+            self.write(mark)
+
     def read(self) -> Mark | None:
         try:
             content = json.loads(self.path.read_bytes())
@@ -321,14 +330,64 @@ class Anchor:
             raise AuditError("the audit anchor cannot be read") from None
 
 
+class ChainBrokenError(AuditError):
+    """The chain does not hold since the anchor: a checkpoint would vouch for a changed log."""
+
+    def __init__(self, seq: int, reason: str) -> None:
+        super().__init__(reason)
+        self.seq = seq
+
+
+async def _broken_since(connection: AsyncConnection, start: Mark | None) -> int | None:
+    """The first entry after `start` (the anchor) that breaks the chain, or None."""
+    seq, previous = (start.seq, start.hash) if start else (0, GENESIS)
+    if start is not None:
+        found = (
+            await connection.execute(
+                select(audit_event.c.hash).where(audit_event.c.seq == start.seq)
+            )
+        ).first()
+        if found is None or bytes(found[0]) != start.hash:
+            return start.seq
+    result = await connection.stream(
+        select(audit_event).where(audit_event.c.seq > seq).order_by(audit_event.c.seq)
+    )
+    async for found in result:
+        row = dict(found._mapping)
+        if row["seq"] != seq + 1:
+            return seq + 1
+        if bytes(row["prev_hash"]) != previous or bytes(row["hash"]) != chain_hash(previous, row):
+            return int(row["seq"])
+        seq, previous = row["seq"], bytes(row["hash"])
+    return None
+
+
+async def _check_since_anchor(
+    connection: AsyncConnection, key: CheckpointKey, newest: Mark | None
+) -> None:
+    if newest is None:
+        marked = (await connection.execute(select(audit_checkpoint.c.seq).limit(1))).first()
+        if marked is not None:
+            raise ChainBrokenError(marked[0], "the checkpoint copy outside the database is missing")
+    elif not _authentic(newest, {key.id: key}):
+        raise ChainBrokenError(newest.seq, f"the checkpoint at {newest.seq} is not authentic")
+    broken = await _broken_since(connection, newest)
+    if broken is not None:
+        raise ChainBrokenError(broken, f"the chain is broken at entry {broken}")
+
+
 async def checkpoint(
     connection: AsyncConnection, key: CheckpointKey, anchor: Anchor, *, clock: Clock | None = None
-) -> int:
-    """Record the last entry's sequence number and hash; return that number (0: no entry)."""
+) -> Mark | None:
+    """Record a checkpoint of the last entry in the caller's transaction and return it (None: no
+    entry). It first checks the chain from the anchor to the last entry, and raises ChainBrokenError
+    rather than vouch for a log changed since. The caller writes the returned mark to the anchor
+    once the transaction has committed (`Anchor.advance`), never before."""
     await _lock(connection)
+    await _check_since_anchor(connection, key, anchor.read())
     seq, hash_value = await _last(connection)
     if seq == 0:
-        return 0
+        return None
     time = _now(clock)
     mark = Mark(seq, hash_value, time, key.id, key.mac(seq, hash_value, time))
     await connection.execute(
@@ -336,10 +395,24 @@ async def checkpoint(
         .values(seq=seq, hash=hash_value, time=time, key_id=key.id, mac=mark.mac)
         .on_conflict_do_nothing(index_elements=["seq"])
     )
-    newest = anchor.read()
-    if newest is None or newest.seq <= seq:
-        anchor.write(mark)
-    return seq
+    return mark
+
+
+async def checkpointed(database: Database, key: CheckpointKey, anchor: Anchor, actor: Actor) -> int:
+    """Record a checkpoint in a transaction of its own, then advance the anchor once it has
+    committed; return the checkpoint's sequence number (0: no entry). When the chain is broken
+    since the anchor, record `audit.verified` with outcome `error` and raise ChainBrokenError."""
+    try:
+        async with database.transaction() as connection:
+            mark = await checkpoint(connection, key, anchor)
+    except ChainBrokenError:
+        async with database.transaction() as connection:
+            await verify_and_record(connection, key, anchor, actor, Auth.service())
+        raise
+    if mark is None:
+        return 0
+    anchor.advance(mark)
+    return mark.seq
 
 
 # --- Verification ------------------------------------------------------------------------
@@ -455,9 +528,14 @@ async def daily_checkpoints(
     the next interval; the task ends only when it is cancelled."""
     while True:
         try:
-            async with database.transaction() as connection:
-                seq = await checkpoint(connection, key, anchor)
+            seq = await checkpointed(database, key, anchor, Actor.system())
             log.info("audit.checkpointed", "Audit checkpoint recorded", seq=seq)
+        except ChainBrokenError as error:
+            log.error(
+                "audit.checkpoint_refused",
+                "Audit checkpoint refused: the log changed since the last one",
+                first_broken_seq=error.seq,
+            )
         except Exception as error:  # the next interval tries again
             log.error("audit.checkpoint_failed", "Audit checkpoint not recorded", error=error)
         await sleep(interval)
@@ -466,5 +544,9 @@ async def daily_checkpoints(
 async def stop(task: asyncio.Task[None]) -> None:
     """Cancel a background task and wait until it has ended."""
     task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
+    try:
         await task
+    except asyncio.CancelledError:
+        current = asyncio.current_task()
+        if current is not None and current.cancelling():
+            raise  # the caller itself is being cancelled

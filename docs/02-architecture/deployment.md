@@ -173,7 +173,12 @@ needed to start.
 3. The `secrets` volume, encrypted with a passphrase given by the operator. Without the data
    encryption key, stored credentials cannot be decrypted.
 
-`datalab restore <source>` rebuilds a server from a backup. Continuous integration runs a backup
+The `audit` volume is not backed up: the anchor names the newest audit checkpoint, which a
+restored database, older than the server it replaces, would never reach.
+
+`datalab restore <source>` rebuilds a server from a backup. It verifies the restored audit chain
+against its latest checkpoint, then rewrites the anchor from that checkpoint and records
+`audit.verified`; a restored log that does not verify stops the restore. Continuous integration runs a backup
 and a restore on every release candidate and compares the result.
 
 Not backed up: Valkey, the result cache, exports, sandbox scratch space.

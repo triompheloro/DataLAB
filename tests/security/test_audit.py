@@ -13,6 +13,7 @@ import pytest
 from datalab_api.audit import service
 from datalab_api.audit.schemas import Actor, AuditError, Auth, Entry
 from datalab_api.db import migrate, tables
+from datalab_common.testing import capture_logs
 from datalab_common.testing_postgres import ScratchDatabase
 from sqlalchemy import delete, insert, select, text, update
 from sqlalchemy.exc import ProgrammingError
@@ -217,8 +218,7 @@ async def test_removing_the_latest_entries_is_detected_against_the_last_checkpoi
     migrated: ScratchDatabase, key: service.CheckpointKey, anchor: service.Anchor
 ) -> None:
     await write(migrated, 4)
-    async with migrated.runtime().transaction() as connection:
-        assert await service.checkpoint(connection, key, anchor) == 4
+    assert await service.checkpointed(migrated.runtime(), key, anchor, Actor.operator()) == 4
     async with migrated.transaction() as connection:
         await connection.execute(delete(tables.audit_event).where(tables.audit_event.c.seq >= 3))
     result = await verify(migrated, key, anchor)
@@ -234,8 +234,8 @@ async def test_a_forged_checkpoint_is_detected(
     other_path = tmp_path / "other.key"
     other_path.write_bytes(os.urandom(32))
     other_path.chmod(0o400)
-    async with migrated.runtime().transaction() as connection:
-        await service.checkpoint(connection, service.CheckpointKey.load(other_path), anchor)
+    other = service.CheckpointKey.load(other_path)
+    await service.checkpointed(migrated.runtime(), other, anchor, Actor.operator())
     result = await verify(migrated, key, anchor)
     assert not result.intact
     assert "checkpoint" in result.reason
@@ -245,8 +245,7 @@ async def test_an_intact_log_verifies_and_the_verification_is_recorded(
     migrated: ScratchDatabase, key: service.CheckpointKey, anchor: service.Anchor
 ) -> None:
     await write(migrated, 3)
-    async with migrated.runtime().transaction() as connection:
-        await service.checkpoint(connection, key, anchor)
+    await service.checkpointed(migrated.runtime(), key, anchor, Actor.operator())
     async with migrated.runtime().transaction() as connection:
         result = await service.verify_and_record(
             connection, key, anchor, Actor.operator(), Auth.service()
@@ -400,7 +399,9 @@ async def test_a_failed_checkpoint_is_retried_at_the_next_interval(
     real = service.checkpoint
     calls: list[int] = []
 
-    async def flaky(connection: object, used: service.CheckpointKey, place: service.Anchor) -> int:
+    async def flaky(
+        connection: object, used: service.CheckpointKey, place: service.Anchor
+    ) -> service.Mark | None:
         calls.append(1)
         if len(calls) == 1:
             raise RuntimeError("the database went away")
@@ -423,8 +424,9 @@ async def test_a_failed_checkpoint_is_retried_at_the_next_interval(
 async def test_a_checkpoint_of_an_empty_log_records_nothing(
     migrated: ScratchDatabase, key: service.CheckpointKey, anchor: service.Anchor
 ) -> None:
+    assert await service.checkpointed(migrated.runtime(), key, anchor, Actor.operator()) == 0
+    assert not anchor.path.exists()
     async with migrated.runtime().transaction() as connection:
-        assert await service.checkpoint(connection, key, anchor) == 0
         assert (await connection.execute(select(tables.audit_checkpoint))).all() == []
 
 
@@ -454,8 +456,7 @@ async def test_removing_the_newest_entries_with_their_checkpoints_is_detected(
 ) -> None:
     for _ in range(4):
         await write(migrated, 1)
-        async with migrated.runtime().transaction() as connection:
-            await service.checkpoint(connection, key, anchor)
+        await service.checkpointed(migrated.runtime(), key, anchor, Actor.operator())
     async with migrated.transaction() as connection:
         await connection.execute(delete(tables.audit_event).where(tables.audit_event.c.seq >= 3))
         await connection.execute(
@@ -470,8 +471,7 @@ async def test_a_missing_anchor_is_detected(
     migrated: ScratchDatabase, key: service.CheckpointKey, anchor: service.Anchor
 ) -> None:
     await write(migrated, 1)
-    async with migrated.runtime().transaction() as connection:
-        await service.checkpoint(connection, key, anchor)
+    await service.checkpointed(migrated.runtime(), key, anchor, Actor.operator())
     anchor.path.unlink()
     result = await verify(migrated, key, anchor)
     assert not result.intact
@@ -490,8 +490,7 @@ async def test_an_anchor_that_disagrees_with_the_database_is_detected(
     migrated: ScratchDatabase, key: service.CheckpointKey, anchor: service.Anchor, tmp_path: Path
 ) -> None:
     await write(migrated, 2)
-    async with migrated.runtime().transaction() as connection:
-        await service.checkpoint(connection, key, anchor)
+    await service.checkpointed(migrated.runtime(), key, anchor, Actor.operator())
     from datetime import UTC, datetime
 
     time = datetime(2026, 11, 17, tzinfo=UTC)
@@ -545,3 +544,200 @@ async def test_a_naive_clock_is_refused(migrated: ScratchDatabase) -> None:
     async with migrated.runtime().transaction() as connection:
         with pytest.raises(AuditError, match="aware"):
             await service.record(connection, entry(), clock=Naive())
+
+
+async def test_a_zoned_address_is_refused(migrated: ScratchDatabase) -> None:
+    # inet drops the zone, so the stored value would no longer match the hash.
+    async with migrated.runtime().transaction() as connection:
+        with pytest.raises(AuditError, match="no zone"):
+            await service.record(connection, entry(source_addr="fe80::1%eth0"))
+
+
+async def rewrite_tail(database: ScratchDatabase, start: int) -> None:
+    """As the database owner, change every entry from `start` and rebuild a valid chain: what
+    someone with database access but without the audit key can do."""
+    async with database.transaction() as connection:
+        rows = (
+            await connection.execute(select(tables.audit_event).order_by(tables.audit_event.c.seq))
+        ).all()
+        previous = service.GENESIS
+        for found in rows:
+            row = dict(found._mapping)
+            if row["seq"] >= start:
+                row.update(event="workspace.deleted", prev_hash=previous)
+                row["hash"] = service.chain_hash(previous, row)
+                await connection.execute(
+                    update(tables.audit_event)
+                    .where(tables.audit_event.c.seq == row["seq"])
+                    .values(event=row["event"], prev_hash=previous, hash=row["hash"])
+                )
+            previous = bytes(row["hash"])
+        await connection.execute(delete(tables.audit_checkpoint))
+
+
+async def last_event(database: ScratchDatabase) -> tuple[str, str, object]:
+    async with database.runtime().transaction() as connection:
+        last = (
+            await connection.execute(
+                select(tables.audit_event).order_by(tables.audit_event.c.seq.desc()).limit(1)
+            )
+        ).one()
+    return (last.event, last.outcome, last.details)
+
+
+async def test_a_checkpoint_refuses_to_vouch_for_a_rewritten_tail(
+    migrated: ScratchDatabase, key: service.CheckpointKey, anchor: service.Anchor
+) -> None:
+    await write(migrated, 4)
+    await service.checkpointed(migrated.runtime(), key, anchor, Actor.operator())
+    await rewrite_tail(migrated, 3)
+    with pytest.raises(service.ChainBrokenError) as refused:
+        await service.checkpointed(migrated.runtime(), key, anchor, Actor.system())
+    assert refused.value.seq == 4
+    assert anchor.read().seq == 4  # type: ignore[union-attr]  # the anchor exists
+    event, outcome, details = await last_event(migrated)
+    assert (event, outcome) == ("audit.verified", "error")
+    assert details["first_broken_seq"] == 4  # type: ignore[index]  # details is a dict
+    # Later checkpoints keep refusing: the rewrite is never laundered.
+    await write(migrated, 2)
+    with pytest.raises(service.ChainBrokenError):
+        await service.checkpointed(migrated.runtime(), key, anchor, Actor.system())
+    assert not (await verify(migrated, key, anchor)).intact
+
+
+async def test_a_checkpoint_refuses_when_traffic_refills_a_deleted_tail(
+    migrated: ScratchDatabase, key: service.CheckpointKey, anchor: service.Anchor
+) -> None:
+    await write(migrated, 4)
+    await service.checkpointed(migrated.runtime(), key, anchor, Actor.operator())
+    async with migrated.transaction() as connection:
+        await connection.execute(delete(tables.audit_event).where(tables.audit_event.c.seq >= 3))
+        await connection.execute(delete(tables.audit_checkpoint))
+    await write(migrated, 3)  # ordinary entries pass the anchor's sequence number again
+    with pytest.raises(service.ChainBrokenError) as refused:
+        await service.checkpointed(migrated.runtime(), key, anchor, Actor.system())
+    assert refused.value.seq == 4
+
+
+async def test_a_checkpoint_refuses_a_break_after_the_anchor(
+    migrated: ScratchDatabase, key: service.CheckpointKey, anchor: service.Anchor
+) -> None:
+    await write(migrated, 2)
+    await service.checkpointed(migrated.runtime(), key, anchor, Actor.operator())
+    await write(migrated, 3)
+    async with migrated.transaction() as connection:
+        await connection.execute(
+            update(tables.audit_event).where(tables.audit_event.c.seq == 4).values(outcome="error")
+        )
+    with pytest.raises(service.ChainBrokenError) as refused:
+        await service.checkpointed(migrated.runtime(), key, anchor, Actor.system())
+    assert refused.value.seq == 4
+    async with migrated.transaction() as connection:
+        await connection.execute(delete(tables.audit_event).where(tables.audit_event.c.seq == 4))
+    with pytest.raises(service.ChainBrokenError) as refused:
+        await service.checkpointed(migrated.runtime(), key, anchor, Actor.system())
+    assert refused.value.seq == 4
+
+
+async def test_a_checkpoint_refuses_without_a_trusted_anchor(
+    migrated: ScratchDatabase, key: service.CheckpointKey, anchor: service.Anchor, tmp_path: Path
+) -> None:
+    await write(migrated, 2)
+    await service.checkpointed(migrated.runtime(), key, anchor, Actor.operator())
+    anchor.path.unlink()
+    with pytest.raises(service.ChainBrokenError, match="outside the database is missing"):
+        await service.checkpointed(migrated.runtime(), key, anchor, Actor.system())
+    other_path = tmp_path / "other.key"
+    other_path.write_bytes(os.urandom(32))
+    other_path.chmod(0o400)
+    other = service.CheckpointKey.load(other_path)
+    from datetime import UTC, datetime
+
+    time = datetime(2026, 11, 17, tzinfo=UTC)
+    head = bytes(32)
+    anchor.write(service.Mark(2, head, time, other.id, other.mac(2, head, time)))
+    with pytest.raises(service.ChainBrokenError, match="not authentic"):
+        await service.checkpointed(migrated.runtime(), key, anchor, Actor.system())
+
+
+async def test_the_anchor_moves_only_once_the_checkpoint_has_committed(
+    migrated: ScratchDatabase, key: service.CheckpointKey, anchor: service.Anchor
+) -> None:
+    await write(migrated, 1)
+    await service.checkpointed(migrated.runtime(), key, anchor, Actor.operator())
+    with pytest.raises(RuntimeError):
+        async with migrated.runtime().transaction() as connection:
+            await service.record(connection, entry())
+            mark = await service.checkpoint(connection, key, anchor)
+            assert mark is not None
+            raise RuntimeError("the commit fails")
+    assert anchor.read().seq == 1  # type: ignore[union-attr]  # the anchor exists
+    assert (await verify(migrated, key, anchor)).intact
+    await write(migrated, 1)
+    assert await service.checkpointed(migrated.runtime(), key, anchor, Actor.operator()) == 2
+    assert (await verify(migrated, key, anchor)).intact
+
+
+async def test_an_older_mark_does_not_move_the_anchor_back(
+    migrated: ScratchDatabase, key: service.CheckpointKey, anchor: service.Anchor
+) -> None:
+    await write(migrated, 1)
+    await service.checkpointed(migrated.runtime(), key, anchor, Actor.operator())
+    async with migrated.runtime().transaction() as connection:
+        older = await service.checkpoint(connection, key, anchor)
+    await write(migrated, 1)
+    await service.checkpointed(migrated.runtime(), key, anchor, Actor.operator())
+    assert older is not None
+    anchor.advance(older)
+    assert anchor.read().seq == 2  # type: ignore[union-attr]  # the anchor exists
+
+
+async def test_a_refused_daily_checkpoint_is_logged_as_an_error(
+    migrated: ScratchDatabase, key: service.CheckpointKey, anchor: service.Anchor
+) -> None:
+    await write(migrated, 2)
+    await service.checkpointed(migrated.runtime(), key, anchor, Actor.operator())
+    await rewrite_tail(migrated, 2)
+    steps = Steps()
+    with capture_logs("api", "info") as captured:
+        task = asyncio.create_task(
+            service.daily_checkpoints(migrated.runtime(), key, anchor, sleep=steps)
+        )
+        await steps.waited.get()
+        await service.stop(task)
+    refused = [line for line in captured.lines() if line["event"] == "audit.checkpoint_refused"]
+    assert [(line["level"], line["first_broken_seq"]) for line in refused] == [("error", 2)]
+    assert (await last_event(migrated))[:2] == ("audit.verified", "error")
+
+
+async def test_stopping_a_task_does_not_swallow_the_callers_cancellation() -> None:
+    entered = asyncio.Event()
+
+    async def stubborn() -> None:
+        # Ignores its first cancellation, so stop() is still waiting when its own caller is
+        # cancelled; that second cancellation reaches it through the await and ends it.
+        try:
+            entered.set()
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            await asyncio.Event().wait()
+
+    background = asyncio.create_task(stubborn())
+    await entered.wait()
+    waiting = asyncio.create_task(service.stop(background))
+    for _ in range(3):
+        await asyncio.sleep(0)
+    waiting.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await waiting
+    assert background.cancelled()
+
+
+async def test_stopping_a_task_waits_until_it_has_ended() -> None:
+    async def forever() -> None:
+        await asyncio.Event().wait()
+
+    task = asyncio.create_task(forever())
+    await asyncio.sleep(0)
+    await service.stop(task)
+    assert task.cancelled()

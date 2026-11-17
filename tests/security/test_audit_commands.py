@@ -173,3 +173,24 @@ def test_doctor_verifies_the_audit_log_of_an_installation(stack: Stack) -> None:
     steps = [details["step"] for event, details in recorded if event == "key.rotated"]
     assert steps[-2:] == ["rewrapped", "confirmed"]
     assert recorded[-1][0] == "audit.verified"
+
+
+def test_a_checkpoint_after_tampering_is_refused(
+    configured: str, postgres: PostgresServer, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["audit", "rotated", "master", "c" * 32, "rewrapped"]) == 0
+
+    async def tamper() -> None:
+        engine = create_async_engine(postgres.url(configured))
+        try:
+            async with engine.begin() as connection:
+                await connection.execute(text("DELETE FROM audit_checkpoint"))
+                await connection.execute(text("UPDATE audit_event SET hash = prev_hash"))
+        finally:
+            await engine.dispose()
+
+    asyncio.run(tamper())
+    capsys.readouterr()
+    assert cli.main(["audit", "checkpoint"]) == 1
+    assert "Audit checkpoint refused" in capsys.readouterr().out
+    assert events(postgres, configured)[-1][:2] == ("audit.verified", "error")

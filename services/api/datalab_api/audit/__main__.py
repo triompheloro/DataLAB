@@ -41,6 +41,19 @@ def _rotation(arguments: list[str]) -> Entry | None:
     )
 
 
+async def _verify(database: Database, key: service.CheckpointKey, anchor: service.Anchor) -> int:
+    async with database.transaction() as connection:
+        result = await service.verify_and_record(
+            connection, key, anchor, Actor.operator(), Auth.service()
+        )
+    print(
+        f"Audit log: {'intact' if result.intact else 'NOT INTACT'}, "
+        f"{result.checked} entries, {result.checkpoints} checkpoints"
+        + (f"; {result.reason}" if result.reason else "")
+    )
+    return 0 if result.intact else 1
+
+
 async def _run(
     action: str,
     database: Database,
@@ -49,21 +62,18 @@ async def _run(
     rotation: Entry | None,
 ) -> int:
     try:
-        async with database.transaction() as connection:
-            if action == "verify":
-                result = await service.verify_and_record(
-                    connection, key, anchor, Actor.operator(), Auth.service()
-                )
-                print(
-                    f"Audit log: {'intact' if result.intact else 'NOT INTACT'}, "
-                    f"{result.checked} entries, {result.checkpoints} checkpoints"
-                    + (f"; {result.reason}" if result.reason else "")
-                )
-                return 0 if result.intact else 1
-            if rotation is not None:
+        if action == "verify":
+            return await _verify(database, key, anchor)
+        if rotation is not None:
+            async with database.transaction() as connection:
                 await service.record(connection, rotation)
-            print(f"Audit checkpoint at entry {await service.checkpoint(connection, key, anchor)}")
-            return 0
+        try:
+            seq = await service.checkpointed(database, key, anchor, Actor.operator())
+        except service.ChainBrokenError as error:
+            print(f"Audit checkpoint refused: {error}; run datalab doctor --verify-audit")
+            return 1
+        print(f"Audit checkpoint at entry {seq}")
+        return 0
     finally:
         await database.close()
 

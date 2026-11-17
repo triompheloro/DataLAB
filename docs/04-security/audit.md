@@ -78,8 +78,15 @@ flowchart LR
   does not start without a usable key. The latest checkpoint is also kept in the **anchor**, a
   file on a volume only the API service mounts (`DL_AUDIT_ANCHOR_PATH`): removing the newest
   entries together with their checkpoints from the database is still detected against it.
+- **A checkpoint never vouches for a changed log.** Before recording one, the writer checks that
+  the entry at the anchor's sequence number still has the anchor's hash and that the chain links
+  from there to the last entry. If not, it records nothing, logs at level error, and records
+  `audit.verified` with outcome `error`; later checkpoints keep refusing until the operator acts.
+  A missing anchor while the database holds checkpoints is refused the same way. The anchor is
+  written only after the checkpoint's transaction has committed, and never moves back.
+- Entries written since the last checkpoint are protected by the chain alone until the next one.
 - Values are hashed in the form PostgreSQL returns them (addresses compressed and lower case,
-  UUIDs, no negative zero), so verification recomputes the same bytes. A writer holds the chain's
+  without a zone, which is refused; UUIDs, no negative zero), so verification recomputes the same bytes. A writer holds the chain's
   lock until its transaction ends: `record()` comes last before the commit, and a refused action
   is never recorded while a transaction that recorded is open.
 - **Canonical form** hashed for each entry: its fields `seq`, `time` (UTC, microseconds),
@@ -90,6 +97,10 @@ flowchart LR
 - `datalab doctor --verify-audit` and the administration screen recompute the chain and verify the
   checkpoints; the result is itself audited (`audit.verified`). A scheduled verification runs
   weekly and alerts platform administrators on failure.
+- **Backup and restore:** the anchor is not backed up. `datalab restore`, and the automatic
+  restore of `datalab upgrade`, verify the restored chain against its own latest checkpoint, then
+  rewrite the anchor from that checkpoint and record `audit.verified`; a restored log that does
+  not verify stops the restore (deployment.md, "Backup and restore").
 - **Limit:** someone controlling both the database and the secrets volume can rebuild a consistent
   chain. Continuous forwarding to an external collector (below) is the control against that, and
   the health page warns when forwarding is not configured.
