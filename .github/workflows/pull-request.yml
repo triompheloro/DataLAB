@@ -375,7 +375,8 @@ jobs:
       - if: needs.changes.outputs.code == 'true'
         run: |
           baseline=""
-          run=$(gh run list --workflow main.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          # No baseline before the first successful run of main.yml: only the thresholds apply.
+          run=$(gh run list --workflow main.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty' 2>/dev/null || true)
           if [ -n "$run" ] && gh run download "$run" --name coverage-summary --dir target/baseline; then baseline=target/baseline/summary.json; fi
           just coverage $baseline
       - if: needs.changes.outputs.code != 'true'
