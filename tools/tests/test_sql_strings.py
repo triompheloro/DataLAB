@@ -106,6 +106,16 @@ def lines(source: str) -> list[int]:
         ("sql = 'SELECT 1'\nrun = lambda sql: execute(text(sql))", [2]),
         ("execute(select(t).where(column(f\"a = '{v}'\", is_literal=True)))", [1]),
         ("def find(stmt: str):\n    stmt = stmt.limit(1)\n    return execute(stmt)", [3]),
+        (
+            "from sqlalchemy import text as sql_text\nfrom datalab_api.db import tables\n"
+            "stmt = select(tables.user).where(sql_text(BASE + value))\nexecute(stmt)",
+            [3],
+        ),
+        (
+            "from sqlalchemy import literal_column as lc\nfrom datalab_api.db import tables\n"
+            "execute(select(tables.user).where(lc(BASE + value)))",
+            [3],
+        ),
     ],
 )
 def test_sql_built_from_values_is_reported(source: str, reported: list[int]) -> None:
@@ -154,6 +164,12 @@ def test_sql_built_from_values_is_reported(source: str, reported: list[int]) -> 
         ),
         "execute(text('SELECT 1' if flag else 'SELECT 2'))",
         "execute(select(t).where(column('a', is_literal=False) == value))",
+        "def g(conn, stmt: Select[tuple[int]]):\n    conn.execute(stmt)",
+        (
+            "from datalab_api.db import tables\n"
+            "def page(stmt: Select[Any], n: int) -> Select[Any]:\n    return stmt.limit(n)\n"
+            "execute(page(select(tables.user), 10))"
+        ),
     ],
 )
 def test_bound_parameters_and_quoted_identifiers_are_accepted(source: str) -> None:

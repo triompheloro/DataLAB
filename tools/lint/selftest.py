@@ -27,6 +27,7 @@ CASES: list[tuple[str, list[str], list[str]]] = [
             "imports_upward.py:3: module boundary: catalogue cannot depend on jobs",
             "opens_duckdb.py:3: module boundary: only services/query imports duckdb",
             "imports_module.py:3: module boundary: db defines tables and imports no module",
+            "raw_driver.py:3: module boundary: only services/common imports asyncpg",
         ],
     ),
     (
@@ -48,6 +49,7 @@ CASES: list[tuple[str, list[str], list[str]]] = [
             "builds_sql.py:64: SQL built by interpolation",
             "builds_sql.py:68: SQL built by interpolation",
             "builds_sql.py:72: SQL built by interpolation",
+            "builds_sql.py:78: SQL built by interpolation",
         ],
     ),
     (

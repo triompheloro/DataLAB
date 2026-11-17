@@ -70,3 +70,9 @@ def by_keyword(connection, value):
 
 def by_literal_column(table, value):
     return select(table).where(column(f"a = '{value}'", is_literal=True))
+
+
+def by_alias(connection, table, value):
+    from sqlalchemy import text as sql_text
+
+    return connection.execute(select(table).where(sql_text("a = '" + value + "'")))

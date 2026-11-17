@@ -36,6 +36,9 @@ RESERVED = {
     "duckdb": "services/query",
     "docker": "services/launcher",
     "podman": "services/launcher",
+    # Queries go through SQLAlchemy, where the SQL lint can see them; only datalab_common's
+    # database access may use the driver directly.
+    "asyncpg": "services/common",
 }
 SERVICE_PACKAGES = {"datalab_api", "datalab_query", "datalab_worker", "datalab_launcher"}
 

@@ -213,19 +213,24 @@ class Binding:
     annotation: ast.expr | None
 
 
-def _imports(body: list[ast.stmt]) -> dict[str, bool]:
+def _imports(body: list[ast.stmt]) -> tuple[dict[str, bool], dict[str, str]]:
+    """Imported names, each with whether it comes from a statement module, and the original
+    name of each one imported from SQLAlchemy (so `text as sql_text` is still `text`)."""
     found: dict[str, bool] = {}
+    originals: dict[str, str] = {}
     for child in _own_nodes(body):
         if isinstance(child, ast.Import):
             for alias in child.names:
                 name = alias.asname or alias.name.split(".")[0]
                 found[name] = _statement_import(alias.name, "")
         elif isinstance(child, ast.ImportFrom):
+            module = child.module or ""
             for alias in child.names:
-                found[alias.asname or alias.name] = _statement_import(
-                    child.module or "", alias.name
-                )
-    return found
+                name = alias.asname or alias.name
+                found[name] = _statement_import(module, alias.name)
+                if module == "sqlalchemy" or module.startswith("sqlalchemy."):
+                    originals[name] = alias.name
+    return found, originals
 
 
 class Scope:
@@ -237,7 +242,7 @@ class Scope:
         self.parameters: dict[str, ast.expr | None] = {}
         body = [] if isinstance(node, ast.Lambda) else node.body
         # Imported names, each with whether it comes from a statement module.
-        self.imported = _imports(body)
+        self.imported, self.originals = _imports(body)
         self.functions: dict[str, Function] = {
             statement.name: statement for statement in body if isinstance(statement, Function)
         }
@@ -267,6 +272,17 @@ class Scope:
                 return None
             current = current.parent
         return None
+
+    def original(self, name: str) -> str:
+        """The SQLAlchemy name an imported alias stands for, or the name itself."""
+        current: Scope | None = self
+        while current is not None:
+            if name in current.assigned or name in current.parameters:
+                return name
+            if name in current.imported:
+                return current.originals.get(name, name)
+            current = current.parent
+        return name
 
     def statement_import(self, name: str) -> bool:
         """`name` is imported from a statement module and not rebound on the way."""
@@ -313,8 +329,11 @@ def _statement_type(annotation: ast.expr | None) -> bool:
     if isinstance(annotation, ast.BinOp) and isinstance(annotation.op, ast.BitOr):
         named = [side for side in (annotation.left, annotation.right) if not _is_none(side)]
         return bool(named) and all(_statement_type(side) for side in named)
-    if isinstance(annotation, ast.Subscript) and _name(annotation.value) == "Optional":
-        return _statement_type(annotation.slice)
+    if isinstance(annotation, ast.Subscript):
+        if _name(annotation.value) == "Optional":
+            return _statement_type(annotation.slice)
+        # A generic statement type, as strict typing requires: `Select[tuple[int]]`.
+        return _name(annotation.value) in STATEMENT_TYPES
     return False
 
 
@@ -405,9 +424,15 @@ def _sql_argument(call: ast.Call) -> ast.expr | None:
     return None
 
 
-def _literal_column(call: ast.Call) -> bool:
+def _called(call: ast.Call, scope: Scope) -> str:
+    """The called name, through import aliases of SQLAlchemy names."""
+    name = _name(call.func)
+    return scope.original(name) if isinstance(call.func, ast.Name) else name
+
+
+def _literal_column(call: ast.Call, scope: Scope) -> bool:
     """`column(..., is_literal=True)` takes SQL text, like `literal_column`."""
-    return _name(call.func) == "column" and any(
+    return _called(call, scope) == "column" and any(
         keyword.arg == "is_literal"
         and not (isinstance(keyword.value, ast.Constant) and keyword.value.value is False)
         for keyword in call.keywords
@@ -416,8 +441,8 @@ def _literal_column(call: ast.Call) -> bool:
 
 def _unsafe_sink(call: ast.Call, scope: Scope) -> ast.expr | None:
     """The SQL argument of a call that takes SQL, when it is not safe."""
-    name = _name(call.func)
-    takes_text = name in TEXT_SINKS or _literal_column(call)
+    name = _called(call, scope)
+    takes_text = name in TEXT_SINKS or _literal_column(call, scope)
     if not takes_text and name != "execute":
         return None
     argument = _sql_argument(call)
