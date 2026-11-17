@@ -5,10 +5,13 @@ description = "Shared code of the DataLab services"
 license = "AGPL-3.0-or-later"
 requires-python = "==3.14.*"
 dependencies = [
+    "asyncpg>=0.32.0",
     "fastapi>=0.163.1",
     "httpx>=0.28.1",
     "prometheus-client>=0.26.0",
+    "sqlalchemy[asyncio]>=2.1.9",
     "uvicorn>=0.54.0",
+    "valkey>=6.2.0",
 ]
 
 [build-system]

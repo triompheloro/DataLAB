@@ -30,6 +30,17 @@ CASES: list[tuple[str, list[str], list[str]]] = [
         ],
     ),
     (
+        "SQL built from values",
+        [PYTHON, str(LINT / "sql_strings.py"), str(FIXTURES / "sql")],
+        [
+            "builds_sql.py:7: SQL built by interpolation",
+            "builds_sql.py:11: SQL built by interpolation",
+            "builds_sql.py:15: SQL built by interpolation",
+            "builds_sql.py:20: SQL built by interpolation",
+            "builds_sql.py:25: SQL built by interpolation",
+        ],
+    ),
+    (
         "Rust crate boundaries",
         [PYTHON, str(LINT / "rust_boundaries.py"), str(FIXTURES / "rust")],
         ["dl-expr cannot depend on dl-doc", "dl-doc must use the workspace lints"],
