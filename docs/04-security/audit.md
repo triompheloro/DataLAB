@@ -14,12 +14,12 @@ operation and are not evidence.
 | `time` | Server time in UTC, microseconds |
 | `actor_id`, `actor_type` | User id, or `system` / `scheduler` / `operator`; never the email |
 | `on_behalf_of` | Set for view-as, scheduled jobs (owner) and sandbox calls (running user) |
-| `auth` | `session`, `api_token` (with token id), `sandbox_token`, `service` |
+| `auth`, `auth_token_id` | `session`, `api_token` (with the token's id), `sandbox_token`, `service` |
 | `source_addr` | Client address as seen by the gateway |
 | `event` | Name from the catalogue below |
 | `workspace_id`, `object_type`, `object_id` | Target |
 | `outcome` | `success`, `denied`, `error` |
-| `details` | Event-specific, schema per event; identifiers and counts only |
+| `details` | Event-specific: the fields each event allows are listed in the catalogue's code (`datalab_api/audit/catalogue.py`); values are identifiers, counts, durations, booleans and names from a fixed vocabulary only, and the writer refuses anything else |
 | `correlation_id` | Links to service logs and traces |
 | `prev_hash`, `hash` | Chain (below) |
 
@@ -73,8 +73,14 @@ flowchart LR
 - Each entry's hash covers the previous hash and a canonical serialisation of its own fields, so
   changing, removing or inserting an entry breaks every later hash (`FR-WS-052`).
 - Every day, and at every key rotation, a **checkpoint** records the last sequence number and
-  hash, authenticated with the audit checkpoint key held on the secrets volume, outside the
-  database.
+  hash, authenticated with HMAC-SHA-256 and the audit checkpoint key held on the secrets volume,
+  outside the database. The API service records one when it starts and then every 24 hours, and
+  does not start without a usable key.
+- **Canonical form** hashed for each entry: its fields `seq`, `time` (UTC, microseconds),
+  `actor_id`, `actor_type`, `on_behalf_of`, `auth`, `auth_token_id`, `source_addr`, `event`,
+  `workspace_id`, `object_type`, `object_id`, `outcome`, `details`, `correlation_id`, as a JSON
+  array of `[name, value]` pairs, keys sorted, no spaces, ASCII. The first entry's previous hash is
+  32 zero bytes. Writers take a transaction-level advisory lock, so the sequence has no gap.
 - `datalab doctor --verify-audit` and the administration screen recompute the chain and verify the
   checkpoints; the result is itself audited (`audit.verified`). A scheduled verification runs
   weekly and alerts platform administrators on failure.
