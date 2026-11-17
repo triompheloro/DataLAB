@@ -75,9 +75,10 @@ def test_a_migration_folder_without_migrations_has_no_head(
         migrate.head.cache_clear()
 
 
-def test_a_migration_is_never_downgraded() -> None:
+@pytest.mark.parametrize("migration", sorted(path.name for path in VERSIONS.glob("0*.py")))
+def test_a_migration_is_never_downgraded(migration: str) -> None:
     spec = importlib.util.spec_from_file_location(
-        "migration_0001", VERSIONS / "0001_identity_and_access.py"
+        migration.removesuffix(".py"), VERSIONS / migration
     )
     assert spec is not None
     assert spec.loader is not None
@@ -129,3 +130,37 @@ def test_two_processes_migrating_together_apply_each_migration_once(
             await engine.dispose()
 
     assert asyncio.run(versions()) == [migrate.head()]
+
+
+@pytest.mark.req("NFR-SEC-002")
+def test_rewrap_runs_as_the_services_role_with_the_master_keys(
+    configured: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from datalab_common.testing import write_master_key
+
+    assert cli.main(["db", "migrate"]) == 0
+    # The services' role needs its own password and the master keys, which migrate does not.
+    expect = ["db", "rewrap", "--expect", "a" * 32]
+    assert cli.main(["db", "rewrap"]) == 2  # the expected key must be named
+    assert cli.main(expect) == 2
+    assert "database_password" in capsys.readouterr().err
+    (tmp_path / "database_password").write_text("unused-with-trust", encoding="utf-8")
+    assert cli.main(expect) == 2
+    assert "no master key" in capsys.readouterr().err
+    write_master_key(tmp_path)
+    monkeypatch.setenv("DL_DATABASE_USER", "datalab_test_runtime")
+    assert cli.main(expect) == 0
+    # A rotation that expects another current key stops instead of re-wrapping.
+    assert cli.main(["db", "rewrap", "--expect", "b" * 32]) == 3
+    assert "the current master key is not" in capsys.readouterr().err
+    # A data key left under another master key fails the command (it cannot be confirmed).
+
+    async def one_left(connection: object, master_key_id: str) -> int:
+        return 1
+
+    monkeypatch.setattr("datalab_api.db.encryption.count_not_under", one_left)
+    assert cli.main(expect) == 4
+    assert "still under another master key" in capsys.readouterr().err

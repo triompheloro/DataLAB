@@ -21,13 +21,15 @@ from sqlalchemy.exc import IntegrityError, ProgrammingError
 pytestmark = pytest.mark.anyio
 
 ROOT = Path(__file__).resolve().parents[2]
-DESCRIPTION = (
-    ROOT / "services/api/datalab_api/db/migrations/versions/0001_identity_and_access.schema.json"
+# Each migration describes the tables it creates beside it; together they describe the schema.
+DESCRIPTIONS = sorted(
+    (ROOT / "services/api/datalab_api/db/migrations/versions").glob("*.schema.json")
 )
 DATA_MODEL = ROOT / "docs/02-architecture/data-model.md"
 # data-model.md writes PostgreSQL types; information_schema names them by their internal names.
 TYPES = {
     "uuid": "uuid",
+    "int": "int4",
     "text": "text",
     "bool": "bool",
     "timestamptz": "timestamptz",
@@ -93,7 +95,9 @@ async def test_running_migrations_again_changes_nothing(database: Database) -> N
 
 async def test_the_schema_matches_its_description_and_the_data_model(database: Database) -> None:
     await migrate.upgrade(database.engine)
-    described = json.loads(DESCRIPTION.read_text(encoding="utf-8"))
+    described: dict[str, dict[str, str]] = {}
+    for description in DESCRIPTIONS:
+        described.update(json.loads(description.read_text(encoding="utf-8")))
     assert await columns(database) == described
     without_nullability = {
         table: {column: kind.removesuffix(" null") for column, kind in found.items()}

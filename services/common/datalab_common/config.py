@@ -12,6 +12,7 @@ are files of the secrets volume, read with `read_secret()`.
 """
 
 import dataclasses
+import hmac
 import os
 import re
 from collections.abc import Callable, Mapping
@@ -144,9 +145,12 @@ def absolute_path(raw: str) -> Path:
 
 
 class SecretValue:
-    """A secret read from the secrets volume. It prints as a marker; `reveal()` gives the value."""
+    """A secret. It prints, logs and serialises as a marker; `reveal()` gives the value. Two
+    secrets compare in constant time, and a secret cannot be hashed (so it cannot be a dict key
+    or a set member by accident)."""
 
     __slots__ = ("_value",)
+    __hash__ = None  # type: ignore[assignment]  # deliberately not hashable
 
     def __init__(self, value: str) -> None:
         self._value = value
@@ -160,8 +164,33 @@ class SecretValue:
     def __str__(self) -> str:
         return "[redacted]"
 
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, SecretValue):
+            return NotImplemented
+        return hmac.compare_digest(self._value.encode("utf-8"), other._value.encode("utf-8"))
+
     def __reduce__(self) -> tuple[object, ...]:
         raise TypeError("a secret is not serialised")
+
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source: object, handler: object) -> object:
+        """In a Pydantic model, a secret is read from a string (in JSON too) and serialised as
+        the marker. A model taking one sets `hide_input_in_errors=True`, so that a validation
+        error never carries the value."""
+        from pydantic_core import core_schema
+
+        return core_schema.no_info_plain_validator_function(
+            cls._from_input,
+            serialization=core_schema.plain_serializer_function_ser_schema(lambda _: "[redacted]"),
+        )
+
+    @classmethod
+    def _from_input(cls, value: object) -> SecretValue:
+        if isinstance(value, SecretValue):
+            return value
+        if isinstance(value, str):
+            return cls(value)
+        raise ValueError("a secret is text")
 
 
 class SecretError(Exception):

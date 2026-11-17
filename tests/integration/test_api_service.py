@@ -16,6 +16,7 @@ from datalab_api.app import build
 from datalab_api.db import migrate
 from datalab_api.settings import ApiSettings
 from datalab_common import config
+from datalab_common.testing import write_master_key
 from datalab_common.testing_postgres import (
     OWNER_ROLE,
     RUNTIME_ROLE,
@@ -79,6 +80,7 @@ async def test_the_api_process_migrates_starts_and_serves_health_metrics_and_log
     secrets_folder.mkdir()
     for secret in ("database_password", "database_migration_password"):
         (secrets_folder / secret).write_text("unused-with-trust", encoding="utf-8")
+    write_master_key(secrets_folder)
     http_port, metrics_port = free_port(), free_port()
     environment = {
         "PATH": os.environ.get("PATH", ""),
@@ -136,6 +138,7 @@ def test_the_service_migrates_as_the_migration_role_before_serving(
     asyncio.run(postgres.create_database(name))
     for secret in ("database_password", "database_migration_password"):
         (tmp_path / secret).write_text("unused-with-trust", encoding="utf-8")
+    write_master_key(tmp_path)
     served: list[object] = []
 
     async def fake_serve(app: object, loaded: object) -> None:

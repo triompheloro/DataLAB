@@ -19,6 +19,7 @@ Zlib
 CC0-1.0
 0BSD
 BlueOak-1.0.0
+MIT-0
 Unlicense
 # Fonts only (ADR-0018, rule 1).
 OFL-1.1

@@ -1,0 +1,11 @@
+{
+  "encryption_key": {
+    "key_id": "uuid",
+    "version": "int4",
+    "workspace_id": "uuid null",
+    "master_key_id": "text",
+    "wrapped": "bytea",
+    "created_at": "timestamptz",
+    "retired_at": "timestamptz null"
+  }
+}

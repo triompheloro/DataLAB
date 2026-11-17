@@ -15,6 +15,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
     LargeBinary,
     MetaData,
     PrimaryKeyConstraint,
@@ -316,4 +317,28 @@ secret = Table(
     Column("name", Text, nullable=False),
     Column("value_enc", LargeBinary, nullable=False),
     UniqueConstraint("workspace_id", "name", name="uq_secret_workspace_id_name"),
+)
+
+
+# secrets-and-crypto.md, "Key hierarchy": the platform key and each workspace's key, wrapped by
+# the master key. Deleting a workspace deletes its keys, so its secrets become unrecoverable.
+encryption_key = Table(
+    "encryption_key",
+    metadata,
+    Column("key_id", UUID(as_uuid=True), nullable=False),
+    Column("version", Integer, nullable=False),
+    fk("workspace_id", "workspace.id", nullable=True),
+    Column("master_key_id", Text, nullable=False),
+    Column("wrapped", LargeBinary, nullable=False),
+    timestamp("created_at", nullable=False, now=True),
+    timestamp("retired_at"),
+    PrimaryKeyConstraint("key_id", "version"),
+    UniqueConstraint(
+        "workspace_id",
+        "version",
+        postgresql_nulls_not_distinct=True,
+        name="uq_encryption_key_workspace_id_version",
+    ),
+    CheckConstraint("version >= 1", name="version"),
+    CheckConstraint("master_key_id ~ '^[0-9a-f]{32}$'", name="master_key_id"),
 )

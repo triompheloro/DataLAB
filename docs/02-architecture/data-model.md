@@ -33,6 +33,7 @@ erDiagram
     FOLDER ||--o{ PERMISSION : "granted by"
     WORKSPACE ||--o{ WORKSPACE_PERMISSION : sets
     WORKSPACE ||--o{ SECRET : holds
+    WORKSPACE ||--o{ ENCRYPTION_KEY : "encrypted with"
 
     USER {
         uuid id PK
@@ -143,6 +144,15 @@ erDiagram
         text name
         bytea value_enc
     }
+    ENCRYPTION_KEY {
+        uuid key_id PK "one per scope"
+        int version PK
+        uuid workspace_id FK "null for the platform key"
+        text master_key_id "the master key that wraps it"
+        bytea wrapped "the data key, wrapped (secrets-and-crypto.md)"
+        timestamptz created_at
+        timestamptz retired_at "set when a newer version replaces it"
+    }
 ```
 
 Keys and constraints of these tables, beyond the diagram:
@@ -160,6 +170,9 @@ Keys and constraints of these tables, beyond the diagram:
 - A text column listing values in the diagram accepts only those values.
 - The CSRF token is not stored: how it is bound to the session is decided with sign-in (WP-M1-07).
 - Grants on a folder or object are deleted with it when it is purged from the recycle bin.
+- `ENCRYPTION_KEY` holds the platform key and each workspace's key, only wrapped by the master
+  key; a workspace's keys are deleted with it, so its secrets become unrecoverable. There is one
+  row per scope and version.
 - Row-level security policies on the tables that carry `workspace_id` are created with the security
   context (WP-M1-11), which sets the workspaces of the current request.
 

@@ -139,3 +139,12 @@ def issue_certificates(folder: Path, names: list[str]) -> Path:
 def _openssl(*arguments: str | Path) -> None:
     # The system's openssl command with fixed arguments.
     subprocess.run(["openssl", *map(str, arguments)], check=True, capture_output=True)  # noqa: S603, S607
+
+
+def write_master_key(secrets: Path) -> None:
+    """A master key as install writes it: keys/master/<id>.key, readable by its owner only."""
+    folder = secrets / "keys" / "master"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{'a' * 32}.key").write_bytes(bytes(32))
+    (folder / f"{'a' * 32}.key").chmod(0o400)
+    (folder / "current").write_text("a" * 32, encoding="utf-8")
