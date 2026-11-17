@@ -45,7 +45,7 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 
 | ID | Title | Requirements | Depends on | Status |
 |---|---|---|---|---|
-| [WP-M1-01](work-packages/WP-M1-01.md) | Create the repository skeleton and toolchains | `NFR-MNT-001`, `-004` | — | ready |
+| [WP-M1-01](work-packages/WP-M1-01.md) | Create the repository skeleton and toolchains | `NFR-MNT-001`, `-004` | — | in progress |
 | [WP-M1-02](work-packages/WP-M1-02.md) | Set up continuous integration and repository checks | `NFR-MNT-001` (licence check), `-002`, `-004`, `-008`, `NFR-SEC-030` (pin, scan) | M1-01 | ready |
 | [WP-M1-03](work-packages/WP-M1-03.md) | Build the common service library | `NFR-OPS-003`, `-004`, `-005` (correlation identifier), `NFR-REL-007` | M1-02 | ready |
 | [WP-M1-04](work-packages/WP-M1-04.md) | Create the metadata database foundation | `NFR-SEC-008` (parameterised queries) | M1-03 | ready |
