@@ -41,6 +41,14 @@ Every source file starts with the line `SPDX-License-Identifier: AGPL-3.0-or-lat
 A new dependency needs a reason in the pull request and a licence on the allow-list in
 `tools/licence-allow-list.txt`.
 
+## Continuous integration
+
+Every pull request runs the three stages of [ci-cd.md](docs/06-quality/ci-cd.md) from
+`.github/workflows/pull-request.yml`; each job calls a `just` command, so a failure can be
+reproduced locally. The protection of `main` (required checks, squash merge, code-owner review) is
+kept in `.github/rulesets/main.json`. The project owner applies it, after any reviewed change to
+that file, with `tools/ci/apply-ruleset.sh` and `gh` signed in as an administrator.
+
 ## Conduct and security
 
 Contributors follow the [code of conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately as

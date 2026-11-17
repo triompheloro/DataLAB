@@ -1,0 +1,7 @@
+# Secret scanning (ci-cd.md, "Secrets"): gitleaks' default rules. An allowed path needs a reason.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Lock files hold integrity hashes, not credentials"
+paths = ['''(^|/)(uv\.lock|pnpm-lock\.yaml|Cargo\.lock)$''']

@@ -1,0 +1,44 @@
+# Command-line tools installed into .toolchains/bin by tools/setup/install_binaries.py, each pinned
+# to a version and to the SHA-256 of its release file (NFR-SEC-030). `member` is the path of the
+# executable inside the archive; a file without `member` is the executable itself.
+
+[uv]
+version = "0.13.8"
+member = "uv-{arch}-unknown-linux-musl/uv"
+url = "https://github.com/astral-sh/uv/releases/download/{version}/uv-{arch}-unknown-linux-musl.tar.gz"
+sha256.x86_64 = "61fb26dabc4f0cf1d050fc6c67d40e43e4fae2994af21ebc1e050b233bf2b5ed"
+sha256.aarch64 = "0c6f8593fcf1eadfc60e663b685c408267559d7c5d61c689bbb9f3a7e369ba32"
+
+[just]
+version = "1.59.0"
+member = "just"
+url = "https://github.com/casey/just/releases/download/{version}/just-{version}-{arch}-unknown-linux-musl.tar.gz"
+sha256.x86_64 = "409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e"
+sha256.aarch64 = "23871b1702bfd550fb5f901778fd4290ecf2ee034a45a889fbe96d89b188086d"
+
+[osv-scanner]
+version = "2.7.1"
+url = "https://github.com/google/osv-scanner/releases/download/v{version}/osv-scanner_linux_{goarch}"
+sha256.x86_64 = "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
+sha256.aarch64 = "983d22fbad9724514e3fcc6acc83b5fa64c5ffa6b0d9f510028f22c1b223ff81"
+
+[gitleaks]
+version = "8.30.1"
+member = "gitleaks"
+url = "https://github.com/gitleaks/gitleaks/releases/download/v{version}/gitleaks_{version}_linux_{gitleaks_arch}.tar.gz"
+sha256.x86_64 = "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+sha256.aarch64 = "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080"
+
+[cargo-llvm-cov]
+version = "0.9.1"
+member = "cargo-llvm-cov"
+url = "https://github.com/taiki-e/cargo-llvm-cov/releases/download/v{version}/cargo-llvm-cov-{arch}-unknown-linux-musl.tar.gz"
+sha256.x86_64 = "3fca950394a3c49457657c158b1619cec8dfd2647ae5b48746734c0ab969a522"
+sha256.aarch64 = "49c0085628392a8d727c4464d91ec417c613c5015f5197cd16d5c05aa3fb5ad1"
+
+[actionlint]
+version = "1.7.12"
+member = "actionlint"
+url = "https://github.com/rhysd/actionlint/releases/download/v{version}/actionlint_{version}_linux_{goarch}.tar.gz"
+sha256.x86_64 = "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+sha256.aarch64 = "325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6"

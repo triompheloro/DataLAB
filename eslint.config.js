@@ -28,7 +28,12 @@ export default defineConfig([
     },
   },
   {
-    files: ["**/*.{js,ts,tsx}"],
+    // Repository tools run under Node.js.
+    files: ["tools/**/*.{js,mjs}"],
+    languageOptions: { globals: { Buffer: "readonly", console: "readonly", process: "readonly" } },
+  },
+  {
+    files: ["**/*.{js,mjs,ts,tsx}"],
     plugins: { datalab },
     rules: { "datalab/module-boundaries": "error" },
   },

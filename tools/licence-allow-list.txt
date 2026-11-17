@@ -13,9 +13,12 @@ GPL-3.0-or-later
 AGPL-3.0-or-later
 PostgreSQL
 Python-2.0
+PSF-2.0
 Unicode
 Zlib
 CC0-1.0
 0BSD
+BlueOak-1.0.0
+Unlicense
 # Fonts only (ADR-0018, rule 1).
 OFL-1.1

@@ -12,13 +12,13 @@ const NETWORK_AREAS = new Set(["doc", "data"]);
 function place(file) {
   const parts = file.split(path.sep);
   for (let i = parts.length - 1; i >= 0; i -= 1) {
-    if (parts[i] === "apps" && parts[i + 1] === "web" && parts[i + 2] === "src") {
-      const area = parts[i + 3] ?? "";
-      const editor = area === "editors" ? (parts[i + 4] ?? "") : "";
+    if (parts.at(i) === "apps" && parts.at(i + 1) === "web" && parts.at(i + 2) === "src") {
+      const area = parts.at(i + 3) ?? "";
+      const editor = area === "editors" ? (parts.at(i + 4) ?? "") : "";
       return { kind: "web", area, editor };
     }
-    if (parts[i] === "packages" && parts[i + 1]) {
-      return { kind: "package", name: parts[i + 1] };
+    if (parts.at(i) === "packages" && parts.at(i + 1)) {
+      return { kind: "package", name: parts.at(i + 1) };
     }
   }
   return null;

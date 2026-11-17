@@ -4,10 +4,15 @@
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# Node.js and pnpm are installed into the repository by `just setup` (tools/setup/install-node.sh).
-export PATH := justfile_directory() / ".toolchains/node/bin" + ":" + env("PATH")
+# Node.js, pnpm and the pinned command-line tools are installed into .toolchains by `just setup`.
+export PATH := justfile_directory() / ".toolchains/bin" + ":" + justfile_directory() / ".toolchains/node/bin" + ":" + env("PATH")
 
 portable_crates := "-p dl-expr -p dl-sheet -p dl-doc"
+results := "target/test-results"
+coverage_dir := "target/coverage"
+# Branch coverage of Rust is only measured by a nightly compiler; this pinned one is used for the
+# coverage measurement alone (test-strategy.md, "Coverage"). Builds and tests use the stable pin.
+coverage_toolchain := `cat tools/setup/rust-coverage-toolchain`
 
 # List the commands
 default:
@@ -16,9 +21,11 @@ default:
 # Install the pinned toolchains and the dependencies from the lock files
 setup:
     rustup toolchain install
+    rustup toolchain install {{ coverage_toolchain }} --profile minimal --component llvm-tools
     uv python install
     uv sync --all-packages --locked
     tools/setup/install-node.sh
+    python3 tools/setup/install_binaries.py
     pnpm install --frozen-lockfile
     cargo fetch --locked
 
@@ -35,8 +42,8 @@ fmt-check:
     pnpm exec prettier --check .
     cargo fmt --all --check
 
-# Linters, type checkers, module boundaries, SPDX lines, and the negative tests of all of them
-lint: lint-python lint-typescript lint-rust lint-repository lint-selftest
+# Linters, type checkers, module boundaries, translations, specification, and their negative tests
+lint: lint-python lint-typescript lint-rust lint-repository lint-translations spec lint-selftest
 
 lint-python:
     uv run --locked ruff check .
@@ -52,17 +59,80 @@ lint-rust:
     cargo check --locked --target wasm32-unknown-unknown {{ portable_crates }}
     uv run --locked python tools/lint/rust_boundaries.py
 
+# SPDX lines and the pipeline security rules of the workflow files
 lint-repository:
     uv run --locked python tools/lint/spdx_check.py
+    uv run --locked python tools/ci/check_workflows.py
+    actionlint
+
+# English and French translation files define the same keys
+lint-translations:
+    uv run --locked python tools/lint/translations.py
 
 lint-selftest:
     uv run --locked python tools/lint/selftest.py
 
-# Unit tests of the three languages
+# Specification checks: links, identifiers, Mermaid diagrams, decision records
+spec:
+    uv run --locked python tools/spec_check.py
+
+# Unit, property, component and contract tests; results go to target/test-results
 test:
-    uv run --locked pytest
-    pnpm exec vitest run
-    cargo test --workspace --locked
+    uv run --locked python tools/lint/skipped_tests.py
+    mkdir -p {{ results }}
+    uv run --locked pytest --junitxml={{ results }}/python.xml
+    pnpm exec vitest run --reporter=default --reporter=junit --outputFile.junit={{ results }}/typescript.xml
+    cargo test --workspace --locked 2>&1 | tee {{ results }}/rust.txt
+
+# Integration and security suites against containers
+test-integration:
+    mkdir -p {{ results }}
+    uv run --locked python tools/ci/run_suite.py {{ results }}/python-integration.xml tests/integration tests/security
+
+# End-to-end tests, all or one user story (US-001 …)
+test-e2e story="":
+    @if compgen -G "tests/e2e/*.spec.ts" > /dev/null; then pnpm exec playwright test {{ story }}; else echo "No end-to-end test yet: tests/e2e is empty."; fi
+
+# Line and branch coverage of the three languages against test-strategy.md, compared to BASELINE
+coverage baseline="":
+    mkdir -p {{ coverage_dir }}
+    uv run --locked pytest --quiet --cov --cov-report=json:{{ coverage_dir }}/python.json services packages/client-python
+    pnpm exec vitest run --coverage
+    cargo +{{ coverage_toolchain }} llvm-cov --workspace --locked --branch --json --summary-only --output-path {{ coverage_dir }}/rust.json
+    uv run --locked python tools/coverage_check.py {{ coverage_dir }} {{ baseline }}
+
+# Requirement coverage report from the last test runs (requirements-coverage.md); WP also requires
+# the requirements of that work package
+coverage-requirements wp="":
+    uv run --locked python tools/reqcov.py {{ if wp == "" { "" } else { "--work-package " + wp } }}
+
+# Regenerate derived files (OpenAPI, TypeScript client, schema-derived files)
+generate:
+    @echo "Nothing to generate yet: no generator exists."
+
+# Derived files that `just generate` writes; each generator adds its outputs here.
+generated := ""
+
+# Fail when a derived file differs from a fresh generation
+generate-check: generate
+    @if [ -z "{{ generated }}" ]; then echo "No generated file yet."; else git diff --exit-code -- {{ generated }} && test -z "$(git status --porcelain --untracked-files=all -- {{ generated }})"; fi
+
+# Licence check of every dependency against the allow-list
+licences:
+    uv run --locked python tools/licence_check.py
+
+# Known-vulnerability check of the dependencies
+audit-deps:
+    uv run --locked python tools/audit_deps.py
+
+# Secret scan of the history, or of a range such as origin/main..HEAD
+secrets range="":
+    gitleaks git --redact --no-banner --config .gitleaks.toml {{ if range == "" { "" } else { "--log-opts=" + range } }} .
+
+# Linters with security rules (Python, TypeScript); Rust relies on clippy and forbidden unsafe
+static-analysis:
+    uv run --locked ruff check --select S .
+    pnpm exec eslint --config eslint.security.config.js --max-warnings 0 .
 
 # Build the packages
 build:
@@ -75,4 +145,4 @@ dev:
     @echo "Nothing to do yet: no service exists."
 
 # Everything a pull request must pass locally
-check: fmt-check lint test
+check: fmt-check lint test generate-check licences

@@ -1,0 +1,17 @@
+# Licences recorded by a person for dependencies whose licence the check cannot read from their
+# metadata (docs/06-quality/contributing.md). Each record names one exact version and says how the
+# licence was established. Changed only by a reviewed pull request.
+
+[[record]]
+ecosystem = "npm"
+name = "khroma"
+version = "2.1.0"
+licence = "MIT"
+reason = "package.json has no licence field; the package ships the MIT licence text in its licence file"
+
+[[record]]
+ecosystem = "python"
+name = "colorama"
+version = "0.4.6"
+licence = "BSD-3-Clause"
+reason = "Installed only on Windows, so its metadata is absent on Linux; PyPI metadata and LICENSE.txt are BSD-3-Clause"

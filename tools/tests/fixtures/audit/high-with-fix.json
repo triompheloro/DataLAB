@@ -1,0 +1,32 @@
+{
+  "results": [
+    {
+      "source": { "path": "/repo/uv.lock" },
+      "packages": [
+        {
+          "package": { "name": "requests", "version": "2.0.0" },
+          "groups": [{ "ids": ["GHSA-high"], "max_severity": "8.1" }],
+          "vulnerabilities": [
+            {
+              "id": "GHSA-high",
+              "affected": [
+                { "ranges": [{ "events": [{ "introduced": "0" }, { "fixed": "2.1.0" }] }] }
+              ]
+            }
+          ]
+        },
+        {
+          "package": { "name": "minimatch", "version": "10.2.6" },
+          "groups": [{ "ids": ["GHSA-moderate"], "max_severity": "6.9" }],
+          "vulnerabilities": [
+            {
+              "id": "GHSA-moderate",
+              "database_specific": { "severity": "MODERATE" },
+              "affected": [{ "ranges": [{ "events": [{ "fixed": "11.0.1" }] }] }]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

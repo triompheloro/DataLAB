@@ -65,7 +65,7 @@ sequenceDiagram
     participant Q as Query service
     C->>L: datalab.read("sales", columns=[…], where=…)
     L->>A: POST /sandbox/v1/query (sandbox token)
-    A->>A: token → user, workspace, object;<br/>build security context; audit
+    A->>A: token → user, workspace, object,<br/>build security context, audit
     A->>Q: rows query + security context
     Q->>Q: security rewrite, execute
     Q-->>A: Arrow stream

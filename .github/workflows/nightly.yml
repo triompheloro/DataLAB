@@ -1,0 +1,48 @@
+# Nightly suites of ci-cd.md, "Scheduled runs", limited to what exists: every test suite and the
+# full coverage. Suites on the project owner's self-hosted runner run once the repository variable
+# DATALAB_SELF_HOSTED is "true".
+name: Nightly
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  suites:
+    name: All suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ./.github/actions/setup
+      - run: just test test-integration test-e2e coverage
+
+  reference-runner:
+    name: Suites on the reference runner
+    if: vars.DATALAB_SELF_HOSTED == 'true'
+    runs-on: [self-hosted, datalab-reference]
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ./.github/actions/setup
+      - run: just test test-integration
+
+  report:
+    name: Report a failure
+    needs: [suites, reference-runner]
+    if: failure()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/ci/report_failure.sh nightly nightly.yml

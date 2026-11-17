@@ -7,13 +7,13 @@ required-version = "==0.13.8"
 members = ["services/*", "packages/client-python"]
 
 [dependency-groups]
-dev = ["mypy==2.4.1", "pytest==9.2.0", "ruff==0.17.5"]
+dev = ["coverage==7.17.3", "mypy==2.4.1", "pytest==9.2.0", "pytest-cov==7.1.0", "ruff==0.17.5"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py314"
 # docs/ is the specification: its examples are not reformatted by code tools.
-extend-exclude = ["docs", "tools/lint/fixtures", ".toolchains"]
+extend-exclude = ["docs", "tools/lint/fixtures", "tools/tests/fixtures", ".toolchains"]
 
 [tool.ruff.lint]
 # Project rule set (conventions.md, "Python"): errors, imports, naming, bug-prone patterns,
@@ -24,7 +24,7 @@ select = ["E", "W", "F", "I", "N", "B", "S", "C90", "UP", "RUF"]
 # Assertions are how pytest tests check results.
 "**/tests/**" = ["S101"]
 # The lint tools run the repository's own commands (git, eslint) with fixed arguments.
-"tools/lint/**" = ["S603", "S607"]
+"tools/**" = ["S603", "S607"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
@@ -32,10 +32,23 @@ max-complexity = 10
 [tool.mypy]
 python_version = "3.14"
 strict = true
-files = ["services", "packages/client-python", "tools/lint"]
-exclude = ["^tools/lint/fixtures/"]
+files = ["services", "packages/client-python", "tools"]
+exclude = ["^tools/lint/fixtures/", "^tools/tests/fixtures/"]
+mypy_path = "tools:tools/ci:tools/lint"
 
 [tool.pytest.ini_options]
-testpaths = ["services", "packages/client-python"]
+testpaths = ["services", "packages/client-python", "tools/tests"]
 addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config"]
+norecursedirs = ["fixtures", ".*", "node_modules"]
 markers = ["req(identifier): the requirement, threat or user story the test verifies"]
+
+[tool.coverage.run]
+branch = true
+source = [
+  "services/api/datalab_api",
+  "services/query/datalab_query",
+  "services/worker/datalab_worker",
+  "services/launcher/datalab_launcher",
+  "services/common/datalab_common",
+  "packages/client-python/datalab",
+]

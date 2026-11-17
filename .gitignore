@@ -16,3 +16,7 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 *.tsbuildinfo
+
+# Report written by `just coverage-requirements`
+requirements-coverage.md
+.coverage

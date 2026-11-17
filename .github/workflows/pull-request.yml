@@ -1,0 +1,448 @@
+# Pull request pipeline of docs/06-quality/ci-cd.md: three stages, each job calling `just`.
+# Job names are the required checks of .github/rulesets/main.json. A job whose inputs did not
+# change runs no step and reports success; when the classification is missing, every job runs.
+name: Pull request
+
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # bash -eo pipefail: a failing command in a pipe fails its step.
+    shell: bash
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Changed inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+      docs: ${{ steps.classify.outputs.docs }}
+      requirements: ${{ steps.classify.outputs.requirements }}
+      query: ${{ steps.classify.outputs.query }}
+      base: ${{ steps.classify.outputs.base }}
+      head: ${{ steps.classify.outputs.head }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - id: classify
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: |
+          python3 tools/ci/changes.py "$BASE" "$HEAD" | tee -a "$GITHUB_OUTPUT"
+          grep -q '^code=' "$GITHUB_OUTPUT"
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          echo "head=$HEAD" >> "$GITHUB_OUTPUT"
+
+  # Stage 1: fast checks.
+
+  format-lint-types:
+    name: Format, lint, types
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: needs.changes.outputs.code != 'false'
+      - uses: ./.github/actions/setup
+        if: needs.changes.outputs.code != 'false'
+        with:
+          parts: all
+      - if: needs.changes.outputs.code != 'false'
+        run: just fmt-check lint-python lint-typescript lint-rust lint-repository lint-selftest
+      - if: needs.changes.outputs.code == 'false'
+        run: echo "Not needed for this change."
+
+  module-boundaries:
+    name: Module boundaries
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: needs.changes.outputs.code != 'false'
+      - uses: ./.github/actions/setup
+        if: needs.changes.outputs.code != 'false'
+        with:
+          parts: all
+      - if: needs.changes.outputs.code != 'false'
+        run: |
+          uv run --locked python tools/lint/python_boundaries.py
+          uv run --locked python tools/lint/rust_boundaries.py
+          pnpm exec eslint --max-warnings 0 .
+      - if: needs.changes.outputs.code == 'false'
+        run: echo "Not needed for this change."
+
+  generated-files:
+    name: Generated files
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: needs.changes.outputs.code != 'false'
+      - uses: ./.github/actions/setup
+        if: needs.changes.outputs.code != 'false'
+        with:
+          parts: all
+      - if: needs.changes.outputs.code != 'false'
+        run: just generate-check
+      - if: needs.changes.outputs.code == 'false'
+        run: echo "Not needed for this change."
+
+  api-compatibility:
+    name: API compatibility
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # NFR-MNT-005: compared from the first committed OpenAPI file on (WP-M1-03 and later).
+      - run: echo "No OpenAPI file exists yet, so nothing can break."
+
+  licences:
+    name: Licences
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: needs.changes.outputs.code != 'false'
+      - uses: ./.github/actions/setup
+        if: needs.changes.outputs.code != 'false'
+        with:
+          parts: all
+      - if: needs.changes.outputs.code != 'false'
+        run: just licences
+      - if: needs.changes.outputs.code == 'false'
+        run: echo "Not needed for this change."
+
+  secrets:
+    name: Secrets
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          parts: bootstrap
+      - env:
+          BASE: ${{ needs.changes.outputs.base }}
+          HEAD: ${{ needs.changes.outputs.head }}
+        run: just secrets "$BASE..$HEAD"
+
+  translations:
+    name: Translations
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: needs.changes.outputs.code != 'false'
+      - uses: ./.github/actions/setup
+        if: needs.changes.outputs.code != 'false'
+        with:
+          parts: docs
+      - if: needs.changes.outputs.code != 'false'
+        run: just lint-translations
+      - if: needs.changes.outputs.code == 'false'
+        run: echo "Not needed for this change."
+
+  specification:
+    name: Specification
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ./.github/actions/setup
+        with:
+          parts: docs
+      - run: just spec
+
+  pull-request-form:
+    name: Pull request form
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - if: github.event_name == 'pull_request'
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          BASE: ${{ needs.changes.outputs.base }}
+          HEAD: ${{ needs.changes.outputs.head }}
+        run: |
+          printf '%s' "$BODY" > "$RUNNER_TEMP/body.md"
+          git log --format=%B%x00 "$BASE..$HEAD" > "$RUNNER_TEMP/commits.txt"
+          python3 tools/ci/pr_form.py "$RUNNER_TEMP/body.md" "$RUNNER_TEMP/commits.txt"
+      - if: github.event_name != 'pull_request'
+        run: echo "Checked when the pull request was opened."
+
+  unit-tests:
+    name: Unit tests
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: needs.changes.outputs.code != 'false'
+      - uses: ./.github/actions/setup
+        if: needs.changes.outputs.code != 'false'
+        with:
+          parts: all
+      - if: needs.changes.outputs.code != 'false'
+        run: just test
+      - if: needs.changes.outputs.code == 'false'
+        run: echo "Not needed for this change."
+
+  # Stage 2: integration, build and security analysis. Runs only when stage 1 passed.
+
+  integration:
+    name: Integration and security suites
+    needs:
+      [
+        changes,
+        format-lint-types,
+        module-boundaries,
+        generated-files,
+        api-compatibility,
+        licences,
+        secrets,
+        translations,
+        specification,
+        pull-request-form,
+        unit-tests,
+      ]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: needs.changes.outputs.code != 'false'
+      - uses: ./.github/actions/setup
+        if: needs.changes.outputs.code != 'false'
+        with:
+          parts: all
+      - if: needs.changes.outputs.code != 'false'
+        run: just test-integration
+      - if: needs.changes.outputs.code == 'false'
+        run: echo "Not needed for this change."
+
+  build-images:
+    name: Build images
+    needs:
+      [
+        changes,
+        format-lint-types,
+        module-boundaries,
+        generated-files,
+        api-compatibility,
+        licences,
+        secrets,
+        translations,
+        specification,
+        pull-request-form,
+        unit-tests,
+      ]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: needs.changes.outputs.code != 'false'
+      - uses: ./.github/actions/setup
+        if: needs.changes.outputs.code != 'false'
+        with:
+          parts: all
+      - if: needs.changes.outputs.code != 'false'
+        run: just build
+      - if: needs.changes.outputs.code == 'false'
+        run: echo "Not needed for this change."
+
+  static-analysis:
+    name: Static analysis
+    needs:
+      [
+        changes,
+        format-lint-types,
+        module-boundaries,
+        generated-files,
+        api-compatibility,
+        licences,
+        secrets,
+        translations,
+        specification,
+        pull-request-form,
+        unit-tests,
+      ]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: needs.changes.outputs.code != 'false'
+      - uses: ./.github/actions/setup
+        if: needs.changes.outputs.code != 'false'
+        with:
+          parts: all
+      - if: needs.changes.outputs.code != 'false'
+        run: just static-analysis
+      - if: needs.changes.outputs.code == 'false'
+        run: echo "Not needed for this change."
+
+  vulnerabilities:
+    name: Vulnerabilities
+    needs:
+      [
+        changes,
+        format-lint-types,
+        module-boundaries,
+        generated-files,
+        api-compatibility,
+        licences,
+        secrets,
+        translations,
+        specification,
+        pull-request-form,
+        unit-tests,
+      ]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: needs.changes.outputs.code != 'false'
+      - uses: ./.github/actions/setup
+        if: needs.changes.outputs.code != 'false'
+        with:
+          parts: all
+      - if: needs.changes.outputs.code != 'false'
+        run: just audit-deps
+      - if: needs.changes.outputs.code == 'false'
+        run: echo "Not needed for this change."
+
+  # Stage 3: end-to-end, performance smoke and coverage. Runs only when stage 2 passed.
+
+  end-to-end:
+    name: End-to-end
+    needs: [changes, integration, build-images, static-analysis, vulnerabilities]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: needs.changes.outputs.code != 'false'
+      - uses: ./.github/actions/setup
+        if: needs.changes.outputs.code != 'false'
+        with:
+          parts: all
+      - if: needs.changes.outputs.code != 'false'
+        run: just test-e2e
+      - if: needs.changes.outputs.code == 'false'
+        run: echo "Not needed for this change."
+
+  performance-smoke:
+    name: Performance smoke
+    needs: [changes, integration, build-images, static-analysis, vulnerabilities]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - if: needs.changes.outputs.query != 'false'
+        run: echo "The query path changed, but benchmarks has no suite yet."
+      - if: needs.changes.outputs.query == 'false'
+        run: echo "Not needed, the query path did not change."
+
+  coverage:
+    name: Coverage
+    needs: [changes, integration, build-images, static-analysis, vulnerabilities]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: needs.changes.outputs.code != 'false'
+      - uses: ./.github/actions/setup
+        if: needs.changes.outputs.code != 'false'
+        with:
+          parts: all
+      - if: needs.changes.outputs.code != 'false'
+        run: |
+          baseline=""
+          # No baseline before the first successful run of main.yml: only the thresholds apply.
+          run=$(gh run list --workflow main.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty' 2>/dev/null || true)
+          if [ -n "$run" ] && gh run download "$run" --name coverage-summary --dir target/baseline; then baseline=target/baseline/summary.json; fi
+          just coverage $baseline
+      - if: needs.changes.outputs.code == 'false'
+        run: echo "Not needed for this change."
+
+  requirement-coverage:
+    name: Requirement coverage
+    needs: [changes, integration, build-images, static-analysis, vulnerabilities]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: needs.changes.outputs.code != 'false' || needs.changes.outputs.requirements != 'false'
+      - uses: ./.github/actions/setup
+        if: needs.changes.outputs.code != 'false' || needs.changes.outputs.requirements != 'false'
+        with:
+          parts: all
+      # The work package the pull request cites must have a passing test for each requirement.
+      - if: needs.changes.outputs.code != 'false' || needs.changes.outputs.requirements != 'false'
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          work_package="$(printf '%s' "$BODY" | grep -oE 'WP-(M[0-9]+-[0-9]{2}|S[0-9]+)' | head -n 1 || true)"
+          if [[ "$EVENT" == pull_request && -z "$work_package" ]]; then
+            echo "The pull request description cites no work package (WP-…)."; exit 1
+          fi
+          # In the merge queue the pull request was already checked; done packages still are.
+          just test test-integration coverage-requirements "$work_package"
+      - if: needs.changes.outputs.code == 'false' && needs.changes.outputs.requirements == 'false'
+        run: echo "Not needed for this change."
+      - if: always() && (needs.changes.outputs.code != 'false' || needs.changes.outputs.requirements != 'false')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: requirements-coverage
+          path: requirements-coverage.md
+
+  accessibility:
+    name: Accessibility
+    needs: [changes, integration, build-images, static-analysis, vulnerabilities]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # Automatic checks run on components and stories from the design system (WP-M1-15) on.
+      - run: echo "No interface component exists yet."
+
+  tests:
+    name: Tests
+    needs: [unit-tests, integration, end-to-end]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ needs.unit-tests.result }} ${{ needs.integration.result }} ${{ needs.end-to-end.result }}
+        run: |
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then echo "A test stage did not pass: $RESULTS"; exit 1; fi
+          done

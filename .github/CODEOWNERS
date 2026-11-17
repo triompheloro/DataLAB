@@ -1,0 +1,41 @@
+# Sensitive paths of docs/06-quality/review.md: the project owner's approval is required in
+# addition to the reviewer agent. Keep this list and review.md in step.
+
+/services/api/datalab_api/auth/        @triompheloro
+/services/api/datalab_api/authz/       @triompheloro
+/services/api/datalab_api/audit/       @triompheloro
+/services/api/datalab_api/sandbox_api/ @triompheloro
+/services/api/datalab_api/db/          @triompheloro
+/services/common/                      @triompheloro
+/services/query/datalab_query/security/ @triompheloro
+/services/query/datalab_query/guard/   @triompheloro
+/services/launcher/                    @triompheloro
+/images/                               @triompheloro
+/crates/dl-sync/                       @triompheloro
+/deploy/                               @triompheloro
+/.github/                              @triompheloro
+/tools/                                @triompheloro
+/docs/04-security/                     @triompheloro
+/docs/02-architecture/adr/             @triompheloro
+/docs/06-quality/                      @triompheloro
+
+# Lock files and toolchain pins (supply chain), lint and coverage configuration (no silent
+# weakening).
+/uv.lock                  @triompheloro
+/pnpm-lock.yaml           @triompheloro
+/Cargo.lock               @triompheloro
+/rust-toolchain.toml      @triompheloro
+/.python-version          @triompheloro
+/.node-version            @triompheloro
+/pyproject.toml           @triompheloro
+/package.json             @triompheloro
+/pnpm-workspace.yaml      @triompheloro
+/Cargo.toml               @triompheloro
+/crates/clippy.toml       @triompheloro
+/rustfmt.toml             @triompheloro
+/eslint.config.js         @triompheloro
+/eslint.security.config.js @triompheloro
+/vitest.config.ts         @triompheloro
+/tsconfig.base.json       @triompheloro
+/.gitleaks.toml           @triompheloro
+/justfile                 @triompheloro
