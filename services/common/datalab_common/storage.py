@@ -120,7 +120,12 @@ class LocalStorage:
             name = secrets.token_hex(16)
             lock_path = self._incoming / f"{name}{LOCK_SUFFIX}"
             descriptor = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_EXCL, FILE_MODE)
-            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                # Another process's clean-up locked the new file first and will remove it.
+                os.close(descriptor)
+                continue
             # A clean-up running at the same moment may have removed the file between its
             # creation and the lock; the lock then holds nothing and another name is tried.
             if (

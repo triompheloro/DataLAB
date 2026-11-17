@@ -2,6 +2,7 @@
 """Storage interface of ADR-0016 on a local volume (WP-M1-03, acceptance criterion 6)."""
 
 import asyncio
+import fcntl
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
@@ -398,3 +399,22 @@ async def test_a_folder_created_concurrently_is_used(
 
     monkeypatch.setattr(Path, "mkdir", racing_mkdir)
     assert await storage.put(KEY, chunks(b"x")) == 1
+
+
+def test_a_lock_file_taken_by_a_concurrent_clean_up_is_replaced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_flock = fcntl.flock
+    contended = iter([True])
+
+    def racing_flock(descriptor: int, operation: int) -> None:
+        # The first claim finds its new lock file already held by another process's clean-up.
+        if operation & fcntl.LOCK_NB and next(contended, False):
+            raise BlockingIOError
+        real_flock(descriptor, operation)
+
+    monkeypatch.setattr(fcntl, "flock", racing_flock)
+    storage = LocalStorage(tmp_path)
+    assert storage.ready()
+    locks = [path for path in (tmp_path / INCOMING).iterdir() if path.name.endswith(".lock")]
+    assert len(locks) == 2  # the contended file is left for the clean-up that holds it

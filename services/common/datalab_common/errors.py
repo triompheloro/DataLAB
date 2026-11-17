@@ -80,10 +80,6 @@ class MethodNotAllowedError(DataLabError):
     code, status = "method_not_allowed", 405
 
 
-class NotAcceptableError(DataLabError):
-    code, status = "not_acceptable", 406
-
-
 class ConflictError(DataLabError):
     code, status = "conflict", 409
 
@@ -94,10 +90,6 @@ class PreconditionFailedError(DataLabError):
 
 class PayloadTooLargeError(DataLabError):
     code, status = "payload_too_large", 413
-
-
-class UnsupportedMediaTypeError(DataLabError):
-    code, status = "unsupported_media_type", 415
 
 
 class ValidationFailedError(DataLabError):

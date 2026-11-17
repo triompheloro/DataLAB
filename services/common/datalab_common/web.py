@@ -41,10 +41,8 @@ STATUS_ERRORS: Final[Mapping[int, type[errors.DataLabError]]] = {
     404: errors.NotFoundError,
     405: errors.MethodNotAllowedError,
     409: errors.ConflictError,
-    406: errors.NotAcceptableError,
     412: errors.PreconditionFailedError,
     413: errors.PayloadTooLargeError,
-    415: errors.UnsupportedMediaTypeError,
     422: errors.ValidationFailedError,
     429: errors.RateLimitedError,
     503: errors.ServiceUnavailableError,
@@ -124,6 +122,8 @@ async def _validation_error(request: Request, raised: Exception) -> JSONResponse
 
 async def _http_error(request: Request, raised: Exception) -> JSONResponse:
     error = cast("HTTPException", raised)  # registered for this class only
+    # The framework raises only statuses of the conventions' table. A client status outside it,
+    # from a library, is answered as a malformed request rather than as a server fault.
     fallback = errors.MalformedRequestError if error.status_code < 500 else errors.InternalError
     kind = STATUS_ERRORS.get(error.status_code, fallback)
     passed = {

@@ -20,10 +20,6 @@
       "title": "This action is not available here",
       "detail": "The address does not accept this kind of request."
     },
-    "not_acceptable": {
-      "title": "This format cannot be produced",
-      "detail": "Ask for JSON or another format the address offers."
-    },
     "conflict": {
       "title": "This conflicts with the current state",
       "detail": "Reload to see the latest version, then try again."
@@ -35,10 +31,6 @@
     "payload_too_large": {
       "title": "The request is too large",
       "detail": "Send a smaller file or fewer items at once."
-    },
-    "unsupported_media_type": {
-      "title": "This format is not accepted",
-      "detail": "Send the body as JSON or another format the address accepts."
     },
     "validation_failed": {
       "title": "The request breaks a rule",

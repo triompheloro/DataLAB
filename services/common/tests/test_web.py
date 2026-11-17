@@ -273,8 +273,7 @@ def test_a_405_keeps_its_allow_header(clock: ManualClock) -> None:
 @pytest.mark.parametrize(
     ("status", "code"),
     [
-        (406, "not_acceptable"),
-        (415, "unsupported_media_type"),
+        (406, "malformed_request"),
         (418, "malformed_request"),
         (501, "internal_error"),
     ],
