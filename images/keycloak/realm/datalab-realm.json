@@ -99,6 +99,32 @@
             "userinfo.token.claim": "true",
             "introspection.token.claim": "false"
           }
+        },
+        {
+          "name": "datalab roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "datalab_roles",
+            "multivalued": "true",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "false"
+          }
+        },
+        {
+          "name": "authentication methods",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-amr-mapper",
+          "consentRequired": false,
+          "config": {
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "introspection.token.claim": "false"
+          }
         }
       ]
     }
@@ -166,7 +192,8 @@
           "requirement": "ALTERNATIVE",
           "priority": 30,
           "autheticatorFlow": false,
-          "userSetupAllowed": false
+          "userSetupAllowed": false,
+          "authenticatorConfig": "datalab amr otp"
         },
         {
           "authenticator": "webauthn-authenticator",
@@ -182,7 +209,8 @@
           "requirement": "ALTERNATIVE",
           "priority": 50,
           "autheticatorFlow": false,
-          "userSetupAllowed": false
+          "userSetupAllowed": false,
+          "authenticatorConfig": "datalab amr recovery"
         }
       ]
     },
@@ -631,7 +659,8 @@
           "requirement": "REQUIRED",
           "priority": 10,
           "autheticatorFlow": false,
-          "userSetupAllowed": false
+          "userSetupAllowed": false,
+          "authenticatorConfig": "datalab amr pwd"
         },
         {
           "authenticatorFlow": true,
@@ -802,6 +831,33 @@
       "config": {
         "update.profile.on.first.login": "missing"
       }
+    },
+    {
+      "alias": "datalab amr pwd",
+      "config": {
+        "default.reference.value": "pwd",
+        "default.reference.maxAge": "0"
+      }
+    },
+    {
+      "alias": "datalab amr otp",
+      "config": {
+        "default.reference.value": "otp",
+        "default.reference.maxAge": "0"
+      }
+    },
+    {
+      "alias": "datalab amr recovery",
+      "config": {
+        "default.reference.value": "mfa",
+        "default.reference.maxAge": "0"
+      }
+    }
+  ],
+  "scopeMappings": [
+    {
+      "client": "${DL_OIDC_CLIENT_ID:datalab}",
+      "roles": ["platform-admin"]
     }
   ]
 }

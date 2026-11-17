@@ -154,7 +154,8 @@ def write_env(path: Path, hostname: str, tls_mode: str, acme_ca: str | None) -> 
         raise OperatorError("--acme-ca is required with --tls-mode auto")
     if acme_ca is not None and not ACME_ADDRESS.fullmatch(acme_ca):
         raise OperatorError("--acme-ca must be one https:// address")
-    chosen = [f"DL_HOSTNAME={hostname}", f"DL_TLS_MODE={tls_mode}"]
+    # Lower case: host names are compared without case, and the services compare them exactly.
+    chosen = [f"DL_HOSTNAME={hostname.lower()}", f"DL_TLS_MODE={tls_mode}"]
     if acme_ca:
         chosen.append(f"DL_ACME_CA={acme_ca}")
     header = "# Written by `datalab install`. It holds no secret.\n" + "\n".join(chosen) + "\n\n"

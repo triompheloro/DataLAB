@@ -1,0 +1,355 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Sign-in, sign-out and the signed-in user of a request (resources.md, "Session and profile";
+authentication.md, "Sessions").
+
+- `GET /auth/start` keeps a sign-in request (state, nonce, PKCE verifier, the path to return
+  to), puts its state in a cookie of this browser, and sends the browser to the identity server.
+- `GET /auth/callback` takes that request once, checks that the state matches the browser's
+  cookie, exchanges the code, checks the identity token, provisions the user and opens the
+  session. Every refusal opens nothing and is audited (`auth.sign_in_failed`).
+- `POST /auth/logout` ends the session.
+- `signed_in` is the dependency of every endpoint that needs a user. On a state-changing request
+  it also checks the request forgery token and the `Origin` header.
+"""
+
+import base64
+import hashlib
+import ipaddress
+import secrets
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Annotated, Final
+from urllib.parse import urlsplit
+
+from datalab_common.clock import Clock
+from datalab_common.database import Database
+from datalab_common.errors import (
+    NotAuthenticatedError,
+    PermissionDeniedError,
+    ServiceUnavailableError,
+)
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.responses import RedirectResponse
+from sqlalchemy import delete, insert
+from sqlalchemy.ext.asyncio import AsyncConnection
+
+from datalab_api.audit import service as audit
+from datalab_api.audit.schemas import Actor, Auth, Entry
+from datalab_api.auth import sessions
+from datalab_api.auth.oidc import Identity, Provider, SignInError
+from datalab_api.auth.provisioning import provision
+from datalab_api.db.tables import sign_in_request
+
+SIGN_IN_COOKIE: Final = "__Host-dl_sign_in"
+SIGN_IN_MINUTES: Final = 10
+SAFE_METHODS: Final = frozenset({"GET", "HEAD", "OPTIONS"})
+MAX_RETURN: Final = 2000
+
+router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
+
+
+@dataclass(frozen=True)
+class Authentication:
+    """What the auth module needs, kept in `app.state.authentication`."""
+
+    database: Database
+    provider: Provider
+    clock: Clock
+    lifetimes: sessions.Lifetimes
+    origin: str
+    method: str  # "local" with the bundled identity server, "federated" with another issuer
+
+
+def _authentication(request: Request) -> Authentication:
+    found: Authentication | None = getattr(request.app.state, "authentication", None)
+    if found is None:  # DL_HOSTNAME is not set: nothing can sign in
+        raise ServiceUnavailableError()
+    return found
+
+
+Context = Annotated[Authentication, Depends(_authentication)]
+
+
+def safe_return(path: str | None) -> str:
+    """A path of this site to return to after sign-in; "/" for anything else (an address of
+    another origin, a scheme, a protocol-relative or backslashed path, control characters)."""
+    if not path or len(path) > MAX_RETURN or not path.startswith("/") or path.startswith("//"):
+        return "/"
+    if "\\" in path or any(ord(character) < 0x20 or ord(character) == 0x7F for character in path):
+        return "/"
+    parts = urlsplit(path)
+    return path if not parts.scheme and not parts.netloc else "/"
+
+
+def client_address(request: Request) -> str | None:
+    """The browser's address: the gateway, the API's only caller with a browser behind it,
+    puts it in `X-Forwarded-For`."""
+    forwarded = request.headers.get("x-forwarded-for", "")
+    candidate = (
+        forwarded.split(",")[-1].strip()
+        if forwarded
+        else (request.client.host if request.client else "")
+    )
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except ValueError:
+        return None
+
+
+def _challenge(verifier: str) -> str:
+    return (
+        base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    )
+
+
+async def start_sign_in(
+    context: Authentication,
+    connection: AsyncConnection,
+    *,
+    return_to: str,
+    session_id: uuid.UUID | None,
+) -> tuple[str, str]:
+    """Keep a sign-in request; the identity server's address and the state for the cookie."""
+    state, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))
+    now = context.clock.now()
+    await connection.execute(delete(sign_in_request).where(sign_in_request.c.expires_at <= now))
+    await connection.execute(
+        insert(sign_in_request).values(
+            state_hash=sessions.digest(state),
+            nonce=nonce,
+            code_verifier=verifier,
+            return_to=return_to,
+            reauthenticated_session_id=session_id,
+            created_at=now,
+            expires_at=now + timedelta(minutes=SIGN_IN_MINUTES),
+        )
+    )
+    address = await context.provider.authorization_url(
+        state=state, nonce=nonce, challenge=_challenge(verifier), fresh=session_id is not None
+    )
+    return address, state
+
+
+@router.get("/start", status_code=302, response_class=RedirectResponse)
+async def start(
+    context: Context, return_to: Annotated[str | None, Query(max_length=MAX_RETURN)] = None
+) -> RedirectResponse:
+    """Send the browser to the identity server (FR-WS-001)."""
+    try:
+        async with context.database.transaction() as connection:
+            address, state = await start_sign_in(
+                context, connection, return_to=safe_return(return_to), session_id=None
+            )
+    except SignInError:
+        raise ServiceUnavailableError() from None  # the issuer does not answer
+    response = RedirectResponse(address, status_code=302)
+    response.set_cookie(
+        SIGN_IN_COOKIE,
+        state,
+        max_age=SIGN_IN_MINUTES * 60,
+        path="/",
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )
+    return response
+
+
+@dataclass(frozen=True)
+class Pending:
+    nonce: str
+    verifier: str
+    return_to: str
+    reauthenticated: uuid.UUID | None
+
+
+async def _take(connection: AsyncConnection, state: str, now: datetime) -> Pending | None:
+    """The sign-in request of this state, removed: it is used once."""
+    found = (
+        await connection.execute(
+            delete(sign_in_request)
+            .where(sign_in_request.c.state_hash == sessions.digest(state))
+            .returning(
+                sign_in_request.c.nonce,
+                sign_in_request.c.code_verifier,
+                sign_in_request.c.return_to,
+                sign_in_request.c.reauthenticated_session_id,
+                sign_in_request.c.expires_at,
+            )
+        )
+    ).first()
+    if found is None or found.expires_at <= now:
+        return None
+    return Pending(
+        found.nonce, found.code_verifier, found.return_to, found.reauthenticated_session_id
+    )
+
+
+async def _refuse(context: Authentication, request: Request, reason: str) -> NotAuthenticatedError:
+    await audit.record_refused(
+        context.database,
+        Entry(
+            event="auth.sign_in_failed",
+            actor=Actor.system(),
+            auth=Auth.session(),
+            outcome="denied",
+            details={"method": context.method, "reason": reason},
+            source_addr=client_address(request),
+        ),
+    )
+    return NotAuthenticatedError()
+
+
+@router.get("/callback", status_code=302, response_class=RedirectResponse)
+async def callback(
+    context: Context,
+    request: Request,
+    code: Annotated[str | None, Query(max_length=4096)] = None,
+    state: Annotated[str | None, Query(max_length=512)] = None,
+) -> RedirectResponse:
+    """Complete the sign-in and open the session (FR-WS-001, FR-WS-006)."""
+    cookie = request.cookies.get(SIGN_IN_COOKIE)
+    if not state or not cookie or not secrets.compare_digest(state.encode(), cookie.encode()):
+        raise await _refuse(context, request, "state")
+    now = context.clock.now()
+    async with context.database.transaction() as connection:
+        pending = await _take(connection, state, now)
+    if pending is None:
+        raise await _refuse(context, request, "state")
+    try:
+        if not code:
+            raise SignInError("code")
+        identity = await context.provider.identity(
+            await context.provider.exchange(code, pending.verifier), pending.nonce
+        )
+        opened = await _open(context, request, identity, pending, now)
+    except SignInError as refused:
+        raise await _refuse(context, request, refused.reason) from None
+    response = RedirectResponse(pending.return_to, status_code=302)
+    set_session_cookies(response, opened.token, context.lifetimes)
+    response.delete_cookie(SIGN_IN_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    return response
+
+
+async def _open(
+    context: Authentication, request: Request, identity: Identity, pending: Pending, now: datetime
+) -> sessions.Opened:
+    address = client_address(request)
+    async with context.database.transaction() as connection:
+        provisioned = await provision(
+            connection, identity, origin=context.method, now=now, address=address
+        )
+        opened = await sessions.open_session(
+            connection,
+            user_id=provisioned.user_id,
+            method=context.method,
+            two_factor=identity.two_factor,
+            idp_session_id=identity.session_id,
+            address=address,
+            user_agent=request.headers.get("user-agent"),
+            now=now,
+            lifetimes=context.lifetimes,
+        )
+        entries = [
+            *provisioned.entries,
+            Entry(
+                event="auth.sign_in",
+                actor=Actor.user(provisioned.user_id),
+                auth=Auth.session(),
+                details={
+                    "method": context.method,
+                    "two_factor": identity.two_factor,
+                    "session_id": opened.session_id,
+                },
+                source_addr=address,
+            ),
+        ]
+        # Last before the commit: the audit chain's lock is held from here (audit.md).
+        for entry in entries:
+            await audit.record(connection, entry, clock=context.clock)
+    return opened
+
+
+def set_session_cookies(response: Response, token: str, lifetimes: sessions.Lifetimes) -> None:
+    seconds = int(lifetimes.maximum.total_seconds())
+    response.set_cookie(
+        sessions.COOKIE,
+        token,
+        max_age=seconds,
+        path="/",
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )
+    # Readable by the page, which sends it back in X-DL-CSRF; it reveals nothing of the session.
+    response.set_cookie(
+        sessions.CSRF_COOKIE,
+        sessions.csrf_token(token),
+        max_age=seconds,
+        path="/",
+        secure=True,
+        httponly=False,
+        samesite="lax",
+    )
+
+
+def clear_session_cookies(response: Response) -> None:
+    response.delete_cookie(sessions.COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    response.delete_cookie(
+        sessions.CSRF_COOKIE, path="/", secure=True, httponly=False, samesite="lax"
+    )
+
+
+@dataclass(frozen=True)
+class SignedIn:
+    """The user of a request, with its session."""
+
+    session: sessions.Current
+    token: str
+    address: str | None
+
+
+async def signed_in(context: Context, request: Request) -> SignedIn:
+    """The signed-in user, or 401. A state-changing request is also refused, with 403, without
+    the session's request forgery token or from another origin (T-NET-03)."""
+    token = request.cookies.get(sessions.COOKIE)
+    if not token or len(token) > 128:
+        raise NotAuthenticatedError()
+    async with context.database.transaction() as connection:
+        found = await sessions.current(
+            connection, token, now=context.clock.now(), lifetimes=context.lifetimes
+        )
+    if found is None:
+        raise NotAuthenticatedError()
+    if request.method not in SAFE_METHODS:
+        same_origin = request.headers.get("origin") == context.origin
+        if not same_origin or not sessions.csrf_matches(
+            token, request.headers.get(sessions.CSRF_HEADER)
+        ):
+            raise PermissionDeniedError()
+    return SignedIn(found, token, client_address(request))
+
+
+User = Annotated[SignedIn, Depends(signed_in)]
+
+
+@router.post("/logout", status_code=204, response_class=Response)
+async def logout(context: Context, user: User) -> Response:
+    """End the session (FR-WS-005)."""
+    async with context.database.transaction() as connection:
+        await sessions.revoke(connection, user.session.session_id, now=context.clock.now())
+        await audit.record(
+            connection,
+            Entry(
+                event="auth.sign_out",
+                actor=Actor.user(user.session.user_id),
+                auth=Auth.session(),
+                details={"session_id": user.session.session_id},
+                source_addr=user.address,
+            ),
+            clock=context.clock,
+        )
+    response = Response(status_code=204)
+    clear_session_cookies(response)
+    return response

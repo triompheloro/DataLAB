@@ -12,6 +12,10 @@
 set -euo pipefail
 secrets=/run/secrets/datalab
 : "${DL_HOSTNAME:?DL_HOSTNAME is required}"
+# Lower case, as the API service and browsers write it: the issuer and the redirect address of
+# the realm must match theirs exactly.
+DL_HOSTNAME="${DL_HOSTNAME,,}"
+export DL_HOSTNAME
 
 # A secret that cannot be read stops the start: `export X="$(…)"` would hide the failure.
 secret() {

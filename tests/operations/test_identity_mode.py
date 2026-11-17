@@ -274,3 +274,9 @@ def test_the_setup_code_is_printed_even_when_the_services_do_not_start(
         tool.install(arguments, context)
     # A later install keeps the secrets and cannot show the code again: it is printed first.
     assert "enter the setup code ABCD-EFGH" in capsys.readouterr().out
+
+
+def test_install_writes_the_host_name_in_lower_case(tmp_path: Path) -> None:
+    path = tmp_path / "datalab.env"
+    tool.write_env(path, "DataLab.Corp.Example", "self-signed", None)
+    assert tool.read_env(path)["DL_HOSTNAME"] == "datalab.corp.example"

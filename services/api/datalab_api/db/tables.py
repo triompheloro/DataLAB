@@ -164,6 +164,23 @@ session = Table(
     Index("ix_session_idp_session_id", "idp_session_id"),
 )
 
+# A sign-in in progress (authentication.md, "Sessions"): created by /auth/start, used once by
+# /auth/callback, valid 10 minutes. Only the SHA-256 of its state is kept; the state also sits in
+# a cookie of the browser that started it.
+sign_in_request = Table(
+    "sign_in_request",
+    metadata,
+    Column("state_hash", LargeBinary, primary_key=True),
+    Column("nonce", Text, nullable=False),
+    Column("code_verifier", Text, nullable=False),
+    Column("return_to", Text, nullable=False),
+    fk("reauthenticated_session_id", "session.id", nullable=True),
+    timestamp("created_at", nullable=False, now=True),
+    timestamp("expires_at", nullable=False),
+    CheckConstraint("octet_length(state_hash) = 32", name="state_hash"),
+    Index("ix_sign_in_request_expires_at", "expires_at"),
+)
+
 workspace = Table(
     "workspace",
     metadata,

@@ -9,20 +9,13 @@ from datalab_common.database import DatabaseSettings
 
 EXAMPLE = Path(__file__).resolve().parents[3] / "deploy/compose/datalab.env.example"
 GATEWAY = {
-    "DL_HOSTNAME",
     "DL_TLS_MODE",
     "DL_ACME_CA",
     "DL_ALLOWED_CLIENT_RANGES",
     "DL_TRUSTED_PROXIES",
 }
-# Read by the operator tool and the identity server's entry point (images/keycloak).
-IDENTITY = {
-    "DL_AUTH_BUNDLED_IDP",
-    "DL_OIDC_ISSUER",
-    "DL_OIDC_CLIENT_ID",
-    "DL_OIDC_GROUPS_CLAIM",
-    "DL_SMTP_URL",
-}
+# Read by the operator tool and the identity server's entry point (images/keycloak) only.
+IDENTITY = {"DL_SMTP_URL"}
 ENTRY = re.compile(
     r"^# (?P<doc>[^-\n].*)\n#?(?P<name>DL_[A-Z0-9_]+)=(?P<default>.*)$", re.MULTILINE
 )

@@ -400,6 +400,8 @@ APPEND_ONLY = {"audit_event", "audit_checkpoint"}
 EXPECTED_PRIVILEGES = {
     **{table.name: ROW_ACCESS for table in tables.metadata.sorted_tables},
     **{name: {"SELECT", "INSERT"} for name in APPEND_ONLY},
+    # Written once at the start of a sign-in, deleted at its callback, never changed.
+    "sign_in_request": {"SELECT", "INSERT", "DELETE"},
     "alembic_version": {"SELECT"},
 }
 
