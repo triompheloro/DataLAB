@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from datalab_api.audit import service as audit
 from datalab_api.audit.schemas import Actor, Auth, Entry
 from datalab_api.auth import schemas, sessions
-from datalab_api.auth.routes import Context, User
+from datalab_api.auth.routes import AnyCaller, Context, User
 from datalab_api.authz import service as authz
 from datalab_api.db.tables import session as session_table
 from datalab_api.db.tables import user as user_table
@@ -65,20 +65,23 @@ async def _profile(connection: AsyncConnection, user_id: uuid.UUID) -> schemas.P
 
 
 @router.get("")
-async def me(context: Context, user: User) -> schemas.Profile:
-    """The signed-in user's profile."""
+async def me(context: Context, user: AnyCaller) -> schemas.Profile:
+    """The signed-in user's profile; a personal token needs `read`."""
     async with context.database.transaction() as connection:
-        return await _profile(connection, user.session.user_id)
+        return await _profile(connection, user.user_id)
 
 
 @router.patch("")
-async def change_me(context: Context, user: User, change: schemas.ProfileChange) -> schemas.Profile:
-    """Change the display name or preferences (no audit event: resources.md)."""
+async def change_me(
+    context: Context, user: AnyCaller, change: schemas.ProfileChange
+) -> schemas.Profile:
+    """Change the display name or preferences (no audit event: resources.md); a personal token
+    needs `write`."""
     given = change.model_dump(exclude_unset=True)
     async with context.database.transaction() as connection:
         current = (
             await connection.execute(
-                select(user_table.c.preferences).where(user_table.c.id == user.session.user_id)
+                select(user_table.c.preferences).where(user_table.c.id == user.user_id)
             )
         ).scalar_one()
         preferences: dict[str, Any] = {
@@ -94,9 +97,9 @@ async def change_me(context: Context, user: User, change: schemas.ProfileChange)
         if given.get("display_name") is not None:
             values["display_name"] = given["display_name"]
         await connection.execute(
-            update(user_table).where(user_table.c.id == user.session.user_id).values(**values)
+            update(user_table).where(user_table.c.id == user.user_id).values(**values)
         )
-        return await _profile(connection, user.session.user_id)
+        return await _profile(connection, user.user_id)
 
 
 @router.get("/sessions")

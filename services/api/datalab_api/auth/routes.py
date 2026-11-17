@@ -8,8 +8,12 @@ authentication.md, "Sessions").
   cookie, exchanges the code, checks the identity token, provisions the user and opens the
   session. Every refusal opens nothing and is audited (`auth.sign_in_failed`).
 - `POST /auth/logout` ends the session.
-- `signed_in` is the dependency of every endpoint that needs a user. On a state-changing request
-  it also checks the request forgery token and the `Origin` header.
+- `signed_in` is the dependency of every endpoint that needs a user with a session. On a
+  state-changing request it also checks the request forgery token and the `Origin` header. A
+  personal token is refused there (403): tokens and sessions are managed from a session only.
+- `caller` is the dependency of endpoints that a personal token may also call (#37): with a
+  token, the scope the endpoint needs (`read` for a safe method, `write` otherwise, unless the
+  endpoint names another), and no forgery checks.
 """
 
 import base64
@@ -17,6 +21,7 @@ import hashlib
 import ipaddress
 import secrets
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Annotated, Final
@@ -37,7 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from datalab_api.audit import service as audit
 from datalab_api.audit.schemas import Actor, Auth, Entry
-from datalab_api.auth import sessions
+from datalab_api.auth import sessions, tokens
 from datalab_api.auth.oidc import LEEWAY_SECONDS, Identity, Provider, SignInError
 from datalab_api.auth.provisioning import provision
 from datalab_api.auth.schemas import Reauthentication, ReauthenticationRequest
@@ -337,9 +342,15 @@ class SignedIn:
     address: str | None
 
 
+BEARER: Final = "bearer "
+
+
 async def signed_in(context: Context, request: Request) -> SignedIn:
     """The signed-in user, or 401. A state-changing request is also refused, with 403, without
-    the session's request forgery token or from another origin (T-NET-03)."""
+    the session's request forgery token or from another origin (T-NET-03); so is any request
+    carrying a personal token."""
+    if "authorization" in request.headers:
+        raise PermissionDeniedError()
     token = request.cookies.get(sessions.COOKIE)
     if not token or len(token) > 128:
         raise NotAuthenticatedError()
@@ -359,6 +370,77 @@ async def signed_in(context: Context, request: Request) -> SignedIn:
 
 
 User = Annotated[SignedIn, Depends(signed_in)]
+
+
+@dataclass(frozen=True)
+class Caller:
+    """The user of a request made with a session or with a personal token."""
+
+    user_id: uuid.UUID
+    is_platform_admin: bool
+    address: str | None
+    session: sessions.Current | None = None
+    api_token: tokens.Use | None = None
+
+    @property
+    def auth(self) -> Auth:
+        """How the request authenticated, for its audit events."""
+        if self.api_token is not None:
+            return Auth.api_token(self.api_token.token_id)
+        return Auth.session()
+
+
+async def _token_caller(
+    context: Authentication, request: Request, scope: tokens.Scope | None
+) -> Caller:
+    header = request.headers["authorization"]
+    # A token request never carries the session (application-security.md, "CSRF and origin").
+    if sessions.COOKIE in request.cookies or not header[: len(BEARER)].lower() == BEARER:
+        raise NotAuthenticatedError()
+    address = client_address(request)
+    async with context.database.transaction() as connection:
+        found = await tokens.authenticate(
+            connection, header[len(BEARER) :], now=context.clock.now(), address=address
+        )
+    if isinstance(found, tokens.Rejected):
+        await audit.record_refused(
+            context.database,
+            Entry(
+                event="auth.token_rejected",
+                actor=Actor.system(),
+                auth=Auth.api_token(found.token_id),
+                outcome="denied",
+                details={"token_id": found.token_id, "reason": found.reason},
+                source_addr=address,
+            ),
+        )
+    if not isinstance(found, tokens.Use):
+        raise NotAuthenticatedError()
+    needed = scope or ("read" if request.method in SAFE_METHODS else "write")
+    if needed not in found.scopes:
+        raise PermissionDeniedError()
+    return Caller(found.user_id, found.is_platform_admin, address, api_token=found)
+
+
+def caller(scope: tokens.Scope | None = None) -> Callable[..., Awaitable[Caller]]:
+    """The dependency of an endpoint a personal token may call with `scope`; by default `read`
+    for a safe method and `write` for any other."""
+
+    async def dependency(context: Context, request: Request) -> Caller:
+        if "authorization" in request.headers:
+            return await _token_caller(context, request, scope)
+        user = await signed_in(context, request)
+        return Caller(
+            user.session.user_id,
+            user.session.is_platform_admin,
+            user.address,
+            session=user.session,
+        )
+
+    return dependency
+
+
+AnyCaller = Annotated[Caller, Depends(caller())]
 
 
 @router.post("/logout", status_code=204, response_class=Response)
