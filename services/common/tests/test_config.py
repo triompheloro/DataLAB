@@ -57,7 +57,7 @@ def test_an_invalid_value_is_refused_naming_the_variable_without_echoing_it() ->
     assert PLANTED.lower() not in message
 
 
-@pytest.mark.parametrize("raw", ["0", "65536", "-1", "80.5", ""])
+@pytest.mark.parametrize("raw", ["0", "65536", "-1", "80.5", "", "\u00b2", "\uff18\uff10"])
 def test_ports_outside_the_range_are_refused(raw: str) -> None:
     with pytest.raises(ConfigurationError, match="DL_HTTP_PORT"):
         config.load(ServiceSettings, {"DL_HTTP_PORT": raw})
@@ -137,3 +137,30 @@ def test_a_missing_or_empty_secret_is_reported_by_name(tmp_path: Path) -> None:
     (tmp_path / "empty").write_text("\n", encoding="utf-8")
     with pytest.raises(config.SecretError, match="'empty' is empty"):
         config.read_secret(tmp_path, "empty")
+
+
+def test_a_configuration_file_that_is_not_utf8_is_refused(tmp_path: Path) -> None:
+    file = tmp_path / "datalab.env"
+    file.write_bytes(b"DL_HTTP_PORT=\xff\xfe\n")
+    with pytest.raises(ConfigurationError, match="DL_CONFIG_FILE: the file is not UTF-8"):
+        config.load(ServiceSettings, {"DL_CONFIG_FILE": str(file)})
+
+
+def test_a_parser_failure_is_reported_without_its_message() -> None:
+    def fragile(raw: str) -> int:
+        return int(raw)  # raises ValueError with the value in its message
+
+    @dataclasses.dataclass(frozen=True)
+    class Fragile:
+        count: int = dataclasses.field(
+            metadata=env("DL_COUNT", parse=fragile, default=None, doc="A count")
+        )
+
+    with pytest.raises(ConfigurationError) as raised:
+        config.load(Fragile, {"DL_COUNT": PLANTED})
+    assert raised.value.problems == ["DL_COUNT: invalid value"]
+
+
+def test_a_secret_name_with_a_trailing_newline_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(config.SecretError):
+        config.read_secret(tmp_path, "smtp_password\n")

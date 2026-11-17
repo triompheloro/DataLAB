@@ -51,6 +51,12 @@ def test_a_line_carries_the_current_correlation_identifier(captured: CapturedLog
         "query_results",
         "file_content",
         "body",
+        "sql_text",
+        "query",
+        "query_text",
+        "statement",
+        "params",
+        "parameters",
     ],
 )
 def test_a_forbidden_field_name_is_replaced_by_the_marker(

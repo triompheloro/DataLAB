@@ -20,6 +20,10 @@
       "title": "Cette action n'est pas disponible ici",
       "detail": "Cette adresse n'accepte pas ce type de requête."
     },
+    "not_acceptable": {
+      "title": "Ce format ne peut pas être produit",
+      "detail": "Demandez du JSON ou un autre format proposé par cette adresse."
+    },
     "conflict": {
       "title": "Cela entre en conflit avec l'état actuel",
       "detail": "Rechargez pour voir la dernière version, puis réessayez."
@@ -31,6 +35,10 @@
     "payload_too_large": {
       "title": "La requête est trop volumineuse",
       "detail": "Envoyez un fichier plus petit ou moins d'éléments à la fois."
+    },
+    "unsupported_media_type": {
+      "title": "Ce format n'est pas accepté",
+      "detail": "Envoyez le corps en JSON ou dans un autre format accepté par cette adresse."
     },
     "validation_failed": {
       "title": "La requête enfreint une règle",

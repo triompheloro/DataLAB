@@ -22,8 +22,8 @@ if TYPE_CHECKING:
     from _typeshed import DataclassInstance
 
 CONFIG_FILE_VARIABLE: Final = "DL_CONFIG_FILE"
-SECRET_NAME = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,99}$")
-LINE = re.compile(r"^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*$")
+SECRET_NAME = re.compile(r"[a-z0-9][a-z0-9_.-]{0,99}")
+LINE = re.compile(r"\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*")
 LOG_LEVELS: Final = ("debug", "info", "warning", "error")
 
 
@@ -72,7 +72,7 @@ def read_file(path: Path) -> dict[str, str]:
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        if not (match := LINE.match(line)):
+        if not (match := LINE.fullmatch(line)):
             problems.append(f"{CONFIG_FILE_VARIABLE}: line {number} is not NAME=value")
             continue
         name, value = match.groups()
@@ -93,6 +93,8 @@ def load[T: DataclassInstance](settings: type[T], environ: Mapping[str, str] | N
             source = read_file(Path(file_name))
         except OSError:
             raise ConfigurationError([f"{CONFIG_FILE_VARIABLE}: the file cannot be read"]) from None
+        except UnicodeDecodeError:
+            raise ConfigurationError([f"{CONFIG_FILE_VARIABLE}: the file is not UTF-8"]) from None
     source.update(environ)
 
     values: dict[str, object] = {}
@@ -106,6 +108,8 @@ def load[T: DataclassInstance](settings: type[T], environ: Mapping[str, str] | N
             values[field.name] = declared.parse(raw)
         except InvalidValueError as error:
             problems.append(f"{declared.name}: {error}")
+        except Exception:  # any other parser failure; its message may contain the value
+            problems.append(f"{declared.name}: invalid value")
     if problems:
         raise ConfigurationError(problems)
     return settings(**values)
@@ -115,7 +119,7 @@ def load[T: DataclassInstance](settings: type[T], environ: Mapping[str, str] | N
 
 
 def port(raw: str) -> int:
-    if not raw.isdigit() or not 1 <= int(raw) <= 65535:
+    if not (raw.isascii() and raw.isdigit()) or not 1 <= int(raw) <= 65535:
         raise InvalidValueError("must be a port number from 1 to 65535")
     return int(raw)
 
@@ -160,11 +164,11 @@ class SecretError(Exception):
 
 def read_secret(folder: Path, name: str) -> SecretValue:
     """Read the secret `name` from the secrets volume mounted at `folder`."""
-    if not SECRET_NAME.match(name):
+    if not SECRET_NAME.fullmatch(name):
         raise SecretError("a secret name is lower case letters, digits, '_', '.' and '-'")
     try:
         text = (folder / name).read_text(encoding="utf-8")
-    except OSError:
+    except OSError, UnicodeDecodeError:
         raise SecretError(f"secret '{name}' cannot be read from the secrets volume") from None
     # A trailing newline is how editors save files; it is not part of the secret.
     value = text.removesuffix("\n").removesuffix("\r")

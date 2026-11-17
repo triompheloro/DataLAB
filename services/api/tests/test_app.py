@@ -3,6 +3,7 @@
 
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -34,7 +35,7 @@ def test_the_api_answers_its_health_checks(tmp_path: Path) -> None:
 @pytest.mark.req("NFR-OPS-004")
 def test_the_api_is_not_ready_without_its_storage_volume(tmp_path: Path) -> None:
     app = build(settings(tmp_path / "storage"))
-    (tmp_path / "storage" / ".incoming").rmdir()
+    shutil.rmtree(tmp_path / "storage")  # the volume is unmounted
     response = TestClient(app).get("/readyz")
     assert (response.status_code, response.json()["checks"]) == (503, {"storage": "failed"})
 

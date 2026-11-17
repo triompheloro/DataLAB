@@ -23,7 +23,7 @@ from datalab_common import correlation
 from datalab_common.clock import Clock, SystemClock
 
 REDACTED: Final = "[redacted]"
-EVENT_NAME = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
+EVENT_NAME = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+")
 FIXED: Final = ("time", "level", "service", "event", "correlation_id", "user_id", "message")
 # Secret words make a field name forbidden wherever they appear in it (`oidc_client_secret`).
 # Data words make it forbidden when they end it (`cell_value`, `sql`), so that a count or a hash
@@ -59,9 +59,15 @@ DATA_WORDS: Final = frozenset(
         "body",
         "payload",
         "data",
+        "query",
+        "statement",
+        "params",
+        "parameters",
     }
 )
-FORBIDDEN_NAMES: Final = frozenset({"api_key", "private_key", "access_key", "set_cookie"})
+FORBIDDEN_NAMES: Final = frozenset(
+    {"api_key", "private_key", "access_key", "set_cookie", "sql_text", "query_text"}
+)
 LEVELS: Final = {
     "debug": logging.DEBUG,
     "info": logging.INFO,
@@ -150,7 +156,7 @@ class EventLogger:
         fields: dict[str, object],
         error: BaseException | None = None,
     ) -> None:
-        if not EVENT_NAME.match(event):
+        if not EVENT_NAME.fullmatch(event):
             raise ValueError("an event name is lower case and dotted, like 'query.executed'")
         if self._logger.isEnabledFor(level):
             exc_info = (type(error), error, error.__traceback__) if error else None

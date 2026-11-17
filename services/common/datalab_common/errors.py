@@ -11,6 +11,8 @@ an internal host name or a data value: titles and details come only from the mes
 from dataclasses import dataclass, field
 from typing import ClassVar, Final
 
+from pydantic import BaseModel, ConfigDict
+
 from datalab_common import i18n
 
 PROBLEM_JSON: Final = "application/problem+json"
@@ -48,11 +50,14 @@ class DataLabError(Exception):
         *,
         problems: tuple[FieldProblem, ...] = (),
         retry_after: int | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         # `message` is for developers; it never reaches a response or a log line.
         super().__init__(message or self.code)
         self.problems = problems
         self.retry_after = retry_after
+        # Response headers the client needs, such as `Allow` on a 405.
+        self.headers = dict(headers or {})
 
 
 class MalformedRequestError(DataLabError):
@@ -75,6 +80,10 @@ class MethodNotAllowedError(DataLabError):
     code, status = "method_not_allowed", 405
 
 
+class NotAcceptableError(DataLabError):
+    code, status = "not_acceptable", 406
+
+
 class ConflictError(DataLabError):
     code, status = "conflict", 409
 
@@ -85,6 +94,10 @@ class PreconditionFailedError(DataLabError):
 
 class PayloadTooLargeError(DataLabError):
     code, status = "payload_too_large", 413
+
+
+class UnsupportedMediaTypeError(DataLabError):
+    code, status = "unsupported_media_type", 415
 
 
 class ValidationFailedError(DataLabError):
@@ -121,28 +134,59 @@ class Problem:
     headers: dict[str, str] = field(default_factory=dict)
 
 
+class ProblemPosition(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    start: int
+    end: int
+
+
+class ProblemEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    path: str
+    code: str
+    message: str
+    position: ProblemPosition | None = None
+
+
+class ProblemBody(BaseModel):
+    """The problem JSON of API conventions, "Errors"; the model the OpenAPI file will use."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    type: str
+    title: str
+    status: int
+    code: str
+    detail: str
+    reference: str
+    errors: list[ProblemEntry] | None = None
+
+
 def problem(error: DataLabError, *, reference: str, language: str) -> Problem:
-    body: dict[str, object] = {
-        "type": TYPE_BASE + error.code.replace("_", "-"),
-        "title": i18n.message(language, f"errors.{error.code}.title"),
-        "status": error.status,
-        "code": error.code,
-        "detail": i18n.message(language, f"errors.{error.code}.detail"),
-        "reference": reference,
-    }
+    entries = None
     if error.status in {400, 422}:
-        entries: list[dict[str, object]] = []
-        for item in error.problems:
-            entry: dict[str, object] = {
-                "path": item.path,
-                "code": item.code,
-                "message": i18n.message(language, f"fields.{item.message_key}"),
-            }
-            if item.position is not None:
-                entry["position"] = {"start": item.position.start, "end": item.position.end}
-            entries.append(entry)
-        body["errors"] = entries
-    headers = {"Content-Language": language}
+        entries = [
+            ProblemEntry(
+                path=item.path,
+                code=item.code,
+                message=i18n.message(language, f"fields.{item.message_key}"),
+                position=(
+                    ProblemPosition(start=item.position.start, end=item.position.end)
+                    if item.position is not None
+                    else None
+                ),
+            )
+            for item in error.problems
+        ]
+    body = ProblemBody(
+        type=TYPE_BASE + error.code.replace("_", "-"),
+        title=i18n.message(language, f"errors.{error.code}.title"),
+        status=error.status,
+        code=error.code,
+        detail=i18n.message(language, f"errors.{error.code}.detail"),
+        reference=reference,
+        errors=entries,
+    )
+    headers = {**error.headers, "Content-Language": language}
     if error.retry_after is not None and error.status in {429, 503}:
         headers["Retry-After"] = str(error.retry_after)
-    return Problem(status=error.status, body=body, headers=headers)
+    return Problem(status=error.status, body=body.model_dump(exclude_none=True), headers=headers)

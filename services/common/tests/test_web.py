@@ -250,3 +250,43 @@ def test_lifespan_events_pass_through_the_middleware(clock: ManualClock) -> None
     with TestClient(app) as client:
         assert client.get("/healthz").status_code == 200
     assert started == [True]
+
+
+@pytest.mark.req("NFR-OPS-004")
+def test_an_unknown_method_is_counted_under_a_bounded_label(clock: ManualClock) -> None:
+    app = build(clock)
+    client = TestClient(app)
+    for method in ("FOO1", "FOO2", "XYZZY"):
+        client.request(method, "/healthz")
+    text = generate_latest(app.state.datalab.registry).decode()
+    assert "FOO1" not in text
+    assert 'method="other",route="/healthz",status="405"} 3.0' in text
+
+
+@pytest.mark.req("NFR-REL-007")
+def test_a_405_keeps_its_allow_header(clock: ManualClock) -> None:
+    response = TestClient(build(clock)).delete("/items/3")
+    assert response.headers["Allow"] == "GET"
+
+
+@pytest.mark.req("NFR-REL-007")
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (406, "not_acceptable"),
+        (415, "unsupported_media_type"),
+        (418, "malformed_request"),
+        (501, "internal_error"),
+    ],
+)
+def test_framework_statuses_map_to_codes(clock: ManualClock, status: int, code: str) -> None:
+    from starlette.exceptions import HTTPException
+
+    app = build(clock)
+
+    @app.get("/teapot")
+    async def teapot() -> None:
+        raise HTTPException(status)
+
+    response = TestClient(app).get("/teapot")
+    assert response.json()["code"] == code

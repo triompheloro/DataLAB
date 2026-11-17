@@ -14,14 +14,10 @@ def test_the_gateway_identifier_is_kept() -> None:
     assert correlation.from_headers({"x-dl-request-id": GATEWAY.upper()}) == GATEWAY
 
 
-def test_a_client_trace_context_is_honoured() -> None:
+def test_a_client_trace_id_is_never_the_correlation_identifier() -> None:
+    # A trace id is shared by many requests; the identifier names one request.
     headers = {"traceparent": f"00-{TRACE}-b7ad6b7169203331-01"}
-    assert correlation.from_headers(headers) == TRACE
-
-
-def test_the_gateway_identifier_wins_over_the_trace_context() -> None:
-    headers = {"x-dl-request-id": GATEWAY, "traceparent": f"00-{TRACE}-b7ad6b7169203331-01"}
-    assert correlation.from_headers(headers) == GATEWAY
+    assert correlation.from_headers(headers) != TRACE
 
 
 @pytest.mark.parametrize(
@@ -31,9 +27,7 @@ def test_the_gateway_identifier_wins_over_the_trace_context() -> None:
         {"x-dl-request-id": "not-an-id"},
         {"x-dl-request-id": "0" * 32},
         {"x-dl-request-id": GATEWAY + "\nInjected: yes"},
-        {"traceparent": f"00-{'0' * 32}-b7ad6b7169203331-01"},
-        {"traceparent": f"00-{TRACE}-{'0' * 16}-01"},
-        {"traceparent": f"ff-{TRACE}-b7ad6b7169203331-01"},
+        {"x-dl-request-id": GATEWAY[:31]},
     ],
 )
 def test_a_missing_or_malformed_identifier_is_replaced_by_a_new_one(
@@ -53,8 +47,9 @@ def test_the_identifier_is_bound_only_inside_the_block() -> None:
     assert correlation.outgoing_headers() == {}
 
 
-def test_binding_a_malformed_identifier_is_refused() -> None:
-    with pytest.raises(ValueError, match="32 lower-case"), correlation.bound("abc"):
+@pytest.mark.parametrize("identifier", ["abc", GATEWAY + "\n", GATEWAY.upper()])
+def test_binding_a_malformed_identifier_is_refused(identifier: str) -> None:
+    with pytest.raises(ValueError, match="32 lower-case"), correlation.bound(identifier):
         pass
 
 

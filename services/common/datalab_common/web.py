@@ -13,12 +13,13 @@
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Final, cast
+from typing import Final, Literal, cast
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from prometheus_client import CollectorRegistry, Counter, Histogram, make_asgi_app
+from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -28,6 +29,11 @@ from datalab_common.logs import get_logger
 
 HEALTH_PATHS: Final = frozenset({"/healthz", "/readyz"})
 UNMATCHED_ROUTE: Final = "unmatched"
+# Metric labels take a bounded set of values (conventions.md, "Metrics"): any other method a
+# client sends is counted as `other`.
+METHODS: Final = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
+# Headers of the framework's errors that the client needs (RFC 9110: `Allow` on a 405).
+PASSED_HEADERS: Final = ("allow", "www-authenticate", "retry-after")
 STATUS_ERRORS: Final[Mapping[int, type[errors.DataLabError]]] = {
     400: errors.MalformedRequestError,
     401: errors.NotAuthenticatedError,
@@ -35,8 +41,10 @@ STATUS_ERRORS: Final[Mapping[int, type[errors.DataLabError]]] = {
     404: errors.NotFoundError,
     405: errors.MethodNotAllowedError,
     409: errors.ConflictError,
+    406: errors.NotAcceptableError,
     412: errors.PreconditionFailedError,
     413: errors.PayloadTooLargeError,
+    415: errors.UnsupportedMediaTypeError,
     422: errors.ValidationFailedError,
     429: errors.RateLimitedError,
     503: errors.ServiceUnavailableError,
@@ -50,6 +58,15 @@ FIELD_CODES: Final = {
 log = get_logger(__name__)
 
 ReadinessCheck = Callable[[], Awaitable[bool]]
+
+
+class Health(BaseModel):
+    status: Literal["ok"]
+
+
+class Readiness(BaseModel):
+    status: Literal["ready", "not_ready"]
+    checks: dict[str, Literal["ok", "failed"]]
 
 
 @dataclass
@@ -107,8 +124,14 @@ async def _validation_error(request: Request, raised: Exception) -> JSONResponse
 
 async def _http_error(request: Request, raised: Exception) -> JSONResponse:
     error = cast("HTTPException", raised)  # registered for this class only
-    kind = STATUS_ERRORS.get(error.status_code, errors.InternalError)
-    return await _datalab_error(request, kind())
+    fallback = errors.MalformedRequestError if error.status_code < 500 else errors.InternalError
+    kind = STATUS_ERRORS.get(error.status_code, fallback)
+    passed = {
+        name.title(): value
+        for name, value in (error.headers or {}).items()
+        if name.lower() in PASSED_HEADERS
+    }
+    return await _datalab_error(request, kind(headers=passed))
 
 
 class RequestMiddleware:
@@ -179,7 +202,7 @@ class RequestMiddleware:
         elapsed = self.state.clock.monotonic() - started
         route = scope.get("route")
         template = getattr(route, "path", UNMATCHED_ROUTE)
-        method = scope["method"]
+        method = scope["method"] if scope["method"] in METHODS else "other"
         self.requests.labels(method, template, str(status)).inc()
         self.durations.labels(method, template).observe(elapsed)
         # Health checks run every few seconds; their lines are kept for debugging only.
@@ -216,12 +239,12 @@ def create_app(
     app.add_middleware(RequestMiddleware, state=state)
 
     @app.get("/healthz", include_in_schema=False)
-    async def healthz() -> dict[str, str]:
-        return {"status": "ok"}
+    async def healthz() -> Health:
+        return Health(status="ok")
 
     @app.get("/readyz", include_in_schema=False)
     async def readyz() -> JSONResponse:
-        results = {}
+        results: dict[str, Literal["ok", "failed"]] = {}
         for name, check in state.readiness.items():
             try:
                 results[name] = "ok" if await check() else "failed"
@@ -234,10 +257,8 @@ def create_app(
                 )
                 results[name] = "failed"
         ready = all(result == "ok" for result in results.values())
-        return JSONResponse(
-            {"status": "ready" if ready else "not_ready", "checks": results},
-            status_code=200 if ready else 503,
-        )
+        body = Readiness(status="ready" if ready else "not_ready", checks=results)
+        return JSONResponse(body.model_dump(), status_code=200 if ready else 503)
 
     return app
 
