@@ -1,13 +1,21 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Run a service: its HTTP interface and, on a second port, its Prometheus metrics."""
+"""Run a service: its HTTP interface and, on a second port, its Prometheus metrics.
+
+With `DL_INTERNAL_TLS=on` (the default) both listeners speak TLS 1.3 only and require a client
+certificate of the service's expected callers (`tls.Files.accepted_callers`, NFR-SEC-001): a
+call without TLS, or with any other certificate, is refused during the handshake.
+"""
 
 import asyncio
-from typing import Final
+import ssl
+from pathlib import Path
+from typing import Final, cast
 
 import uvicorn
 from fastapi import FastAPI
 from starlette.types import ASGIApp
 
+from datalab_common import tls
 from datalab_common.config import ServiceSettings
 from datalab_common.web import metrics_app
 
@@ -16,7 +24,9 @@ from datalab_common.web import metrics_app
 ALL_INTERFACES: Final = "0.0.0.0"  # noqa: S104
 
 
-def _server(app: ASGIApp, port: int, level: str) -> uvicorn.Server:
+def _server(app: ASGIApp, port: int, level: str, secrets: Path | None = None) -> uvicorn.Server:
+    """A server for `app`; with `secrets`, TLS with the certificates found there."""
+    found = tls.files(secrets) if secrets is not None else None
     config = uvicorn.Config(
         app,
         host=ALL_INTERFACES,
@@ -27,11 +37,20 @@ def _server(app: ASGIApp, port: int, level: str) -> uvicorn.Server:
         # Forwarded headers are not trusted from any peer: the gateway sets what services read.
         proxy_headers=False,
         server_header=False,
+        ssl_certfile=str(found.certificate) if found else None,
+        ssl_keyfile=str(found.key) if found else None,
+        ssl_ca_certs=str(found.accepted_callers) if found else None,
+        ssl_cert_reqs=ssl.CERT_REQUIRED if found else ssl.CERT_NONE,
     )
+    if found is not None:
+        # uvicorn makes the context from the files when it loads; TLS 1.3 is then required.
+        config.load()
+        cast("ssl.SSLContext", config.ssl).minimum_version = ssl.TLSVersion.TLSv1_3
     return uvicorn.Server(config)
 
 
 async def serve(app: FastAPI, settings: ServiceSettings) -> None:
-    main = _server(app, settings.http_port, settings.log_level)
-    metrics = _server(metrics_app(app), settings.metrics_port, settings.log_level)
+    secrets = settings.secrets_path if settings.internal_tls else None
+    main = _server(app, settings.http_port, settings.log_level, secrets)
+    metrics = _server(metrics_app(app), settings.metrics_port, settings.log_level, secrets)
     await asyncio.gather(main.serve(), metrics.serve())

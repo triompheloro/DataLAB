@@ -20,6 +20,7 @@ from typing import Final
 
 HEADER: Final = "X-DL-Request-Id"
 IDENTIFIER = re.compile(r"[0-9a-f]{32}")
+UUID_FORM = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 INVALID: Final = "0" * 32
 
 _current: ContextVar[str | None] = ContextVar("correlation_id", default=None)
@@ -36,6 +37,9 @@ def valid(identifier: str) -> bool:
 def from_headers(headers: Mapping[str, str]) -> str:
     """The identifier received from the gateway or a calling service, or a new one."""
     received = headers.get(HEADER.lower(), "").strip().lower()
+    # The gateway writes the id in the canonical UUID form; the dashes are not part of it.
+    if UUID_FORM.fullmatch(received):
+        received = received.replace("-", "")
     return received if valid(received) else new()
 
 

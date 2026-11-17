@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Gateway configuration (application-security.md, "Network exposure"; secrets-and-crypto.md,
+# "TLS"). The parts that depend on datalab.env are written by the entry point in
+# /config/generated.
+{
+	admin off
+	auto_https disable_redirects
+	http_port 8080
+	https_port 8443
+	import /config/generated/servers.caddy
+}
+
+# Health of the gateway itself, for the container health check; not published.
+http://127.0.0.1:8081 {
+	bind 127.0.0.1
+	header -Server
+	respond /healthz 200
+}
+
+# Port 80 only redirects (NFR-SEC-036), after the same address check as 443.
+http://:8080 {
+	@outside not client_ip {$DATALAB_ALLOWED_RANGES}
+	header -Server
+	# In this order: Caddy would otherwise run the redirect before the refusal.
+	route {
+		abort @outside
+		redir https://{host}{uri} 308
+	}
+}
+
+https://{$DL_HOSTNAME}:8443 {
+	import /config/generated/tls.caddy
+
+	# Addresses outside the allowed client ranges are dropped before any processing: the route
+	# keeps the refusal first, whatever Caddy's default order of directives.
+	@outside not client_ip {$DATALAB_ALLOWED_RANGES}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		# Nothing names the software that answers; applied after the proxy has answered.
+		-Server
+		-Via
+		defer
+	}
+	request_body {
+		max_size 1MB
+	}
+
+	# The gateway creates the correlation id of each request, replacing any a client sent.
+	request_header X-DL-Request-Id {http.request.uuid}
+
+	route {
+		abort @outside
+		reverse_proxy https://api:8000 {
+			transport http {
+				tls_client_auth /run/secrets/datalab/tls/cert.pem /run/secrets/datalab/tls/key.pem
+				tls_trust_pool file /run/secrets/datalab/tls/ca.pem
+				tls_server_name api
+			}
+		}
+	}
+}

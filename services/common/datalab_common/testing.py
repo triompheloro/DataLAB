@@ -4,9 +4,11 @@
 import io
 import json
 import logging
+import subprocess
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
@@ -61,3 +63,79 @@ def captured(clock: ManualClock) -> Iterator[CapturedLogs]:
     """The service's log lines, written at level debug with `clock`."""
     with capture_logs("test", "debug", clock) as captured:
         yield captured
+
+
+def issue_certificates(folder: Path, names: list[str]) -> Path:
+    """A private authority in `folder`, and for each name a secrets folder holding `tls/` with
+    the authority's root and a certificate for that name, valid as server and client. Returns
+    the authority's root. Uses the `openssl` command, as the installer does."""
+    folder.mkdir(parents=True, exist_ok=True)
+    root, root_key = folder / "ca.pem", folder / "ca.key"
+    _openssl(
+        "req",
+        "-x509",
+        "-newkey",
+        "ec",
+        "-pkeyopt",
+        "ec_paramgen_curve:P-256",
+        "-nodes",
+        "-keyout",
+        root_key,
+        "-out",
+        root,
+        "-days",
+        "2",
+        "-subj",
+        "/CN=Test authority",
+        "-addext",
+        "basicConstraints=critical,CA:TRUE",
+        "-addext",
+        "keyUsage=critical,keyCertSign,cRLSign",
+    )
+    for name in names:
+        target = folder / name / "tls"
+        target.mkdir(parents=True, exist_ok=True)
+        key, request, extensions = target / "key.pem", target / "request.csr", target / "ext.cnf"
+        extensions.write_text(
+            f"subjectAltName=DNS:{name}\nextendedKeyUsage=serverAuth,clientAuth\n"
+            "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n",
+            encoding="utf-8",
+        )
+        _openssl(
+            "req",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:P-256",
+            "-nodes",
+            "-keyout",
+            key,
+            "-out",
+            request,
+            "-subj",
+            f"/CN={name}",
+        )
+        _openssl(
+            "x509",
+            "-req",
+            "-in",
+            request,
+            "-CA",
+            root,
+            "-CAkey",
+            root_key,
+            "-CAcreateserial",
+            "-out",
+            target / "cert.pem",
+            "-days",
+            "2",
+            "-extfile",
+            extensions,
+        )
+        (target / "ca.pem").write_bytes(root.read_bytes())
+    return root
+
+
+def _openssl(*arguments: str | Path) -> None:
+    # The system's openssl command with fixed arguments.
+    subprocess.run(["openssl", *map(str, arguments)], check=True, capture_output=True)  # noqa: S603, S607

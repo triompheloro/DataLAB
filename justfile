@@ -85,10 +85,10 @@ test:
     pnpm exec vitest run --reporter=default --reporter=junit --outputFile.junit={{ results }}/typescript.xml
     cargo test --workspace --locked 2>&1 | tee {{ results }}/rust.txt
 
-# Integration and security suites against containers
+# Integration, security and operations suites; the last two install the stack (Docker needed)
 test-integration:
     mkdir -p {{ results }}
-    uv run --locked python tools/ci/run_suite.py {{ results }}/python-integration.xml tests/integration tests/security
+    uv run --locked python tools/ci/run_suite.py {{ results }}/python-integration.xml tests/integration tests/security tests/operations
 
 # End-to-end tests, all or one user story (US-001 …)
 test-e2e story="":
@@ -97,7 +97,7 @@ test-e2e story="":
 # Line and branch coverage of the three languages against test-strategy.md, compared to BASELINE
 coverage baseline="":
     mkdir -p {{ coverage_dir }}
-    uv run --locked pytest --quiet --cov --cov-report=json:{{ coverage_dir }}/python.json services packages/client-python tests/integration
+    uv run --locked pytest --quiet --cov --cov-report=json:{{ coverage_dir }}/python.json services packages/client-python tests/integration tests/operations tests/security
     pnpm exec vitest run --coverage
     cargo +{{ coverage_toolchain }} llvm-cov --workspace --locked --branch --json --summary-only --output-path {{ coverage_dir }}/rust.json
     uv run --locked python tools/coverage_check.py {{ coverage_dir }} {{ baseline }}
@@ -139,7 +139,7 @@ static-analysis:
 build:
     uv build --all-packages --out-dir dist/python
     cargo build --workspace --locked
-    @echo "Web application and container images: nothing to build yet."
+    DATALAB_ENV_FILE=datalab.env.example docker compose --file deploy/compose/compose.yaml build --quiet
 
 # Start the development stack
 dev:

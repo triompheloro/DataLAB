@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# DataLab on one server (ADR-0017; deployment.md, "Topology"). Started by `datalab install`.
+#
+# Only the gateway publishes ports: 443, and 80 for the redirect (NFR-SEC-036). Every container
+# runs as the DataLab user with a read-only root file system and no capability (NFR-SEC-032).
+# Each service mounts only its own part of the secrets volume, written at install.
+# Services added by later work packages (sync, query, worker, launcher, keycloak, egress-proxy)
+# join the `internal` network the same way; sandboxes get a `sandbox` network with no route to it.
+name: datalab
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-env: &env
+  env_file:
+    - path: ${DATALAB_ENV_FILE:-datalab.env}
+      required: true
+
+services:
+  gateway:
+    <<: [*hardening, *env]
+    image: datalab/gateway:dev
+    build: { context: ../.., dockerfile: images/gateway/Dockerfile }
+    restart: unless-stopped
+    # IPv4 only: Docker relays IPv6 clients through a proxy that hides their address, which would
+    # defeat the allowed client ranges (NFR-SEC-036).
+    ports:
+      - "0.0.0.0:443:8443"
+      - "0.0.0.0:80:8080"
+    networks: [edge, internal]
+    tmpfs: ["/config:uid=10001,gid=10001,mode=0700", /tmp]
+    volumes:
+      - certificates:/data
+      - {
+          type: volume,
+          source: secrets,
+          target: /run/secrets/datalab,
+          read_only: true,
+          volume: { subpath: gateway },
+        }
+    depends_on:
+      api: { condition: service_healthy }
+
+  api:
+    <<: [*hardening, *env]
+    image: datalab/api:dev
+    build: { context: ../.., dockerfile: images/api/Dockerfile }
+    restart: unless-stopped
+    environment:
+      # Migrations are applied by `migrate`, the only service holding the owner's password.
+      DL_DATABASE_MIGRATE: "off"
+    networks: [internal]
+    tmpfs: [/tmp]
+    volumes:
+      - storage:/var/lib/datalab/storage
+      - {
+          type: volume,
+          source: secrets,
+          target: /run/secrets/datalab,
+          read_only: true,
+          volume: { subpath: api },
+        }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  migrate:
+    <<: [*hardening, *env]
+    image: datalab/api:dev
+    command: ["python", "-m", "datalab_api.db", "migrate"]
+    restart: "no"
+    networks: [internal]
+    tmpfs: [/tmp]
+    healthcheck: { disable: true }
+    volumes:
+      - {
+          type: volume,
+          source: secrets,
+          target: /run/secrets/datalab,
+          read_only: true,
+          volume: { subpath: migrate },
+        }
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  postgres:
+    <<: *hardening
+    image: datalab/postgres:dev
+    build: { context: ../.., dockerfile: images/postgres/Dockerfile }
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/datalab/superuser_password
+    networks: [internal]
+    tmpfs: [/var/run/postgresql, /tmp]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - {
+          type: volume,
+          source: secrets,
+          target: /run/secrets/datalab,
+          read_only: true,
+          volume: { subpath: postgres },
+        }
+
+  valkey:
+    <<: *hardening
+    image: datalab/valkey:dev
+    build: { context: ../.., dockerfile: images/valkey/Dockerfile }
+    restart: unless-stopped
+    networks: [internal]
+    tmpfs: [/data, /tmp]
+    volumes:
+      - {
+          type: volume,
+          source: secrets,
+          target: /run/secrets/datalab,
+          read_only: true,
+          volume: { subpath: valkey },
+        }
+
+networks:
+  edge: {}
+  # No route out: only the gateway, also on `edge`, is reachable from outside.
+  internal: { internal: true }
+
+volumes:
+  pgdata: {}
+  storage: {}
+  certificates: {}
+  # Written by `datalab install`; never in this file or in datalab.env (NFR-SEC-035).
+  secrets: {}

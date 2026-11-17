@@ -1,0 +1,723 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The `datalab` operator tool (deployment.md, "Installation"): install, status, logs, doctor.
+
+It needs only Python 3 and the commands `docker` (Engine with the Compose plugin) and `openssl`
+on the host. `install` checks the prerequisites, writes `datalab.env` when it does not exist,
+generates every secret into the secrets volume (NFR-SEC-035), starts the stack, waits until every
+service is healthy and prints the address. Running it again keeps the configuration and the
+secrets, and brings the stack up to date.
+
+Secrets are generated in a private temporary folder, copied into the volume by a container
+running as the DataLab user, and the folder is deleted. They never reach `datalab.env`, the
+Compose file or the terminal.
+"""
+
+import argparse
+import contextlib
+import io
+import ipaddress
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final
+
+HERE = Path(__file__).resolve().parent
+COMPOSE_DIR = HERE.parent / "compose"
+COMPOSE_FILE = COMPOSE_DIR / "compose.yaml"
+EXAMPLE = COMPOSE_DIR / "datalab.env.example"
+DEFAULT_PROJECT: Final = "datalab"
+TLS_MODES: Final = ("auto", "provided", "self-signed")
+DEFAULT_RANGES: Final = "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7 127.0.0.0/8 ::1/128"
+MINIMUM_ENGINE: Final = (26, 0)
+MINIMUM_COMPOSE: Final = (2, 27)
+LONG_RUNNING: Final = ("gateway", "api", "postgres", "valkey")
+ONE_SHOT: Final = ("migrate",)
+INSTALLED_MARKER: Final = ".installed"
+ACME_ADDRESS = re.compile(r"https://[A-Za-z0-9.-]+(:\d{1,5})?(/[A-Za-z0-9._~/%-]*)?")
+HOSTNAME = re.compile(
+    r"(?=.{1,253}$)([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
+)
+
+
+class OperatorError(Exception):
+    """Stops a command with a message for the operator."""
+
+
+@dataclass(frozen=True)
+class Context:
+    env_file: Path
+    project: str
+
+    @property
+    def secrets_volume(self) -> str:
+        return f"{self.project}_secrets"
+
+    def compose(self, *arguments: str) -> list[str]:
+        return [
+            "docker",
+            "compose",
+            "--project-name",
+            self.project,
+            "--file",
+            str(COMPOSE_FILE),
+            "--env-file",
+            str(self.env_file),
+            *arguments,
+        ]
+
+    def environment(self) -> dict[str, str]:
+        return {**os.environ, "DATALAB_ENV_FILE": str(self.env_file)}
+
+
+def run(
+    command: Sequence[str],
+    *,
+    context: Context | None = None,
+    stdin: bytes | None = None,
+    capture: bool = True,
+) -> subprocess.CompletedProcess[bytes]:
+    """Run a command of the host (docker, openssl) with fixed arguments."""
+    return subprocess.run(  # noqa: S603 - fixed commands; arguments are not shell-interpreted
+        list(command),
+        input=stdin,
+        capture_output=capture,
+        check=False,
+        env=context.environment() if context else None,
+    )
+
+
+def checked(
+    command: Sequence[str], *, context: Context | None = None, stdin: bytes | None = None
+) -> bytes:
+    result = run(command, context=context, stdin=stdin)
+    if result.returncode != 0:
+        detail = (result.stderr or b"").decode(errors="replace").strip().splitlines()
+        raise OperatorError(
+            f"{' '.join(command[:3])} failed: {detail[-1] if detail else 'no output'}"
+        )
+    return result.stdout or b""
+
+
+# --- Configuration -----------------------------------------------------------------------
+
+
+def read_env(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and "=" in stripped:
+            name, _, value = stripped.partition("=")
+            values[name.strip()] = value.strip().strip("'\"")
+    return values
+
+
+def write_env(path: Path, hostname: str, tls_mode: str, acme_ca: str | None) -> None:
+    """Write datalab.env from the example, with the values the installation asked for."""
+    if not HOSTNAME.fullmatch(hostname) and not _is_address(hostname):
+        raise OperatorError("the host name is not a valid name or address")
+    if tls_mode not in TLS_MODES:
+        raise OperatorError(f"the TLS mode is one of {', '.join(TLS_MODES)}")
+    if tls_mode == "auto" and not acme_ca:
+        raise OperatorError("--acme-ca is required with --tls-mode auto")
+    if acme_ca is not None and not ACME_ADDRESS.fullmatch(acme_ca):
+        raise OperatorError("--acme-ca must be one https:// address")
+    chosen = [f"DL_HOSTNAME={hostname}", f"DL_TLS_MODE={tls_mode}"]
+    if acme_ca:
+        chosen.append(f"DL_ACME_CA={acme_ca}")
+    header = "# Written by `datalab install`. It holds no secret.\n" + "\n".join(chosen) + "\n\n"
+    path.write_text(header + EXAMPLE.read_text(encoding="utf-8"), encoding="utf-8")
+    path.chmod(0o644)
+
+
+def _is_address(value: str) -> bool:
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return True
+
+
+def ranges(values: dict[str, str]) -> list[str]:
+    raw = values.get("DL_ALLOWED_CLIENT_RANGES") or DEFAULT_RANGES
+    return [item for item in re.split(r"[,\s]+", raw) if item]
+
+
+def public_ranges(listed: list[str]) -> tuple[list[str], list[str]]:
+    """The listed ranges that contain public addresses, and those that do not parse."""
+    public, invalid = [], []
+    for item in listed:
+        try:
+            network = ipaddress.ip_network(item, strict=False)
+        except ValueError:
+            invalid.append(item)
+            continue
+        if not (network.is_private or network.is_loopback or network.is_link_local):
+            public.append(item)
+    return public, invalid
+
+
+def check_configuration(values: dict[str, str]) -> None:
+    """Refuse a configuration the gateway would not start with, before touching the stack."""
+    _, invalid = public_ranges(ranges(values))
+    proxies = [item for item in re.split(r"[,\s]+", values.get("DL_TRUSTED_PROXIES", "")) if item]
+    _, invalid_proxies = public_ranges(proxies)
+    problems = [f"DL_ALLOWED_CLIENT_RANGES: {item} is not an address range" for item in invalid]
+    hostname = values.get("DL_HOSTNAME", "")
+    if not (HOSTNAME.fullmatch(hostname) or _is_address(hostname)):
+        problems.append("DL_HOSTNAME: must be a host name or an address")
+    problems += [f"DL_TRUSTED_PROXIES: {item} is not an address range" for item in invalid_proxies]
+    mode = values.get("DL_TLS_MODE", "self-signed")
+    if mode not in TLS_MODES:
+        problems.append(f"DL_TLS_MODE: must be one of {', '.join(TLS_MODES)}")
+    if mode == "auto" and not ACME_ADDRESS.fullmatch(values.get("DL_ACME_CA", "")):
+        problems.append("DL_ACME_CA: must be one https:// address with DL_TLS_MODE=auto")
+    if problems:
+        raise OperatorError("invalid configuration: " + "; ".join(problems))
+
+
+def check_provided(certificate_file: Path, key_file: Path, hostname: str) -> None:
+    """The operator's certificate exists, is valid now, names the host and matches its key."""
+    for path in (certificate_file, key_file):
+        if not path.is_file():
+            raise OperatorError(f"{path} does not exist")
+    host_check = "-checkip" if _is_address(hostname) else "-checkhost"
+    valid = run(["openssl", "x509", "-in", str(certificate_file), "-noout", "-checkend", "0"])
+    if valid.returncode != 0:
+        raise OperatorError("the certificate has expired or cannot be read")
+    names = run(["openssl", "x509", "-in", str(certificate_file), "-noout", host_check, hostname])
+    if names.returncode != 0 or b" does match " not in (names.stdout or b""):
+        raise OperatorError(f"the certificate does not name {hostname}")
+    from_certificate = checked(
+        ["openssl", "x509", "-in", str(certificate_file), "-noout", "-pubkey"]
+    )
+    from_key = checked(["openssl", "pkey", "-in", str(key_file), "-pubout"])
+    if from_certificate != from_key:
+        raise OperatorError("the key does not belong to the certificate")
+
+
+# --- Secrets -----------------------------------------------------------------------------
+
+
+def password() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def openssl(*arguments: str | Path) -> None:
+    checked(["openssl", *map(str, arguments)])
+
+
+def authority(folder: Path, name: str, title: str) -> tuple[Path, Path]:
+    """A self-signed authority: `name`.pem and `name`.key in `folder`."""
+    root, key = folder / f"{name}.pem", folder / f"{name}.key"
+    openssl(
+        "req",
+        "-x509",
+        "-newkey",
+        "ec",
+        "-pkeyopt",
+        "ec_paramgen_curve:P-256",
+        "-nodes",
+        "-keyout",
+        key,
+        "-out",
+        root,
+        "-days",
+        "3650",
+        "-subj",
+        f"/CN={title}",
+        "-addext",
+        "basicConstraints=critical,CA:TRUE,pathlen:0",
+        "-addext",
+        "keyUsage=critical,keyCertSign,cRLSign",
+    )
+    return root, key
+
+
+def certificate(
+    target: Path,
+    name: str,
+    root: Path,
+    root_key: Path,
+    *,
+    days: int = 825,
+    common_name: str | None = None,
+) -> None:
+    """A certificate for `name` in `target`: cert.pem and key.pem, server and client use. Its
+    common name is `common_name` when given: PostgreSQL compares it with the role."""
+    target.mkdir(parents=True, exist_ok=True)
+    alternative = f"IP:{name}" if _is_address(name) else f"DNS:{name}"
+    extensions = target / "extensions.cnf"
+    extensions.write_text(
+        f"subjectAltName={alternative}\nextendedKeyUsage=serverAuth,clientAuth\n"
+        "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n",
+        encoding="utf-8",
+    )
+    request = target / "request.csr"
+    openssl(
+        "req",
+        "-newkey",
+        "ec",
+        "-pkeyopt",
+        "ec_paramgen_curve:P-256",
+        "-nodes",
+        "-keyout",
+        target / "key.pem",
+        "-out",
+        request,
+        "-subj",
+        f"/CN={common_name or name}",
+    )
+    openssl(
+        "x509",
+        "-req",
+        "-in",
+        request,
+        "-CA",
+        root,
+        "-CAkey",
+        root_key,
+        "-CAcreateserial",
+        "-out",
+        target / "cert.pem",
+        "-days",
+        str(days),
+        "-extfile",
+        extensions,
+    )
+    request.unlink()
+    extensions.unlink()
+
+
+def generate(
+    folder: Path,
+    hostname: str,
+    tls_mode: str,
+    provided: tuple[Path, Path] | None = None,
+    acme_root: Path | None = None,
+) -> None:
+    """Every secret of an installation, laid out as the secrets volume: one folder per service.
+
+    - Passwords of PostgreSQL's three roles and of Valkey.
+    - The installation's authority, which issues each service's certificate. Its key stays in
+      `authority/`, which no service mounts, so later certificates can be issued.
+    - The authority of the API's callers, which issues the gateway's certificate and the API's
+      own health probe's: the API accepts only those (secrets-and-crypto.md, "TLS": only the
+      expected peers). PostgreSQL maps certificate names to roles; Valkey's password is given
+      only to the services that use it.
+    - The gateway's public certificate (self-signed mode) or the operator's (provided mode).
+    - The master key, token signing key and audit checkpoint key of "Key hierarchy".
+
+    The marker that says the secrets are complete is not written here: see `archive`."""
+    keep = folder / "authority"
+    keep.mkdir()
+    root, root_key = authority(keep, "ca", "DataLab installation authority")
+    callers, callers_key = authority(keep, "api-callers", "DataLab API callers")
+    # PostgreSQL accepts each role only from the certificate whose common name is that role.
+    roles = {"api": "datalab", "migrate": "datalab_owner"}
+    for service in ("api", "migrate", "postgres", "valkey"):
+        certificate(
+            folder / service / "tls", service, root, root_key, common_name=roles.get(service)
+        )
+        shutil.copy(root, folder / service / "tls" / "ca.pem")
+    # The API accepts calls only from certificates of its callers' authority.
+    shutil.copy(callers, folder / "api" / "tls" / "callers.pem")
+    certificate(folder / "api" / "tls" / "probe", "api-probe", callers, callers_key)
+    certificate(folder / "gateway" / "tls", "gateway", callers, callers_key)
+    shutil.copy(root, folder / "gateway" / "tls" / "ca.pem")
+
+    owner, services, superuser, valkey = password(), password(), password(), password()
+    files = {
+        "postgres/superuser_password": superuser,
+        "postgres/owner_password": owner,
+        "postgres/services_password": services,
+        "migrate/database_migration_password": owner,
+        "api/database_password": services,
+        "valkey/password": valkey,
+        "valkey/valkey.conf": valkey_configuration(valkey),
+    }
+    for name, content in files.items():
+        (folder / name).write_text(content, encoding="utf-8")
+
+    keys = folder / "api" / "keys"
+    keys.mkdir()
+    (keys / "master.key").write_bytes(secrets.token_bytes(32))
+    (keys / "audit_checkpoint.key").write_bytes(secrets.token_bytes(32))
+    openssl("genpkey", "-algorithm", "ed25519", "-out", keys / "token_signing.pem")
+
+    public = folder / "gateway" / "public"
+    if tls_mode == "self-signed":
+        certificate(public, hostname, root, root_key, days=397)
+    elif tls_mode == "provided":
+        if provided is None:
+            raise OperatorError("--certificate and --key are required with --tls-mode provided")
+        public.mkdir()
+        shutil.copy(provided[0], public / "cert.pem")
+        shutil.copy(provided[1], public / "key.pem")
+    elif acme_root is not None:
+        public.mkdir()
+        shutil.copy(acme_root, public / "acme-root.pem")
+    shutil.copy(root, folder / "authority.pem")
+
+
+def valkey_configuration(secret: str) -> str:
+    folder = "/run/secrets/datalab/tls"
+    return "\n".join(
+        [
+            "# Written by `datalab install`: TLS only, a password, no persistence.",
+            "port 0",
+            "tls-port 6379",
+            f"tls-cert-file {folder}/cert.pem",
+            f"tls-key-file {folder}/key.pem",
+            f"tls-ca-cert-file {folder}/ca.pem",
+            "tls-auth-clients yes",
+            "tls-protocols TLSv1.3",
+            "bind * -::*",
+            "protected-mode yes",
+            'save ""',
+            "appendonly no",
+            f"requirepass {secret}",
+            "",
+        ]
+    )
+
+
+def archive(folder: Path) -> bytes:
+    """The generated secrets as a tar stream: folders 0700, files 0400, owned by the reader.
+    The marker that says the secrets are complete comes last, so an interrupted copy is not
+    taken for a complete one by the next install."""
+    buffer = io.BytesIO()
+
+    def entry(info: tarfile.TarInfo, directory: bool) -> tarfile.TarInfo:
+        info.uid = info.gid = 10001
+        info.uname = info.gname = "datalab"
+        info.mode = 0o700 if directory else 0o400
+        return info
+
+    with tarfile.open(fileobj=buffer, mode="w") as stream:
+        for path in sorted(folder.rglob("*")):
+            info = entry(
+                stream.gettarinfo(str(path), arcname=str(path.relative_to(folder))), path.is_dir()
+            )
+            if path.is_dir():
+                stream.addfile(info)
+            else:
+                with path.open("rb") as content:
+                    stream.addfile(info, content)
+        marker = entry(tarfile.TarInfo(INSTALLED_MARKER), directory=False)
+        marker.size = 2
+        stream.addfile(marker, io.BytesIO(b"1\n"))
+    return buffer.getvalue()
+
+
+@contextlib.contextmanager
+def private_folder() -> Iterator[Path]:
+    folder = Path(tempfile.mkdtemp(prefix="datalab-secrets-"))
+    folder.chmod(0o700)
+    try:
+        yield folder
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def volume_exists(context: Context) -> bool:
+    return run(["docker", "volume", "inspect", context.secrets_volume]).returncode == 0
+
+
+def secrets_complete(context: Context) -> bool:
+    """True when a previous installation finished writing the secrets volume, False when there
+    is no volume. Anything else, an incomplete volume or a check that could not run, stops the
+    installation: secrets are never deleted or replaced by the tool."""
+    if not volume_exists(context):
+        return False
+    found = run(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--entrypoint",
+            "test",
+            "-v",
+            f"{context.secrets_volume}:/run/secrets/datalab:ro",
+            "datalab/api:dev",
+            "-f",
+            f"/run/secrets/datalab/{INSTALLED_MARKER}",
+        ]
+    )
+    if found.returncode == 0:
+        return True
+    if found.returncode == 1:
+        raise OperatorError(
+            f"the secrets volume {context.secrets_volume} is incomplete (an earlier install was "
+            "interrupted). If no installation uses it, remove it with "
+            f"`docker volume rm {context.secrets_volume}` and run install again"
+        )
+    raise OperatorError(
+        f"cannot read the secrets volume {context.secrets_volume}; nothing was changed"
+    )
+
+
+def store_secrets(
+    context: Context,
+    values: dict[str, str],
+    certificate_files: tuple[Path, Path] | None,
+    acme_root: Path | None = None,
+) -> None:
+    """Generate the secrets into the secrets volume, unless an installation already did."""
+    if secrets_complete(context):
+        print("Secrets: kept from the existing installation.")
+        return
+    checked(
+        [
+            "docker",
+            "volume",
+            "create",
+            "--label",
+            f"com.docker.compose.project={context.project}",
+            "--label",
+            "com.docker.compose.volume=secrets",
+            context.secrets_volume,
+        ]
+    )
+    with private_folder() as folder:
+        generate(
+            folder,
+            values["DL_HOSTNAME"],
+            values.get("DL_TLS_MODE", "self-signed"),
+            certificate_files,
+            acme_root,
+        )
+        root = (folder / "authority.pem").read_bytes()
+        # The volume takes the ownership of the image's folder, the DataLab user's.
+        checked(
+            [
+                "docker",
+                "run",
+                "--rm",
+                "-i",
+                "--network",
+                "none",
+                "--read-only",
+                "--entrypoint",
+                "tar",
+                "-v",
+                f"{context.secrets_volume}:/run/secrets/datalab",
+                "datalab/api:dev",
+                "-x",
+                "-C",
+                "/run/secrets/datalab",
+            ],
+            stdin=archive(folder),
+        )
+    authority_copy = context.env_file.parent / "datalab-authority.pem"
+    authority_copy.write_bytes(root)
+    print(
+        f"Secrets: generated. The installation's authority, to distribute to clients in "
+        f"self-signed mode: {authority_copy}"
+    )
+
+
+# --- Prerequisites -----------------------------------------------------------------------
+
+
+def version(text: str) -> tuple[int, ...]:
+    found = re.search(r"(\d+)\.(\d+)", text)
+    return (int(found.group(1)), int(found.group(2))) if found else (0, 0)
+
+
+def prerequisites() -> list[str]:
+    """Problems that prevent an installation (an empty list when there is none)."""
+    problems = []
+    if shutil.which("docker") is None:
+        return ["Docker Engine is not installed"]
+    engine = run(["docker", "version", "--format", "{{.Server.Version}}"])
+    if engine.returncode != 0:
+        problems.append("the Docker daemon cannot be reached (is this user in the docker group?)")
+    elif version(engine.stdout.decode()) < MINIMUM_ENGINE:
+        problems.append("Docker Engine 26 or later is required")
+    compose = run(["docker", "compose", "version", "--short"])
+    if compose.returncode != 0 or version(compose.stdout.decode()) < MINIMUM_COMPOSE:
+        problems.append("the Docker Compose plugin 2.27 or later is required")
+    if shutil.which("openssl") is None:
+        problems.append("the openssl command is required")
+    return problems
+
+
+def sandbox_runtime() -> bool:
+    result = run(["docker", "info", "--format", "{{json .Runtimes}}"])
+    return result.returncode == 0 and "runsc" in result.stdout.decode()
+
+
+# --- Commands ----------------------------------------------------------------------------
+
+
+def wait_until_healthy(context: Context, timeout: float) -> None:
+    deadline = time.monotonic() + timeout
+    while True:
+        states = service_states(context)
+        failed = [
+            name
+            for name in ONE_SHOT
+            if states.get(name, ("", ""))[0] == "exited" and states[name][1] != "0"
+        ]
+        if failed:
+            raise OperatorError(f"{', '.join(failed)} failed; see `datalab logs {failed[0]}`")
+        healthy = all(states.get(name, ("", ""))[1] == "healthy" for name in LONG_RUNNING)
+        if healthy:
+            return
+        if time.monotonic() > deadline:
+            waiting = [name for name in LONG_RUNNING if states.get(name, ("", ""))[1] != "healthy"]
+            raise OperatorError(f"not healthy after {timeout:.0f} s: {', '.join(waiting)}")
+        time.sleep(2)
+
+
+def service_states(context: Context) -> dict[str, tuple[str, str]]:
+    """Each service's state and health (or exit code for a service that ended)."""
+    output = checked(context.compose("ps", "--all", "--format", "json"), context=context)
+    states = {}
+    for line in output.decode().splitlines():
+        if line.strip():
+            entry = json.loads(line)
+            detail = entry.get("Health") or str(entry.get("ExitCode", ""))
+            states[entry["Service"]] = (entry.get("State", ""), detail)
+    return states
+
+
+def install(arguments: argparse.Namespace, context: Context) -> int:
+    problems = prerequisites()
+    if problems:
+        raise OperatorError("cannot install: " + "; ".join(problems))
+    if not sandbox_runtime():
+        print(
+            "Warning: the gVisor runtime (runsc) is not installed. It is required from the "
+            "sandbox work package on; see https://gvisor.dev/docs/user_guide/install/"
+        )
+    if not context.env_file.exists():
+        hostname = arguments.hostname or input("Public host name of this server: ").strip()
+        write_env(context.env_file, hostname, arguments.tls_mode, arguments.acme_ca)
+        print(f"Configuration: written to {context.env_file}")
+    else:
+        print(f"Configuration: kept {context.env_file}")
+    values = read_env(context.env_file)
+    report_ranges(values)
+    check_configuration(values)
+    provided = None
+    if values.get("DL_TLS_MODE") == "provided" and not secrets_complete(context):
+        if not (arguments.certificate and arguments.key):
+            raise OperatorError("--certificate and --key are required with --tls-mode provided")
+        provided = (Path(arguments.certificate), Path(arguments.key))
+        check_provided(*provided, values["DL_HOSTNAME"])
+    acme_root = Path(arguments.acme_root) if arguments.acme_root else None
+    if acme_root is not None and not acme_root.is_file():
+        raise OperatorError(f"{acme_root} does not exist")
+    print("Images: building (the first time takes a few minutes)…")
+    checked(context.compose("build", "--quiet"), context=context)
+    store_secrets(context, values, provided, acme_root)
+    print("Services: starting…")
+    checked(context.compose("up", "--detach", "--remove-orphans"), context=context)
+    wait_until_healthy(context, arguments.timeout)
+    print(f"DataLab is running: https://{values['DL_HOSTNAME']}/")
+    return 0
+
+
+def report_ranges(values: dict[str, str]) -> bool:
+    """Print the allowed client ranges; warn about public ones. True when there is a warning."""
+    listed = ranges(values)
+    public, invalid = public_ranges(listed)
+    print(f"Allowed client ranges: {' '.join(listed)}")
+    for item in invalid:
+        print(f"Error: {item} is not an address range")
+    if public:
+        print(
+            f"Warning: these allowed ranges include public addresses: {' '.join(public)}. "
+            "DataLab is meant for an internal network (NFR-SEC-036)."
+        )
+    return bool(public or invalid)
+
+
+def doctor(arguments: argparse.Namespace, context: Context) -> int:
+    if not context.env_file.exists():
+        raise OperatorError(f"no configuration at {context.env_file}; run `datalab install` first")
+    values = read_env(context.env_file)
+    problems = prerequisites()
+    for problem in problems:
+        print(f"Error: {problem}")
+    print(f"TLS mode: {values.get('DL_TLS_MODE', 'self-signed')}")
+    print(f"Host name: {values.get('DL_HOSTNAME', '(not set)')}")
+    warned = report_ranges(values)
+    if not problems and not sandbox_runtime():
+        print("Warning: the gVisor runtime (runsc) is not installed")
+    return 1 if problems or warned else 0
+
+
+def status(arguments: argparse.Namespace, context: Context) -> int:
+    states = service_states(context)
+    for name in (*LONG_RUNNING, *ONE_SHOT):
+        state, detail = states.get(name, ("absent", ""))
+        print(f"{name:10} {state:10} {detail}")
+    healthy = all(states.get(name, ("", ""))[1] == "healthy" for name in LONG_RUNNING)
+    return 0 if healthy else 1
+
+
+def logs(arguments: argparse.Namespace, context: Context) -> int:
+    command = context.compose(
+        "logs", "--no-color", "--tail", str(arguments.tail), *arguments.services
+    )
+    return run(command, context=context, capture=False).returncode
+
+
+def parser() -> argparse.ArgumentParser:
+    main = argparse.ArgumentParser(prog="datalab", description="Operate a DataLab installation.")
+    main.add_argument(
+        "--env-file",
+        default=str(COMPOSE_DIR / "datalab.env"),
+        help="the configuration file (default: datalab.env beside compose.yaml)",
+    )
+    main.add_argument("--project", default=DEFAULT_PROJECT, help=argparse.SUPPRESS)
+    commands = main.add_subparsers(dest="command", required=True)
+    setup = commands.add_parser("install", help="install, or bring the installation up to date")
+    setup.add_argument("--hostname", help="public host name (asked when not given)")
+    setup.add_argument("--tls-mode", choices=TLS_MODES, default="self-signed")
+    setup.add_argument("--acme-ca", help="ACME directory address, for --tls-mode auto")
+    setup.add_argument("--acme-root", help="the ACME server's authority, for --tls-mode auto")
+    setup.add_argument("--certificate", help="certificate file, for --tls-mode provided")
+    setup.add_argument("--key", help="private key file, for --tls-mode provided")
+    setup.add_argument("--timeout", type=float, default=300.0, help=argparse.SUPPRESS)
+    setup.set_defaults(handler=install)
+    commands.add_parser("status", help="state and health of each service").set_defaults(
+        handler=status
+    )
+    reading = commands.add_parser("logs", help="logs of the services")
+    reading.add_argument("services", nargs="*")
+    reading.add_argument("--tail", type=int, default=200)
+    reading.set_defaults(handler=logs)
+    commands.add_parser("doctor", help="check the configuration and the host").set_defaults(
+        handler=doctor
+    )
+    return main
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    arguments = parser().parse_args(argv)
+    context = Context(env_file=Path(arguments.env_file).resolve(), project=arguments.project)
+    try:
+        code: int = arguments.handler(arguments, context)
+    except OperatorError as failure:
+        print(f"datalab: {failure}", file=sys.stderr)
+        return 1
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

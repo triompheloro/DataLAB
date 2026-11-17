@@ -20,3 +20,7 @@ __pycache__/
 # Report written by `just coverage-requirements`
 requirements-coverage.md
 .coverage
+
+# Written by `datalab install`
+deploy/compose/datalab.env
+deploy/compose/datalab-authority.pem

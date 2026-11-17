@@ -8,7 +8,7 @@ Both connect as the migration role (`DL_DATABASE_MIGRATION_USER`, secret
 import asyncio
 import sys
 
-from datalab_common import config, logs
+from datalab_common import config, logs, tls
 from datalab_common.database import MIGRATION_CREDENTIAL_FILE, Database, DatabaseSettings
 
 from datalab_api.db import migrate
@@ -38,7 +38,9 @@ def main(argv: list[str]) -> int:
         print(f"invalid configuration: {error}", file=sys.stderr)
         return 2
     logs.configure("api", service.log_level)
-    return asyncio.run(_run(argv[1], Database.connect(settings, password, migration=True)))
+    context = tls.client_context(service.secrets_path) if service.internal_tls else None
+    database = Database.connect(settings, password, migration=True, tls=context)
+    return asyncio.run(_run(argv[1], database))
 
 
 if __name__ == "__main__":

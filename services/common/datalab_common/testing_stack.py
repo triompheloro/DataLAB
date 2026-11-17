@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""A pytest fixture giving tests an installed DataLab stack (tests/operations, tests/security).
+
+The session installs the stack once with the operator tool, as an operator would, under its own
+Compose project and configuration file, and removes it with its volumes at the end. It needs
+Docker Engine with the Compose plugin; without them the tests that ask for it fail.
+"""
+
+import dataclasses
+import json
+import os
+import subprocess
+import sys
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final
+
+import pytest
+
+PROJECT: Final = "datalab-test"
+HOSTNAME: Final = "localhost"
+
+
+@dataclass(frozen=True)
+class Stack:
+    root: Path
+    env_file: Path
+    project: str = PROJECT
+    install_output: str = ""
+
+    @property
+    def authority(self) -> Path:
+        return self.env_file.parent / "datalab-authority.pem"
+
+    def tool(self, *arguments: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+        command = [
+            sys.executable,
+            str(self.root / "deploy/cli/datalab_operator.py"),
+            "--env-file",
+            str(self.env_file),
+            "--project",
+            self.project,
+            *arguments,
+        ]
+        # The repository's own operator tool with fixed arguments.
+        return subprocess.run(command, capture_output=True, text=True, check=check, timeout=900)  # noqa: S603
+
+    def compose(self, *arguments: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+        command = [
+            "docker",
+            "compose",
+            "--project-name",
+            self.project,
+            "--file",
+            str(self.root / "deploy/compose/compose.yaml"),
+            "--env-file",
+            str(self.env_file),
+            *arguments,
+        ]
+        environment = {**os.environ, "DATALAB_ENV_FILE": str(self.env_file)}
+        return subprocess.run(  # noqa: S603 - docker with fixed arguments
+            command, capture_output=True, text=True, check=check, env=environment, timeout=900
+        )
+
+    def docker(
+        self, *arguments: str, check: bool = True, stdin: str | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(  # noqa: S603 - docker with fixed arguments
+            ["docker", *arguments],  # noqa: S607 - the docker command found on PATH
+            capture_output=True,
+            text=True,
+            check=check,
+            input=stdin,
+            timeout=300,
+        )
+
+    def containers(self) -> list[dict[str, object]]:
+        listed = self.compose("ps", "--all", "--format", "json").stdout
+        return [json.loads(line) for line in listed.splitlines() if line.strip()]
+
+    def secret(self, path: str) -> str:
+        """A file of the secrets volume, read the way a service reads it."""
+        return self.docker(
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--entrypoint",
+            "cat",
+            "-v",
+            f"{self.project}_secrets:/run/secrets/datalab:ro",
+            "datalab/api:dev",
+            f"/run/secrets/datalab/{path}",
+        ).stdout
+
+
+@pytest.fixture(scope="session")
+def stack(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[Stack]:
+    root = Path(request.config.rootpath)
+    installed = Stack(root=root, env_file=tmp_path_factory.mktemp("install") / "datalab.env")
+    result = installed.tool("install", "--hostname", HOSTNAME, check=False)
+    try:
+        if result.returncode != 0:
+            pytest.fail(f"datalab install failed:\n{result.stdout}\n{result.stderr}")
+        yield dataclasses.replace(installed, install_output=result.stdout)
+    finally:
+        installed.compose("down", "--volumes", "--remove-orphans", check=False)

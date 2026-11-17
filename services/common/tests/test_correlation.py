@@ -79,3 +79,8 @@ async def test_addresses_of_calls_are_not_written_to_the_logs() -> None:
         async with calls.service_client("http://query:8000", transport=transport) as client:
             await client.get("/rows", params={"filter": planted})
     assert planted not in "\n".join(captured.raw())
+
+
+def test_the_gateway_uuid_form_is_kept_without_its_dashes() -> None:
+    received = "4bf92f35-77b3-4da6-a3ce-929d0e0e4736"
+    assert correlation.from_headers({"x-dl-request-id": received}) == GATEWAY

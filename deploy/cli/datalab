@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The DataLab operator tool: `./datalab install`, `status`, `logs`, `doctor`.
+exec python3 "$(dirname "$0")/datalab_operator.py" "$@"
