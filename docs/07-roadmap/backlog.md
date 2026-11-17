@@ -5,7 +5,7 @@ the first one below that is not `done`. Sheets exist for the spikes and M1
 ([work-packages/](work-packages/)); the others are `listed` and get their sheet at the end of the
 previous milestone ([work-package-template.md](work-package-template.md)).
 
-Requirement ranges written `FR-X-001…-004` include both ends and only requirements of release R1.
+Requirement ranges written `FR-<AREA>-001…-004` include both ends and only requirements of release R1.
 
 ## Order between milestones
 
@@ -45,8 +45,8 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 
 | ID | Title | Requirements | Depends on | Status |
 |---|---|---|---|---|
-| [WP-M1-01](work-packages/WP-M1-01.md) | Create the repository skeleton and toolchains | `NFR-MNT-001`, `-004` | — | in review |
-| [WP-M1-02](work-packages/WP-M1-02.md) | Set up continuous integration and repository checks | `NFR-MNT-001` (licence check), `-002`, `-004`, `-008`, `NFR-SEC-030` (pin, scan) | M1-01 | ready |
+| [WP-M1-01](work-packages/WP-M1-01.md) | Create the repository skeleton and toolchains | `NFR-MNT-001`, `-004` | — | done |
+| [WP-M1-02](work-packages/WP-M1-02.md) | Set up continuous integration and repository checks | `NFR-MNT-001` (licence check), `-002`, `-004`, `-008`, `NFR-SEC-030` (pin, scan) | M1-01 | in progress |
 | [WP-M1-03](work-packages/WP-M1-03.md) | Build the common service library | `NFR-OPS-003`, `-004`, `-005` (correlation identifier), `NFR-REL-007` | M1-02 | ready |
 | [WP-M1-04](work-packages/WP-M1-04.md) | Create the metadata database foundation | `NFR-SEC-008` (parameterised queries) | M1-03 | ready |
 | [WP-M1-05](work-packages/WP-M1-05.md) | Deploy the stack with one command behind the gateway | `NFR-OPS-001`, `NFR-SEC-001`, `-032`, `-035`, `-036` | M1-03 | ready |
