@@ -33,3 +33,23 @@ def by_literal_column(table, value):
 
 def by_parameter(connection, statement: str):
     return connection.execute(text(statement))
+
+
+def by_str(connection, value):
+    return connection.execute(text("SELECT * FROM t WHERE a = " + str(value)))
+
+
+def by_replace(connection, value):
+    return connection.execute(text("SELECT * FROM t WHERE a = '?'".replace("?", value)))
+
+
+def where(value):
+    return "a = '" + value + "'"
+
+
+def by_helper(connection, value):
+    return connection.execute(text("SELECT * FROM t WHERE " + where(value)))
+
+
+def by_optional(connection, sql: str | None):
+    return connection.execute(text(sql))

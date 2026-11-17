@@ -30,9 +30,11 @@ from datalab_common.sql import quote_identifier
 DATABASE: Final = "datalab_test"
 SYSTEM_INSTALLS: Final = Path("/usr/lib/postgresql")
 SUPERUSER: Final = "postgres"
-# The roles of data-model.md, "Conventions for the schema": migrations run as the superuser, who
-# owns the test schemas; services connect as RUNTIME_ROLE, a member of APPLICATION_ROLE.
+# The roles of data-model.md, "Conventions for the schema", as in production: migrations run as
+# OWNER_ROLE, an ordinary role owning the test schemas and databases; services connect as
+# RUNTIME_ROLE, a member of APPLICATION_ROLE. Only the fixtures themselves use the superuser.
 APPLICATION_ROLE: Final = "datalab_app"
+OWNER_ROLE: Final = "datalab_test_owner"
 RUNTIME_ROLE: Final = "datalab_test_runtime"
 
 
@@ -54,10 +56,14 @@ class PostgresServer:
             await engine.dispose()
 
     async def create_database(self, name: str) -> None:
-        await self._execute(text(f"CREATE DATABASE {quote_identifier(name)}"))
+        """A database owned by OWNER_ROLE, where the services' role may not create anything."""
+        quoted = quote_identifier(name)
+        await self._execute(text(f"CREATE DATABASE {quoted} OWNER datalab_test_owner"))
+        await self._execute(text(f"REVOKE TEMPORARY ON DATABASE {quoted} FROM PUBLIC"))
 
     async def create_schema(self, name: str) -> None:
-        await self._execute(text(f"CREATE SCHEMA {quote_identifier(name)}"))
+        quoted = quote_identifier(name)
+        await self._execute(text(f"CREATE SCHEMA {quoted} AUTHORIZATION datalab_test_owner"))
 
     async def drop_schema(self, name: str) -> None:
         await self._execute(text(f"DROP SCHEMA {quote_identifier(name)} CASCADE"))
@@ -128,6 +134,10 @@ def postgres(tmp_path_factory: pytest.TempPathFactory) -> Iterator[PostgresServe
             "CREATE ROLE datalab_app NOLOGIN",
             "-c",
             "CREATE ROLE datalab_test_runtime LOGIN IN ROLE datalab_app",
+            "-c",
+            "CREATE ROLE datalab_test_owner LOGIN",
+            "-c",
+            "REVOKE TEMPORARY ON DATABASE datalab_test FROM PUBLIC",
         )
         yield server
     finally:
@@ -135,10 +145,10 @@ def postgres(tmp_path_factory: pytest.TempPathFactory) -> Iterator[PostgresServe
 
 
 class ScratchDatabase(Database):
-    """A database on a schema of its own, connected as the owner (who applies migrations)."""
+    """A database on a schema of its own, connected as its owner (who applies migrations)."""
 
     def __init__(self, server: PostgresServer, schema: str) -> None:
-        super().__init__(self._engine(server, schema, SUPERUSER))
+        super().__init__(self._engine(server, schema, OWNER_ROLE))
         self.server = server
         self.schema = schema
         self._runtime: Database | None = None

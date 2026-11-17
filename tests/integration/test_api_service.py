@@ -16,7 +16,12 @@ from datalab_api.app import build
 from datalab_api.db import migrate
 from datalab_api.settings import ApiSettings
 from datalab_common import config
-from datalab_common.testing_postgres import RUNTIME_ROLE, PostgresServer, ScratchDatabase
+from datalab_common.testing_postgres import (
+    OWNER_ROLE,
+    RUNTIME_ROLE,
+    PostgresServer,
+    ScratchDatabase,
+)
 
 pytestmark = pytest.mark.anyio
 REQUEST_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
@@ -85,7 +90,7 @@ async def test_the_api_process_migrates_starts_and_serves_health_metrics_and_log
         "DL_DATABASE_PORT": str(postgres.port),
         "DL_DATABASE_NAME": name,
         "DL_DATABASE_USER": RUNTIME_ROLE,
-        "DL_DATABASE_MIGRATION_USER": "postgres",
+        "DL_DATABASE_MIGRATION_USER": OWNER_ROLE,
     }
     process = subprocess.Popen(
         [sys.executable, "-m", "datalab_api"],
@@ -143,7 +148,7 @@ def test_the_service_migrates_as_the_migration_role_before_serving(
         "DL_DATABASE_PORT": str(postgres.port),
         "DL_DATABASE_NAME": name,
         "DL_DATABASE_USER": RUNTIME_ROLE,
-        "DL_DATABASE_MIGRATION_USER": "postgres",
+        "DL_DATABASE_MIGRATION_USER": OWNER_ROLE,
     }.items():
         monkeypatch.setenv(variable, value)
     assert main() == 0

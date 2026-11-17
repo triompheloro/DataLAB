@@ -13,6 +13,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from datalab_api.db import migrate, tables
 from datalab_common.database import Database
+from datalab_common.sql import quote_identifier
 from datalab_common.testing_postgres import DatabaseFactory, ScratchDatabase
 from sqlalchemy import Connection, insert, select, text
 from sqlalchemy.exc import IntegrityError, ProgrammingError
@@ -318,11 +319,12 @@ async def test_the_services_role_changes_rows_never_the_schema(database: Scratch
         ]
     for statement in (
         "CREATE TABLE intruder (id int)",
+        "CREATE TEMPORARY TABLE intruder (id int)",
         'DROP TABLE "group"',
         'TRUNCATE "group"',
         'ALTER TABLE "group" ADD COLUMN extra text',
     ):
-        with pytest.raises(ProgrammingError):
+        with pytest.raises(ProgrammingError, match=r"permission denied|must be owner"):
             async with runtime.transaction() as connection:
                 await connection.execute(text(statement))
 
@@ -385,3 +387,36 @@ async def test_a_folder_or_object_cannot_point_into_another_workspace(database: 
                     owner_id=owner,
                 )
             )
+
+
+# What the services' role may do on each table (data-model.md, "Conventions for the schema"). A new
+# table, or a migration that grants more or less, fails until this map says so.
+PRIVILEGES = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
+ROW_ACCESS = {"SELECT", "INSERT", "UPDATE", "DELETE"}
+EXPECTED_PRIVILEGES = {
+    **{table.name: ROW_ACCESS for table in tables.metadata.sorted_tables},
+    "alembic_version": {"SELECT"},
+}
+
+
+async def test_the_application_role_has_exactly_the_expected_privileges(
+    database: ScratchDatabase,
+) -> None:
+    await migrated(database)
+    found = {}
+    async with database.transaction() as connection:
+        for table in EXPECTED_PRIVILEGES:
+            found[table] = {
+                privilege
+                for privilege in PRIVILEGES
+                if (
+                    await connection.execute(
+                        text("SELECT has_table_privilege('datalab_app', :table, :privilege)"),
+                        {"table": quote_identifier(table), "privilege": privilege},
+                    )
+                ).scalar_one()
+            }
+    assert found == EXPECTED_PRIVILEGES
+    assert set(EXPECTED_PRIVILEGES) - {"alembic_version"} == {
+        table.name for table in tables.metadata.sorted_tables
+    }

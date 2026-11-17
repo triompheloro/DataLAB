@@ -8,9 +8,10 @@ and `DDL()` must be safe, which is an allow-list:
 - a string literal, or literals joined with `+`;
 - an f-string or a `+` whose only non-literal parts are `quote_identifier(...)`;
 - a name assigned only from safe expressions in its function (or, at module level, in the
-  module), or a parameter annotated with a type other than `str` (a statement object, whose own
-  `text()` is checked where it is made);
-- any other call except string building (`.format()`, `.join()`), such as `select(...)`.
+  module), or a parameter annotated with a statement type such as `TextClause` (whose own
+  `text()` is checked where it is made); `str`, `str | None`, `Any` and the like are not;
+- a call making a statement (`select(...)`, `text(...)`, `insert(t).values(...)`), or a function
+  of the same module whose every `return` is safe. `str(value)` and string methods are not.
 
 Everything else is reported, and so is any string built by interpolation whose text starts like
 an upper-case SQL statement, wherever it appears.
@@ -25,6 +26,87 @@ from pathlib import Path
 FOLDERS = ("services", "packages", "tests")
 SINKS = {"text", "execute", "exec_driver_sql", "literal_column", "DDL"}
 STRING_BUILDERS = {"format", "join", "format_map"}
+# Calls that make statement objects, not strings. Any other call, `str()` included, is unsafe
+# unless it is a function of the same module whose every `return` is safe.
+SQL_CONSTRUCTS = {
+    "text",
+    "select",
+    "insert",
+    "update",
+    "delete",
+    "table",
+    "column",
+    "literal",
+    "bindparam",
+    "and_",
+    "or_",
+    "not_",
+    "exists",
+    "union",
+    "union_all",
+    "case",
+    "cast",
+    "null",
+    "true",
+    "false",
+    "tuple_",
+    "values",
+    "DDL",
+}
+SQL_METHODS = {
+    "where",
+    "values",
+    "returning",
+    "order_by",
+    "group_by",
+    "having",
+    "limit",
+    "offset",
+    "join",
+    "outerjoin",
+    "select_from",
+    "filter",
+    "filter_by",
+    "bindparams",
+    "columns",
+    "scalar_subquery",
+    "subquery",
+    "cte",
+    "insert",
+    "update",
+    "delete",
+    "select",
+    "on_conflict_do_nothing",
+    "on_conflict_do_update",
+    "with_for_update",
+    "distinct",
+    "label",
+    "in_",
+    "is_",
+    "lower",
+    "upper",
+    "count",
+    "now",
+    "coalesce",
+    "max",
+    "min",
+    "sum",
+    "where_clause",
+}
+# Parameter annotations that name statement objects: their `text()` is checked where it is made.
+STATEMENT_TYPES = {
+    "Executable",
+    "ClauseElement",
+    "TextClause",
+    "Select",
+    "Insert",
+    "Update",
+    "Delete",
+    "TableClause",
+    "ColumnElement",
+    "DDL",
+    "DDLElement",
+}
 QUOTING_HELPER = "quote_identifier"
 # Upper case only: conventions.md writes SQL keywords in upper case, and prose such as
 # f"Update {name} failed" must not be mistaken for SQL.
@@ -53,6 +135,9 @@ class Scope:
         self.parent = parent
         self.assigned: dict[str, list[ast.expr]] = {}
         self.parameters: dict[str, ast.expr | None] = {}
+        self.functions: dict[str, Function] = {
+            statement.name: statement for statement in node.body if isinstance(statement, Function)
+        }
         if isinstance(node, Function):
             arguments = node.args
             for argument in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]:
@@ -60,6 +145,14 @@ class Scope:
         for statement in node.body:
             for child in ast.walk(statement):
                 self._record(child)
+
+    def function(self, name: str) -> Function | None:
+        current: Scope | None = self
+        while current is not None:
+            if name in current.functions:
+                return current.functions[name]
+            current = current.parent
+        return None
 
     def _record(self, child: ast.AST) -> None:
         if isinstance(child, ast.Assign):
@@ -84,8 +177,62 @@ class Scope:
                 self.assigned.setdefault(target, []).append(value)
 
 
-def _quoted(node: ast.expr) -> bool:
-    return isinstance(node, ast.Call) and _name(node.func) == QUOTING_HELPER
+def _quoted(node: ast.expr, scope: Scope | None = None) -> bool:
+    """`quote_identifier(...)`, or a name assigned only from it."""
+    if isinstance(node, ast.Call):
+        return _name(node.func) == QUOTING_HELPER
+    current = scope
+    while isinstance(node, ast.Name) and current is not None:
+        if node.id in current.assigned:
+            return all(_quoted(value) for value in current.assigned[node.id])
+        current = current.parent
+    return False
+
+
+def _statement_type(annotation: ast.expr | None) -> bool:
+    """A parameter annotation naming only statement objects, possibly with `None`."""
+    if isinstance(annotation, ast.Name | ast.Attribute):
+        return _name(annotation) in STATEMENT_TYPES
+    if isinstance(annotation, ast.BinOp) and isinstance(annotation.op, ast.BitOr):
+        sides = [annotation.left, annotation.right]
+        named = [side for side in sides if not _is_none(side)]
+        return bool(named) and all(_statement_type(side) for side in named)
+    if isinstance(annotation, ast.Subscript) and _name(annotation.value) == "Optional":
+        return _statement_type(annotation.slice)
+    return False
+
+
+def _is_none(node: ast.expr) -> bool:
+    return isinstance(node, ast.Constant) and node.value is None
+
+
+def _safe_call(node: ast.Call, scope: Scope | None, seen: frozenset[str]) -> bool:
+    function = node.func
+    if _quoted(node):
+        return True
+    if isinstance(function, ast.Name):
+        if function.id in SQL_CONSTRUCTS:
+            return True
+        defined = scope.function(function.id) if scope is not None else None
+        if defined is None or function.id in seen:
+            return False
+        inner = Scope(defined, scope)
+        returns = [
+            child.value
+            for child in ast.walk(defined)
+            if isinstance(child, ast.Return) and child.value is not None
+        ]
+        return bool(returns) and all(safe(value, inner, seen | {function.id}) for value in returns)
+    if isinstance(function, ast.Attribute):
+        # A statement's own methods (`select(t).where(...)`, `func.lower(...)`), never a
+        # string's (`"...".replace(...)`, `str(value).strip()`).
+        receiver = function.value
+        if isinstance(receiver, ast.Constant) or function.attr not in SQL_METHODS:
+            return False
+        if isinstance(receiver, ast.Call):
+            return _safe_call(receiver, scope, seen)
+        return isinstance(receiver, ast.Name | ast.Attribute)
+    return False
 
 
 def safe(node: ast.expr, scope: Scope | None, seen: frozenset[str] = frozenset()) -> bool:
@@ -93,14 +240,16 @@ def safe(node: ast.expr, scope: Scope | None, seen: frozenset[str] = frozenset()
         return isinstance(node.value, str)
     if isinstance(node, ast.JoinedStr):
         return all(
-            _quoted(part.value) for part in node.values if isinstance(part, ast.FormattedValue)
+            _quoted(part.value, scope)
+            for part in node.values
+            if isinstance(part, ast.FormattedValue)
         )
     if isinstance(node, ast.BinOp):
         return isinstance(node.op, ast.Add) and all(
-            _quoted(side) or safe(side, scope, seen) for side in (node.left, node.right)
+            _quoted(side, scope) or safe(side, scope, seen) for side in (node.left, node.right)
         )
     if isinstance(node, ast.Call):
-        return _quoted(node) or _name(node.func) not in STRING_BUILDERS
+        return _safe_call(node, scope, seen)
     if isinstance(node, ast.Name) and node.id not in seen:
         current = scope
         while current is not None:
@@ -108,10 +257,7 @@ def safe(node: ast.expr, scope: Scope | None, seen: frozenset[str] = frozenset()
                 values = current.assigned[node.id]
                 return all(safe(value, current, seen | {node.id}) for value in values)
             if node.id in current.parameters:
-                annotation = current.parameters[node.id]
-                return annotation is not None and not (
-                    isinstance(annotation, ast.Name) and annotation.id == "str"
-                )
+                return _statement_type(current.parameters[node.id])
             current = current.parent
     return False
 

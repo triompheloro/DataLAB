@@ -9,7 +9,7 @@ import pytest
 from alembic import command
 from datalab_api.db import __main__ as cli
 from datalab_api.db import migrate
-from datalab_common.testing_postgres import PostgresServer
+from datalab_common.testing_postgres import OWNER_ROLE, PostgresServer
 
 VERSIONS = Path(migrate.__file__).with_name("migrations") / "versions"
 
@@ -27,7 +27,7 @@ def configured(postgres: PostgresServer, tmp_path: Path, monkeypatch: pytest.Mon
         "DL_DATABASE_HOST": postgres.host,
         "DL_DATABASE_PORT": str(postgres.port),
         "DL_DATABASE_NAME": name,
-        "DL_DATABASE_MIGRATION_USER": "postgres",
+        "DL_DATABASE_MIGRATION_USER": OWNER_ROLE,
     }.items():
         monkeypatch.setenv(variable, value)
     return name
