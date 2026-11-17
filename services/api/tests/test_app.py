@@ -3,6 +3,7 @@
 
 import json
 import shutil
+import ssl
 from pathlib import Path
 
 import pytest
@@ -36,6 +37,7 @@ def environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("DL_SECRETS_PATH", str(secrets))
     monkeypatch.setenv("DL_STORAGE_PATH", str(tmp_path / "storage"))
     monkeypatch.setenv("DL_DATABASE_MIGRATE", "off")
+    monkeypatch.setenv("DL_INTERNAL_TLS", "off")
     monkeypatch.setenv("DL_DATABASE_HOST", "127.0.0.1")
     monkeypatch.setenv("DL_DATABASE_PORT", "1")
     return tmp_path
@@ -153,3 +155,32 @@ def test_the_api_stops_when_migrations_cannot_be_applied(
     line = json.loads(capsys.readouterr().out.splitlines()[-1])
     assert (line["event"], line["level"]) == ("database.migration_failed", "error")
     assert PLANTED not in json.dumps(line)
+
+
+def test_internal_tls_reaches_the_database_with_the_service_certificate(
+    environment: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datalab_common.testing import issue_certificates
+
+    issue_certificates(environment / "authority", ["api"])
+    tls_folder = environment / "authority" / "api" / "tls"
+    (environment / "secrets" / "tls").mkdir()
+    for name in ("ca.pem", "cert.pem", "key.pem"):
+        (environment / "secrets" / "tls" / name).write_bytes((tls_folder / name).read_bytes())
+    monkeypatch.setenv("DL_INTERNAL_TLS", "on")
+    connected: list[object] = []
+    original = Database.connect
+
+    def recording(*arguments: object, **options: object) -> Database:
+        connected.append(options.get("tls"))
+        return original(*arguments, **options)  # type: ignore[arg-type]  # forwarded as received
+
+    monkeypatch.setattr(Database, "connect", recording)
+
+    async def fake_serve(app: object, loaded: object) -> None:
+        return None
+
+    monkeypatch.setattr("datalab_common.server.serve", fake_serve)
+    assert main() == 0
+    assert connected
+    assert all(isinstance(context, ssl.SSLContext) for context in connected)

@@ -1,0 +1,8 @@
+# Build contexts get only what images need: sources and lock files.
+**/.venv
+**/node_modules
+**/__pycache__
+**/target
+.toolchains
+.git
+deploy/compose/datalab.env

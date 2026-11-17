@@ -203,6 +203,7 @@ def configure(
         library = logging.getLogger(name)
         library.handlers.clear()
         library.propagate = True
+        library.setLevel(logging.NOTSET)
     # Request lines are written by DataLab's middleware with the route, not the raw path. The
     # HTTP client libraries write full addresses, query strings included, at level info.
     logging.getLogger("uvicorn.access").disabled = True

@@ -130,6 +130,12 @@ def log_level(raw: str) -> str:
     return raw.lower()
 
 
+def on_off(raw: str) -> bool:
+    if raw not in {"on", "off"}:
+        raise InvalidValueError("must be on or off")
+    return raw == "on"
+
+
 def absolute_path(raw: str) -> Path:
     path = Path(raw)
     if not path.is_absolute():
@@ -211,6 +217,15 @@ class ServiceSettings:
             parse=absolute_path,
             default="/run/secrets/datalab",
             doc="Where the secrets volume is mounted",
+        )
+    )
+    internal_tls: bool = dataclasses.field(
+        metadata=env(
+            "DL_INTERNAL_TLS",
+            parse=on_off,
+            default="on",
+            doc="on: services speak TLS 1.3 to each other with certificates of the installation's "
+            "private authority; off only for development and tests",
         )
     )
 

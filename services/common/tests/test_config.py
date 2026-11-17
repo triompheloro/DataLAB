@@ -29,6 +29,7 @@ def test_defaults_apply_when_nothing_is_set() -> None:
         http_port=8000,
         metrics_port=9100,
         secrets_path=Path("/run/secrets/datalab"),
+        internal_tls=True,
     )
 
 
@@ -164,3 +165,9 @@ def test_a_parser_failure_is_reported_without_its_message() -> None:
 def test_a_secret_name_with_a_trailing_newline_is_refused(tmp_path: Path) -> None:
     with pytest.raises(config.SecretError):
         config.read_secret(tmp_path, "smtp_password\n")
+
+
+def test_internal_tls_is_on_or_off() -> None:
+    assert config.load(ServiceSettings, {"DL_INTERNAL_TLS": "off"}).internal_tls is False
+    with pytest.raises(ConfigurationError, match="DL_INTERNAL_TLS: must be on or off"):
+        config.load(ServiceSettings, {"DL_INTERNAL_TLS": "yes"})

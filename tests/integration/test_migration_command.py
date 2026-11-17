@@ -24,6 +24,7 @@ def configured(postgres: PostgresServer, tmp_path: Path, monkeypatch: pytest.Mon
     (tmp_path / "database_migration_password").write_text("unused-with-trust", encoding="utf-8")
     for variable, value in {
         "DL_SECRETS_PATH": str(tmp_path),
+        "DL_INTERNAL_TLS": "off",
         "DL_DATABASE_HOST": postgres.host,
         "DL_DATABASE_PORT": str(postgres.port),
         "DL_DATABASE_NAME": name,

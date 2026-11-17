@@ -8,6 +8,13 @@ from datalab_common import config
 from datalab_common.database import DatabaseSettings
 
 EXAMPLE = Path(__file__).resolve().parents[3] / "deploy/compose/datalab.env.example"
+GATEWAY = {
+    "DL_HOSTNAME",
+    "DL_TLS_MODE",
+    "DL_ACME_CA",
+    "DL_ALLOWED_CLIENT_RANGES",
+    "DL_TRUSTED_PROXIES",
+}
 ENTRY = re.compile(
     r"^# (?P<doc>[^-\n].*)\n#?(?P<name>DL_[A-Z0-9_]+)=(?P<default>.*)$", re.MULTILINE
 )
@@ -24,7 +31,10 @@ def test_the_example_file_documents_every_variable_with_its_default() -> None:
         for settings in (ApiSettings, DatabaseSettings)
         for variable in config.variables(settings)
     }
-    assert documented == declared
+    # The gateway reads its variables itself (images/gateway/entrypoint.sh); the services' are
+    # declared by their settings classes.
+    assert {name: documented[name] for name in declared} == declared
+    assert set(documented) - set(declared) == GATEWAY
 
 
 @pytest.mark.req("NFR-OPS-003")

@@ -27,7 +27,8 @@ async def test_the_service_and_its_metrics_are_served_on_their_ports(
 
     monkeypatch.setattr(uvicorn.Server, "serve", fake_serve)
     settings = config.load(
-        config.ServiceSettings, {"DL_HTTP_PORT": "8001", "DL_METRICS_PORT": "9101"}
+        config.ServiceSettings,
+        {"DL_HTTP_PORT": "8001", "DL_METRICS_PORT": "9101", "DL_INTERNAL_TLS": "off"},
     )
     await server.serve(create_app("test", clock=clock), settings)
     assert sorted(served) == [8001, 9101]

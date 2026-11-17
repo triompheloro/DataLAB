@@ -7,6 +7,7 @@ expressions or `text()` with bound parameters; values are never placed in SQL te
 """
 
 import dataclasses
+import ssl
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Final
@@ -125,12 +126,19 @@ class Database:
 
     @classmethod
     def connect(
-        cls, settings: DatabaseSettings, password: SecretValue, *, migration: bool = False
+        cls,
+        settings: DatabaseSettings,
+        password: SecretValue,
+        *,
+        migration: bool = False,
+        tls: ssl.SSLContext | None = None,
     ) -> Database:
-        """Create the pool, as the services' role or, with `migration`, as the migration role.
-        Connections are opened when first needed."""
+        """Create the pool, as the services' role or, with `migration`, as the migration role,
+        over TLS when a context is given (NFR-SEC-001). Connections are opened when first
+        needed."""
         engine = create_async_engine(
             url(settings, password, user=settings.migration_user if migration else None),
+            connect_args={"ssl": tls} if tls is not None else {},
             pool_size=settings.pool_size,
             max_overflow=settings.pool_max_overflow,
             pool_pre_ping=True,

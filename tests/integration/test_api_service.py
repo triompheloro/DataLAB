@@ -85,6 +85,7 @@ async def test_the_api_process_migrates_starts_and_serves_health_metrics_and_log
         "DL_HTTP_PORT": str(http_port),
         "DL_METRICS_PORT": str(metrics_port),
         "DL_STORAGE_PATH": str(tmp_path / "storage"),
+        "DL_INTERNAL_TLS": "off",
         "DL_SECRETS_PATH": str(secrets_folder),
         "DL_DATABASE_HOST": postgres.host,
         "DL_DATABASE_PORT": str(postgres.port),
@@ -144,6 +145,7 @@ def test_the_service_migrates_as_the_migration_role_before_serving(
     for variable, value in {
         "DL_SECRETS_PATH": str(tmp_path),
         "DL_STORAGE_PATH": str(tmp_path / "storage"),
+        "DL_INTERNAL_TLS": "off",
         "DL_DATABASE_HOST": postgres.host,
         "DL_DATABASE_PORT": str(postgres.port),
         "DL_DATABASE_NAME": name,

@@ -4,7 +4,7 @@
 import asyncio
 import sys
 
-from datalab_common import config, logs, server
+from datalab_common import config, logs, server, tls
 from datalab_common.database import (
     CREDENTIAL_FILE,
     MIGRATION_CREDENTIAL_FILE,
@@ -75,9 +75,10 @@ def main() -> int:
     except config.SecretError as error:
         return _refuse([str(error)])
     logs.configure(SERVICE, settings.log_level)
-    database = Database.connect(database_settings, passwords[0])
+    context = tls.client_context(settings.secrets_path) if settings.internal_tls else None
+    database = Database.connect(database_settings, passwords[0], tls=context)
     migrator = (
-        Database.connect(database_settings, passwords[1], migration=True)
+        Database.connect(database_settings, passwords[1], migration=True, tls=context)
         if len(passwords) == 2
         else None
     )

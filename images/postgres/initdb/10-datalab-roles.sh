@@ -1,0 +1,18 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The database roles of data-model.md, "Conventions for the schema", created on first start.
+# Passwords are read from the secrets volume by psql itself: they never appear in a command line.
+set -eu
+psql --set ON_ERROR_STOP=1 --username postgres --dbname postgres <<'SQL'
+\set owner_password `cat /run/secrets/datalab/owner_password`
+\set services_password `cat /run/secrets/datalab/services_password`
+CREATE ROLE datalab_owner LOGIN PASSWORD :'owner_password';
+CREATE ROLE datalab_app NOLOGIN;
+CREATE ROLE datalab LOGIN PASSWORD :'services_password' IN ROLE datalab_app;
+CREATE DATABASE datalab OWNER datalab_owner;
+-- No temporary objects and no connection for anyone not named (WP-M1-05 sheet).
+REVOKE ALL ON DATABASE datalab FROM PUBLIC;
+GRANT CONNECT ON DATABASE datalab TO datalab_app;
+REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;
+REVOKE CONNECT ON DATABASE template1 FROM PUBLIC;
+SQL
