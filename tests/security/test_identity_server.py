@@ -313,7 +313,10 @@ def test_setting_two_factor(realm: Realm) -> None:
     assert actions["CONFIGURE_TOTP"]["enabled"] and not actions["CONFIGURE_TOTP"]["defaultAction"]
     assert actions["CONFIGURE_RECOVERY_AUTHN_CODES"]["enabled"]
     flows = realm.get("/authentication/flows/browser/executions")
-    assert any(step.get("providerId") == "auth-otp-form" for step in flows)
+    second_step = {step.get("providerId"): step["requirement"] for step in flows}
+    assert second_step["auth-otp-form"] == "ALTERNATIVE"
+    # The recovery codes can stand for the one-time code at sign-in.
+    assert second_step["auth-recovery-authn-code-form"] == "ALTERNATIVE"
 
 
 @pytest.mark.req("FR-WS-004")
@@ -328,6 +331,8 @@ def test_setting_brute_force_protection(realm: Realm) -> None:
             "waitIncrementSeconds",
             "maxFailureWaitSeconds",
             "bruteForceStrategy",
+            "maxDeltaTimeSeconds",
+            "quickLoginCheckMilliSeconds",
         )
     } == {
         "bruteForceProtected": True,
@@ -336,6 +341,8 @@ def test_setting_brute_force_protection(realm: Realm) -> None:
         "waitIncrementSeconds": 30,
         "maxFailureWaitSeconds": 900,
         "bruteForceStrategy": "LINEAR",
+        "maxDeltaTimeSeconds": 43200,
+        "quickLoginCheckMilliSeconds": 0,
     }
 
 
@@ -390,6 +397,50 @@ def test_setting_one_confidential_client_with_pkce_and_an_exact_redirect(realm: 
     assert client["serviceAccountsEnabled"] is False
     assert client["redirectUris"] == [CALLBACK]
     assert client["attributes"]["pkce.code.challenge.method"] == "S256"
+
+
+def test_setting_no_client_of_the_realm_has_the_implicit_or_password_grant(
+    realm: Realm, stack: Stack
+) -> None:
+    assert not [
+        client["clientId"] for client in realm.get("/clients") if client["implicitFlowEnabled"]
+    ]
+    flow = realm.settings()["directGrantFlow"]
+    steps = realm.get(f"/authentication/flows/{flow.replace(' ', '%20')}/executions")
+    assert [(step["providerId"], step["requirement"]) for step in steps] == [
+        ("deny-access-authenticator", "REQUIRED")
+    ]
+    # Through the gateway, with Keycloak's own public client: refused, with one answer for an
+    # account that exists, a wrong password, an unknown email and a disabled account.
+    password = strong_password()
+    email, _ = realm.create_user(password)
+    disabled, disabled_id = realm.create_user(password)
+    body = realm.get(f"/users/{disabled_id}")
+    assert realm.call("PUT", f"/users/{disabled_id}", {**body, "enabled": False})[0] == 204
+    answers = set()
+    for name, secret in (
+        (email, password),
+        (email, "a wrong password"),
+        (f"nobody-{secrets.token_hex(4)}@example.org", password),
+        (disabled, password),
+    ):
+        answer = Browser(stack).client.post(
+            f"{REALM_PATH}/protocol/openid-connect/token",
+            data={
+                "grant_type": "password",
+                "client_id": "admin-cli",
+                "username": name,
+                "password": secret,
+            },
+        )
+        assert answer.status_code in {400, 401}, answer.text
+        assert "access_token" not in answer.text
+        visible = re.sub(r"<(script|style)[^>]*>.*?</\1>|<[^>]+>", " ", answer.text, flags=re.S)
+        message = " ".join(visible.split())
+        assert message, answer.text[:2000]
+        assert "disabled" not in message.lower()
+        answers.add((answer.status_code, message))
+    assert len(answers) == 1, answers
 
 
 def test_setting_a_redirect_other_than_the_exact_address_is_refused(browser: Browser) -> None:
@@ -706,3 +757,67 @@ def test_setting_password_reset_by_email_link_with_a_mail_server(
     without = realm_file(stack, tmp_path / "none")
     assert without["resetPasswordAllowed"] is False
     assert without["smtpServer"] == {}
+    (tmp_path / "plus").mkdir()
+    plus = realm_file(
+        stack,
+        tmp_path / "plus",
+        "DL_SMTP_URL=smtps://mail.example.org?from=noreply+dl%40example.org",
+    )
+    assert plus["smtpServer"]["from"] == "noreply+dl@example.org"
+
+
+def test_the_identity_server_does_not_start_without_its_secrets(
+    stack: Stack, tmp_path: Path
+) -> None:
+    folder = tmp_path / "secrets"
+    folder.mkdir()
+    for name in ("database_password", "admin_password"):
+        (folder / name).write_text("unused", encoding="utf-8")
+        (folder / name).chmod(0o644)
+    started = stack.docker(
+        "run",
+        "--rm",
+        "--read-only",
+        "--network",
+        "none",
+        "-e",
+        "DL_HOSTNAME=localhost",
+        "-v",
+        f"{folder}:/run/secrets/datalab:ro",
+        "datalab/keycloak:dev",
+        "realm",
+        check=False,
+    )
+    assert started.returncode == 2
+    assert "secret oidc_client_secret cannot be read" in started.stderr
+    assert started.stdout == ""
+
+
+@pytest.mark.req("FR-WS-003")
+def test_recovery_codes_are_issued_and_each_works_once(realm: Realm, stack: Stack) -> None:
+    password = strong_password()
+    email, user = realm.create_user(password)
+    body = realm.get(f"/users/{user}")
+    body["requiredActions"] = ["CONFIGURE_RECOVERY_AUTHN_CODES"]
+    assert realm.call("PUT", f"/users/{user}", body)[0] == 204
+    browser = Browser(stack)
+    shown = browser.sign_in(email, password)
+    codes = re.findall(
+        r"<li>\s*(?:<span>[^<]*</span>)?\s*([0-9a-zA-Z]{4,}(?:-[0-9a-zA-Z]+)*)\s*</li>", shown.text
+    )
+    assert len(codes) == 12, shown.text[:3000]
+    hidden = dict(
+        re.findall(r'<input type="hidden"[^>]*name="([^"]+)"[^>]*value="([^"]*)"', shown.text)
+    )
+    saved = browser.submit(shown, {**hidden, "userLabel": "printed"})
+    assert signed_in(saved), saved.text[:2000]
+
+    def with_code(code: str) -> bool:
+        attempt = Browser(stack)
+        asked = attempt.sign_in(email, password)
+        assert 'name="recoveryCodeInput"' in asked.text, asked.text[:2000]
+        return signed_in(attempt.submit(asked, {"recoveryCodeInput": code}))
+
+    assert with_code(codes[0])
+    assert not with_code(codes[0])
+    assert with_code(codes[1])

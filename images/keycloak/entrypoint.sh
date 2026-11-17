@@ -13,14 +13,19 @@ set -euo pipefail
 secrets=/run/secrets/datalab
 : "${DL_HOSTNAME:?DL_HOSTNAME is required}"
 
-secret() { local value; value="$(<"$secrets/$1")"; printf '%s' "$value"; }
-decode() { local text="${1//+/ }"; printf '%b' "${text//%/\\x}"; }
+# A secret that cannot be read stops the start: `export X="$(…)"` would hide the failure.
+secret() {
+  if [[ ! -r "$secrets/$1" ]]; then echo "secret $1 cannot be read" >&2; exit 2; fi
+  printf '%s' "$(<"$secrets/$1")"
+}
+decode() { printf '%b' "${1//%/\\x}"; }
 
 export KC_HOSTNAME="https://${DL_HOSTNAME}/auth"
-export KC_DB_PASSWORD="$(secret database_password)"
+KC_DB_PASSWORD="$(secret database_password)"
+KC_BOOTSTRAP_ADMIN_PASSWORD="$(secret admin_password)"
+DL_OIDC_CLIENT_SECRET="$(secret oidc_client_secret)"
+export KC_DB_PASSWORD KC_BOOTSTRAP_ADMIN_PASSWORD DL_OIDC_CLIENT_SECRET
 export KC_BOOTSTRAP_ADMIN_USERNAME=admin
-export KC_BOOTSTRAP_ADMIN_PASSWORD="$(secret admin_password)"
-export DL_OIDC_CLIENT_SECRET="$(secret oidc_client_secret)"
 
 # The realm file is written at each start into the import folder (a tmpfs): the template, with
 # the mail server when there is one. Keycloak itself replaces the other ${…} placeholders.
@@ -41,7 +46,8 @@ if [[ -n "$smtp" ]]; then
   server+=", \"ssl\": \"$ssl\", \"starttls\": \"$starttls\""
   if [[ -n "$user" ]]; then
     server+=", \"auth\": \"true\", \"user\": \"$(json "$user")\""
-    server+=", \"password\": \"$(json "$(secret smtp_password)")\""
+    mail_password="$(secret smtp_password)"
+    server+=", \"password\": \"$(json "$mail_password")\""
   fi
   block="\"smtpServer\": {$server}"
   realm="${realm/\"smtpServer\": \{\}/$block}"
@@ -50,7 +56,8 @@ fi
 # Reset by email link only with a mail server; otherwise an administrator sets a temporary
 # password (FR-WS-008).
 realm="${realm/\"resetPasswordAllowed\": \"\$\{DL_RESET_BY_EMAIL\}\"/\"resetPasswordAllowed\": $reset}"
-# `datalab-keycloak realm` prints the realm file instead of starting, for checks.
+# `datalab-keycloak realm` prints the realm file instead of starting, for checks with test
+# secrets: it includes the mail password, so it is not run on an installation.
 if [[ "${1:-}" == realm ]]; then
   printf '%s\n' "$realm"
   exit 0
