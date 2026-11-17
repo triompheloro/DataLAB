@@ -1,7 +1,7 @@
 # Glossary
 
 These terms have one meaning throughout the specification, the interface and the code. Use the term
-in the first column and no synonym.
+in the first column and no synonym (demonstration only, not to be merged).
 
 | Term | Definition |
 |---|---|
