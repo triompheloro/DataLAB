@@ -12,7 +12,8 @@ from pathlib import Path
 
 API = "datalab_api"
 # Rule 2: common <- auth, authz, audit <- catalogue <- prepare <- semantic <- documents,
-# notebooks, ml <- jobs, admin. A module may import modules of its own rank or a lower one.
+# notebooks, ml <- jobs, admin, sandbox_api. A module may import modules of its own rank or a
+# lower one. db/ (table definitions, rule 3) may be imported by all and imports no module.
 API_RANK = {
     "auth": 1,
     "authz": 1,
@@ -25,10 +26,11 @@ API_RANK = {
     "ml": 5,
     "jobs": 6,
     "admin": 6,
+    "sandbox_api": 6,
 }
 # Rule 1: a module's public surface. db/ is the shared table definitions (rule 3).
 PUBLIC_SURFACE = {"service", "schemas"}
-API_MODULES = {*API_RANK, "sandbox_api"}
+API_MODULES = set(API_RANK)
 # Rule 5: third-party modules reserved to one service.
 RESERVED = {
     "duckdb": "services/query",
@@ -76,6 +78,8 @@ def violation(module: str, project: str, target: str) -> str | None:
     if own[0] != API or len(own) < 2 or parts[0] != API or len(parts) < 2:
         return None
     source, dest = own[1], parts[1]
+    if source == "db" and dest in API_MODULES:
+        return f"db defines tables and imports no module of the API service, not {dest} (rule 2)"
     if dest == source or dest not in API_MODULES:
         return None
     if len(parts) < 3 or parts[2] not in PUBLIC_SURFACE:

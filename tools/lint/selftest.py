@@ -26,6 +26,7 @@ CASES: list[tuple[str, list[str], list[str]]] = [
             "reads_internals.py:3: module boundary: import only datalab_api.authz.service",
             "imports_upward.py:3: module boundary: catalogue cannot depend on jobs",
             "opens_duckdb.py:3: module boundary: only services/query imports duckdb",
+            "imports_module.py:3: module boundary: db defines tables and imports no module",
         ],
     ),
     (

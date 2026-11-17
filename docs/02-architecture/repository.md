@@ -87,13 +87,17 @@ These rules are enforced by import-linting in continuous integration.
    `schemas.py` (their types). Other modules import nothing else from it.
 2. Allowed dependency direction:
    `common` ← `auth`, `authz`, `audit` ← `catalogue` ← `prepare` ← `semantic` ←
-   `documents`, `notebooks`, `ml` ← `jobs`, `admin`.
+   `documents`, `notebooks`, `ml` ← `jobs`, `admin`, `sandbox_api`.
+   Modules listed together may import each other (through rule 1). `sandbox_api` serves the
+   sandboxes and sits with the last group. `db/` holds the table definitions of every module
+   (rule 3): any module may import it, and it imports no other module of the API service.
 3. Only `db/` defines tables. A module reads and writes only its own tables; it reaches other
    modules' data through their `service.py`.
 4. Every `service.py` function that touches user data takes a `SecurityContext` as first argument.
    There is no way to build one except through `authz`.
 5. Only `services/query` imports DuckDB. Only `services/launcher` imports the container runtime
-   client.
+   client: the lint reserves the Python packages `docker` and `podman` (Docker Engine and Podman,
+   [ADR-0018](adr/0018-open-source-components-only.md)).
 
 **Frontend**
 

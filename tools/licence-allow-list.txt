@@ -17,3 +17,5 @@ Unicode
 Zlib
 CC0-1.0
 0BSD
+# Fonts only (ADR-0018, rule 1).
+OFL-1.1
