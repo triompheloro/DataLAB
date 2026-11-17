@@ -1,22 +1,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The API service skeleton (WP-M1-03, acceptance criteria 1 to 4)."""
+"""The API service without a database server; tests/integration starts it with one."""
 
 import json
-import os
 import shutil
-import socket
-import subprocess
-import sys
-import time
 from pathlib import Path
 
-import httpx
 import pytest
 from datalab_api.__main__ import main
 from datalab_api.app import build
 from datalab_api.settings import ApiSettings
 from datalab_common import config
+from datalab_common.database import Database
 from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import create_async_engine
 
 PLANTED = "Planted-Secret-5521"
 
@@ -25,19 +21,43 @@ def settings(storage: Path) -> ApiSettings:
     return config.load(ApiSettings, {"DL_STORAGE_PATH": str(storage)})
 
 
+def unreachable_database() -> Database:
+    # Nothing listens on port 1; connecting fails at once.
+    return Database(create_async_engine("postgresql+asyncpg://datalab@127.0.0.1:1/datalab"))
+
+
+@pytest.fixture
+def environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A valid configuration whose database is never reached: migrations are off."""
+    secrets = tmp_path / "secrets"
+    secrets.mkdir()
+    for name in ("database_password", "database_migration_password"):
+        (secrets / name).write_text(PLANTED, encoding="utf-8")
+    monkeypatch.setenv("DL_SECRETS_PATH", str(secrets))
+    monkeypatch.setenv("DL_STORAGE_PATH", str(tmp_path / "storage"))
+    monkeypatch.setenv("DL_DATABASE_MIGRATE", "off")
+    monkeypatch.setenv("DL_DATABASE_HOST", "127.0.0.1")
+    monkeypatch.setenv("DL_DATABASE_PORT", "1")
+    return tmp_path
+
+
 @pytest.mark.req("NFR-OPS-004")
-def test_the_api_answers_its_health_checks(tmp_path: Path) -> None:
-    client = TestClient(build(settings(tmp_path / "storage")))
+def test_the_api_is_not_ready_while_the_database_is_unreachable(tmp_path: Path) -> None:
+    client = TestClient(build(settings(tmp_path / "storage"), unreachable_database()))
     assert client.get("/healthz").json() == {"status": "ok"}
-    assert client.get("/readyz").json() == {"status": "ready", "checks": {"storage": "ok"}}
+    response = client.get("/readyz")
+    assert (response.status_code, response.json()["checks"]) == (
+        503,
+        {"storage": "ok", "database": "failed"},
+    )
 
 
 @pytest.mark.req("NFR-OPS-004")
 def test_the_api_is_not_ready_without_its_storage_volume(tmp_path: Path) -> None:
-    app = build(settings(tmp_path / "storage"))
+    app = build(settings(tmp_path / "storage"), unreachable_database())
     shutil.rmtree(tmp_path / "storage")  # the volume is unmounted
     response = TestClient(app).get("/readyz")
-    assert (response.status_code, response.json()["checks"]) == (503, {"storage": "failed"})
+    assert (response.status_code, response.json()["checks"]["storage"]) == (503, "failed")
 
 
 @pytest.mark.req("NFR-OPS-003")
@@ -64,9 +84,9 @@ def test_an_invalid_value_stops_the_api_naming_the_variable(
 
 
 def test_an_unusable_storage_volume_stops_the_api(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    environment: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    blocker = tmp_path / "file"
+    blocker = environment / "file"
     blocker.write_text("not a folder", encoding="utf-8")
     monkeypatch.setenv("DL_STORAGE_PATH", str(blocker / "storage"))
     assert main() == 1
@@ -75,66 +95,8 @@ def test_an_unusable_storage_volume_stops_the_api(
     assert str(blocker) not in json.dumps(line)
 
 
-def free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port: int = probe.getsockname()[1]
-        return port
-
-
-@pytest.mark.req("NFR-OPS-004")
-@pytest.mark.req("NFR-OPS-005")
-def test_the_api_process_starts_and_serves_health_metrics_and_logs(tmp_path: Path) -> None:
-    http_port, metrics_port = free_port(), free_port()
-    environment = {
-        "PATH": os.environ.get("PATH", ""),
-        "DL_HTTP_PORT": str(http_port),
-        "DL_METRICS_PORT": str(metrics_port),
-        "DL_STORAGE_PATH": str(tmp_path / "storage"),
-    }
-    process = subprocess.Popen(
-        [sys.executable, "-m", "datalab_api"],
-        env=environment,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    try:
-        deadline = time.monotonic() + 20
-        while True:
-            try:
-                health = httpx.get(
-                    f"http://127.0.0.1:{http_port}/healthz",
-                    timeout=1,
-                    headers={"X-DL-Request-Id": "4bf92f3577b34da6a3ce929d0e0e4736"},
-                )
-                break
-            except httpx.TransportError:
-                if time.monotonic() > deadline or process.poll() is not None:
-                    raise
-                time.sleep(0.1)
-        assert health.json() == {"status": "ok"}
-        assert httpx.get(f"http://127.0.0.1:{http_port}/readyz", timeout=1).status_code == 200
-        assert "server" not in health.headers
-        missing = httpx.get(
-            f"http://127.0.0.1:{http_port}/no-such-page",
-            timeout=1,
-            headers={"X-DL-Request-Id": "4bf92f3577b34da6a3ce929d0e0e4736"},
-        )
-        assert missing.json()["reference"] == "4bf92f3577b34da6a3ce929d0e0e4736"
-        metrics = httpx.get(f"http://127.0.0.1:{metrics_port}/", timeout=1)
-        assert "datalab_api_http_requests_total" in metrics.text
-    finally:
-        process.terminate()
-        out, err = process.communicate(timeout=20)
-    lines = [json.loads(line) for line in out.splitlines()]
-    assert err == ""
-    assert {line["service"] for line in lines} == {"api"}
-    assert any(line["correlation_id"] == "4bf92f3577b34da6a3ce929d0e0e4736" for line in lines)
-
-
 def test_a_valid_configuration_starts_the_servers(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    environment: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     started: list[ApiSettings] = []
 
@@ -142,13 +104,12 @@ def test_a_valid_configuration_starts_the_servers(
         started.append(loaded)
 
     monkeypatch.setattr("datalab_common.server.serve", fake_serve)
-    monkeypatch.setenv("DL_STORAGE_PATH", str(tmp_path / "storage"))
     assert main() == 0
-    assert started[0].storage_path == tmp_path / "storage"
+    assert started[0].storage_path == environment / "storage"
 
 
 def test_running_the_module_exits_with_the_status_of_main(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    environment: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import runpy
 
@@ -156,8 +117,39 @@ def test_running_the_module_exits_with_the_status_of_main(
         return None
 
     monkeypatch.setattr("datalab_common.server.serve", fake_serve)
-    monkeypatch.setenv("DL_STORAGE_PATH", str(tmp_path / "storage"))
     with pytest.raises(SystemExit) as exited:
         # By path: the module is already imported by this file, under its own name.
         runpy.run_path(str(Path(main.__code__.co_filename)), run_name="__main__")
     assert exited.value.code == 0
+
+
+@pytest.mark.req("NFR-OPS-003")
+def test_a_missing_database_password_stops_the_api(
+    environment: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (environment / "secrets" / "database_password").unlink()
+    assert main() == 2
+    assert "secret 'database_password' cannot be read" in capsys.readouterr().err
+
+
+def test_invalid_database_settings_are_reported_with_the_others(
+    environment: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("DL_HTTP_PORT", "0")
+    monkeypatch.setenv("DL_DATABASE_MIGRATE", "sometimes")
+    monkeypatch.setenv("DL_DATABASE_POOL_SIZE", "0")
+    assert main() == 2
+    err = capsys.readouterr().err
+    assert "DL_HTTP_PORT" in err
+    assert "DL_DATABASE_MIGRATE: must be auto or off" in err
+    assert "DL_DATABASE_POOL_SIZE: must be a whole number of at least 1" in err
+
+
+def test_the_api_stops_when_migrations_cannot_be_applied(
+    environment: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("DL_DATABASE_MIGRATE", "auto")
+    assert main() == 1
+    line = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert (line["event"], line["level"]) == ("database.migration_failed", "error")
+    assert PLANTED not in json.dumps(line)

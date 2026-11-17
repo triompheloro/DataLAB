@@ -1,0 +1,111 @@
+{
+  "api_token": {
+    "id": "uuid",
+    "user_id": "uuid",
+    "name": "text",
+    "token_hash": "bytea",
+    "scopes": "_text",
+    "workspace_id": "uuid null",
+    "allowed_range": "cidr null",
+    "created_at": "timestamptz",
+    "expires_at": "timestamptz",
+    "last_used_at": "timestamptz null",
+    "revoked_at": "timestamptz null"
+  },
+  "folder": {
+    "id": "uuid",
+    "workspace_id": "uuid",
+    "parent_id": "uuid null",
+    "name": "text",
+    "deleted_at": "timestamptz null"
+  },
+  "group": {
+    "id": "uuid",
+    "name": "text",
+    "origin": "text"
+  },
+  "group_member": {
+    "group_id": "uuid",
+    "user_id": "uuid"
+  },
+  "object": {
+    "id": "uuid",
+    "workspace_id": "uuid",
+    "folder_id": "uuid null",
+    "type": "text",
+    "name": "text",
+    "description": "text",
+    "owner_id": "uuid",
+    "tags": "_text",
+    "deleted_at": "timestamptz null",
+    "search": "tsvector null"
+  },
+  "permission": {
+    "id": "uuid",
+    "workspace_id": "uuid",
+    "target_id": "uuid",
+    "target_type": "text",
+    "principal_id": "uuid",
+    "principal_type": "text",
+    "level": "text"
+  },
+  "secret": {
+    "id": "uuid",
+    "workspace_id": "uuid",
+    "name": "text",
+    "value_enc": "bytea"
+  },
+  "session": {
+    "id": "uuid",
+    "user_id": "uuid",
+    "token_hash": "bytea",
+    "idp_session_id": "text null",
+    "auth_method": "text",
+    "two_factor": "bool",
+    "authenticated_at": "timestamptz",
+    "address": "inet null",
+    "user_agent": "text null",
+    "created_at": "timestamptz",
+    "last_activity_at": "timestamptz",
+    "expires_at": "timestamptz",
+    "revoked_at": "timestamptz null"
+  },
+  "user": {
+    "id": "uuid",
+    "email": "text",
+    "display_name": "text",
+    "subject": "text",
+    "origin": "text",
+    "status": "text",
+    "is_platform_admin": "bool",
+    "last_sign_in": "timestamptz null"
+  },
+  "user_attribute": {
+    "user_id": "uuid",
+    "name": "text",
+    "value": "text",
+    "source": "text"
+  },
+  "workspace": {
+    "id": "uuid",
+    "name": "text",
+    "is_personal": "bool",
+    "quotas": "jsonb"
+  },
+  "workspace_member": {
+    "workspace_id": "uuid",
+    "principal_id": "uuid",
+    "principal_type": "text",
+    "role": "text"
+  },
+  "workspace_permission": {
+    "id": "uuid",
+    "workspace_id": "uuid",
+    "principal_type": "text",
+    "role": "text null",
+    "principal_id": "uuid null",
+    "capability": "text",
+    "scope_id": "uuid null",
+    "allowed": "bool"
+  }
+}

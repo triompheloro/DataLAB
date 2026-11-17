@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from datalab_api.settings import ApiSettings
 from datalab_common import config
+from datalab_common.database import DatabaseSettings
 
 EXAMPLE = Path(__file__).resolve().parents[3] / "deploy/compose/datalab.env.example"
 ENTRY = re.compile(
@@ -20,7 +21,8 @@ def test_the_example_file_documents_every_variable_with_its_default() -> None:
     }
     declared = {
         variable.name: (variable.description, variable.default or "")
-        for variable in config.variables(ApiSettings)
+        for settings in (ApiSettings, DatabaseSettings)
+        for variable in config.variables(settings)
     }
     assert documented == declared
 
@@ -30,7 +32,9 @@ def test_the_example_file_loads_as_a_valid_configuration(tmp_path: Path) -> None
     active = tmp_path / "datalab.env"
     text = EXAMPLE.read_text(encoding="utf-8")
     active.write_text(re.sub(r"^#(DL_)", r"\1", text, flags=re.MULTILINE), encoding="utf-8")
-    assert config.load(ApiSettings, {"DL_CONFIG_FILE": str(active)}) == config.load(ApiSettings, {})
+    for settings in (ApiSettings, DatabaseSettings):
+        loaded = config.load(settings, {"DL_CONFIG_FILE": str(active)})
+        assert loaded == config.load(settings, {})
 
 
 @pytest.mark.req("NFR-OPS-003")

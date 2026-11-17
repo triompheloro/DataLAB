@@ -49,6 +49,7 @@ lint-python:
     uv run --locked ruff check .
     uv run --locked mypy
     uv run --locked python tools/lint/python_boundaries.py
+    uv run --locked python tools/lint/sql_strings.py
 
 lint-typescript:
     pnpm exec eslint --max-warnings 0 .
@@ -96,7 +97,7 @@ test-e2e story="":
 # Line and branch coverage of the three languages against test-strategy.md, compared to BASELINE
 coverage baseline="":
     mkdir -p {{ coverage_dir }}
-    uv run --locked pytest --quiet --cov --cov-report=json:{{ coverage_dir }}/python.json services packages/client-python
+    uv run --locked pytest --quiet --cov --cov-report=json:{{ coverage_dir }}/python.json services packages/client-python tests/integration
     pnpm exec vitest run --coverage
     cargo +{{ coverage_toolchain }} llvm-cov --workspace --locked --branch --json --summary-only --output-path {{ coverage_dir }}/rust.json
     uv run --locked python tools/coverage_check.py {{ coverage_dir }} {{ baseline }}

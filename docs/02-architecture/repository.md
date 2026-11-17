@@ -97,7 +97,8 @@ These rules are enforced by import-linting in continuous integration.
    There is no way to build one except through `authz`.
 5. Only `services/query` imports DuckDB. Only `services/launcher` imports the container runtime
    client: the lint reserves the Python packages `docker` and `podman` (Docker Engine and Podman,
-   [ADR-0018](adr/0018-open-source-components-only.md)).
+   [ADR-0018](adr/0018-open-source-components-only.md)). Only `services/common` imports the
+   PostgreSQL driver `asyncpg`: every query goes through SQLAlchemy, where the SQL lint sees it.
 
 **Frontend**
 

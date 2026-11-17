@@ -4,21 +4,30 @@
 import asyncio
 
 from datalab_common.clock import Clock
+from datalab_common.database import Database
 from datalab_common.storage import LocalStorage
 from datalab_common.web import create_app
 from fastapi import FastAPI
 
+from datalab_api.db import migrate
 from datalab_api.settings import ApiSettings
 
 SERVICE = "api"
 
 
-def build(settings: ApiSettings, *, clock: Clock | None = None) -> FastAPI:
+def build(settings: ApiSettings, database: Database, *, clock: Clock | None = None) -> FastAPI:
     storage = LocalStorage(settings.storage_path)
 
     async def storage_ready() -> bool:
         return await asyncio.to_thread(storage.ready)
 
-    app = create_app(SERVICE, clock=clock, readiness={"storage": storage_ready})
+    async def database_ready() -> bool:
+        # Not ready while the server is unreachable or a migration is pending.
+        return await database.reachable() and not await migrate.pending(database.engine)
+
+    app = create_app(
+        SERVICE, clock=clock, readiness={"storage": storage_ready, "database": database_ready}
+    )
     app.state.storage = storage
+    app.state.database = database
     return app

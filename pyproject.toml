@@ -32,7 +32,7 @@ max-complexity = 10
 [tool.mypy]
 python_version = "3.14"
 strict = true
-files = ["services", "packages/client-python", "tools"]
+files = ["services", "packages/client-python", "tools", "tests"]
 exclude = ["^tools/lint/fixtures/", "^tools/tests/fixtures/"]
 mypy_path = "tools:tools/ci:tools/lint"
 
