@@ -39,4 +39,5 @@ def build(
     app.state.database = database
     app.state.authentication = authentication
     app.include_router(auth.router)
+    app.include_router(auth.profile_router)
     return app

@@ -82,6 +82,7 @@ class Issuer:
             "name": "Ada Lovelace",
             "iat": now,
             "exp": now + 300,
+            "auth_time": now,
             "nonce": nonce,
             "sid": "idp-session-1",
             **self.claims,
@@ -140,6 +141,17 @@ class Site:
     issuer: Issuer
     database: ScratchDatabase
     clock: ManualClock
+    transport: httpx.ASGITransport
+
+    def browser(self) -> Site:
+        """Another browser on the same site, with cookies of its own."""
+        return Site(
+            httpx.AsyncClient(transport=self.transport, base_url=ORIGIN),
+            self.issuer,
+            self.database,
+            self.clock,
+            self.transport,
+        )
 
     async def start(self, return_to: str | None = None) -> tuple[str, dict[str, str]]:
         """Begin a sign-in; the state and the query sent to the identity server."""
@@ -202,7 +214,7 @@ async def site(
     app = build(settings, migrated.runtime(), clock=clock, authentication=authentication)
     transport = httpx.ASGITransport(app=app, client=("203.0.113.7", 50000))
     async with httpx.AsyncClient(transport=transport, base_url=ORIGIN) as client:
-        yield Site(client, issuer, migrated, clock)
+        yield Site(client, issuer, migrated, clock, transport)
     await http.aclose()
 
 
@@ -733,3 +745,312 @@ async def test_the_browsers_address_is_the_one_the_gateway_forwards(site: Site) 
         "/test/whoami", headers={"X-Forwarded-For": "not-an-address"}
     )
     assert unreadable.json() == {"address": None}
+
+
+# --- Part 2: profile, sessions, re-authentication --------------------------------------------
+
+
+async def test_the_profile_shows_the_user_their_preferences_and_workspaces(site: Site) -> None:
+    await site.sign_in(groups=["Sales"], datalab_roles=["platform-admin"])
+    (user,) = await site.rows(tables.user)
+    sales = next(row for row in await site.rows(tables.group) if row.name == "Sales")
+    shared = uuid.uuid7()
+    async with site.database.transaction() as connection:
+        await connection.execute(insert(tables.workspace).values(id=shared, name="Analytics"))
+        await connection.execute(
+            insert(tables.workspace_member).values(
+                workspace_id=shared, principal_id=sales.id, principal_type="group", role="viewer"
+            )
+        )
+        await connection.execute(
+            insert(tables.workspace_member).values(
+                workspace_id=shared, principal_id=user.id, principal_type="user", role="editor"
+            )
+        )
+    answer = await site.client.get("/api/v1/me")
+    assert answer.status_code == 200
+    body = answer.json()
+    assert (body["id"], body["email"], body["display_name"], body["is_platform_admin"]) == (
+        str(user.id),
+        "ada@example.org",
+        "Ada Lovelace",
+        True,
+    )
+    assert body["preferences"] == {
+        "language": None,
+        "regional_format": None,
+        "theme": None,
+        "density": None,
+    }
+    # The personal workspace first; the highest of the user's and their groups' roles.
+    assert [(item["name"], item["is_personal"], item["role"]) for item in body["workspaces"]] == [
+        ("Ada Lovelace", True, "administrator"),
+        ("Analytics", False, "editor"),
+    ]
+
+
+async def test_the_profile_needs_a_signed_in_user(site: Site) -> None:
+    assert (await site.client.get("/api/v1/me")).status_code == 401
+    assert (await site.client.get("/api/v1/me/sessions")).status_code == 401
+
+
+@pytest.mark.req("FR-NAV-006")
+async def test_a_user_changes_their_name_and_preferences(site: Site) -> None:
+    await site.sign_in()
+    change = {
+        "display_name": "  Ada L.  ",
+        "language": "fr",
+        "regional_format": "fr-BE",
+        "theme": "dark",
+        "density": "comfortable",
+    }
+    answer = await site.client.patch("/api/v1/me", json=change, headers=site.changing())
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["display_name"] == "Ada L."
+    assert answer.json()["preferences"] == {
+        "language": "fr",
+        "regional_format": "fr-BE",
+        "theme": "dark",
+        "density": "comfortable",
+    }
+    # A preference given as null returns to its default; the others stay.
+    again = await site.client.patch("/api/v1/me", json={"theme": None}, headers=site.changing())
+    assert again.json()["preferences"]["theme"] is None
+    assert again.json()["preferences"]["language"] == "fr"
+    assert again.json()["display_name"] == "Ada L."
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"email": "mallory@example.org"},
+        {"is_platform_admin": True},
+        {"display_name": "   "},
+        {"display_name": "x" * 201},
+        {"language": "de"},
+        {"regional_format": "french"},
+        {"theme": "blue"},
+        {"density": 3},
+    ],
+)
+async def test_a_profile_change_outside_the_allowed_fields_is_refused(
+    site: Site, change: dict[str, object]
+) -> None:
+    await site.sign_in()
+    answer = await site.client.patch("/api/v1/me", json=change, headers=site.changing())
+    assert answer.status_code == 400, answer.text
+    assert answer.json()["code"] == "malformed_request"
+    (user,) = await site.rows(tables.user)
+    assert (user.email, user.is_platform_admin, user.preferences) == ("ada@example.org", False, {})
+
+
+async def test_a_profile_change_needs_the_forgery_checks(site: Site) -> None:
+    await site.sign_in()
+    answer = await site.client.patch("/api/v1/me", json={"theme": "dark"})
+    assert answer.status_code == 403
+
+
+# --- Criterion 6: revoking a session from /me/sessions -------------------------------------
+
+
+@pytest.mark.req("FR-WS-005")
+async def test_a_user_lists_their_sessions_and_revoking_one_ends_it_at_once(site: Site) -> None:
+    laptop = site.browser()
+    await laptop.sign_in()
+    await site.sign_in()
+    listed = (await site.client.get("/api/v1/me/sessions")).json()["items"]
+    assert len(listed) == 2
+    assert [item["current"] for item in listed].count(True) == 1
+    other = next(item for item in listed if not item["current"])
+    assert other["address"] == "203.0.113.7"
+    assert (await laptop.client.get("/api/v1/me")).status_code == 200
+    answer = await site.client.delete(f"/api/v1/me/sessions/{other['id']}", headers=site.changing())
+    assert answer.status_code == 204
+    # The laptop's next request is refused.
+    assert (await laptop.client.get("/api/v1/me")).status_code == 401
+    assert [
+        item["id"] for item in (await site.client.get("/api/v1/me/sessions")).json()["items"]
+    ] != [other["id"]]
+    events = [
+        row for row in await site.rows(tables.audit_event) if row.event == "auth.session_revoked"
+    ]
+    assert [(row.details["session_id"], row.details["reason"]) for row in events] == [
+        (other["id"], "user")
+    ]
+    # Ended once: a second revocation finds nothing.
+    again = await site.client.delete(f"/api/v1/me/sessions/{other['id']}", headers=site.changing())
+    assert again.status_code == 404
+    await laptop.client.aclose()
+
+
+async def test_another_users_session_cannot_be_listed_or_revoked(site: Site) -> None:
+    mallory = site.browser()
+    await mallory.sign_in(sub="subject-m", email="mallory@example.org")
+    await site.sign_in()
+    mine = {item["id"] for item in (await site.client.get("/api/v1/me/sessions")).json()["items"]}
+    theirs = (await mallory.client.get("/api/v1/me/sessions")).json()["items"]
+    assert not mine & {item["id"] for item in theirs}
+    answer = await site.client.delete(
+        f"/api/v1/me/sessions/{theirs[0]['id']}", headers=site.changing()
+    )
+    assert answer.status_code == 404
+    unknown = await site.client.delete(
+        f"/api/v1/me/sessions/{uuid.uuid7()}", headers=site.changing()
+    )
+    assert unknown.status_code == 404
+    assert (await mallory.client.get("/api/v1/me")).status_code == 200
+    await mallory.client.aclose()
+
+
+async def test_revoking_the_current_session_signs_out(site: Site) -> None:
+    await site.sign_in()
+    (current,) = (await site.client.get("/api/v1/me/sessions")).json()["items"]
+    headers = site.changing()
+    assert (
+        await site.client.delete(f"/api/v1/me/sessions/{current['id']}", headers=headers)
+    ).status_code == 204
+    assert (await site.client.get("/api/v1/me")).status_code == 401
+
+
+# --- Re-authentication -------------------------------------------------------------------------
+
+
+async def reauthenticate(site: Site, return_to: str = "/settings", **claims: Any) -> httpx.Response:
+    asked = await site.client.post(
+        "/api/v1/auth/reauthenticate", json={"return_to": return_to}, headers=site.changing()
+    )
+    assert asked.status_code == 200, asked.text
+    query = {
+        name: values[0]
+        for name, values in parse_qs(urlsplit(asked.json()["location"]).query).items()
+    }
+    assert (query["prompt"], query["max_age"]) == ("login", "0")
+    site.issuer.claims = claims
+    code = f"code-{uuid.uuid4()}"
+    site.issuer.nonces[code] = query["nonce"]
+    return await site.client.get(
+        "/api/v1/auth/callback", params={"code": code, "state": query["state"]}
+    )
+
+
+async def test_re_authentication_renews_the_same_session(site: Site) -> None:
+    await site.sign_in()
+    before = site.client.cookies.get(sessions.COOKIE) or ""
+    site.clock.advance(3600)
+    answer = await reauthenticate(site, amr=["pwd", "otp"])
+    assert answer.status_code == 302, answer.text
+    assert answer.headers["location"] == "/settings"
+    after = site.client.cookies.get(sessions.COOKIE) or ""
+    assert after != before
+    (opened,) = await site.rows(tables.session)
+    assert opened.token_hash == sessions.digest(after)
+    assert opened.authenticated_at == site.clock.now()
+    assert opened.two_factor is True
+    # The identifier before the renewal no longer works.
+    stale = site.browser()
+    stale.client.cookies.set(sessions.COOKIE, before, domain="datalab.example")
+    assert (await stale.client.get("/api/v1/me")).status_code == 401
+    assert (await site.client.get("/api/v1/me")).status_code == 200
+    await stale.client.aclose()
+
+
+async def test_re_authentication_as_someone_else_is_refused(site: Site) -> None:
+    await site.sign_in()
+    before = site.client.cookies.get(sessions.COOKIE) or ""
+    answer = await reauthenticate(site, sub="subject-2", email="eve@example.org")
+    assert answer.status_code == 401
+    assert (await failures(site))[-1]["reason"] == "reauthentication"
+    (opened,) = await site.rows(tables.session)
+    assert opened.token_hash == sessions.digest(before)
+    assert [row.subject for row in await site.rows(tables.user)] == ["subject-1"]
+
+
+@pytest.mark.parametrize("auth_time", [None, "earlier"], ids=["missing", "before the request"])
+async def test_re_authentication_without_a_new_authentication_is_refused(
+    site: Site, auth_time: str | None
+) -> None:
+    # An issuer that ignores prompt=login gives back its old authentication time (OIDC Core
+    # 3.1.2.1): the session stays as it was.
+    await site.sign_in()
+    before = site.client.cookies.get(sessions.COOKIE) or ""
+    started = int(site.clock.now().timestamp())
+    site.clock.advance(3600)
+    answer = await reauthenticate(site, auth_time=None if auth_time is None else started - 120)
+    assert answer.status_code == 401
+    assert (await failures(site))[-1]["reason"] == "reauthentication"
+    (opened,) = await site.rows(tables.session)
+    assert opened.token_hash == sessions.digest(before)
+
+
+async def test_re_authentication_needs_a_signed_in_user_and_the_forgery_checks(site: Site) -> None:
+    assert (await site.client.post("/api/v1/auth/reauthenticate", json={})).status_code == 401
+    await site.sign_in()
+    assert (await site.client.post("/api/v1/auth/reauthenticate", json={})).status_code == 403
+    answer = await site.client.post(
+        "/api/v1/auth/reauthenticate",
+        json={"return_to": "https://evil.example"},
+        headers=site.changing(),
+    )
+    assert answer.status_code == 200
+    assert (await site.rows(tables.sign_in_request))[-1].return_to == "/"
+
+
+async def test_a_sensitive_action_needs_an_authentication_of_the_last_ten_minutes(
+    site: Site,
+) -> None:
+    app = site.transport.app
+    from datalab_api.auth.service import RecentUser
+
+    @app.post("/test/sensitive")  # type: ignore[attr-defined,untyped-decorator]  # the site's application
+    async def sensitive(user: RecentUser) -> dict[str, bool]:
+        return {"done": True}
+
+    await site.sign_in()
+    site.clock.advance(9 * 60)
+    assert (await site.client.post("/test/sensitive", headers=site.changing())).status_code == 200
+    site.clock.advance(2 * 60)
+    refused = await site.client.post("/test/sensitive", headers=site.changing())
+    assert refused.status_code == 403
+    assert refused.json()["code"] == "reauthentication_required"
+    assert (await reauthenticate(site)).status_code == 302
+    assert (await site.client.post("/test/sensitive", headers=site.changing())).status_code == 200
+
+
+async def test_a_role_through_a_group_never_lowers_a_direct_one(site: Site) -> None:
+    await site.sign_in(groups=["Sales"])
+    (user,) = await site.rows(tables.user)
+    sales = next(row for row in await site.rows(tables.group) if row.name == "Sales")
+    for name, user_role, group_role in (
+        ("A", "administrator", "viewer"),
+        ("B", "viewer", "editor"),
+    ):
+        space = uuid.uuid7()
+        async with site.database.transaction() as connection:
+            await connection.execute(insert(tables.workspace).values(id=space, name=name))
+            for principal, kind, role in (
+                (user.id, "user", user_role),
+                (sales.id, "group", group_role),
+            ):
+                await connection.execute(
+                    insert(tables.workspace_member).values(
+                        workspace_id=space, principal_id=principal, principal_type=kind, role=role
+                    )
+                )
+    roles = {
+        item["name"]: item["role"]
+        for item in (await site.client.get("/api/v1/me")).json()["workspaces"]
+    }
+    assert (roles["A"], roles["B"]) == ("administrator", "editor")
+
+
+async def test_re_authentication_with_an_issuer_that_does_not_answer_is_refused(site: Site) -> None:
+    await site.sign_in()
+
+    def down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("down")
+
+    provider = site.transport.app.state.authentication.provider  # type: ignore[attr-defined]
+    provider._http = httpx.AsyncClient(transport=httpx.MockTransport(down))
+    provider._endpoints = None
+    answer = await site.client.post("/api/v1/auth/reauthenticate", json={}, headers=site.changing())
+    assert answer.status_code == 503

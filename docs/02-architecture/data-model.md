@@ -45,6 +45,7 @@ erDiagram
         text status "active | deactivated"
         bool is_platform_admin
         timestamptz last_sign_in
+        jsonb preferences "language, regional format, theme, density"
     }
     GROUP {
         uuid id PK

@@ -94,7 +94,9 @@ async def test_the_schema_matches_its_description_and_the_data_model(database: D
     await migrate.upgrade(database.engine)
     described: dict[str, dict[str, str]] = {}
     for description in DESCRIPTIONS:
-        described.update(json.loads(description.read_text(encoding="utf-8")))
+        # A later migration may add columns to a table an earlier one created.
+        for table, added in json.loads(description.read_text(encoding="utf-8")).items():
+            described.setdefault(table, {}).update(added)
     assert await columns(database) == described
     without_nullability = {
         table: {column: kind.removesuffix(" null") for column, kind in found.items()}

@@ -12,6 +12,10 @@
       "title": "You do not have permission to do this",
       "detail": "Ask an owner of the object or an administrator for access."
     },
+    "reauthentication_required": {
+      "title": "Sign in again to do this",
+      "detail": "For your security, this action needs a recent sign-in. Sign in again, then retry."
+    },
     "not_found": {
       "title": "Not found",
       "detail": "It does not exist, or you do not have access to it."

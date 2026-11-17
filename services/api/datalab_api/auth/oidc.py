@@ -64,6 +64,8 @@ class Identity:
     session_id: str | None
     two_factor: bool
     platform_admin: bool
+    # When the person last authenticated at the issuer (`auth_time`), if the token says.
+    authenticated_at: float | None = None
 
 
 class Provider:
@@ -249,7 +251,12 @@ class Provider:
             session_id=claims["sid"] if isinstance(claims.get("sid"), str) else None,
             two_factor=bool(SECOND_FACTORS & set(strings(claims.get("amr")))),
             platform_admin=PLATFORM_ADMIN_ROLE in strings(claims.get(ROLES_CLAIM)),
+            authenticated_at=_time(claims.get("auth_time")),
         )
+
+
+def _time(value: object) -> float | None:
+    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
 
 
 def strings(value: object) -> list[str]:

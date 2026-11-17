@@ -105,6 +105,8 @@ user = Table(
     Column("status", Text, nullable=False, server_default="active"),
     Column("is_platform_admin", Boolean, nullable=False, server_default="false"),
     timestamp("last_sign_in"),
+    # The user's own settings (FR-NAV-006, -007): language, regional format, theme, density.
+    Column("preferences", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
     CheckConstraint(one_of("origin", ORIGINS), name="origin"),
     CheckConstraint(one_of("status", ("active", "deactivated")), name="status"),
     # Emails are unique compared case-insensitively (authentication.md).
