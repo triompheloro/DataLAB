@@ -1088,3 +1088,33 @@ def test_a_session_opened_with_a_one_time_code_says_so(realm: Realm, stack: Stac
         email,
     )
     assert two_factor.split() == ["f", "t"]
+
+
+def test_the_realm_uses_the_host_name_in_lower_case(stack: Stack, tmp_path: Path) -> None:
+    """The API service lower-cases DL_HOSTNAME; the identity server's issuer and the client's
+    redirect address must match it exactly."""
+    found = realm_file(stack, tmp_path, "DL_HOSTNAME=DataLab.Corp.Example")
+    client = found["clients"][0]
+    assert client["redirectUris"] == ["https://${DL_HOSTNAME}/api/v1/auth/callback"]
+    # The entry point up to the start, which is replaced by printing what it would start with.
+    until_start = (
+        'sed \'s/^exec .*/echo "$KC_HOSTNAME $DL_HOSTNAME"; exit 0/;'
+        " s/^printf .*import.*//; s/^mkdir .*//' /opt/keycloak/bin/datalab-keycloak | bash"
+    )
+    printed = stack.docker(
+        "run",
+        "--rm",
+        "--read-only",
+        "--network",
+        "none",
+        "-e",
+        "DL_HOSTNAME=DataLab.Corp.Example",
+        "--entrypoint",
+        "bash",
+        "-v",
+        f"{tmp_path / 'secrets'}:/run/secrets/datalab:ro",
+        "datalab/keycloak:dev",
+        "-c",
+        until_start,
+    )
+    assert printed.stdout.split() == ["https://datalab.corp.example/auth", "datalab.corp.example"]
