@@ -212,3 +212,30 @@ def test_the_api_refuses_to_start_without_its_audit_checkpoint_key(
     (environment / "secrets" / "keys" / "audit_checkpoint.key").chmod(0o644)
     assert main() == 2
     assert "audit checkpoint key" in capsys.readouterr().err
+
+
+@pytest.mark.req("FR-WS-001")
+def test_with_a_public_host_name_the_api_signs_in_with_its_client_secret(
+    environment: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from datalab_common.testing import issue_certificates
+
+    secrets = environment / "secrets"
+    root = issue_certificates(environment / "pki", ["api"])
+    (secrets / "tls").mkdir()
+    shutil.copy(root, secrets / "tls" / "ca.pem")
+    monkeypatch.setenv("DL_HOSTNAME", "datalab.example")
+    started: list[object] = []
+
+    async def fake_serve(app: object, loaded: ApiSettings) -> None:
+        started.append(app.state.authentication)  # type: ignore[attr-defined]  # the application
+
+    monkeypatch.setattr("datalab_common.server.serve", fake_serve)
+    # Without the client secret, the API does not start.
+    assert main() == 2
+    assert "oidc_client_secret" in capsys.readouterr().err
+    (secrets / "oidc_client_secret").write_text(PLANTED, encoding="utf-8")
+    assert main() == 0
+    configured = started[0]
+    assert configured.origin == "https://datalab.example"  # type: ignore[attr-defined]
+    assert PLANTED not in repr(configured)

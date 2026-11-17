@@ -954,3 +954,137 @@ def test_recovery_codes_are_issued_and_each_works_once(realm: Realm, stack: Stac
 def test_the_first_administrator_page_passes_the_accessibility_check(first_run: FirstRun) -> None:
     assert axe(first_run.offered.text) == []
     assert axe(first_run.wrong_code.text) == []
+
+
+# --- WP-M1-07: the API service signs in through the identity server -------------------------
+
+
+def datalab_query(stack: Stack, sql: str, email: str) -> str:
+    """A query of DataLab's own database about one email, as PostgreSQL's administrator, inside
+    its container; the email is the psql variable `:'email'` of the query."""
+    return stack.docker(
+        "exec",
+        "-i",
+        f"{stack.project}-postgres-1",
+        "psql",
+        "-U",
+        "postgres",
+        "-d",
+        "datalab",
+        "-tA",
+        "-v",
+        f"email={email}",
+        stdin=sql,
+    ).stdout.strip()
+
+
+def api_sign_in(stack: Stack, email: str, password: str, return_to: str = "/") -> Browser:
+    browser = Browser(stack)
+    started = browser.client.get("/api/v1/auth/start", params={"return_to": return_to})
+    assert started.status_code == 302, started.text
+    assert started.headers["location"].startswith(
+        f"{ORIGIN}{REALM_PATH}/protocol/openid-connect/auth?"
+    )
+    page = browser.client.get(started.headers["location"])
+    answer = browser.submit(page, {"username": email, "password": password})
+    assert signed_in(answer), answer.text[:2000]
+    back = browser.client.get(answer.headers["location"])
+    assert back.status_code == 302, back.text
+    assert back.headers["location"] == return_to
+    return browser
+
+
+@pytest.mark.req("FR-WS-001")
+@pytest.mark.req("FR-WS-005")
+def test_sign_in_through_the_identity_server(realm: Realm, stack: Stack) -> None:
+    password = strong_password()
+    email, user_id = realm.create_user(password)
+    browser = api_sign_in(stack, email, password, "/workspaces")
+    cookie = browser.client.cookies.get("__Host-dl_session")
+    assert cookie
+    rows = datalab_query(
+        stack, "SELECT subject, origin FROM \"user\" WHERE email = :'email'", email
+    )
+    assert rows == f"{user_id}|local"
+    # Signing out with the forgery token from the page's cookie.
+    csrf = browser.client.cookies.get("__Host-dl_csrf") or ""
+    out = browser.client.post("/api/v1/auth/logout", headers={"Origin": ORIGIN, "X-DL-CSRF": csrf})
+    assert out.status_code == 204
+    # A second sign-in of the same person reuses the user.
+    api_sign_in(stack, email, password)
+    assert (
+        datalab_query(stack, "SELECT count(*) FROM \"user\" WHERE email = :'email'", email) == "1"
+    )
+    assert (
+        datalab_query(
+            stack,
+            'SELECT count(*) FROM session s JOIN "user" u ON u.id = s.user_id '
+            "WHERE u.email = :'email'",
+            email,
+        )
+        == "2"
+    )
+
+
+@pytest.mark.req("FR-WS-001")
+def test_a_platform_administrator_of_the_realm_is_one_in_datalab(
+    realm: Realm, stack: Stack
+) -> None:
+    password = strong_password()
+    email, user_id = realm.create_user(password)
+    realm.grant(user_id, "platform-admin")
+    api_sign_in(stack, email, password)
+    assert (
+        datalab_query(stack, "SELECT is_platform_admin FROM \"user\" WHERE email = :'email'", email)
+        == "t"
+    )
+    member, _ = realm.create_user(password)
+    api_sign_in(stack, member, password)
+    assert (
+        datalab_query(
+            stack, "SELECT is_platform_admin FROM \"user\" WHERE email = :'email'", member
+        )
+        == "f"
+    )
+
+
+@pytest.mark.req("FR-WS-003")
+def test_a_session_opened_with_a_one_time_code_says_so(realm: Realm, stack: Stack) -> None:
+    password = strong_password()
+    email, user = realm.create_user(password)
+    body = realm.get(f"/users/{user}")
+    body["requiredActions"] = ["CONFIGURE_TOTP"]
+    assert realm.call("PUT", f"/users/{user}", body)[0] == 204
+    browser = Browser(stack)
+    started = browser.client.get("/api/v1/auth/start")
+    setup = browser.submit(
+        browser.client.get(started.headers["location"]), {"username": email, "password": password}
+    )
+    found = re.search(r'name="totpSecret"[^>]*value="([^"]+)"', setup.text) or re.search(
+        r'value="([^"]+)"[^>]*name="totpSecret"', setup.text
+    )
+    assert found, setup.text[:2000]
+    secret = html.unescape(found.group(1)).encode()
+    answer = browser.submit(
+        setup, {"totp": totp(secret), "totpSecret": found.group(1), "userLabel": "phone"}
+    )
+    assert signed_in(answer), answer.text[:2000]
+    assert browser.client.get(answer.headers["location"]).status_code == 302
+    # The next sign-in asks for the code after the password; its session says so.
+    time.sleep(30 - time.time() % 30 + 1)
+    again = Browser(stack)
+    started = again.client.get("/api/v1/auth/start")
+    asked = again.submit(
+        again.client.get(started.headers["location"]), {"username": email, "password": password}
+    )
+    assert 'name="otp"' in asked.text
+    answer = again.submit(asked, {"otp": totp(secret)})
+    assert signed_in(answer), answer.text[:2000]
+    assert again.client.get(answer.headers["location"]).status_code == 302
+    two_factor = datalab_query(
+        stack,
+        'SELECT s.two_factor FROM session s JOIN "user" u ON u.id = s.user_id '
+        "WHERE u.email = :'email' ORDER BY s.created_at",
+        email,
+    )
+    assert two_factor.split() == ["f", "t"]
