@@ -53,3 +53,12 @@ def by_helper(connection, value):
 
 def by_optional(connection, sql: str | None):
     return connection.execute(text(sql))
+
+
+def by_string_method(connection, value: str):
+    return connection.execute(text("SELECT * FROM t WHERE a = '" + value.lower() + "'"))
+
+
+def by_unpacking(connection, value):
+    sql, params = ("SELECT * FROM t WHERE a = " + value, None)
+    return connection.execute(text(sql))

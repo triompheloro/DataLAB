@@ -49,6 +49,49 @@ def lines(source: str) -> list[int]:
         ("def run(sql: Any):\n    execute(text(sql))", [2]),
         ("def run(sql: 'TextClause'):\n    execute(sql)", [2]),
         ('quoted = str(name)\nexecute(text(f"CREATE SCHEMA {quoted}"))', [2]),
+        (
+            "def find(value: str):\n"
+            '    execute(text("SELECT 1 WHERE a = \'" + value.lower() + "\'"))',
+            [2],
+        ),
+        ("def find(value: str):\n    execute(text('SELECT 1 WHERE a = ' + value.upper()))", [2]),
+        ("sep = ''\nexecute(text(sep.join(['SELECT 1 WHERE a = ', value])))", [2]),
+        ("from x import BASE\nexecute(text(BASE.join([value])))", [2]),
+        (
+            'class Repository:\n    def where(self, v):\n        return "a = \'" + v + "\'"\n'
+            "    def find(self, v):\n        execute(text('SELECT 1 WHERE ' + self.where(v)))",
+            [5],
+        ),
+        (
+            "def ok():\n"
+            "    sql = 'SELECT 1'\n"
+            "def bad(value):\n"
+            "    sql, params = (BASE + value, None)\n"
+            "    execute(text(sql))",
+            [5],
+        ),
+        (
+            "def ok():\n"
+            "    sql = 'SELECT 1'\n"
+            "def bad(value):\n"
+            "    if (sql := BASE + value):\n"
+            "        execute(text(sql))",
+            [5],
+        ),
+        (
+            "sql = 'SELECT 1'\n"
+            "def bad(values):\n"
+            "    [execute(text(sql)) for sql in [BASE + v for v in values]]",
+            [3],
+        ),
+        (
+            "sql = 'SELECT 1'\n"
+            "def bad(value):\n"
+            "    with open(value) as sql:\n"
+            "        execute(text(sql))",
+            [4],
+        ),
+        ("def ok():\n    sql = 'SELECT 1'\ndef bad(sql):\n    execute(text(sql))", [4]),
     ],
 )
 def test_sql_built_from_values_is_reported(source: str, reported: list[int]) -> None:
@@ -79,6 +122,13 @@ def test_sql_built_from_values_is_reported(source: str, reported: list[int]) -> 
         "def where():\n    return 'a = :a'\n"
         "execute(text('SELECT * FROM t WHERE ' + where()), {'a': 1})",
         'quoted = quote_identifier(name)\nexecute(text(f"CREATE SCHEMA {quoted}"))',
+        "execute(sa.text('SELECT 1'))",
+        "execute(select(t).execution_options(stream_results=True))",
+        "from datalab_api.db.tables import group, user\n"
+        "execute(group.insert().from_select(['name'], select(user.c.email)))",
+        "execute(select(func.lower(tables.user.c.email)).where(tables.user.c.id == value))",
+        "execute(tables.group.insert().values(name=value))",
+        "def statement():\n    return select(t)\nexecute(statement().where(t.c.a == value))",
     ],
 )
 def test_bound_parameters_and_quoted_identifiers_are_accepted(source: str) -> None:
