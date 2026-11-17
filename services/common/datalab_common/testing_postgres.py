@@ -21,8 +21,8 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy import TextClause, text
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from datalab_common.database import DRIVER, Database
 from datalab_common.sql import quote_identifier
@@ -30,6 +30,10 @@ from datalab_common.sql import quote_identifier
 DATABASE: Final = "datalab_test"
 SYSTEM_INSTALLS: Final = Path("/usr/lib/postgresql")
 SUPERUSER: Final = "postgres"
+# The roles of data-model.md, "Conventions for the schema": migrations run as the superuser, who
+# owns the test schemas; services connect as RUNTIME_ROLE, a member of APPLICATION_ROLE.
+APPLICATION_ROLE: Final = "datalab_app"
+RUNTIME_ROLE: Final = "datalab_test_runtime"
 
 
 @dataclass(frozen=True)
@@ -37,17 +41,26 @@ class PostgresServer:
     port: int
     host: str = "127.0.0.1"
 
-    def url(self, database: str = DATABASE) -> str:
-        return f"{DRIVER}://{SUPERUSER}@{self.host}:{self.port}/{database}"
+    def url(self, database: str = DATABASE, user: str = SUPERUSER) -> str:
+        return f"{DRIVER}://{user}@{self.host}:{self.port}/{database}"
 
-    async def execute(self, statement: str, database: str = DATABASE) -> None:
-        """Run one statement outside a transaction (schemas are created and dropped this way)."""
-        engine = create_async_engine(self.url(database), isolation_level="AUTOCOMMIT")
+    async def _execute(self, statement: TextClause) -> None:
+        """Run one statement outside a transaction, as the superuser."""
+        engine = create_async_engine(self.url(), isolation_level="AUTOCOMMIT")
         try:
             async with engine.connect() as connection:
-                await connection.execute(text(statement))
+                await connection.execute(statement)
         finally:
             await engine.dispose()
+
+    async def create_database(self, name: str) -> None:
+        await self._execute(text(f"CREATE DATABASE {quote_identifier(name)}"))
+
+    async def create_schema(self, name: str) -> None:
+        await self._execute(text(f"CREATE SCHEMA {quote_identifier(name)}"))
+
+    async def drop_schema(self, name: str) -> None:
+        await self._execute(text(f"DROP SCHEMA {quote_identifier(name)} CASCADE"))
 
 
 def binaries() -> Path:
@@ -101,36 +114,75 @@ def postgres(tmp_path_factory: pytest.TempPathFactory) -> Iterator[PostgresServe
     server = PostgresServer(port=port)
     try:
         _run(folder / "createdb", "-h", server.host, "-p", str(port), "-U", SUPERUSER, DATABASE)
+        _run(
+            folder / "psql",
+            "-h",
+            server.host,
+            "-p",
+            str(port),
+            "-U",
+            SUPERUSER,
+            "-d",
+            DATABASE,
+            "-c",
+            "CREATE ROLE datalab_app NOLOGIN",
+            "-c",
+            "CREATE ROLE datalab_test_runtime LOGIN IN ROLE datalab_app",
+        )
         yield server
     finally:
         _run(folder / "pg_ctl", "-D", data, "-m", "immediate", "-w", "stop")
 
 
-DatabaseFactory = Callable[[], Awaitable[Database]]
+class ScratchDatabase(Database):
+    """A database on a schema of its own, connected as the owner (who applies migrations)."""
+
+    def __init__(self, server: PostgresServer, schema: str) -> None:
+        super().__init__(self._engine(server, schema, SUPERUSER))
+        self.server = server
+        self.schema = schema
+        self._runtime: Database | None = None
+
+    @staticmethod
+    def _engine(server: PostgresServer, schema: str, user: str) -> AsyncEngine:
+        return create_async_engine(
+            server.url(user=user), connect_args={"server_settings": {"search_path": schema}}
+        )
+
+    def runtime(self) -> Database:
+        """The same schema as the services' role sees it: rows, never the schema itself."""
+        if self._runtime is None:
+            self._runtime = Database(self._engine(self.server, self.schema, RUNTIME_ROLE))
+        return self._runtime
+
+    async def close(self) -> None:
+        if self._runtime is not None:
+            await self._runtime.close()
+        await super().close()
+
+
+DatabaseFactory = Callable[[], Awaitable[ScratchDatabase]]
 
 
 @pytest.fixture
 async def database_factory(postgres: PostgresServer) -> AsyncIterator[DatabaseFactory]:
     """Make databases, each on a new empty schema of the test database; removed afterwards."""
-    made: list[tuple[str, Database]] = []
+    made: list[ScratchDatabase] = []
 
-    async def make() -> Database:
+    async def make() -> ScratchDatabase:
         schema = f"test_{secrets.token_hex(8)}"
-        await postgres.execute(f"CREATE SCHEMA {quote_identifier(schema)}")
-        engine = create_async_engine(
-            postgres.url(), connect_args={"server_settings": {"search_path": schema}}
-        )
-        database = Database(engine)
-        made.append((schema, database))
+        await postgres.create_schema(schema)
+        database = ScratchDatabase(postgres, schema)
+        made.append(database)
         return database
 
     yield make
-    for schema, database in made:
+    for database in made:
         await database.close()
-        await postgres.execute(f"DROP SCHEMA {quote_identifier(schema)} CASCADE")
+        await postgres.drop_schema(database.schema)
 
 
 @pytest.fixture
-async def database(database_factory: DatabaseFactory) -> Database:
+async def database(database_factory: DatabaseFactory) -> ScratchDatabase:
     """A database on an empty schema of its own."""
     return await database_factory()

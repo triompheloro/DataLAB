@@ -31,7 +31,8 @@ def environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A valid configuration whose database is never reached: migrations are off."""
     secrets = tmp_path / "secrets"
     secrets.mkdir()
-    (secrets / "database_password").write_text(PLANTED, encoding="utf-8")
+    for name in ("database_password", "database_migration_password"):
+        (secrets / name).write_text(PLANTED, encoding="utf-8")
     monkeypatch.setenv("DL_SECRETS_PATH", str(secrets))
     monkeypatch.setenv("DL_STORAGE_PATH", str(tmp_path / "storage"))
     monkeypatch.setenv("DL_DATABASE_MIGRATE", "off")

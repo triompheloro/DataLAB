@@ -13,6 +13,7 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     LargeBinary,
     MetaData,
@@ -36,7 +37,7 @@ NAMING: Final = {
 metadata = MetaData(naming_convention=NAMING)
 
 ORIGINS: Final = ("local", "federated")
-ROLES: Final = ("admin", "editor", "viewer")
+ROLES: Final = ("administrator", "editor", "viewer")
 OBJECT_TYPES: Final = (
     "connection",
     "dataset",
@@ -112,9 +113,11 @@ group = Table(
     "group",
     metadata,
     uuid_pk(),
-    Column("name", Text, nullable=False, unique=True),
+    Column("name", Text, nullable=False),
     Column("origin", Text, nullable=False),
     CheckConstraint(one_of("origin", ORIGINS), name="origin"),
+    # A local group and a group of the identity provider may share a name.
+    UniqueConstraint("origin", "name", name="uq_group_origin_name"),
 )
 
 group_member = Table(
@@ -143,9 +146,10 @@ session = Table(
     uuid_pk(),
     fk("user_id", "user.id"),
     Column("token_hash", LargeBinary, nullable=False, unique=True),
-    Column("csrf_hash", LargeBinary, nullable=False),
+    Column("idp_session_id", Text),
     Column("auth_method", Text, nullable=False),
     Column("two_factor", Boolean, nullable=False),
+    timestamp("authenticated_at", nullable=False, now=True),
     Column("address", INET),
     Column("user_agent", Text),
     timestamp("created_at", nullable=False, now=True),
@@ -154,8 +158,8 @@ session = Table(
     timestamp("revoked_at"),
     CheckConstraint(one_of("auth_method", ORIGINS), name="auth_method"),
     CheckConstraint("octet_length(token_hash) = 32", name="token_hash"),
-    CheckConstraint("octet_length(csrf_hash) = 32", name="csrf_hash"),
     Index("ix_session_user_id", "user_id"),
+    Index("ix_session_idp_session_id", "idp_session_id"),
 )
 
 workspace = Table(
@@ -208,9 +212,17 @@ folder = Table(
     metadata,
     uuid_pk(),
     fk("workspace_id", "workspace.id"),
-    fk("parent_id", "folder.id", nullable=True),
+    Column("parent_id", UUID(as_uuid=True)),
     Column("name", Text, nullable=False),
     timestamp("deleted_at"),
+    # The target of the composite keys below: a parent or a folder in the same workspace.
+    UniqueConstraint("workspace_id", "id", name="uq_folder_workspace_id_id"),
+    ForeignKeyConstraint(
+        ["workspace_id", "parent_id"],
+        ["folder.workspace_id", "folder.id"],
+        name="fk_folder_parent",
+        ondelete="CASCADE",
+    ),
     UniqueConstraint(
         "workspace_id",
         "parent_id",
@@ -226,7 +238,7 @@ object_ = Table(
     metadata,
     uuid_pk(),
     fk("workspace_id", "workspace.id"),
-    fk("folder_id", "folder.id", nullable=True, cascade=False),
+    Column("folder_id", UUID(as_uuid=True)),
     Column("type", Text, nullable=False),
     Column("name", Text, nullable=False),
     Column("description", Text, nullable=False, server_default=""),
@@ -235,6 +247,12 @@ object_ = Table(
     timestamp("deleted_at"),
     Column("search", TSVECTOR),
     CheckConstraint(one_of("type", OBJECT_TYPES), name="type"),
+    ForeignKeyConstraint(
+        ["workspace_id", "folder_id"],
+        ["folder.workspace_id", "folder.id"],
+        name="fk_object_folder",
+        ondelete="RESTRICT",
+    ),
     Index("ix_object_workspace_id", "workspace_id"),
     Index("ix_object_folder_id", "folder_id"),
     Index("ix_object_owner_id", "owner_id"),
@@ -282,7 +300,7 @@ workspace_permission = Table(
     ),
     CheckConstraint(one_of("principal_type", ("role", "user", "group")), name="principal_type"),
     CheckConstraint(
-        "(principal_type = 'role' AND role IN ('admin', 'editor', 'viewer') "
+        "(principal_type = 'role' AND role IN ('administrator', 'editor', 'viewer') "
         "AND principal_id IS NULL) OR "
         "(principal_type IN ('user', 'group') AND role IS NULL AND principal_id IS NOT NULL)",
         name="principal",

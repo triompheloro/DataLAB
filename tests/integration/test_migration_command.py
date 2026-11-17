@@ -9,7 +9,6 @@ import pytest
 from alembic import command
 from datalab_api.db import __main__ as cli
 from datalab_api.db import migrate
-from datalab_common.sql import quote_identifier
 from datalab_common.testing_postgres import PostgresServer
 
 VERSIONS = Path(migrate.__file__).with_name("migrations") / "versions"
@@ -21,14 +20,14 @@ def configured(postgres: PostgresServer, tmp_path: Path, monkeypatch: pytest.Mon
     import asyncio
 
     name = f"cli_{secrets.token_hex(6)}"
-    asyncio.run(postgres.execute(f"CREATE DATABASE {quote_identifier(name)}"))
-    (tmp_path / "database_password").write_text("unused-with-trust", encoding="utf-8")
+    asyncio.run(postgres.create_database(name))
+    (tmp_path / "database_migration_password").write_text("unused-with-trust", encoding="utf-8")
     for variable, value in {
         "DL_SECRETS_PATH": str(tmp_path),
         "DL_DATABASE_HOST": postgres.host,
         "DL_DATABASE_PORT": str(postgres.port),
         "DL_DATABASE_NAME": name,
-        "DL_DATABASE_USER": "postgres",
+        "DL_DATABASE_MIGRATION_USER": "postgres",
     }.items():
         monkeypatch.setenv(variable, value)
     return name
@@ -54,7 +53,7 @@ def test_a_missing_password_is_a_configuration_error(
 ) -> None:
     monkeypatch.setenv("DL_SECRETS_PATH", str(tmp_path))
     assert cli.main(["db", "migrate"]) == 2
-    assert "database_password" in capsys.readouterr().err
+    assert "database_migration_password" in capsys.readouterr().err
 
 
 def test_migrations_refuse_to_run_outside_the_migration_module() -> None:
@@ -67,8 +66,12 @@ def test_a_migration_folder_without_migrations_has_no_head(
 ) -> None:
     (tmp_path / "versions").mkdir()
     monkeypatch.setattr(migrate, "MIGRATIONS", tmp_path)
-    with pytest.raises(RuntimeError, match="no migration"):
-        migrate.head()
+    migrate.head.cache_clear()
+    try:
+        with pytest.raises(RuntimeError, match="no migration"):
+            migrate.head()
+    finally:
+        migrate.head.cache_clear()
 
 
 def test_a_migration_is_never_downgraded() -> None:
@@ -92,3 +95,36 @@ def test_running_the_module_exits_with_the_status_of_main(
     with pytest.raises(SystemExit) as exited:
         runpy.run_path(cli.__file__, run_name="__main__")
     assert exited.value.code == 1
+
+
+def test_two_processes_migrating_together_apply_each_migration_once(
+    configured: str, postgres: PostgresServer
+) -> None:
+    """Two services starting at once: the advisory lock makes one wait for the other."""
+    import asyncio
+    import os
+    import subprocess
+    import sys
+
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    command = [sys.executable, "-m", "datalab_api.db", "migrate"]
+    processes = [
+        subprocess.Popen(command, env=dict(os.environ), stdout=subprocess.PIPE, text=True)  # noqa: S603 - fixed arguments
+        for _ in range(2)
+    ]
+    # A lock that is never released fails here, instead of hanging until the job's timeout.
+    codes = [process.wait(timeout=60) for process in processes]
+    assert codes == [0, 0]
+
+    async def versions() -> list[str]:
+        engine = create_async_engine(postgres.url(configured))
+        try:
+            async with engine.connect() as connection:
+                rows = await connection.execute(text("SELECT version_num FROM alembic_version"))
+                return list(rows.scalars())
+        finally:
+            await engine.dispose()
+
+    assert asyncio.run(versions()) == [migrate.head()]

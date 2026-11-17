@@ -6,6 +6,7 @@ command `python -m datalab_api.db migrate`. Either way they run under a PostgreS
 so two processes starting together apply each migration once.
 """
 
+from functools import cache
 from pathlib import Path
 from typing import Final
 
@@ -32,7 +33,9 @@ def _config(connection: Connection | None = None) -> Config:
     return config
 
 
+@cache
 def head() -> str:
+    """The latest revision, read once: probes of `/readyz` ask for it every few seconds."""
     revision = ScriptDirectory.from_config(_config()).get_current_head()
     if revision is None:
         raise RuntimeError("no migration exists")

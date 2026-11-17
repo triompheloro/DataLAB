@@ -37,7 +37,9 @@ CASES: list[tuple[str, list[str], list[str]]] = [
             "builds_sql.py:11: SQL built by interpolation",
             "builds_sql.py:15: SQL built by interpolation",
             "builds_sql.py:20: SQL built by interpolation",
-            "builds_sql.py:25: SQL built by interpolation",
+            "builds_sql.py:27: SQL built by interpolation",
+            "builds_sql.py:31: SQL built by interpolation",
+            "builds_sql.py:35: SQL built by interpolation",
         ],
     ),
     (

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Breaks the SQL rule on purpose (tools/lint/selftest.py).
-from sqlalchemy import text
+from sqlalchemy import literal_column, select, text
 
 
 def by_fstring(connection, name):
@@ -21,5 +21,15 @@ def by_format(connection, name):
     return connection.execute(text(query))
 
 
-def passed_to_execute(connection, clause):
-    return connection.execute(f"name = {clause}")
+def by_two_steps(connection, value):
+    clause = "a = '%s'" % value
+    base = "SELECT * FROM t WHERE "
+    return connection.execute(text(base + clause))
+
+
+def by_literal_column(table, value):
+    return select(table).where(literal_column(f"name = '{value}'"))
+
+
+def by_parameter(connection, statement: str):
+    return connection.execute(text(statement))

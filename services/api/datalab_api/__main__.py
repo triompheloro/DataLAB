@@ -5,7 +5,12 @@ import asyncio
 import sys
 
 from datalab_common import config, logs, server
-from datalab_common.database import CREDENTIAL_FILE, Database, DatabaseSettings
+from datalab_common.database import (
+    CREDENTIAL_FILE,
+    MIGRATION_CREDENTIAL_FILE,
+    Database,
+    DatabaseSettings,
+)
 
 from datalab_api.app import SERVICE, build
 from datalab_api.db import migrate
@@ -22,18 +27,22 @@ def _refuse(problems: list[str]) -> int:
     return 2
 
 
-async def _run(
-    settings: ApiSettings, database_settings: DatabaseSettings, database: Database
-) -> int:
+async def _migrate(migrator: Database) -> bool:
+    """Apply pending migrations as the migration role, then close its connections."""
     try:
-        if database_settings.migrate == "auto":
-            try:
-                await migrate.upgrade(database.engine)
-            except Exception as error:  # the service cannot run on an unknown schema
-                log.error(
-                    "database.migration_failed", "Migrations could not be applied", error=error
-                )
-                return 1
+        await migrate.upgrade(migrator.engine)
+    except Exception as error:  # the service cannot run on an unknown schema
+        log.error("database.migration_failed", "Migrations could not be applied", error=error)
+        return False
+    finally:
+        await migrator.close()
+    return True
+
+
+async def _run(settings: ApiSettings, database: Database, migrator: Database | None) -> int:
+    try:
+        if migrator is not None and not await _migrate(migrator):
+            return 1
         try:
             app = build(settings, database)
         except OSError as error:
@@ -57,13 +66,22 @@ def main() -> int:
         problems += error.problems
     if problems:
         return _refuse(problems)
+    # The migration role's password is read only when this service applies the migrations.
+    names = [CREDENTIAL_FILE]
+    if database_settings.migrate == "auto":
+        names.append(MIGRATION_CREDENTIAL_FILE)
     try:
-        password = config.read_secret(settings.secrets_path, CREDENTIAL_FILE)
+        passwords = [config.read_secret(settings.secrets_path, name) for name in names]
     except config.SecretError as error:
         return _refuse([str(error)])
     logs.configure(SERVICE, settings.log_level)
-    database = Database.connect(database_settings, password)
-    return asyncio.run(_run(settings, database_settings, database))
+    database = Database.connect(database_settings, passwords[0])
+    migrator = (
+        Database.connect(database_settings, passwords[1], migration=True)
+        if len(passwords) == 2
+        else None
+    )
+    return asyncio.run(_run(settings, database, migrator))
 
 
 if __name__ == "__main__":

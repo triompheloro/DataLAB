@@ -18,6 +18,7 @@ from datalab_common.config import InvalidValueError, SecretValue, env, port
 
 DRIVER: Final = "postgresql+asyncpg"
 CREDENTIAL_FILE: Final = "database_password"
+MIGRATION_CREDENTIAL_FILE: Final = "database_migration_password"
 
 
 def _positive(raw: str) -> int:
@@ -66,7 +67,17 @@ class DatabaseSettings:
             "DL_DATABASE_USER",
             parse=str,
             default="datalab",
-            doc="Role DataLab connects as; its password is the secret database_password",
+            doc="Role the services connect as, a member of datalab_app that cannot change the "
+            "schema; its password is the secret database_password",
+        )
+    )
+    migration_user: str = dataclasses.field(
+        metadata=env(
+            "DL_DATABASE_MIGRATION_USER",
+            parse=str,
+            default="datalab_owner",
+            doc="Role owning the schema, used only to apply migrations; its password is the "
+            "secret database_migration_password",
         )
     )
     pool_size: int = dataclasses.field(
@@ -96,11 +107,11 @@ class DatabaseSettings:
     )
 
 
-def url(settings: DatabaseSettings, password: SecretValue) -> URL:
+def url(settings: DatabaseSettings, password: SecretValue, *, user: str | None = None) -> URL:
     # A URL object prints with its password masked.
     return URL.create(
         DRIVER,
-        username=settings.user,
+        username=user or settings.user,
         password=password.reveal(),
         host=settings.host,
         port=settings.port,
@@ -113,10 +124,13 @@ class Database:
         self.engine = engine
 
     @classmethod
-    def connect(cls, settings: DatabaseSettings, password: SecretValue) -> Database:
-        """Create the pool. Connections are opened when first needed."""
+    def connect(
+        cls, settings: DatabaseSettings, password: SecretValue, *, migration: bool = False
+    ) -> Database:
+        """Create the pool, as the services' role or, with `migration`, as the migration role.
+        Connections are opened when first needed."""
         engine = create_async_engine(
-            url(settings, password),
+            url(settings, password, user=settings.migration_user if migration else None),
             pool_size=settings.pool_size,
             max_overflow=settings.pool_max_overflow,
             pool_pre_ping=True,

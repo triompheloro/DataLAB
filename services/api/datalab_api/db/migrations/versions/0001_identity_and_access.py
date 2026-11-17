@@ -22,7 +22,7 @@ def upgrade() -> None:
         sa.Column("origin", sa.Text(), nullable=False),
         sa.CheckConstraint("origin IN ('local', 'federated')", name=op.f("ck_group_origin")),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_group")),
-        sa.UniqueConstraint("name", name=op.f("uq_group_name")),
+        sa.UniqueConstraint("origin", "name", name="uq_group_origin_name"),
     )
     op.create_table(
         "user",
@@ -100,7 +100,10 @@ def upgrade() -> None:
         sa.Column("name", sa.Text(), nullable=False),
         sa.Column("deleted_at", postgresql.TIMESTAMP(timezone=True), nullable=True),
         sa.ForeignKeyConstraint(
-            ["parent_id"], ["folder.id"], name=op.f("fk_folder_parent_id"), ondelete="CASCADE"
+            ["workspace_id", "parent_id"],
+            ["folder.workspace_id", "folder.id"],
+            name="fk_folder_parent",
+            ondelete="CASCADE",
         ),
         sa.ForeignKeyConstraint(
             ["workspace_id"],
@@ -109,6 +112,7 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_folder")),
+        sa.UniqueConstraint("workspace_id", "id", name="uq_folder_workspace_id_id"),
         sa.UniqueConstraint(
             "workspace_id",
             "parent_id",
@@ -180,9 +184,15 @@ def upgrade() -> None:
         sa.Column("id", sa.UUID(), nullable=False),
         sa.Column("user_id", sa.UUID(), nullable=False),
         sa.Column("token_hash", sa.LargeBinary(), nullable=False),
-        sa.Column("csrf_hash", sa.LargeBinary(), nullable=False),
+        sa.Column("idp_session_id", sa.Text(), nullable=True),
         sa.Column("auth_method", sa.Text(), nullable=False),
         sa.Column("two_factor", sa.Boolean(), nullable=False),
+        sa.Column(
+            "authenticated_at",
+            postgresql.TIMESTAMP(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
         sa.Column("address", postgresql.INET(), nullable=True),
         sa.Column("user_agent", sa.Text(), nullable=True),
         sa.Column(
@@ -202,7 +212,6 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "auth_method IN ('local', 'federated')", name=op.f("ck_session_auth_method")
         ),
-        sa.CheckConstraint("octet_length(csrf_hash) = 32", name=op.f("ck_session_csrf_hash")),
         sa.CheckConstraint("octet_length(token_hash) = 32", name=op.f("ck_session_token_hash")),
         sa.ForeignKeyConstraint(
             ["user_id"], ["user.id"], name=op.f("fk_session_user_id"), ondelete="CASCADE"
@@ -210,6 +219,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_session")),
         sa.UniqueConstraint("token_hash", name=op.f("uq_session_token_hash")),
     )
+    op.create_index("ix_session_idp_session_id", "session", ["idp_session_id"], unique=False)
     op.create_index("ix_session_user_id", "session", ["user_id"], unique=False)
     op.create_table(
         "user_attribute",
@@ -236,7 +246,7 @@ def upgrade() -> None:
             "principal_type IN ('user', 'group')", name=op.f("ck_workspace_member_principal_type")
         ),
         sa.CheckConstraint(
-            "role IN ('admin', 'editor', 'viewer')", name=op.f("ck_workspace_member_role")
+            "role IN ('administrator', 'editor', 'viewer')", name=op.f("ck_workspace_member_role")
         ),
         sa.ForeignKeyConstraint(
             ["workspace_id"],
@@ -260,9 +270,9 @@ def upgrade() -> None:
         sa.Column("scope_id", sa.UUID(), nullable=True),
         sa.Column("allowed", sa.Boolean(), nullable=False),
         sa.CheckConstraint(
-            "(principal_type = 'role' AND role IN ('admin', 'editor', 'viewer') "
-            "AND principal_id IS NULL) OR "
-            "(principal_type IN ('user', 'group') AND role IS NULL AND principal_id IS NOT NULL)",
+            "(principal_type = 'role' AND role IN ('administrator', 'editor', "
+            "'viewer') AND principal_id IS NULL) OR (principal_type IN ('user', "
+            "'group') AND role IS NULL AND principal_id IS NOT NULL)",
             name=op.f("ck_workspace_permission_principal"),
         ),
         sa.CheckConstraint(
@@ -313,10 +323,13 @@ def upgrade() -> None:
             name=op.f("ck_object_type"),
         ),
         sa.ForeignKeyConstraint(
-            ["folder_id"], ["folder.id"], name=op.f("fk_object_folder_id"), ondelete="RESTRICT"
+            ["owner_id"], ["user.id"], name=op.f("fk_object_owner_id"), ondelete="RESTRICT"
         ),
         sa.ForeignKeyConstraint(
-            ["owner_id"], ["user.id"], name=op.f("fk_object_owner_id"), ondelete="RESTRICT"
+            ["workspace_id", "folder_id"],
+            ["folder.workspace_id", "folder.id"],
+            name="fk_object_folder",
+            ondelete="RESTRICT",
         ),
         sa.ForeignKeyConstraint(
             ["workspace_id"],
@@ -330,6 +343,19 @@ def upgrade() -> None:
     op.create_index("ix_object_owner_id", "object", ["owner_id"], unique=False)
     op.create_index("ix_object_search", "object", ["search"], unique=False, postgresql_using="gin")
     op.create_index("ix_object_workspace_id", "object", ["workspace_id"], unique=False)
+
+    # The services' role may read and change rows, never the schema (T-API-05); the migration
+    # role that runs this owns the tables. WP-M1-05 creates the roles at install.
+    op.execute(
+        "DO $$ BEGIN EXECUTE format('GRANT USAGE ON SCHEMA %I TO datalab_app', "
+        "current_schema()); END $$"
+    )
+    op.execute(
+        'GRANT SELECT, INSERT, UPDATE, DELETE ON "user", "group", group_member, user_attribute, '
+        "session, api_token, workspace, workspace_member, folder, object, permission, "
+        "workspace_permission, secret TO datalab_app"
+    )
+    op.execute("GRANT SELECT ON alembic_version TO datalab_app")
 
 
 def downgrade() -> None:

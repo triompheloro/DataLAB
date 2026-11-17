@@ -13,9 +13,9 @@ from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from datalab_api.db import migrate, tables
 from datalab_common.database import Database
-from datalab_common.testing_postgres import DatabaseFactory
+from datalab_common.testing_postgres import DatabaseFactory, ScratchDatabase
 from sqlalchemy import Connection, insert, select, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, ProgrammingError
 
 pytestmark = pytest.mark.anyio
 
@@ -88,13 +88,6 @@ async def test_running_migrations_again_changes_nothing(database: Database) -> N
     async with database.transaction() as connection:
         versions = (await connection.execute(text("SELECT version_num FROM alembic_version"))).all()
     assert versions == [(migrate.head(),)]
-
-
-async def test_two_services_migrating_together_apply_each_migration_once(
-    database: Database,
-) -> None:
-    await asyncio.gather(migrate.upgrade(database.engine), migrate.upgrade(database.engine))
-    assert not await migrate.pending(database.engine)
 
 
 async def test_the_schema_matches_its_description_and_the_data_model(database: Database) -> None:
@@ -311,3 +304,84 @@ async def test_a_failed_transaction_leaves_nothing(database: Database) -> None:
 
 async def test_a_reachable_database_is_reported_so(database: Database) -> None:
     assert await database.reachable()
+
+
+async def test_the_services_role_changes_rows_never_the_schema(database: ScratchDatabase) -> None:
+    await migrated(database)
+    runtime = database.runtime()
+    async with runtime.transaction() as connection:
+        await connection.execute(
+            insert(tables.group).values(id=uuid.uuid7(), name="Finance", origin="local")
+        )
+        assert (await connection.execute(select(tables.group.c.name))).scalars().all() == [
+            "Finance"
+        ]
+    for statement in (
+        "CREATE TABLE intruder (id int)",
+        'DROP TABLE "group"',
+        'TRUNCATE "group"',
+        'ALTER TABLE "group" ADD COLUMN extra text',
+    ):
+        with pytest.raises(ProgrammingError):
+            async with runtime.transaction() as connection:
+                await connection.execute(text(statement))
+
+
+async def test_the_services_role_sees_pending_migrations(database: ScratchDatabase) -> None:
+    assert await migrate.pending(database.runtime().engine)
+    await migrated(database)
+    assert not await migrate.pending(database.runtime().engine)
+
+
+async def test_a_local_and_a_federated_group_may_share_a_name(database: Database) -> None:
+    await migrated(database)
+    async with database.transaction() as connection:
+        for origin in ("local", "federated"):
+            await connection.execute(
+                insert(tables.group).values(id=uuid.uuid7(), name="Finance", origin=origin)
+            )
+    with pytest.raises(IntegrityError, match="uq_group_origin_name"):
+        async with database.transaction() as connection:
+            await connection.execute(
+                insert(tables.group).values(id=uuid.uuid7(), name="Finance", origin="local")
+            )
+
+
+async def test_a_folder_or_object_cannot_point_into_another_workspace(database: Database) -> None:
+    await migrated(database)
+    first, second, parent, owner = uuid.uuid7(), uuid.uuid7(), uuid.uuid7(), uuid.uuid7()
+    async with database.transaction() as connection:
+        await connection.execute(
+            insert(tables.workspace),
+            [
+                {"id": first, "name": "A"},
+                {"id": second, "name": "B"},
+            ],
+        )
+        await connection.execute(
+            insert(tables.folder).values(id=parent, workspace_id=first, name="Shared")
+        )
+        await connection.execute(
+            insert(tables.user).values(
+                id=owner, email="o@example.org", display_name="O", subject="o", origin="local"
+            )
+        )
+    with pytest.raises(IntegrityError, match="fk_folder_parent"):
+        async with database.transaction() as connection:
+            await connection.execute(
+                insert(tables.folder).values(
+                    id=uuid.uuid7(), workspace_id=second, parent_id=parent, name="Child"
+                )
+            )
+    with pytest.raises(IntegrityError, match="fk_object_folder"):
+        async with database.transaction() as connection:
+            await connection.execute(
+                insert(tables.object_).values(
+                    id=uuid.uuid7(),
+                    workspace_id=second,
+                    folder_id=parent,
+                    type="sheet",
+                    name="Budget",
+                    owner_id=owner,
+                )
+            )
