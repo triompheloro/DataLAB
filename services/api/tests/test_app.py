@@ -145,3 +145,19 @@ def test_a_valid_configuration_starts_the_servers(
     monkeypatch.setenv("DL_STORAGE_PATH", str(tmp_path / "storage"))
     assert main() == 0
     assert started[0].storage_path == tmp_path / "storage"
+
+
+def test_running_the_module_exits_with_the_status_of_main(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import runpy
+
+    async def fake_serve(app: object, loaded: ApiSettings) -> None:
+        return None
+
+    monkeypatch.setattr("datalab_common.server.serve", fake_serve)
+    monkeypatch.setenv("DL_STORAGE_PATH", str(tmp_path / "storage"))
+    with pytest.raises(SystemExit) as exited:
+        # By path: the module is already imported by this file, under its own name.
+        runpy.run_path(str(Path(main.__code__.co_filename)), run_name="__main__")
+    assert exited.value.code == 0
