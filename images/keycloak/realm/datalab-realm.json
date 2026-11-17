@@ -1,0 +1,106 @@
+{
+  "realm": "datalab",
+  "displayName": "DataLab",
+  "enabled": true,
+  "sslRequired": "all",
+  "loginTheme": "datalab",
+  "internationalizationEnabled": true,
+  "supportedLocales": ["en", "fr"],
+  "defaultLocale": "en",
+  "registrationAllowed": false,
+  "registrationEmailAsUsername": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "editUsernameAllowed": false,
+  "rememberMe": false,
+  "verifyEmail": false,
+  "resetPasswordAllowed": "${DL_RESET_BY_EMAIL}",
+  "actionTokenGeneratedByUserLifespan": 1800,
+  "passwordPolicy": "length(12) and maxLength(128) and notEmail(undefined) and passwordBlacklist(common-passwords.txt) and passwordHistory(3) and hashAlgorithm(argon2)",
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "otpPolicyLookAheadWindow": 1,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "bruteForceStrategy": "LINEAR",
+  "failureFactor": 5,
+  "waitIncrementSeconds": 30,
+  "maxFailureWaitSeconds": 900,
+  "maxDeltaTimeSeconds": 43200,
+  "quickLoginCheckMilliSeconds": 0,
+  "minimumQuickLoginWaitSeconds": 60,
+  "browserSecurityHeaders": {
+    "contentSecurityPolicy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
+    "contentSecurityPolicyReportOnly": "",
+    "xFrameOptions": "DENY",
+    "xContentTypeOptions": "nosniff",
+    "xRobotsTag": "none",
+    "referrerPolicy": "no-referrer",
+    "strictTransportSecurity": "max-age=31536000"
+  },
+  "smtpServer": {},
+  "roles": {
+    "realm": [
+      {
+        "name": "platform-admin",
+        "description": "DataLab platform administrator: may open this realm's administration console",
+        "composite": true,
+        "composites": {
+          "client": {
+            "realm-management": ["realm-admin"]
+          }
+        }
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "${DL_OIDC_CLIENT_ID:datalab}",
+      "name": "DataLab",
+      "description": "The DataLab API service (ADR-0013)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${DL_OIDC_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "consentRequired": false,
+      "fullScopeAllowed": false,
+      "redirectUris": ["https://${DL_HOSTNAME}/api/v1/auth/callback"],
+      "webOrigins": [],
+      "rootUrl": "https://${DL_HOSTNAME}",
+      "baseUrl": "/",
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "https://${DL_HOSTNAME}/",
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false",
+        "use.refresh.tokens": "false"
+      },
+      "defaultClientScopes": ["openid", "profile", "email"],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "${DL_OIDC_GROUPS_CLAIM:groups}",
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ]
+}

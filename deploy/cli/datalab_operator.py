@@ -26,6 +26,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import urllib.request
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,8 +42,15 @@ DEFAULT_RANGES: Final = "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7 127.0.
 MINIMUM_ENGINE: Final = (26, 0)
 MINIMUM_COMPOSE: Final = (2, 27)
 LONG_RUNNING: Final = ("gateway", "api", "postgres", "valkey")
+# The bundled identity server: a Compose profile, started unless DL_AUTH_BUNDLED_IDP=false.
+IDENTITY: Final = "keycloak"
+IDENTITY_PROFILE: Final = "identity"
+BUNDLED_REALM: Final = "/auth/realms/datalab"
 ONE_SHOT: Final = ("migrate",)
 INSTALLED_MARKER: Final = ".installed"
+SMTP_ADDRESS = re.compile(
+    r"smtps?://([A-Za-z0-9._%+-]+@)?[A-Za-z0-9.-]+(:\d{1,5})?/?\?from=[A-Za-z0-9._%+@-]+"
+)
 ACME_ADDRESS = re.compile(r"https://[A-Za-z0-9.-]+(:\d{1,5})?(/[A-Za-z0-9._~/%-]*)?")
 HOSTNAME = re.compile(
     r"(?=.{1,253}$)([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
@@ -76,7 +84,18 @@ class Context:
         ]
 
     def environment(self) -> dict[str, str]:
-        return {**os.environ, "DATALAB_ENV_FILE": str(self.env_file)}
+        values = read_env(self.env_file) if self.env_file.exists() else {}
+        profiles = IDENTITY_PROFILE if bundled_identity(values) else ""
+        return {**os.environ, "DATALAB_ENV_FILE": str(self.env_file), "COMPOSE_PROFILES": profiles}
+
+    def long_running(self) -> tuple[str, ...]:
+        values = read_env(self.env_file) if self.env_file.exists() else {}
+        return (*LONG_RUNNING, IDENTITY) if bundled_identity(values) else LONG_RUNNING
+
+
+def bundled_identity(values: dict[str, str]) -> bool:
+    """Whether the bundled identity server runs (DL_AUTH_BUNDLED_IDP, default true)."""
+    return values.get("DL_AUTH_BUNDLED_IDP", "true").lower() != "false"
 
 
 def run(
@@ -181,8 +200,38 @@ def check_configuration(values: dict[str, str]) -> None:
         problems.append(f"DL_TLS_MODE: must be one of {', '.join(TLS_MODES)}")
     if mode == "auto" and not ACME_ADDRESS.fullmatch(values.get("DL_ACME_CA", "")):
         problems.append("DL_ACME_CA: must be one https:// address with DL_TLS_MODE=auto")
+    problems += identity_problems(values)
     if problems:
         raise OperatorError("invalid configuration: " + "; ".join(problems))
+
+
+def identity_problems(values: dict[str, str]) -> list[str]:
+    bundled = values.get("DL_AUTH_BUNDLED_IDP", "true").lower()
+    if bundled not in {"true", "false"}:
+        return ["DL_AUTH_BUNDLED_IDP: must be true or false"]
+    issuer = values.get("DL_OIDC_ISSUER", "")
+    if bundled == "false" and not ACME_ADDRESS.fullmatch(issuer):
+        return ["DL_OIDC_ISSUER: must be one https:// address with DL_AUTH_BUNDLED_IDP=false"]
+    smtp = values.get("DL_SMTP_URL", "")
+    if smtp and not SMTP_ADDRESS.fullmatch(smtp):
+        return ["DL_SMTP_URL: expected smtp://[user@]host[:port]?from=address (or smtps://)"]
+    return []
+
+
+def check_issuer(values: dict[str, str]) -> None:
+    """In external-only mode, the provider named by DL_OIDC_ISSUER must answer with its
+    discovery document and name itself as that issuer (ADR-0013)."""
+    issuer = values["DL_OIDC_ISSUER"].rstrip("/")
+    address = f"{issuer}/.well-known/openid-configuration"
+    try:
+        # The operator's own provider, named in datalab.env; https only (identity_problems).
+        with urllib.request.urlopen(address, timeout=15) as response:  # noqa: S310
+            document = json.loads(response.read(1_000_000))
+    except (OSError, ValueError) as error:
+        raise OperatorError(f"DL_OIDC_ISSUER: {address} does not answer ({error})") from None
+    if not isinstance(document, dict) or str(document.get("issuer", "")).rstrip("/") != issuer:
+        raise OperatorError(f"DL_OIDC_ISSUER: {address} does not name {issuer} as its issuer")
+    print(f"Identity provider: {issuer} answers")
 
 
 def check_provided(certificate_file: Path, key_file: Path, hostname: str) -> None:
@@ -304,6 +353,7 @@ def generate(
     tls_mode: str,
     provided: tuple[Path, Path] | None = None,
     acme_root: Path | None = None,
+    smtp_password: str | None = None,
 ) -> None:
     """Every secret of an installation, laid out as the secrets volume: one folder per service.
 
@@ -316,6 +366,9 @@ def generate(
       only to the services that use it.
     - The gateway's public certificate (self-signed mode) or the operator's (provided mode).
     - The master key, token signing key and audit checkpoint key of "Key hierarchy".
+    - The identity server's: its database password, its bootstrap administrator's password (of
+      the `master` realm, which the gateway never exposes), the API client's secret, shared with
+      the API, and the mail server's password when one was given.
 
     The marker that says the secrets are complete is not written here: see `archive`."""
     keep = folder / "authority"
@@ -323,8 +376,8 @@ def generate(
     root, root_key = authority(keep, "ca", "DataLab installation authority")
     callers, callers_key = authority(keep, "api-callers", "DataLab API callers")
     # PostgreSQL accepts each role only from the certificate whose common name is that role.
-    roles = {"api": "datalab", "migrate": "datalab_owner"}
-    for service in ("api", "migrate", "postgres", "valkey"):
+    roles = {"api": "datalab", "migrate": "datalab_owner", "keycloak": "keycloak"}
+    for service in ("api", "migrate", "postgres", "valkey", "keycloak"):
         certificate(
             folder / service / "tls", service, root, root_key, common_name=roles.get(service)
         )
@@ -336,7 +389,13 @@ def generate(
     shutil.copy(root, folder / "gateway" / "tls" / "ca.pem")
 
     owner, services, superuser, valkey = password(), password(), password(), password()
+    identity, client = password(), password()
     files = {
+        "postgres/keycloak_password": identity,
+        "keycloak/database_password": identity,
+        "keycloak/admin_password": password(),
+        "keycloak/oidc_client_secret": client,
+        "api/oidc_client_secret": client,
         "postgres/superuser_password": superuser,
         "postgres/owner_password": owner,
         "postgres/services_password": services,
@@ -347,6 +406,22 @@ def generate(
     }
     for name, content in files.items():
         (folder / name).write_text(content, encoding="utf-8")
+
+    # The identity server's JDBC driver reads its client key in PKCS #8 DER form.
+    keycloak_tls = folder / "keycloak" / "tls"
+    openssl(
+        "pkcs8",
+        "-topk8",
+        "-nocrypt",
+        "-outform",
+        "DER",
+        "-in",
+        keycloak_tls / "key.pem",
+        "-out",
+        keycloak_tls / "key.pk8",
+    )
+    if smtp_password is not None:
+        (folder / "keycloak" / "smtp_password").write_text(smtp_password, encoding="utf-8")
 
     keys = folder / "api" / "keys"
     keys.mkdir()
@@ -477,6 +552,7 @@ def store_secrets(
     values: dict[str, str],
     certificate_files: tuple[Path, Path] | None,
     acme_root: Path | None = None,
+    smtp_password: str | None = None,
 ) -> None:
     """Generate the secrets into the secrets volume, unless an installation already did."""
     if secrets_complete(context):
@@ -501,6 +577,7 @@ def store_secrets(
             values.get("DL_TLS_MODE", "self-signed"),
             certificate_files,
             acme_root,
+            smtp_password,
         )
         root = (folder / "authority.pem").read_bytes()
         # The volume takes the ownership of the image's folder, the DataLab user's.
@@ -577,12 +654,35 @@ def wait_until_healthy(context: Context, timeout: float) -> None:
         ]
         if failed:
             raise OperatorError(f"{', '.join(failed)} failed; see `datalab logs {failed[0]}`")
-        healthy = all(states.get(name, ("", ""))[1] == "healthy" for name in LONG_RUNNING)
+        expected = context.long_running()
+        healthy = all(states.get(name, ("", ""))[1] == "healthy" for name in expected)
         if healthy:
             return
         if time.monotonic() > deadline:
-            waiting = [name for name in LONG_RUNNING if states.get(name, ("", ""))[1] != "healthy"]
+            waiting = [name for name in expected if states.get(name, ("", ""))[1] != "healthy"]
             raise OperatorError(f"not healthy after {timeout:.0f} s: {', '.join(waiting)}")
+        time.sleep(2)
+
+
+REALM_CHECK: Final = (
+    "import httpx, ssl, sys\n"
+    "trust = ssl.create_default_context(cafile='/run/secrets/datalab/tls/ca.pem')\n"
+    "answer = httpx.get('https://keycloak:8443/auth/realms/datalab/.well-known/openid-configuration',"
+    " verify=trust, timeout=10)\n"
+    "sys.exit(0 if answer.status_code == 200 else 1)\n"
+)
+
+
+def wait_for_realm(context: Context, timeout: float) -> None:
+    """The identity server reports healthy before its first start has imported the realm: wait
+    until the realm answers, from the API's container, as the API will reach it."""
+    deadline = time.monotonic() + timeout
+    command = context.compose("exec", "-T", "api", "python", "-c", REALM_CHECK)
+    while run(command, context=context).returncode != 0:
+        if time.monotonic() > deadline:
+            raise OperatorError(
+                f"the identity server's realm does not answer after {timeout:.0f} s"
+            )
         time.sleep(2)
 
 
@@ -622,15 +722,22 @@ def install(arguments: argparse.Namespace, context: Context) -> int:
             raise OperatorError("--certificate and --key are required with --tls-mode provided")
         provided = (Path(arguments.certificate), Path(arguments.key))
         check_provided(*provided, values["DL_HOSTNAME"])
+    if not bundled_identity(values):
+        check_issuer(values)
     acme_root = Path(arguments.acme_root) if arguments.acme_root else None
     if acme_root is not None and not acme_root.is_file():
         raise OperatorError(f"{acme_root} does not exist")
     print("Images: building (the first time takes a few minutes)…")
     checked(context.compose("build", "--quiet"), context=context)
-    store_secrets(context, values, provided, acme_root)
+    smtp_password = None
+    if arguments.smtp_password_file:
+        smtp_password = Path(arguments.smtp_password_file).read_text(encoding="utf-8").strip()
+    store_secrets(context, values, provided, acme_root, smtp_password)
     print("Services: starting…")
     checked(context.compose("up", "--detach", "--remove-orphans"), context=context)
     wait_until_healthy(context, arguments.timeout)
+    if bundled_identity(values):
+        wait_for_realm(context, arguments.timeout)
     print(f"DataLab is running: https://{values['DL_HOSTNAME']}/")
     return 0
 
@@ -688,10 +795,10 @@ def doctor(arguments: argparse.Namespace, context: Context) -> int:
 
 def status(arguments: argparse.Namespace, context: Context) -> int:
     states = service_states(context)
-    for name in (*LONG_RUNNING, *ONE_SHOT):
+    for name in (*context.long_running(), *ONE_SHOT):
         state, detail = states.get(name, ("absent", ""))
         print(f"{name:10} {state:10} {detail}")
-    healthy = all(states.get(name, ("", ""))[1] == "healthy" for name in LONG_RUNNING)
+    healthy = all(states.get(name, ("", ""))[1] == "healthy" for name in context.long_running())
     return 0 if healthy else 1
 
 
@@ -883,7 +990,10 @@ def parser() -> argparse.ArgumentParser:
     setup.add_argument("--acme-root", help="the ACME server's authority, for --tls-mode auto")
     setup.add_argument("--certificate", help="certificate file, for --tls-mode provided")
     setup.add_argument("--key", help="private key file, for --tls-mode provided")
-    setup.add_argument("--timeout", type=float, default=300.0, help=argparse.SUPPRESS)
+    setup.add_argument(
+        "--smtp-password-file", help="file holding the password of DL_SMTP_URL's mail account"
+    )
+    setup.add_argument("--timeout", type=float, default=600.0, help=argparse.SUPPRESS)
     setup.set_defaults(handler=install)
     commands.add_parser("status", help="state and health of each service").set_defaults(
         handler=status

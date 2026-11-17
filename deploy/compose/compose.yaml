@@ -4,7 +4,7 @@
 # Only the gateway publishes ports: 443, and 80 for the redirect (NFR-SEC-036). Every container
 # runs as the DataLab user with a read-only root file system and no capability (NFR-SEC-032).
 # Each service mounts only its own part of the secrets volume, written at install.
-# Services added by later work packages (sync, query, worker, launcher, keycloak, egress-proxy)
+# Services added by later work packages (sync, query, worker, launcher, egress-proxy)
 # join the `internal` network the same way; sandboxes get a `sandbox` network with no route to it.
 name: datalab
 
@@ -105,6 +105,27 @@ services:
           read_only: true,
           volume: { subpath: postgres },
         }
+
+  # The bundled identity server (ADR-0013), in the `identity` profile: the operator tool starts it
+  # unless DL_AUTH_BUNDLED_IDP=false. Reached only through the gateway's sign-in paths.
+  keycloak:
+    <<: [*hardening, *env]
+    image: datalab/keycloak:dev
+    build: { context: ../.., dockerfile: images/keycloak/Dockerfile }
+    profiles: [identity]
+    restart: unless-stopped
+    networks: [internal]
+    tmpfs: ["/opt/keycloak/data:uid=10001,gid=10001,mode=0700", /tmp]
+    volumes:
+      - {
+          type: volume,
+          source: secrets,
+          target: /run/secrets/datalab,
+          read_only: true,
+          volume: { subpath: keycloak },
+        }
+    depends_on:
+      postgres: { condition: service_healthy }
 
   valkey:
     <<: *hardening

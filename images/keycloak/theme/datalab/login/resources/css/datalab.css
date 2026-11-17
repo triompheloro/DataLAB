@@ -1,0 +1,80 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* DataLab's tokens (design-system.md, "Colour tokens", "Typography", "Spacing, size and shape")
+   applied to the identity server's pages: the PatternFly variables of Keycloak's theme are set
+   from them, light by default and dark when the browser asks for it. The application's font,
+   bundled with the design system package, is used when installed, the system font otherwise. */
+:root {
+  --bg-app: #f5f6f8;
+  --bg-surface: #ffffff;
+  --bg-subtle: #eef0f3;
+  --border: #d5d9e0;
+  --border-strong: #8a93a1;
+  --text: #1a1d21;
+  --text-muted: #5a6370;
+  --accent: #1f5fd1;
+  --accent-hover: #184ca8;
+  --on-accent: #ffffff;
+  --danger: #c62828;
+  --focus-ring: #1f5fd1;
+  --font-ui: Inter, system-ui, sans-serif;
+  --radius-sm: 3px;
+  --radius-md: 6px;
+}
+
+:root.pf-v5-theme-dark {
+  --bg-app: #111418;
+  --bg-surface: #1a1e24;
+  --bg-subtle: #232830;
+  --border: #343b46;
+  --border-strong: #6b7684;
+  --text: #e6e9ed;
+  --text-muted: #a0a9b6;
+  --accent: #6ba1ff;
+  --accent-hover: #8db7ff;
+  --on-accent: #0b1220;
+  --danger: #ff7b72;
+  --focus-ring: #6ba1ff;
+}
+
+:root,
+:root.pf-v5-theme-dark {
+  --pf-v5-global--FontFamily--text: var(--font-ui);
+  --pf-v5-global--FontFamily--heading: var(--font-ui);
+  --pf-v5-global--BackgroundColor--100: var(--bg-surface);
+  --pf-v5-global--BackgroundColor--200: var(--bg-app);
+  --pf-v5-global--Color--100: var(--text);
+  --pf-v5-global--Color--200: var(--text-muted);
+  --pf-v5-global--BorderColor--100: var(--border);
+  --pf-v5-global--BorderColor--200: var(--border-strong);
+  --pf-v5-global--primary-color--100: var(--accent);
+  --pf-v5-global--primary-color--200: var(--accent-hover);
+  --pf-v5-global--link--Color: var(--accent);
+  --pf-v5-global--link--Color--hover: var(--accent-hover);
+  --pf-v5-global--danger-color--100: var(--danger);
+  --pf-v5-global--BorderRadius--sm: var(--radius-sm);
+  --pf-v5-c-button--m-primary--BackgroundColor: var(--accent);
+  --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--accent-hover);
+  --pf-v5-c-button--m-primary--Color: var(--on-accent);
+  --pf-v5-c-button--m-primary--hover--Color: var(--on-accent);
+  --pf-v5-c-form-control--BorderRadius: var(--radius-sm);
+  --pf-v5-c-login__main--BackgroundColor: var(--bg-surface);
+  --pf-v5-c-login__main--BorderRadius: var(--radius-md);
+  --keycloak-card-top-color: var(--accent);
+}
+
+.login-pf body {
+  background: var(--bg-app);
+  color: var(--text);
+}
+
+#kc-header-wrapper {
+  color: var(--text) !important;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 600;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}

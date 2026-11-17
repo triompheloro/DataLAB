@@ -53,6 +53,8 @@ https://{$DL_HOSTNAME}:8443 {
 
 	route {
 		abort @outside
+		# The identity server's sign-in pages and its realm's console, when it is bundled.
+		import /config/generated/identity.caddy
 		reverse_proxy https://api:8000 {
 			transport http {
 				tls_client_auth /run/secrets/datalab/tls/cert.pem /run/secrets/datalab/tls/key.pem
