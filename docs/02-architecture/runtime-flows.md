@@ -20,7 +20,7 @@ sequenceDiagram
     B->>A: GET /api/v1/auth/callback?code&state
     A->>I: exchange code (PKCE verifier)
     I-->>A: ID token
-    A->>A: verify signature, nonce, audience;<br/>create or update user and groups;<br/>create session; audit
+    A->>A: verify signature, nonce, audience,<br/>create or update user and groups,<br/>create session, audit
     A-->>B: session cookie (HttpOnly, Secure, SameSite=Lax) + CSRF token
 ```
 
@@ -34,9 +34,9 @@ sequenceDiagram
     participant C as Result cache
     participant D as DuckDB
     B->>A: POST /api/v1/query/semantic (model, fields, measures, filters)
-    A->>A: session → user; check view permission on dashboard and model;<br/>build security context; audit "read data"
+    A->>A: session → user, check view permission on dashboard and model,<br/>build security context, audit "read data"
     A->>Q: semantic query + security context
-    Q->>Q: plan; compile measures; security rewrite
+    Q->>Q: plan, compile measures, security rewrite
     Q->>C: lookup (secured plan hash + dataset versions)
     alt hit
         C-->>Q: result
@@ -68,7 +68,7 @@ sequenceDiagram
     B->>A: POST /api/v1/recipes/{id}/preview (draft state vector, step id, sample mode)
     A->>S: ensure draft at that state is persisted
     A->>Q: rows query on the draft recipe up to the step
-    Q->>Q: build plan from steps; pushdown or sample; execute
+    Q->>Q: build plan from steps, pushdown or sample, execute
     Q-->>A: rows + column profiles, or step error
     A-->>B: Arrow rows, profiles, per-step status
     B->>B: update preview and step status icons
@@ -87,18 +87,18 @@ sequenceDiagram
     participant Q as Query service
     participant F as File storage
     B->>A: POST /api/v1/documents/{id}/publish
-    A->>A: materialise and validate; new published version;<br/>update lineage; enqueue refresh job; audit
+    A->>A: materialise and validate, new published version,<br/>update lineage, enqueue refresh job, audit
     A-->>B: job id
     W->>Q: build extract (dataset, recipe version, run-as security context)
     Q->>F: write Parquet to new version directory
-    Q->>Q: compute statistics; run quality assertions
+    Q->>Q: compute statistics, run quality assertions
     alt success
         Q-->>W: version ready
-        W->>A: switch current version (one transaction); enqueue dependents
+        W->>A: switch current version (one transaction), enqueue dependents
         A-->>B: notification: refresh succeeded
     else failure
         Q-->>W: error
-        W->>A: job failed (retry or notify); previous version stays current
+        W->>A: job failed (retry or notify), previous version stays current
     end
 ```
 
@@ -113,7 +113,7 @@ sequenceDiagram
     participant K as Kernel sandbox
     participant S as Sync service
     B->>A: execute(cell id, source) over /kernels WebSocket
-    A->>A: check run-code permission; audit
+    A->>A: check run-code permission, audit
     opt no kernel session
         A->>L: create(kernel, environment, resources, token)
         L->>K: start
@@ -170,5 +170,5 @@ sequenceDiagram
     T->>T: apply fitted pipeline and model
     T->>A: write predictions as Arrow stream
     A->>Q: write new extract version of output dataset
-    W->>A: job succeeded; switch version; lineage; audit
+    W->>A: job succeeded, switch version, lineage, audit
 ```
