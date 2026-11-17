@@ -46,7 +46,7 @@ erDiagram
     }
     GROUP {
         uuid id PK
-        text name UK
+        text name
         text origin "local | federated"
     }
     GROUP_MEMBER {
@@ -63,9 +63,10 @@ erDiagram
         uuid id PK
         uuid user_id FK
         bytea token_hash UK "SHA-256 of the identifier"
-        bytea csrf_hash "SHA-256 of the CSRF token"
+        text idp_session_id "identity server session, for back-channel logout"
         text auth_method "local | federated"
         bool two_factor
+        timestamptz authenticated_at "last sign-in or re-authentication"
         inet address "at creation"
         text user_agent "at creation"
         timestamptz created_at
@@ -96,7 +97,7 @@ erDiagram
         uuid workspace_id PK,FK
         uuid principal_id PK "user or group"
         text principal_type "user | group"
-        text role "admin | editor | viewer"
+        text role "administrator | editor | viewer"
     }
     FOLDER {
         uuid id PK
@@ -130,7 +131,7 @@ erDiagram
         uuid id PK
         uuid workspace_id FK
         text principal_type "role | user | group"
-        text role "admin | editor | viewer, when principal_type is role"
+        text role "administrator | editor | viewer, when principal_type is role"
         uuid principal_id "user or group, otherwise"
         text capability "authorization.md, Capabilities"
         uuid scope_id "connection or dataset id when relevant"
@@ -147,12 +148,18 @@ erDiagram
 Keys and constraints of these tables, beyond the diagram:
 
 - `USER.email` is unique compared case-insensitively ([authentication.md](../04-security/authentication.md)).
+- `GROUP.name` is unique per `origin`, so a local group and a group of the identity provider may share a
+  name. `SECRET.name` is unique per workspace.
+- A folder's parent and an object's folder are in the same workspace as the folder or object itself
+  (composite foreign keys on `workspace_id`).
 - `FOLDER` names are unique among the folders of one parent; `OBJECT` names are not, since an object is
   found by id.
 - `PERMISSION` has one row per target and principal; `target_id` has no foreign key because it names a
   folder or an object, as `target_type` says.
 - `WORKSPACE_PERMISSION` has one row per workspace, principal, capability and scope.
 - A text column listing values in the diagram accepts only those values.
+- The CSRF token is not stored: how it is bound to the session is decided with sign-in (WP-M1-07).
+- Grants on a folder or object are deleted with it when it is purged from the recycle bin.
 - Row-level security policies on the tables that carry `workspace_id` are created with the security
   context (WP-M1-11), which sets the workspaces of the current request.
 
@@ -384,7 +391,11 @@ erDiagram
   policies restrict the application role to the workspaces of the current request as a second
   line of defence behind the authorisation component.
 - Encrypted columns end in `_enc` and use envelope encryption (see the security phase).
-- Schema changes are Alembic migrations, each reversible, each tested against a copy of the
+- Two database roles ([application-security.md](../04-security/application-security.md), `T-API-05`):
+  the migration role owns the schema and is used only to apply migrations; the services connect as a
+  role that belongs to the `NOLOGIN` role `datalab_app`, to which each migration grants only the
+  statements its tables allow (no `CREATE`, `DROP` or `TRUNCATE`; no `UPDATE` or `DELETE` on audit rows).
+- Schema changes are Alembic migrations, forward-only ([conventions.md](../06-quality/conventions.md)), each tested against a copy of the
   previous release's schema (`NFR-REL-006`).
 
 ## File storage layout
