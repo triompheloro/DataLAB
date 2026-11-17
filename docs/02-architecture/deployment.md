@@ -57,7 +57,7 @@ flowchart TB
 | Service | Image | Networks | Volumes | Notes |
 |---|---|---|---|---|
 | `gateway` | Caddy + built web app | edge, internal | certificates | Only service with a published port (443, and 80 for redirect) |
-| `api` | Python | internal, sandbox (data access listener only) | storage, secrets (read-only) | Stateless; two listeners: main API and sandbox data access, on different ports and networks |
+| `api` | Python | internal, sandbox (data access listener only) | storage, audit (the anchor), secrets (read-only) | Stateless; two listeners: main API and sandbox data access, on different ports and networks |
 | `sync` | Rust | internal | — | |
 | `query` | Python + DuckDB | internal | storage | Sized by `DL_QUERY_MEMORY`, `DL_QUERY_WORKERS` |
 | `worker` | Python | internal | storage | Also runs the scheduler (one leader by database lock) |

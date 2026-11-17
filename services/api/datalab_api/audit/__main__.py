@@ -19,6 +19,7 @@ from datalab_common.database import CREDENTIAL_FILE, Database, DatabaseSettings
 
 from datalab_api.audit import service
 from datalab_api.audit.schemas import Actor, AuditError, Auth, Entry
+from datalab_api.settings import ApiSettings
 
 USAGE: Final = "usage: python -m datalab_api.audit verify|checkpoint|rotated <key> <key id> <step>"
 KEY_FILE: Final = "keys/audit_checkpoint.key"
@@ -41,13 +42,17 @@ def _rotation(arguments: list[str]) -> Entry | None:
 
 
 async def _run(
-    action: str, database: Database, key: service.CheckpointKey, rotation: Entry | None
+    action: str,
+    database: Database,
+    key: service.CheckpointKey,
+    anchor: service.Anchor,
+    rotation: Entry | None,
 ) -> int:
     try:
         async with database.transaction() as connection:
             if action == "verify":
                 result = await service.verify_and_record(
-                    connection, key, Actor.operator(), Auth.service()
+                    connection, key, anchor, Actor.operator(), Auth.service()
                 )
                 print(
                     f"Audit log: {'intact' if result.intact else 'NOT INTACT'}, "
@@ -57,7 +62,7 @@ async def _run(
                 return 0 if result.intact else 1
             if rotation is not None:
                 await service.record(connection, rotation)
-            print(f"Audit checkpoint at entry {await service.checkpoint(connection, key)}")
+            print(f"Audit checkpoint at entry {await service.checkpoint(connection, key, anchor)}")
             return 0
     finally:
         await database.close()
@@ -71,7 +76,7 @@ def main(argv: list[str]) -> int:
         print(USAGE, file=sys.stderr)
         return 2
     try:
-        settings = config.load(config.ServiceSettings)
+        settings = config.load(ApiSettings)
         database_settings = config.load(DatabaseSettings)
         password = config.read_secret(settings.secrets_path, CREDENTIAL_FILE)
         key = service.CheckpointKey.load(settings.secrets_path / KEY_FILE)
@@ -81,7 +86,8 @@ def main(argv: list[str]) -> int:
     logs.configure("api", settings.log_level)
     context = tls.client_context(settings.secrets_path) if settings.internal_tls else None
     database = Database.connect(database_settings, password, tls=context)
-    return asyncio.run(_run(action, database, key, rotation))
+    anchor = service.Anchor(settings.audit_anchor_path)
+    return asyncio.run(_run(action, database, key, anchor, rotation))
 
 
 if __name__ == "__main__":

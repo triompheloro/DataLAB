@@ -5,23 +5,34 @@
   entry commit together or not at all. `record_refused(database, entry)` writes in a
   transaction of its own, for an action that is refused and rolled back.
 - Entries are chained: each one's hash is SHA-256 of the previous hash and of a canonical
-  serialisation of its own fields. Writers take a transaction-level advisory lock, so the
+  serialisation of its own fields, every value in the form PostgreSQL returns it, so that
+  verification recomputes the same bytes. Writers take a transaction-level advisory lock, so the
   sequence has no duplicate and no gap even with concurrent writers.
-- `checkpoint(connection, key)` records the last sequence number and hash, authenticated with
-  HMAC-SHA-256 and the audit checkpoint key of the secrets volume, outside the database.
-- `verify(connection, key)` recomputes the chain and checks the checkpoints, and names the first
-  broken sequence number.
+- `checkpoint(connection, key, anchor)` records the last sequence number and hash, authenticated
+  with HMAC-SHA-256 and the audit checkpoint key of the secrets volume, in the database and in
+  the anchor: a file outside the database, which someone with only database access cannot
+  change.
+- `verify(connection, key, anchor)` recomputes the chain, checks the checkpoints and the anchor,
+  and names the first broken sequence number.
+
+Callers must know: the chain's lock is held from `record()` until the transaction ends, so
+`record()` comes last before the commit, and `record_refused()` is never called while a
+transaction that recorded is still open (it would wait for that lock; `lock_timeout` turns the
+wait into an error).
 """
 
 import asyncio
+import contextlib
 import hashlib
 import hmac
 import ipaddress
 import json
 import math
+import os
 import re
 import stat
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -45,9 +56,13 @@ CHAIN_LOCK: Final = 0x41_75_64_69_74  # "Audit"
 IDENTIFIER = re.compile(r"[a-z0-9][a-z0-9_.:-]{0,63}")
 UUID_TEXT = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 LONG_HEX = re.compile(r"[0-9a-f]{24,}")
+# A long run without separators looks random: a token or key in some encoding, not a name.
+LONG_RUN = re.compile(r"[a-z0-9]{33,}")
+SECRET_PREFIXES: Final = ("dlp_",)
 MAX_NUMBER: Final = 2**53
 MAX_LIST: Final = 50
 KEY_BYTES: Final = 32
+ANCHOR_FILE: Final = "checkpoint.json"
 CANONICAL_FIELDS: Final = (
     "seq",
     "time",
@@ -65,33 +80,60 @@ CANONICAL_FIELDS: Final = (
     "details",
     "correlation_id",
 )
+UUID_FIELDS: Final = ("workspace_id", "object_id", "on_behalf_of")
 REFUSED: Final = (
     "audit details are identifiers, counts, durations or names from a fixed vocabulary (FR-WS-051)"
 )
+
+log = get_logger(__name__)
 
 
 # --- Checking what is written ------------------------------------------------------------
 
 
 def _detail_value(value: object) -> object:
-    """The value as stored, or AuditError when it could be a secret or a data value."""
+    """The value as PostgreSQL's jsonb returns it, or AuditError when it could be a secret or a
+    data value."""
     if isinstance(value, bool):
         return value
     if isinstance(value, int) and abs(value) < MAX_NUMBER:
         return value
     if isinstance(value, float) and math.isfinite(value) and abs(value) < MAX_NUMBER:
-        return value
+        return 0.0 if value == 0 else value  # jsonb has no negative zero
     if isinstance(value, uuid.UUID):
         return str(value)
-    if isinstance(value, str) and (
-        UUID_TEXT.fullmatch(value) or (IDENTIFIER.fullmatch(value) and not LONG_HEX.search(value))
-    ):
+    if isinstance(value, str) and (UUID_TEXT.fullmatch(value) or _name(value)):
         return value
     if isinstance(value, list | tuple) and len(value) <= MAX_LIST:
         if any(isinstance(item, list | tuple) for item in value):
             raise AuditError(REFUSED)
         return [_detail_value(item) for item in value]
     raise AuditError(REFUSED)
+
+
+def _name(value: str) -> bool:
+    return (
+        bool(IDENTIFIER.fullmatch(value))
+        and not LONG_HEX.search(value)
+        and not LONG_RUN.search(value)
+        and not value.startswith(SECRET_PREFIXES)
+    )
+
+
+def _uuid(name: str, value: object) -> uuid.UUID | None:
+    if value is None or isinstance(value, uuid.UUID):
+        return value
+    raise AuditError(f"{name} is a UUID")
+
+
+def _address(value: str | None) -> str | None:
+    """The address as PostgreSQL returns an `inet`: compressed, lower case."""
+    if value is None:
+        return None
+    try:
+        return str(ipaddress.ip_address(value))
+    except ValueError:
+        raise AuditError("a source address is an IP address") from None
 
 
 def _check(entry: Entry) -> dict[str, object]:
@@ -105,11 +147,6 @@ def _check(entry: Entry) -> dict[str, object]:
         raise AuditError(f"details {sorted(unknown)} are not allowed for {entry.event}")
     if entry.object_type is not None and not IDENTIFIER.fullmatch(entry.object_type):
         raise AuditError("an object type is an identifier")
-    if entry.source_addr is not None:
-        try:
-            ipaddress.ip_address(entry.source_addr)
-        except ValueError:
-            raise AuditError("a source address is an IP address") from None
     if (entry.auth.method == "api_token") != (entry.auth.token_id is not None):
         raise AuditError("a token id is given exactly when the method is api_token")
     if (entry.actor.type == "user") != (entry.actor.id is not None):
@@ -150,31 +187,40 @@ async def _last(connection: AsyncConnection) -> tuple[int, bytes]:
 
 
 async def _lock(connection: AsyncConnection) -> None:
+    await connection.execute(text("SET LOCAL lock_timeout = '10s'"))
     await connection.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": CHAIN_LOCK})
 
 
+def _now(clock: Clock | None) -> datetime:
+    time = (clock or SystemClock()).now()
+    if time.tzinfo is None:
+        raise AuditError("the audit clock gives aware times")
+    return time.astimezone(UTC)
+
+
 async def record(connection: AsyncConnection, entry: Entry, *, clock: Clock | None = None) -> int:
-    """Write `entry` in the caller's transaction and return its sequence number."""
+    """Write `entry` in the caller's transaction and return its sequence number. Call it last
+    before the commit: the chain's lock is held until then."""
     details = _check(entry)
-    await _lock(connection)
-    seq, previous = await _last(connection)
     row: dict[str, Any] = {
-        "seq": seq + 1,
-        "time": (clock or SystemClock()).now(),
-        "actor_id": entry.actor.id,
+        "time": _now(clock),
+        "actor_id": _uuid("actor_id", entry.actor.id),
         "actor_type": entry.actor.type,
-        "on_behalf_of": entry.on_behalf_of,
+        "on_behalf_of": _uuid("on_behalf_of", entry.on_behalf_of),
         "auth": entry.auth.method,
-        "auth_token_id": entry.auth.token_id,
-        "source_addr": entry.source_addr,
+        "auth_token_id": _uuid("auth_token_id", entry.auth.token_id),
+        "source_addr": _address(entry.source_addr),
         "event": entry.event,
-        "workspace_id": entry.workspace_id,
+        "workspace_id": _uuid("workspace_id", entry.workspace_id),
         "object_type": entry.object_type,
-        "object_id": entry.object_id,
+        "object_id": _uuid("object_id", entry.object_id),
         "outcome": entry.outcome,
         "details": details,
         "correlation_id": correlation.current(),
     }
+    await _lock(connection)
+    seq, previous = await _last(connection)
+    row["seq"] = seq + 1
     await connection.execute(
         insert(audit_event).values(**row, prev_hash=previous, hash=chain_hash(previous, row))
     )
@@ -182,7 +228,8 @@ async def record(connection: AsyncConnection, entry: Entry, *, clock: Clock | No
 
 
 async def record_refused(database: Database, entry: Entry) -> int:
-    """Write the entry of a refused action in a transaction of its own (audit.md, "Writing")."""
+    """Write the entry of a refused action in a transaction of its own (audit.md, "Writing").
+    Never call it while a transaction that recorded is open."""
     async with database.transaction() as connection:
         return await record(connection, entry)
 
@@ -205,7 +252,9 @@ class CheckpointKey:
         return hashlib.sha256(b"datalab audit key id\x00" + self.material).hexdigest()[:16]
 
     def mac(self, seq: int, hash_value: bytes, time: datetime) -> bytes:
-        message = json.dumps([seq, hash_value.hex(), _text(time)], separators=(",", ":")).encode()
+        message = json.dumps(
+            [self.id, seq, hash_value.hex(), _text(time)], separators=(",", ":")
+        ).encode()
         return hmac.new(self.material, message, hashlib.sha256).digest()
 
     @classmethod
@@ -222,22 +271,74 @@ class CheckpointKey:
         return cls(material)
 
 
+@dataclass(frozen=True)
+class Mark:
+    seq: int
+    hash: bytes
+    time: datetime
+    key_id: str
+    mac: bytes
+
+
+class Anchor:
+    """The latest checkpoint, kept outside the database (audit.md, "Tamper evidence"): removing
+    the newest entries together with their checkpoints is still detected against it."""
+
+    def __init__(self, folder: Path) -> None:
+        self.path = folder / ANCHOR_FILE
+
+    def write(self, mark: Mark) -> None:
+        content = json.dumps(
+            {
+                "seq": mark.seq,
+                "hash": mark.hash.hex(),
+                "time": _text(mark.time),
+                "key_id": mark.key_id,
+                "mac": mark.mac.hex(),
+            }
+        ).encode()
+        temporary = self.path.with_name(f".{ANCHOR_FILE}.tmp")
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(descriptor, "wb") as file:
+            file.write(content)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, self.path)
+
+    def read(self) -> Mark | None:
+        try:
+            content = json.loads(self.path.read_bytes())
+            return Mark(
+                int(content["seq"]),
+                bytes.fromhex(content["hash"]),
+                datetime.fromisoformat(content["time"]),
+                str(content["key_id"]),
+                bytes.fromhex(content["mac"]),
+            )
+        except FileNotFoundError:
+            return None
+        except OSError, ValueError, KeyError, TypeError:
+            raise AuditError("the audit anchor cannot be read") from None
+
+
 async def checkpoint(
-    connection: AsyncConnection, key: CheckpointKey, *, clock: Clock | None = None
+    connection: AsyncConnection, key: CheckpointKey, anchor: Anchor, *, clock: Clock | None = None
 ) -> int:
     """Record the last entry's sequence number and hash; return that number (0: no entry)."""
     await _lock(connection)
     seq, hash_value = await _last(connection)
     if seq == 0:
         return 0
-    time = (clock or SystemClock()).now()
+    time = _now(clock)
+    mark = Mark(seq, hash_value, time, key.id, key.mac(seq, hash_value, time))
     await connection.execute(
         upsert(audit_checkpoint)
-        .values(
-            seq=seq, hash=hash_value, time=time, key_id=key.id, mac=key.mac(seq, hash_value, time)
-        )
+        .values(seq=seq, hash=hash_value, time=time, key_id=key.id, mac=mark.mac)
         .on_conflict_do_nothing(index_elements=["seq"])
     )
+    newest = anchor.read()
+    if newest is None or newest.seq <= seq:
+        anchor.write(mark)
     return seq
 
 
@@ -253,67 +354,72 @@ class Verification:
     reason: str = ""
 
 
-async def verify(connection: AsyncConnection, key: CheckpointKey) -> Verification:
-    """Recompute the chain from the first entry and check every checkpoint against it."""
-    previous, expected, checked = GENESIS, 1, 0
-    hashes: dict[int, bytes] = {}
+def _authentic(mark: Mark, keys: dict[str, CheckpointKey]) -> bool:
+    key = keys.get(mark.key_id)
+    return key is not None and hmac.compare_digest(
+        mark.mac, key.mac(mark.seq, mark.hash, mark.time)
+    )
+
+
+def _expected_hashes(
+    marks: list[Mark], outside: Mark | None, keys: dict[str, CheckpointKey]
+) -> tuple[dict[int, bytes], Verification | None]:
+    """The hash each checkpoint (and the anchor) fixes for its entry, or why they cannot be
+    trusted."""
+    count = len(marks)
+    for mark in [*marks, *([outside] if outside else [])]:
+        if not _authentic(mark, keys):
+            broken = f"the checkpoint at {mark.seq} is not authentic"
+            return {}, Verification(False, 0, count, mark.seq, broken)
+    if outside is None and marks:
+        broken = "the checkpoint copy outside the database is missing"
+        return {}, Verification(False, 0, count, marks[-1].seq + 1, broken)
+    wanted = {mark.seq: mark.hash for mark in marks}
+    if outside is not None and wanted.setdefault(outside.seq, outside.hash) != outside.hash:
+        broken = f"the checkpoint at {outside.seq} differs from its copy"
+        return {}, Verification(False, 0, count, outside.seq, broken)
+    return wanted, None
+
+
+async def verify(connection: AsyncConnection, key: CheckpointKey, anchor: Anchor) -> Verification:
+    """Recompute the chain from the first entry and check every checkpoint, and the anchor,
+    against it. Checkpoints are read first: entries written meanwhile only extend the chain."""
+    rows = (
+        await connection.execute(select(audit_checkpoint).order_by(audit_checkpoint.c.seq))
+    ).all()
+    marks = [Mark(r.seq, bytes(r.hash), r.time, r.key_id, bytes(r.mac)) for r in rows]
+    count = len(marks)
+    wanted, refused = _expected_hashes(marks, anchor.read(), {key.id: key})
+    if refused is not None:
+        return refused
+    previous, expected = GENESIS, 1
     result = await connection.stream(select(audit_event).order_by(audit_event.c.seq))
     async for found in result:
         row = dict(found._mapping)
         seq = row["seq"]
         if seq != expected:
-            return Verification(
-                False,
-                checked,
-                0,
-                expected if seq < expected else seq,
-                f"entry {expected} is missing or out of order",
-            )
+            broken = f"entry {expected} is missing or out of order"
+            return Verification(False, expected - 1, count, min(seq, expected), broken)
         if bytes(row["prev_hash"]) != previous or bytes(row["hash"]) != chain_hash(previous, row):
-            return Verification(False, checked, 0, seq, f"entry {seq} does not match the chain")
+            return Verification(False, seq - 1, count, seq, f"entry {seq} does not match the chain")
         previous = bytes(row["hash"])
-        hashes[seq] = previous
-        expected, checked = seq + 1, checked + 1
-    checkpoints = (
-        await connection.execute(select(audit_checkpoint).order_by(audit_checkpoint.c.seq))
-    ).all()
-    for point in checkpoints:
-        mark = dict(point._mapping)
-        authentic = hmac.compare_digest(
-            bytes(mark["mac"]), key.mac(mark["seq"], bytes(mark["hash"]), mark["time"])
-        )
-        if not authentic:
+        if wanted.get(seq, previous) != previous:
             return Verification(
-                False,
-                checked,
-                len(checkpoints),
-                mark["seq"],
-                f"the checkpoint at {mark['seq']} is not authentic",
+                False, seq - 1, count, seq, f"entry {seq} differs from its checkpoint"
             )
-        if mark["seq"] > checked:
-            return Verification(
-                False,
-                checked,
-                len(checkpoints),
-                checked + 1,
-                f"entries after {checked} are missing (checkpoint at {mark['seq']})",
-            )
-        if hashes[mark["seq"]] != bytes(mark["hash"]):
-            return Verification(
-                False,
-                checked,
-                len(checkpoints),
-                mark["seq"],
-                f"entry {mark['seq']} differs from its checkpoint",
-            )
-    return Verification(True, checked, len(checkpoints))
+        expected = seq + 1
+    checked, newest = expected - 1, max(wanted, default=0)
+    if newest > checked:
+        broken = f"entries after {checked} are missing (checkpoint at {newest})"
+        return Verification(False, checked, count, checked + 1, broken)
+    return Verification(True, checked, count)
 
 
 async def verify_and_record(
-    connection: AsyncConnection, key: CheckpointKey, actor: Actor, auth: Auth
+    connection: AsyncConnection, key: CheckpointKey, anchor: Anchor, actor: Actor, auth: Auth
 ) -> Verification:
     """Verify, then record the result as `audit.verified` (audit.md, "Tamper evidence")."""
-    result = await verify(connection, key)
+    result = await verify(connection, key, anchor)
     details: dict[str, object] = {
         "entry_count": result.checked,
         "checkpoint_count": result.checkpoints,
@@ -334,11 +440,15 @@ async def verify_and_record(
 
 
 DAY: Final = 24 * 3600.0
-log = get_logger(__name__)
 
 
 async def daily_checkpoints(
-    database: Database, key: CheckpointKey, *, interval: float = DAY
+    database: Database,
+    key: CheckpointKey,
+    anchor: Anchor,
+    *,
+    interval: float = DAY,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
     """Record a checkpoint now and then every `interval` seconds, for as long as the service
     runs (audit.md, "Tamper evidence": every day). A failed checkpoint is logged and retried at
@@ -346,8 +456,15 @@ async def daily_checkpoints(
     while True:
         try:
             async with database.transaction() as connection:
-                seq = await checkpoint(connection, key)
+                seq = await checkpoint(connection, key, anchor)
             log.info("audit.checkpointed", "Audit checkpoint recorded", seq=seq)
         except Exception as error:  # the next interval tries again
             log.error("audit.checkpoint_failed", "Audit checkpoint not recorded", error=error)
-        await asyncio.sleep(interval)
+        await sleep(interval)
+
+
+async def stop(task: asyncio.Task[None]) -> None:
+    """Cancel a background task and wait until it has ended."""
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task

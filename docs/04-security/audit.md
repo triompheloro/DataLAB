@@ -75,7 +75,13 @@ flowchart LR
 - Every day, and at every key rotation, a **checkpoint** records the last sequence number and
   hash, authenticated with HMAC-SHA-256 and the audit checkpoint key held on the secrets volume,
   outside the database. The API service records one when it starts and then every 24 hours, and
-  does not start without a usable key.
+  does not start without a usable key. The latest checkpoint is also kept in the **anchor**, a
+  file on a volume only the API service mounts (`DL_AUDIT_ANCHOR_PATH`): removing the newest
+  entries together with their checkpoints from the database is still detected against it.
+- Values are hashed in the form PostgreSQL returns them (addresses compressed and lower case,
+  UUIDs, no negative zero), so verification recomputes the same bytes. A writer holds the chain's
+  lock until its transaction ends: `record()` comes last before the commit, and a refused action
+  is never recorded while a transaction that recorded is open.
 - **Canonical form** hashed for each entry: its fields `seq`, `time` (UTC, microseconds),
   `actor_id`, `actor_type`, `on_behalf_of`, `auth`, `auth_token_id`, `source_addr`, `event`,
   `workspace_id`, `object_type`, `object_id`, `outcome`, `details`, `correlation_id`, as a JSON

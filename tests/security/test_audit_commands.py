@@ -33,6 +33,7 @@ def configured(postgres: PostgresServer, tmp_path: Path, monkeypatch: pytest.Mon
     for variable, value in {
         "DL_SECRETS_PATH": str(tmp_path),
         "DL_INTERNAL_TLS": "off",
+        "DL_AUDIT_ANCHOR_PATH": str(tmp_path),
         "DL_DATABASE_HOST": postgres.host,
         "DL_DATABASE_PORT": str(postgres.port),
         "DL_DATABASE_NAME": name,
@@ -99,7 +100,7 @@ def test_a_broken_log_fails_the_verification_and_is_recorded(
     assert events(postgres, configured)[-1] == (
         "audit.verified",
         "error",
-        {"entry_count": 0, "checkpoint_count": 0, "first_broken_seq": 1},
+        {"entry_count": 0, "checkpoint_count": 2, "first_broken_seq": 1},
     )
 
 

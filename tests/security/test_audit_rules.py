@@ -42,7 +42,6 @@ def test_identifiers_counts_durations_and_names_are_accepted(details: dict[str, 
     [
         ({"outcome": "maybe"}, "outcome"),
         ({"object_type": "Not An Identifier"}, "object type"),
-        ({"source_addr": "gateway.internal"}, "IP address"),
         ({"auth": Auth("api_token")}, "token id"),
         ({"auth": Auth("session", uuid.uuid7())}, "token id"),
         ({"actor": Actor("user")}, "actor id"),
@@ -86,3 +85,15 @@ def test_the_audit_key_never_prints_its_material(tmp_path: Path) -> None:
     key = service.CheckpointKey.load(path)
     assert bytes(range(32)).hex() not in f"{key!r} {key}"
     assert key.id in repr(key)
+
+
+def test_a_source_address_is_an_ip_address() -> None:
+    with pytest.raises(AuditError, match="IP address"):
+        service._address("gateway.internal")
+    assert service._address("::FFFF:10.0.0.1") == "::ffff:10.0.0.1"
+
+
+@pytest.mark.parametrize("value", ["dlp_" + "a2" * 28, "x" * 40, "key_" + "z" * 34])
+def test_values_that_look_random_or_like_tokens_are_refused(value: str) -> None:
+    with pytest.raises(AuditError, match="identifiers, counts"):
+        service._check(entry(details={"key": value}))

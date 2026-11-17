@@ -56,11 +56,12 @@ async def _run(
         except OSError as error:
             log.error("service.start_failed", "The storage volume cannot be prepared", error=error)
             return 1
-        checkpoints = asyncio.create_task(audit.daily_checkpoints(database, audit_key))
+        anchor = audit.Anchor(settings.audit_anchor_path)
+        checkpoints = asyncio.create_task(audit.daily_checkpoints(database, audit_key, anchor))
         try:
             await server.serve(app, settings)
         finally:
-            checkpoints.cancel()
+            await audit.stop(checkpoints)
         return 0
     finally:
         await database.close()

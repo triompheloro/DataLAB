@@ -18,8 +18,8 @@ FROM python:3.14-slim-trixie@sha256:9aaa474097d094040649f2162a627c0049b408f52138
 # One identity for every DataLab container, which owns its part of the secrets volume.
 RUN groupadd --gid 10001 datalab \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin datalab \
-    && mkdir -p /run/secrets/datalab /var/lib/datalab/storage \
-    && chown datalab:datalab /run/secrets/datalab /var/lib/datalab/storage \
+    && mkdir -p /run/secrets/datalab /var/lib/datalab/storage /var/lib/datalab/audit \
+    && chown datalab:datalab /run/secrets/datalab /var/lib/datalab/storage /var/lib/datalab/audit \
     && chmod 0700 /run/secrets/datalab
 COPY --from=build /src/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1

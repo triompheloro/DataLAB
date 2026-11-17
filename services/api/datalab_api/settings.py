@@ -17,3 +17,11 @@ class ApiSettings(ServiceSettings):
             doc="Root of the file storage volume (extracts, uploads, models, outputs)",
         )
     )
+    audit_anchor_path: Path = field(
+        metadata=env(
+            "DL_AUDIT_ANCHOR_PATH",
+            parse=absolute_path,
+            default="/var/lib/datalab/audit",
+            doc="Folder of the audit anchor: the latest checkpoint, kept outside the database",
+        )
+    )

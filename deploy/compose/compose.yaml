@@ -55,6 +55,8 @@ services:
     tmpfs: [/tmp]
     volumes:
       - storage:/var/lib/datalab/storage
+      # The audit anchor: only the API mounts it, so database access alone cannot change it.
+      - audit:/var/lib/datalab/audit
       - {
           type: volume,
           source: secrets,
@@ -128,6 +130,7 @@ networks:
 volumes:
   pgdata: {}
   storage: {}
+  audit: {}
   certificates: {}
   # Written by `datalab install`; never in this file or in datalab.env (NFR-SEC-035).
   secrets: {}
