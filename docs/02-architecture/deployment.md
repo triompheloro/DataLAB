@@ -110,6 +110,7 @@ One file, `datalab.env`, documented variable by variable (`NFR-OPS-003`). Main g
 | Limits | `DL_UPLOAD_MAX_BYTES`, `DL_SESSION_IDLE_MINUTES`, `DL_AUDIT_RETENTION_DAYS` |
 | Network | `DL_ALLOWED_CLIENT_RANGES` (default: private ranges), `DL_TRUSTED_PROXIES`, `DL_OUTPUT_HOSTNAME`, `DL_EGRESS_ALLOW`, `DL_SMTP_URL`, `DL_PACKAGE_INDEX_URL` |
 | Storage | `DL_STORAGE_PATH`, `DL_PGDATA_PATH` |
+| Service | `DL_LOG_LEVEL` (default `info`), `DL_HTTP_PORT`, `DL_METRICS_PORT`, `DL_SECRETS_PATH`, `DL_CONFIG_FILE` (the file read when a variable is not in the environment) |
 
 Settings that administrators change at run time (quotas, environments, allowed destinations) are
 stored in the database and edited in the administration screens; the file holds only what is
@@ -136,6 +137,11 @@ needed to start.
 - **Traces:** OpenTelemetry; the correlation id is created at the gateway and propagated to every
   service and into job records (`NFR-OPS-005`). Export is off by default and goes only to a
   collector configured by the operator.
+- **Correlation id:** one per request, 32 lower-case hexadecimal digits. The gateway creates it
+  and sets `X-DL-Request-Id`, replacing any value a client sent; a service calling another passes
+  its own. A service creates one when the header is absent or malformed. It is the `reference` of
+  an error, so it is never taken from a client: a client's `traceparent` is honoured by carrying
+  its trace into the traces, not by reusing its trace id, which many requests share.
 
 ## Backup and restore
 

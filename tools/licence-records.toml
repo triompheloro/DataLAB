@@ -15,3 +15,10 @@ name = "colorama"
 version = "0.4.6"
 licence = "BSD-3-Clause"
 reason = "Installed only on Windows, so its metadata is absent on Linux; PyPI metadata and LICENSE.txt are BSD-3-Clause"
+
+[[record]]
+ecosystem = "python"
+name = "httpx"
+version = "0.28.1"
+licence = "BSD-3-Clause"
+reason = "The classifier 'BSD License' names no single licence; the free-text License field and the shipped LICENSE.md are BSD-3-Clause"

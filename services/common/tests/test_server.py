@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+import pytest
+import uvicorn
+from datalab_common import config, server
+from datalab_common.clock import ManualClock
+from datalab_common.web import create_app
+
+
+def test_a_server_logs_through_datalab_and_trusts_no_forwarded_header() -> None:
+    built = server._server(create_app("test"), 8000, "info")
+    assert built.config.port == 8000
+    assert built.config.log_config is None
+    assert built.config.access_log is False
+    assert built.config.proxy_headers is False
+    assert built.config.server_header is False
+
+
+@pytest.mark.anyio
+@pytest.mark.req("NFR-OPS-004")
+async def test_the_service_and_its_metrics_are_served_on_their_ports(
+    monkeypatch: pytest.MonkeyPatch, clock: ManualClock
+) -> None:
+    served: list[int] = []
+
+    async def fake_serve(self: uvicorn.Server) -> None:
+        served.append(self.config.port)
+
+    monkeypatch.setattr(uvicorn.Server, "serve", fake_serve)
+    settings = config.load(
+        config.ServiceSettings, {"DL_HTTP_PORT": "8001", "DL_METRICS_PORT": "9101"}
+    )
+    await server.serve(create_app("test", clock=clock), settings)
+    assert sorted(served) == [8001, 9101]

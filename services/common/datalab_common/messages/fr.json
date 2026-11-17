@@ -1,0 +1,58 @@
+{
+  "errors": {
+    "malformed_request": {
+      "title": "La requête n'est pas valide",
+      "detail": "Vérifiez les champs indiqués ci-dessous et envoyez de nouveau la requête."
+    },
+    "not_authenticated": {
+      "title": "Vous n'êtes pas connecté",
+      "detail": "Connectez-vous, ou envoyez un jeton d'API valide, puis réessayez."
+    },
+    "permission_denied": {
+      "title": "Vous n'avez pas l'autorisation de faire cela",
+      "detail": "Demandez l'accès à un propriétaire de l'objet ou à un administrateur."
+    },
+    "not_found": {
+      "title": "Introuvable",
+      "detail": "Cet élément n'existe pas, ou vous n'y avez pas accès."
+    },
+    "method_not_allowed": {
+      "title": "Cette action n'est pas disponible ici",
+      "detail": "Cette adresse n'accepte pas ce type de requête."
+    },
+    "conflict": {
+      "title": "Cela entre en conflit avec l'état actuel",
+      "detail": "Rechargez pour voir la dernière version, puis réessayez."
+    },
+    "precondition_failed": {
+      "title": "Quelqu'un d'autre l'a modifié",
+      "detail": "Rechargez pour voir la dernière version, puis appliquez de nouveau votre modification."
+    },
+    "payload_too_large": {
+      "title": "La requête est trop volumineuse",
+      "detail": "Envoyez un fichier plus petit ou moins d'éléments à la fois."
+    },
+    "validation_failed": {
+      "title": "La requête enfreint une règle",
+      "detail": "Corrigez les problèmes indiqués ci-dessous et réessayez."
+    },
+    "rate_limited": {
+      "title": "Trop de requêtes",
+      "detail": "Patientez un instant, puis réessayez."
+    },
+    "internal_error": {
+      "title": "Une erreur s'est produite sur le serveur",
+      "detail": "Réessayez. Si cela se reproduit, donnez cette référence à votre administrateur."
+    },
+    "service_unavailable": {
+      "title": "Le service n'est pas disponible pour le moment",
+      "detail": "Il est peut-être en cours de démarrage ou de maintenance. Réessayez dans un instant."
+    }
+  },
+  "fields": {
+    "missing": "Ce champ est obligatoire",
+    "unknown_field": "Ce champ n'est pas accepté",
+    "invalid_json": "Le corps n'est pas du JSON valide",
+    "invalid_value": "Cette valeur n'est pas valide"
+  }
+}

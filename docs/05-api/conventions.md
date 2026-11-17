@@ -75,7 +75,7 @@ Every error response is `application/problem+json` (RFC 9457) with DataLab exten
   "status": 422,
   "code": "expression_invalid",
   "detail": "Unknown column [Amout] in dataset Sales. Did you mean [Amount]?",
-  "reference": "E-7F3K-22M9",
+  "reference": "4bf92f3577b34da6a3ce929d0e0e4736",
   "errors": [
     { "path": "/measures/0/expression", "code": "unknown_column",
       "message": "Unknown column [Amout]", "position": { "start": 4, "end": 11 } }
@@ -87,7 +87,7 @@ Every error response is `application/problem+json` (RFC 9457) with DataLab exten
 |---|---|
 | `code` | Stable machine-readable identifier in `snake_case`; clients branch on it, never on text. The list of codes is generated into the OpenAPI file |
 | `title`, `detail` | Translated, plain language, with a suggested action where one exists (`NFR-REL-007`) |
-| `reference` | Present on every error; equals the correlation id in logs |
+| `reference` | Present on every error; equals the correlation id in logs: one per request, 32 lower-case hexadecimal digits |
 | `errors` | For 400 and 422: one entry per problem, with a JSON Pointer to the field and, for code and expressions, a character range |
 | `type` | A stable identifier of the error kind; it is not fetched |
 | Never included | Stack traces, SQL, file paths, internal host names, data values |
@@ -156,7 +156,7 @@ POST /api/v1/datasets/{id}/refresh        →  202
 
 | Header | Direction | Use |
 |---|---|---|
-| `X-DL-Request-Id` | Response | Correlation id (`NFR-OPS-005`); a client-sent `traceparent` is honoured |
+| `X-DL-Request-Id` | Response | Correlation id of the request (`NFR-OPS-005`); a client-sent `traceparent` is honoured by continuing its trace ([deployment.md](../02-architecture/deployment.md#observability)) |
 | `X-DL-CSRF` | Request | Browser, state-changing requests |
 | `Idempotency-Key` | Request | See above |
 | `If-Match` / `ETag` | Both | Concurrency |
