@@ -79,7 +79,8 @@ installation authority's root and the service's certificate, valid as server and
 gateway's certificate, and the API's health probe's, come from a second authority, of the API's
 callers: the only certificates the API accepts. Both authorities' keys stay in the volume's
 `authority/` folder, which no service mounts, so certificates can be renewed or issued to a
-service added later.
+service added later. The API's folder also holds `keys/`: the master keys
+(`keys/master/<id>.key` and `current`), the token signing key and the audit checkpoint key.
 
 The gateway's ports are published on IPv4 only: Docker relays IPv6 clients through a proxy that
 hides their address, which would defeat the allowed client ranges.

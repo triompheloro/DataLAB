@@ -56,8 +56,14 @@ flowchart TD
     PK -->|encrypts| S3
 ```
 
-- A secret is stored as `{key id, key version, nonce, ciphertext}`. The associated data is the
-  secret's record id and workspace id, so a ciphertext copied to another record does not decrypt.
+- A secret is stored as `{format version, algorithm, key id, key version, nonce, ciphertext}`.
+  The associated data is that header, the secret's scope (workspace id, or the platform), its
+  record id and the name of its column, so a ciphertext copied to another record, workspace or
+  field does not decrypt. A wrapped data key has the same layout, with the master key's id, and
+  is bound to its own id, version and scope.
+- The master key is a file `keys/master/<id>.key` of the API's part of the secrets volume, the
+  current one named in `keys/master/current`. The API service does not start when that file is
+  missing, unreadable, not 256 bits, or readable by anyone but its owner (`T-STO-06`).
 - Only the API service reads the master key. The query service receives a decrypted credential
   for the duration of one connection, over the internal TLS channel, and never stores it.
 - Deleting a workspace deletes its key: its secrets become unrecoverable even from old database
@@ -67,7 +73,7 @@ flowchart TD
 
 | Key | Command | Effect | Service interruption |
 |---|---|---|---|
-| Master key | `datalab rotate-key master` | New key file; every workspace and platform key is re-wrapped in one transaction; the old key is kept until the next confirmed backup, then removed | None |
+| Master key | `datalab rotate-key master` | New key file; it becomes the current key; the API restarts with it; every workspace and platform key is re-wrapped in one transaction. Each step is recorded on the secrets volume, so an interrupted rotation resumes where it stopped. The old key is kept until the operator confirms after a backup (`datalab rotate-key master --confirm`), then removed | None |
 | Workspace key | Administration screen, per workspace | New key version; secrets re-encrypted in the background; old version deleted when done | None |
 | Token signing key | `datalab rotate-key signing` | New key signs; the previous one is accepted for 15 minutes | None |
 | Audit checkpoint key | `datalab rotate-key audit` | New checkpoints use the new key; a checkpoint signed by the old key records the change | None |
