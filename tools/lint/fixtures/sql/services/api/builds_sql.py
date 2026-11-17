@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Breaks the SQL rule on purpose (tools/lint/selftest.py).
-from sqlalchemy import literal_column, select, text
+from sqlalchemy import column, literal_column, select, text
 
 
 def by_fstring(connection, name):
@@ -62,3 +62,11 @@ def by_string_method(connection, value: str):
 def by_unpacking(connection, value):
     sql, params = ("SELECT * FROM t WHERE a = " + value, None)
     return connection.execute(text(sql))
+
+
+def by_keyword(connection, value):
+    return connection.exec_driver_sql(statement="SELECT * FROM t WHERE a = " + value)
+
+
+def by_literal_column(table, value):
+    return select(table).where(column(f"a = '{value}'", is_literal=True))

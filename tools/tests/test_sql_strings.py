@@ -92,6 +92,20 @@ def lines(source: str) -> list[int]:
             [4],
         ),
         ("def ok():\n    sql = 'SELECT 1'\ndef bad(sql):\n    execute(text(sql))", [4]),
+        ("BASE = 'SELECT 1 WHERE a = '\nexec_driver_sql(statement=BASE + value)", [2]),
+        ("BASE = 'SELECT 1 WHERE a = '\nexecute(text(text=BASE + value))", [2]),
+        ("import queries\nexec_driver_sql(queries.select(value))", [2]),
+        ("import queries\nexecute(text(queries.where(value)))", [2]),
+        ("import queries\nexecute(queries.select(value))", [2]),
+        (
+            "import sqlalchemy as sa\nBASE = 'SELECT 1 WHERE a = '\n"
+            "execute(text(sa.sql.expression.TextClause(BASE + value)))",
+            [3],
+        ),
+        ("func = BASE + value\nexec_driver_sql(func.strip())", [2]),
+        ("sql = 'SELECT 1'\nrun = lambda sql: execute(text(sql))", [2]),
+        ("execute(select(t).where(column(f\"a = '{v}'\", is_literal=True)))", [1]),
+        ("def find(stmt: str):\n    stmt = stmt.limit(1)\n    return execute(stmt)", [3]),
     ],
 )
 def test_sql_built_from_values_is_reported(source: str, reported: list[int]) -> None:
@@ -122,13 +136,24 @@ def test_sql_built_from_values_is_reported(source: str, reported: list[int]) -> 
         "def where():\n    return 'a = :a'\n"
         "execute(text('SELECT * FROM t WHERE ' + where()), {'a': 1})",
         'quoted = quote_identifier(name)\nexecute(text(f"CREATE SCHEMA {quoted}"))',
-        "execute(sa.text('SELECT 1'))",
+        "import sqlalchemy as sa\nexecute(sa.text('SELECT 1'))",
         "execute(select(t).execution_options(stream_results=True))",
         "from datalab_api.db.tables import group, user\n"
         "execute(group.insert().from_select(['name'], select(user.c.email)))",
+        "from sqlalchemy import func\nfrom datalab_api.db import tables\n"
         "execute(select(func.lower(tables.user.c.email)).where(tables.user.c.id == value))",
-        "execute(tables.group.insert().values(name=value))",
+        "from datalab_api.db import tables\nexecute(tables.group.insert().values(name=value))",
         "def statement():\n    return select(t)\nexecute(statement().where(t.c.a == value))",
+        (
+            "from datalab_api.db import tables\n"
+            "def find(identifier):\n"
+            "    stmt = select(tables.user).where(tables.user.c.id == identifier)\n"
+            "    if identifier is None:\n"
+            "        stmt = stmt.limit(1)\n"
+            "    return execute(stmt)"
+        ),
+        "execute(text('SELECT 1' if flag else 'SELECT 2'))",
+        "execute(select(t).where(column('a', is_literal=False) == value))",
     ],
 )
 def test_bound_parameters_and_quoted_identifiers_are_accepted(source: str) -> None:

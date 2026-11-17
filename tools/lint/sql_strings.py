@@ -23,10 +23,14 @@ import ast
 import re
 import sys
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 FOLDERS = ("services", "packages", "tests")
-SINKS = {"text", "execute", "exec_driver_sql", "literal_column", "DDL"}
+# Calls taking SQL text; `execute` takes statement objects too. The SQL is the first positional
+# argument or one of the keyword arguments below.
+TEXT_SINKS = {"text", "exec_driver_sql", "literal_column", "DDL", "TextClause"}
+SQL_KEYWORDS = {"text", "statement", "sql"}
 STRING_BUILDERS = {"format", "join", "format_map"}
 QUOTING_HELPER = "quote_identifier"
 # Calls that make statement objects.
@@ -55,9 +59,9 @@ SQL_CONSTRUCTS = {
     "values",
     "DDL",
 }
-# Names whose attributes are statement builders, never strings: SQLAlchemy, its `func`, and the
-# table definitions of datalab_api.db.
-STATEMENT_ROOTS = {"sa", "sqlalchemy", "func", "tables"}
+# Imports whose names are statement builders, never strings: SQLAlchemy and the table
+# definitions of datalab_api.db (`from datalab_api.db import tables`, or a table from it).
+STATEMENT_MODULES = ("sqlalchemy", "datalab_api.db.tables")
 # Methods of statement objects. Called on anything that is not a statement (a string, a
 # parameter), they are not accepted.
 SQL_METHODS = {
@@ -101,9 +105,6 @@ SQL_METHODS = {
     "union",
     "union_all",
 }
-# A name imported from another module (a table) may call statement methods, except those a
-# string also has: an imported text constant must not pass for a statement.
-STRING_METHODS = set(dir(str))
 # Parameter annotations naming statement objects: their `text()` is checked where it is made.
 STATEMENT_TYPES = {
     "Executable",
@@ -132,6 +133,15 @@ UNKNOWN = ast.Constant(None)
 
 Function = ast.FunctionDef | ast.AsyncFunctionDef
 NESTED = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+
+
+def _statement_import(module: str, name: str) -> bool:
+    return (
+        module == "sqlalchemy"
+        or module.startswith("sqlalchemy.")
+        or module == "datalab_api.db.tables"
+        or (module == "datalab_api.db" and name == "tables")
+    )
 
 
 def _name(node: ast.expr) -> str:
@@ -195,43 +205,79 @@ def _bindings(child: ast.AST) -> list[tuple[str, ast.expr]]:
     return []
 
 
-class Scope:
-    """What each name of one function, or of the module, may hold."""
+@dataclass(frozen=True)
+class Binding:
+    scope: Scope
+    values: list[ast.expr]
+    parameter: bool
+    annotation: ast.expr | None
 
-    def __init__(self, node: ast.Module | Function, parent: Scope | None) -> None:
+
+def _imports(body: list[ast.stmt]) -> dict[str, bool]:
+    found: dict[str, bool] = {}
+    for child in _own_nodes(body):
+        if isinstance(child, ast.Import):
+            for alias in child.names:
+                name = alias.asname or alias.name.split(".")[0]
+                found[name] = _statement_import(alias.name, "")
+        elif isinstance(child, ast.ImportFrom):
+            for alias in child.names:
+                found[alias.asname or alias.name] = _statement_import(
+                    child.module or "", alias.name
+                )
+    return found
+
+
+class Scope:
+    """What each name of one function, lambda or module may hold."""
+
+    def __init__(self, node: ast.Module | Function | ast.Lambda, parent: Scope | None) -> None:
         self.parent = parent
         self.assigned: dict[str, list[ast.expr]] = {}
         self.parameters: dict[str, ast.expr | None] = {}
-        self.imported: set[str] = {
-            (alias.asname or alias.name).split(".")[0]
-            for statement in node.body
-            if isinstance(statement, ast.Import | ast.ImportFrom)
-            for alias in statement.names
-        }
+        body = [] if isinstance(node, ast.Lambda) else node.body
+        # Imported names, each with whether it comes from a statement module.
+        self.imported = _imports(body)
         self.functions: dict[str, Function] = {
-            statement.name: statement for statement in node.body if isinstance(statement, Function)
+            statement.name: statement for statement in body if isinstance(statement, Function)
         }
-        if isinstance(node, Function):
+        if isinstance(node, Function | ast.Lambda):
             arguments = node.args
             for argument in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]:
                 self.parameters[argument.arg] = argument.annotation
             for extra in (arguments.vararg, arguments.kwarg):
                 if extra is not None:
                     self.parameters[extra.arg] = None
-        for child in _own_nodes(node.body):
+        for child in _own_nodes(body):
             for name, value in _bindings(child):
                 self.assigned.setdefault(name, []).append(value)
 
-    def lookup(self, name: str) -> tuple[Scope, list[ast.expr] | None, ast.expr | None] | None:
-        """Where a name is bound: its scope and either its values or its parameter annotation."""
+    def lookup(self, name: str) -> Binding | None:
+        """Where a name is bound, with its assigned values and, for a parameter, its annotation."""
         current: Scope | None = self
         while current is not None:
-            if name in current.assigned:
-                return current, current.assigned[name], None
-            if name in current.parameters:
-                return current, None, current.parameters[name]
+            if name in current.assigned or name in current.parameters:
+                return Binding(
+                    current,
+                    current.assigned.get(name, []),
+                    name in current.parameters,
+                    current.parameters.get(name),
+                )
+            if name in current.imported:
+                return None
             current = current.parent
         return None
+
+    def statement_import(self, name: str) -> bool:
+        """`name` is imported from a statement module and not rebound on the way."""
+        current: Scope | None = self
+        while current is not None:
+            if name in current.assigned or name in current.parameters:
+                return False
+            if name in current.imported:
+                return current.imported[name]
+            current = current.parent
+        return False
 
     def returns(self, name: str) -> tuple[Scope, list[ast.expr]] | None:
         """The scope and `return` values of a function of this module, if it is one."""
@@ -255,8 +301,8 @@ def _quoted(node: ast.expr, scope: Scope | None) -> bool:
         return _name(node.func) == QUOTING_HELPER
     if isinstance(node, ast.Name) and scope is not None:
         found = scope.lookup(node.id)
-        if found is not None and found[1] is not None:
-            return all(_quoted(value, None) for value in found[1])
+        if found is not None and found.values and not found.parameter:
+            return all(_quoted(value, None) for value in found.values)
     return False
 
 
@@ -277,26 +323,34 @@ def _from_function(node: ast.expr, scope: Scope | None, check: str, seen: frozen
     if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)) or scope is None:
         return False
     name = node.func.id
+    key = f"{name}()"
     found = scope.returns(name)
-    if found is None or name in seen:
+    if found is None or key in seen:
         return False
     inner, values = found
     test = _sql_text if check == "text" else _statement
-    return bool(values) and all(test(value, inner, seen | {name}) for value in values)
+    return bool(values) and all(test(value, inner, seen | {key}) for value in values)
 
 
 def _from_name(node: ast.expr, scope: Scope | None, check: str, seen: frozenset[str]) -> bool:
-    """A name whose every binding passes `check`; a parameter needs a statement annotation."""
-    if not isinstance(node, ast.Name) or scope is None or node.id in seen:
+    """A name whose every binding passes `check`; a parameter needs a statement annotation.
+
+    A binding that refers to the name itself (`stmt = stmt.limit(1)`) is checked assuming the
+    name is safe, which holds when every other binding is: so a query built step by step is
+    accepted, as long as it starts from a safe value."""
+    if not isinstance(node, ast.Name) or scope is None:
         return False
+    key = f"{check}:{node.id}"
+    if key in seen:
+        return True
     found = scope.lookup(node.id)
     if found is None:
         return False
-    where, values, annotation = found
-    if values is None:
-        return check == "statement" and _statement_type(annotation)
+    if found.parameter and not (check == "statement" and _statement_type(found.annotation)):
+        return False
+    starts = found.parameter or any(_root(value) != node.id for value in found.values)
     test = _sql_text if check == "text" else _statement
-    return all(test(value, where, seen | {node.id}) for value in values)
+    return starts and all(test(value, found.scope, seen | {key}) for value in found.values)
 
 
 def _sql_text(node: ast.expr, scope: Scope | None, seen: frozenset[str] = frozenset()) -> bool:
@@ -313,49 +367,65 @@ def _sql_text(node: ast.expr, scope: Scope | None, seen: frozenset[str] = frozen
         return isinstance(node.op, ast.Add) and all(
             _quoted(side, scope) or _sql_text(side, scope, seen) for side in (node.left, node.right)
         )
+    if isinstance(node, ast.IfExp):
+        return _sql_text(node.body, scope, seen) and _sql_text(node.orelse, scope, seen)
     return _from_name(node, scope, "text", seen) or _from_function(node, scope, "text", seen)
 
 
 def _statement(node: ast.expr, scope: Scope | None, seen: frozenset[str] = frozenset()) -> bool:
     """A statement object, never a string."""
+    if isinstance(node, ast.IfExp):
+        return _statement(node.body, scope, seen) and _statement(node.orelse, scope, seen)
     if isinstance(node, ast.Call):
         function = node.func
         if isinstance(function, ast.Name):
             return function.id in SQL_CONSTRUCTS or _from_function(node, scope, "statement", seen)
         if isinstance(function, ast.Attribute):
-            if _root(function) in STATEMENT_ROOTS:
+            if _from_statement_module(function, scope):
                 return True
-            if function.attr not in SQL_METHODS:
-                return False
-            receiver = function.value
-            if _imported(receiver, scope):
-                return function.attr not in STRING_METHODS
-            return _statement(receiver, scope, seen)
+            return function.attr in SQL_METHODS and _statement(function.value, scope, seen)
         return False
     if isinstance(node, ast.Attribute):
-        return _root(node) in STATEMENT_ROOTS
+        return _from_statement_module(node, scope)
     return _from_name(node, scope, "statement", seen)
 
 
-def _imported(node: ast.expr, scope: Scope | None) -> bool:
-    """A name or attribute chain reached from an import, not rebound in between."""
-    root = node
-    while isinstance(root, ast.Attribute):
-        root = root.value
-    if not isinstance(root, ast.Name) or scope is None:
-        return False
-    current: Scope | None = scope
-    while current is not None:
-        if root.id in current.assigned or root.id in current.parameters:
-            return False
-        if root.id in current.imported:
-            return True
-        current = current.parent
-    return False
+def _from_statement_module(node: ast.expr, scope: Scope | None) -> bool:
+    """An attribute chain rooted at a name imported from SQLAlchemy or the table definitions."""
+    root = _root(node)
+    return bool(root) and scope is not None and scope.statement_import(root)
 
 
-def safe(node: ast.expr, scope: Scope | None) -> bool:
-    return _sql_text(node, scope) or _statement(node, scope)
+def _sql_argument(call: ast.Call) -> ast.expr | None:
+    if call.args:
+        return call.args[0]
+    for keyword in call.keywords:
+        if keyword.arg in SQL_KEYWORDS:
+            return keyword.value
+    return None
+
+
+def _literal_column(call: ast.Call) -> bool:
+    """`column(..., is_literal=True)` takes SQL text, like `literal_column`."""
+    return _name(call.func) == "column" and any(
+        keyword.arg == "is_literal"
+        and not (isinstance(keyword.value, ast.Constant) and keyword.value.value is False)
+        for keyword in call.keywords
+    )
+
+
+def _unsafe_sink(call: ast.Call, scope: Scope) -> ast.expr | None:
+    """The SQL argument of a call that takes SQL, when it is not safe."""
+    name = _name(call.func)
+    takes_text = name in TEXT_SINKS or _literal_column(call)
+    if not takes_text and name != "execute":
+        return None
+    argument = _sql_argument(call)
+    if argument is None:
+        return None
+    if _sql_text(argument, scope) or (not takes_text and _statement(argument, scope)):
+        return None
+    return argument
 
 
 def _leading_text(node: ast.expr) -> str:
@@ -386,12 +456,11 @@ def _builds_string(node: ast.AST) -> bool:
 
 def _check(node: ast.AST, scope: Scope, reported: set[int]) -> None:
     for child in ast.iter_child_nodes(node):
-        if isinstance(child, Function):
+        if isinstance(child, Function | ast.Lambda):
             _check(child, Scope(child, scope), reported)
             continue
-        if isinstance(child, ast.Call) and _name(child.func) in SINKS and child.args:
-            if not safe(child.args[0], scope):
-                reported.add(child.args[0].lineno)
+        if isinstance(child, ast.Call) and (argument := _unsafe_sink(child, scope)) is not None:
+            reported.add(argument.lineno)
         if (
             isinstance(child, ast.expr)
             and _builds_string(child)
