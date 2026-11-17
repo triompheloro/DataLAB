@@ -4,3 +4,15 @@
 *.log
 .DS_Store
 Thumbs.db
+
+# Toolchains installed by `just setup`, dependencies and build output
+.toolchains/
+.venv/
+node_modules/
+target/
+dist/
+__pycache__/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.tsbuildinfo

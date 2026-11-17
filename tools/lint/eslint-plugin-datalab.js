@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Frontend module boundaries of repository.md, "Module boundaries", "Frontend" rules 1 to 3.
+// A file's place is read from its path ("apps/web/src/<area>/…" or "packages/<name>/…"), so the
+// rule also applies to the negative fixtures under tools/lint/fixtures.
+import path from "node:path";
+
+const NETWORK_GLOBALS = ["fetch", "XMLHttpRequest", "WebSocket", "EventSource"];
+const EDITOR_ALLOWED_AREAS = new Set(["doc", "data", "i18n"]);
+const NETWORK_AREAS = new Set(["doc", "data"]);
+
+/** Where a file sits: { kind: "web", area, editor } | { kind: "package", name } | null. */
+function place(file) {
+  const parts = file.split(path.sep);
+  for (let i = parts.length - 1; i >= 0; i -= 1) {
+    if (parts[i] === "apps" && parts[i + 1] === "web" && parts[i + 2] === "src") {
+      const area = parts[i + 3] ?? "";
+      const editor = area === "editors" ? (parts[i + 4] ?? "") : "";
+      return { kind: "web", area, editor };
+    }
+    if (parts[i] === "packages" && parts[i + 1]) {
+      return { kind: "package", name: parts[i + 1] };
+    }
+  }
+  return null;
+}
+
+/** Where an import points, or null for a third-party module. */
+function target(file, source) {
+  if (source.startsWith(".")) {
+    return place(path.resolve(path.dirname(file), source));
+  }
+  const match = /^@datalab\/([^/]+)/.exec(source);
+  if (!match) {
+    return null;
+  }
+  return match[1] === "web"
+    ? { kind: "web", area: "", editor: "" }
+    : { kind: "package", name: match[1] };
+}
+
+function importViolation(from, to) {
+  if (
+    from.kind === "package" &&
+    from.name === "ui" &&
+    !(to.kind === "package" && to.name === "ui")
+  ) {
+    return "packages/ui imports nothing from DataLab (rule 1)";
+  }
+  if (from.kind === "web" && from.area === "editors" && to.kind === "web") {
+    const sameEditor =
+      to.area === "editors" && (to.editor === from.editor || to.editor === "shared");
+    if (!sameEditor && !EDITOR_ALLOWED_AREAS.has(to.area)) {
+      const name = to.area === "editors" ? `editors/${to.editor}` : to.area || "the application";
+      return `an editor imports only src/doc, src/data, src/i18n, editors/shared and packages, not ${name} (rule 2)`;
+    }
+  }
+  return null;
+}
+
+function mayUseNetwork(from) {
+  if (from.kind === "web") {
+    return NETWORK_AREAS.has(from.area);
+  }
+  return from.name === "api-client";
+}
+
+const moduleBoundaries = {
+  meta: {
+    type: "problem",
+    docs: { description: "Enforce the frontend module boundaries of repository.md" },
+    schema: [],
+    messages: {
+      boundary: "Module boundary: {{reason}}.",
+      network:
+        "Module boundary: '{{name}}' is used only in packages/api-client, src/doc and src/data (rule 3).",
+    },
+  },
+  create(context) {
+    const from = place(context.filename);
+    if (from === null) {
+      return {};
+    }
+    const check = (node) => {
+      if (node.source?.type !== "Literal" || typeof node.source.value !== "string") {
+        return;
+      }
+      const to = target(context.filename, node.source.value);
+      const reason = to === null ? null : importViolation(from, to);
+      if (reason !== null) {
+        context.report({ node: node.source, messageId: "boundary", data: { reason } });
+      }
+    };
+    return {
+      ImportDeclaration: check,
+      ExportNamedDeclaration: check,
+      ExportAllDeclaration: check,
+      ImportExpression: check,
+      "Program:exit"(program) {
+        if (mayUseNetwork(from)) {
+          return;
+        }
+        const scope = context.sourceCode.getScope(program);
+        for (const reference of scope.through) {
+          if (NETWORK_GLOBALS.includes(reference.identifier.name)) {
+            context.report({
+              node: reference.identifier,
+              messageId: "network",
+              data: { name: reference.identifier.name },
+            });
+          }
+        }
+      },
+    };
+  },
+};
+
+export default { rules: { "module-boundaries": moduleBoundaries } };

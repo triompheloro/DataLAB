@@ -1,0 +1,8 @@
+# Markdown is checked by the Markdown link check, not reformatted.
+*.md
+docs/
+LICENSE
+pnpm-lock.yaml
+.toolchains/
+.venv/
+target/

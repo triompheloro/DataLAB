@@ -1,0 +1,14 @@
+[project]
+name = "datalab"
+version = "0.0.0"
+description = "The datalab library used inside DataLab sandboxes"
+license = "AGPL-3.0-or-later"
+requires-python = ">=3.11"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.13.8,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""

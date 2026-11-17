@@ -1,0 +1,21 @@
+# Licences allowed for dependencies (NFR-MNT-001, ADR-0018, docs/06-quality/contributing.md).
+# One SPDX identifier per line. Changed only by a reviewed pull request; the check that reads this
+# file treats every licence not listed here, and every licence it cannot determine, as refused.
+MIT
+BSD-2-Clause
+BSD-3-Clause
+ISC
+Apache-2.0
+MPL-2.0
+LGPL-2.1-or-later
+LGPL-3.0-or-later
+GPL-3.0-or-later
+AGPL-3.0-or-later
+PostgreSQL
+Python-2.0
+Unicode
+Zlib
+CC0-1.0
+0BSD
+# Fonts only (ADR-0018, rule 1).
+OFL-1.1

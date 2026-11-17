@@ -1,0 +1,21 @@
+# Applies to every crate under crates/ that has no clippy.toml of its own: dl-expr, dl-sheet,
+# dl-doc. They build for native and wasm32 and receive clock, files and network from their host
+# (repository.md, "Rust" rule 2), so the standard library's access to them is refused here.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+doc-valid-idents = ["DataLab", ".."]
+disallowed-types = [
+  { path = "std::fs::File", reason = "no file system access in a portable crate" },
+  { path = "std::net::TcpStream", reason = "no network access in a portable crate" },
+  { path = "std::net::TcpListener", reason = "no network access in a portable crate" },
+  { path = "std::net::UdpSocket", reason = "no network access in a portable crate" },
+  { path = "std::time::Instant", reason = "the host passes the time" },
+  { path = "std::time::SystemTime", reason = "the host passes the time" },
+  { path = "std::process::Command", reason = "no process access in a portable crate" },
+]
+disallowed-methods = [
+  { path = "std::fs::read", reason = "no file system access in a portable crate" },
+  { path = "std::fs::read_to_string", reason = "no file system access in a portable crate" },
+  { path = "std::fs::write", reason = "no file system access in a portable crate" },
+  { path = "std::env::var", reason = "the host passes configuration" },
+]
