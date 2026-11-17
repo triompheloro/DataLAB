@@ -802,6 +802,8 @@ def rotate_master(arguments: argparse.Namespace, context: Context) -> int:
     if state is None:
         state = {"from": current_master(context), "to": secrets.token_hex(16), "step": "planned"}
         save_state(context, state)
+        if arguments.stop_after == "planned":
+            return 0
     while state["step"] in NEXT_STEPS:
         action, done = NEXT_STEPS[state["step"]]
         print(f"Master key: {action(context, state)}")

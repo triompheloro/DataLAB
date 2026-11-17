@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """`datalab rotate-key master` on an installed stack (WP-M1-09, acceptance criteria 4 and 5)."""
 
+import json
 import ssl
 import threading
 
@@ -71,6 +72,11 @@ def rotate(stack: Stack, *arguments: str) -> str:
     return result.stdout
 
 
+def recorded_step(stack: Stack) -> str:
+    step: str = json.loads(stack.secret("api/keys/master/rotation"))["step"]
+    return step
+
+
 def current_master(stack: Stack) -> str:
     return stack.secret("api/keys/master/current").strip()
 
@@ -119,10 +125,13 @@ def test_a_rotation_interrupted_at_every_step_resumes_and_loses_nothing(stack: S
     requests.start()
 
     # Interrupted after each step in turn; each run resumes where the previous one stopped.
+    second: list[str] = []
     for step in ("planned", "key-written", "switched"):
         rotate(stack, "--stop-after", step)
+        assert recorded_step(stack) == step  # it really stopped there
         assert secrets(stack, "read", *first) == "first-planted-value-3301"
-    second = secrets(stack, "store", "second-planted-value-3302").split()
+        if step == "key-written":
+            second = secrets(stack, "store", "second-planted-value-3302").split()
     finished = rotate(stack)
     requests.done.set()
     requests.join()
@@ -184,3 +193,21 @@ def test_confirming_without_a_finished_rotation_is_refused(stack: Stack) -> None
     result = stack.tool("rotate-key", "master", "--confirm", check=False)
     assert result.returncode == 1
     assert "no finished rotation to confirm" in result.stderr
+
+
+def test_confirming_after_the_current_key_was_rolled_back_deletes_nothing(stack: Stack) -> None:
+    stored = secrets(stack, "store", "fourth-planted-value-3304").split()
+    before = current_master(stack)
+    rotate(stack)
+    after = current_master(stack)
+    set_current(stack, before)  # rolled back by hand after the re-wrap
+    refused = stack.tool("rotate-key", "master", "--confirm", check=False)
+    assert refused.returncode == 1
+    assert f"the current master key is not {after}" in refused.stderr
+    listing = stack.compose("exec", "-T", "api", "ls", "/run/secrets/datalab/keys/master").stdout
+    assert f"{before}.key" in listing
+    assert f"{after}.key" in listing
+    assert secrets(stack, "read", *stored) == "fourth-planted-value-3304"
+    set_current(stack, after)
+    rotate(stack, "--confirm")
+    assert secrets(stack, "read", *stored) == "fourth-planted-value-3304"
