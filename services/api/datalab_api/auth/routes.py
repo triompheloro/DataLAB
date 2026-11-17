@@ -387,7 +387,7 @@ async def reauthenticate(
                 session_id=user.session.session_id,
             )
     except SignInError:
-        raise NotAuthenticatedError() from None
+        raise ServiceUnavailableError() from None  # the issuer does not answer
     response = JSONResponse(Reauthentication(location=address).model_dump())
     response.set_cookie(
         SIGN_IN_COOKIE,

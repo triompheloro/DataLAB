@@ -1035,4 +1035,4 @@ async def test_re_authentication_with_an_issuer_that_does_not_answer_is_refused(
     provider._http = httpx.AsyncClient(transport=httpx.MockTransport(down))
     provider._endpoints = None
     answer = await site.client.post("/api/v1/auth/reauthenticate", json={}, headers=site.changing())
-    assert answer.status_code == 401
+    assert answer.status_code == 503
