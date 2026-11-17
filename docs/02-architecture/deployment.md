@@ -137,10 +137,11 @@ needed to start.
 - **Traces:** OpenTelemetry; the correlation id is created at the gateway and propagated to every
   service and into job records (`NFR-OPS-005`). Export is off by default and goes only to a
   collector configured by the operator.
-- **Correlation id:** 32 lower-case hexadecimal digits (the shape of a W3C trace id). The gateway
-  replaces any `X-DL-Request-Id` a client sends with its own. A service takes a well-formed
-  `X-DL-Request-Id` from its caller, then the trace id of a well-formed `traceparent`, and creates
-  one otherwise.
+- **Correlation id:** one per request, 32 lower-case hexadecimal digits. The gateway creates it
+  and sets `X-DL-Request-Id`, replacing any value a client sent; a service calling another passes
+  its own. A service creates one when the header is absent or malformed. It is the `reference` of
+  an error, so it is never taken from a client: a client's `traceparent` is honoured by carrying
+  its trace into the traces, not by reusing its trace id, which many requests share.
 
 ## Backup and restore
 
