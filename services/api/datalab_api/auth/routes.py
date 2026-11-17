@@ -142,7 +142,7 @@ async def start(
                 context, connection, return_to=safe_return(return_to), session_id=None
             )
     except SignInError:
-        raise NotAuthenticatedError() from None
+        raise ServiceUnavailableError() from None  # the issuer does not answer
     response = RedirectResponse(address, status_code=302)
     response.set_cookie(
         SIGN_IN_COOKIE,

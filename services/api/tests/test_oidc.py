@@ -2,6 +2,7 @@
 """The OpenID Connect client's refusals of what an issuer may answer (WP-M1-07)."""
 
 import json
+from datetime import UTC, datetime
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -283,3 +284,45 @@ def test_the_bundled_issuer_is_reached_inside_the_internal_network(
 def test_invalid_authentication_settings_are_refused(name: str, value: str) -> None:
     with pytest.raises(config.ConfigurationError, match=name):
         config.load(ApiSettings, {name: value})
+
+
+async def test_an_issuer_ending_with_a_slash_is_compared_exactly() -> None:
+    slashed = ISSUER + "/"
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("openid-configuration"):
+            return httpx.Response(200, json=document(issuer=slashed))
+        return httpx.Response(200, json=keys())
+
+    found = Provider(
+        issuer=slashed,
+        discovery=f"{ISSUER}/.well-known/openid-configuration",
+        client_id="datalab",
+        client_secret=SecretValue("s"),
+        redirect_uri="https://datalab.example/cb",
+        groups_claim="groups",
+        http=httpx.AsyncClient(transport=httpx.MockTransport(answer)),
+        now=lambda: NOW,
+    )
+    assert (await found.identity(signed(iss=slashed), "n")).subject == "s"
+    # Without the slash, it is another issuer.
+    with pytest.raises(SignInError, match="token"):
+        await found.identity(signed(iss=ISSUER), "n")
+
+
+def test_the_host_name_and_issuer_settings_are_normalised_as_browsers_and_tokens_need() -> None:
+    loaded = config.load(
+        ApiSettings, {"DL_HOSTNAME": "DataLab.Corp.Example", "DL_OIDC_ISSUER": ISSUER + "/"}
+    )
+    assert loaded.hostname == "datalab.corp.example"
+    assert loaded.oidc_issuer == ISSUER + "/"
+    # An issuer set beside the bundled server is another issuer: its users are federated.
+    other = setup.authentication(
+        loaded,
+        database=None,  # type: ignore[arg-type]  # not used to build the configuration
+        clock=ManualClock(datetime(2026, 1, 1, tzinfo=UTC)),
+        client_secret=SecretValue("s"),
+        http=setup.http_client(loaded),
+    )
+    assert (other.origin, other.method) == ("https://datalab.corp.example", "federated")
+    assert other.provider.discovery == ISSUER + "/.well-known/openid-configuration"

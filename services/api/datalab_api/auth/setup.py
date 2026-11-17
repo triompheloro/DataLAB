@@ -24,10 +24,15 @@ AUTHORITY: Final = "tls/ca.pem"
 TIMEOUT_SECONDS: Final = 10.0
 
 
+def bundled_issuer(settings: ApiSettings) -> bool:
+    """Whether DataLab signs in with the bundled realm: no other issuer is configured."""
+    return settings.bundled_identity and not settings.oidc_issuer
+
+
 def http_client(settings: ApiSettings) -> httpx.AsyncClient:
     """The client of the issuer's back channel: the bundled server is trusted through the
     installation's authority; another issuer through the system's authorities."""
-    if settings.bundled_identity and not settings.oidc_issuer:
+    if bundled_issuer(settings):
         trust = ssl.create_default_context(cafile=settings.secrets_path / AUTHORITY)
     else:
         trust = ssl.create_default_context()
@@ -43,8 +48,8 @@ def authentication(
 ) -> Authentication:
     origin = f"https://{settings.hostname}"
     issuer = settings.oidc_issuer or origin + BUNDLED_REALM
-    bundled = settings.bundled_identity and not settings.oidc_issuer
-    discovery = (BUNDLED_BACK_CHANNEL if bundled else issuer) + DISCOVERY_PATH
+    bundled = bundled_issuer(settings)
+    discovery = (BUNDLED_BACK_CHANNEL if bundled else issuer.rstrip("/")) + DISCOVERY_PATH
     provider = Provider(
         issuer=issuer,
         discovery=discovery,
@@ -64,5 +69,5 @@ def authentication(
             maximum=timedelta(hours=settings.session_max_hours),
         ),
         origin=origin,
-        method="local" if settings.bundled_identity else "federated",
+        method="local" if bundled else "federated",
     )

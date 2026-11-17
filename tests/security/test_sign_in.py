@@ -712,7 +712,7 @@ async def test_an_issuer_that_does_not_answer_refuses_the_sign_in(site: Site) ->
     provider = site.client._transport.app.state.authentication.provider  # type: ignore[attr-defined]
     provider._http = httpx.AsyncClient(transport=httpx.MockTransport(down))
     provider._endpoints = None
-    assert (await site.client.get("/api/v1/auth/start")).status_code == 401
+    assert (await site.client.get("/api/v1/auth/start")).status_code == 503
 
 
 async def test_the_browsers_address_is_the_one_the_gateway_forwards(site: Site) -> None:

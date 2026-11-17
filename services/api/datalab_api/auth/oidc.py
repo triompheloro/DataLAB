@@ -110,7 +110,7 @@ class Provider:
             return self._endpoints
         document = await self._json(self.discovery)
         names = ("authorization_endpoint", "token_endpoint", "jwks_uri")
-        if str(document.get("issuer", "")).rstrip("/") != self.issuer or not all(
+        if document.get("issuer") != self.issuer or not all(
             isinstance(document.get(name), str) and document[name].startswith("https://")
             for name in names
         ):

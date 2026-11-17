@@ -15,9 +15,10 @@ IDENTIFIER = re.compile(r"[A-Za-z0-9._:-]{1,255}")
 
 
 def host_name(raw: str) -> str:
+    """Lower case: browsers send the `Origin` header in lower case (RFC 6454)."""
     if raw and not HOST_NAME.fullmatch(raw):
         raise InvalidValueError("must be a host name")
-    return raw
+    return raw.lower()
 
 
 def true_false(raw: str) -> bool:
@@ -27,9 +28,11 @@ def true_false(raw: str) -> bool:
 
 
 def issuer(raw: str) -> str:
+    """Kept exactly as written: an identity token's `iss` must be identical to it (OpenID
+    Connect Discovery 1.0, 4.3), trailing slash included."""
     if raw and not ISSUER.fullmatch(raw):
         raise InvalidValueError("must be one https:// address")
-    return raw.rstrip("/")
+    return raw
 
 
 def identifier(raw: str) -> str:
