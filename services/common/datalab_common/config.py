@@ -174,13 +174,23 @@ class SecretValue:
 
     @classmethod
     def __get_pydantic_core_schema__(cls, source: object, handler: object) -> object:
-        """In a Pydantic model, a secret is accepted as is and serialised as the marker."""
+        """In a Pydantic model, a secret is read from a string (in JSON too) and serialised as
+        the marker. A model taking one sets `hide_input_in_errors=True`, so that a validation
+        error never carries the value."""
         from pydantic_core import core_schema
 
-        return core_schema.is_instance_schema(
-            cls,
+        return core_schema.no_info_plain_validator_function(
+            cls._from_input,
             serialization=core_schema.plain_serializer_function_ser_schema(lambda _: "[redacted]"),
         )
+
+    @classmethod
+    def _from_input(cls, value: object) -> SecretValue:
+        if isinstance(value, SecretValue):
+            return value
+        if isinstance(value, str):
+            return cls(value)
+        raise ValueError("a secret is text")
 
 
 class SecretError(Exception):

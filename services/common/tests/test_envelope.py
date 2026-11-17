@@ -168,25 +168,28 @@ async def test_the_format_records_its_algorithm_key_and_version(sealer: Envelope
     assert envelope.read_header(two).key_id == header.key_id
 
 
+# Frozen when the format was made: a change of layout, associated data or algorithm would stop
+# existing ciphertexts from decrypting, so it must be a new format version, not an edit.
+KNOWN_ENVELOPE = (
+    "0101"
+    "00000000000000000000000000000001"
+    "00000003"
+    "000000000000000000000000"
+    "7dd9d6acd05843b9f56a3114f311b8ef76656617431f"
+)
+
+
 def test_a_known_value_has_a_known_envelope() -> None:
     """The format, fixed: a key, a nonce and a value give these exact bytes."""
     key = envelope.DataKey(uuid.UUID(int=1), 3, bytes(range(32)))
     blob = envelope.seal(
         SecretValue("secret"), key, Scope(WORKSPACE), "value_enc", RECORD, nonce=bytes(12)
     )
-    assert blob[:2] == bytes([1, envelope.AES_256_GCM])
-    assert blob[2:18] == uuid.UUID(int=1).bytes
-    assert blob[18:22] == (3).to_bytes(4, "big")
-    assert blob[22:34] == bytes(12)
-    expected = AESGCM(bytes(range(32))).encrypt(
-        bytes(12),
-        b"secret",
-        envelope.associated_data(blob[:34], Scope(WORKSPACE), "value_enc", RECORD),
+    assert blob.hex() == KNOWN_ENVELOPE
+    opened = envelope.open_sealed(
+        bytes.fromhex(KNOWN_ENVELOPE), key, Scope(WORKSPACE), "value_enc", RECORD
     )
-    assert blob[34:] == expected
-    assert (
-        envelope.open_sealed(blob, key, Scope(WORKSPACE), "value_enc", RECORD).reveal() == "secret"
-    )
+    assert opened.reveal() == "secret"
 
 
 async def test_rewrapping_moves_every_key_to_the_new_master_key(
@@ -361,3 +364,52 @@ def test_a_master_key_link_to_nothing_is_refused(tmp_path: Path) -> None:
     (folder / "current").write_text("a" * 32, encoding="utf-8")
     with pytest.raises(MasterKeyError, match="cannot be read"):
         MasterKeys.load(folder)
+
+
+def test_a_secret_is_read_from_json_and_validation_errors_can_hide_it() -> None:
+    from pydantic import BaseModel, ConfigDict, ValidationError
+
+    class Request(BaseModel):
+        model_config = ConfigDict(hide_input_in_errors=True)
+        password: SecretValue
+
+    assert Request.model_validate_json(f'{{"password": "{PLANTED}"}}').password.reveal() == PLANTED
+    assert (
+        PLANTED not in Request.model_validate_json(f'{{"password": "{PLANTED}"}}').model_dump_json()
+    )
+    with pytest.raises(ValidationError) as raised:
+        Request.model_validate_json('{"password": 88123}')
+    assert "88123" not in str(raised.value)
+    assert "a secret is text" in str(raised.value)
+
+
+async def test_the_store_keeps_one_first_key_when_two_are_stored_at_once(
+    masters: MasterKeys,
+) -> None:
+    class RacingKeys(MemoryKeys):
+        """Another transaction stores the scope's first key just before this one."""
+
+        async def add(self, wrapped: envelope.WrappedKey) -> None:
+            if not self.rows:
+                first = envelope.wrap(
+                    envelope.DataKey(uuid.UUID(int=7), 1, os.urandom(32)),
+                    wrapped.scope,
+                    masters.current,
+                )
+                self.rows[(first.key_id, first.version)] = first
+                return
+            await super().add(wrapped)
+
+    store = RacingKeys()
+    sealer = Envelope(masters, store)
+    blob = await sealer.encrypt(Scope(WORKSPACE), "value_enc", RECORD, SecretValue(PLANTED))
+    assert envelope.read_header(blob).key_id == uuid.UUID(int=7)
+    assert (await sealer.decrypt(Scope(WORKSPACE), "value_enc", RECORD, blob)).reveal() == PLANTED
+
+
+def test_files_not_named_as_master_keys_are_ignored(tmp_path: Path) -> None:
+    folder = tmp_path / "master"
+    write_master(folder, "a" * 32, os.urandom(32))
+    (folder / "notes.key").write_bytes(b"")
+    (folder / ".pending.key.tmp").write_bytes(b"")
+    assert set(MasterKeys.load(folder).by_id) == {"a" * 32}

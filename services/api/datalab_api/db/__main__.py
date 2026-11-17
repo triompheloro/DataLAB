@@ -4,9 +4,10 @@
 - `python -m datalab_api.db migrate` applies pending migrations; `check` exits 1 if any. Both
   connect as the migration role (`DL_DATABASE_MIGRATION_USER`, secret
   `database_migration_password`), the owner of the schema.
-- `python -m datalab_api.db rewrap` re-wraps every data key under the current master key, in one
-  transaction (`datalab rotate-key master`). It connects as the services' role and reads the
-  master keys of the secrets volume.
+- `python -m datalab_api.db rewrap --expect <id>` re-wraps every data key under the current master
+  key, in one transaction (`datalab rotate-key master`). It refuses (exit 3) when the current key
+  is not `<id>`, and fails (exit 4) when a data key is left under another key. It connects as
+  the services' role and reads the master keys of the secrets volume.
 """
 
 import asyncio
@@ -23,13 +24,15 @@ from datalab_common.database import (
 
 from datalab_api.db import encryption, migrate
 
-USAGE: Final = "usage: python -m datalab_api.db migrate|check|rewrap"
+USAGE: Final = "usage: python -m datalab_api.db migrate|check|rewrap --expect <master key id>"
 ACTIONS: Final = ("migrate", "check", "rewrap")
 
 log = logs.get_logger(__name__)
 
 
-async def _run(action: str, database: Database, masters: envelope.MasterKeys | None) -> int:
+async def _run(
+    action: str, database: Database, masters: envelope.MasterKeys | None, expected: str = ""
+) -> int:
     try:
         if action == "migrate":
             await migrate.upgrade(database.engine)
@@ -37,8 +40,15 @@ async def _run(action: str, database: Database, masters: envelope.MasterKeys | N
         if action == "check":
             return 1 if await migrate.pending(database.engine) else 0
         loaded = cast("envelope.MasterKeys", masters)  # main() loads them for this action
+        if loaded.current.id != expected:
+            print(f"the current master key is not {expected}", file=sys.stderr)
+            return 3
         async with database.transaction() as connection:
             changed = await encryption.rewrap_all(connection, loaded)
+            left = await encryption.count_not_under(connection, loaded.current.id)
+        if left:
+            print(f"{left} data keys are still under another master key", file=sys.stderr)
+            return 4
         log.info(
             "keys.rewrapped",
             "Data keys re-wrapped",
@@ -51,10 +61,12 @@ async def _run(action: str, database: Database, masters: envelope.MasterKeys | N
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 2 or argv[1] not in ACTIONS:
+    rewrap = len(argv) == 4 and argv[1] == "rewrap" and argv[2] == "--expect"
+    if not (rewrap or (len(argv) == 2 and argv[1] in {"migrate", "check"})):
         print(USAGE, file=sys.stderr)
         return 2
     action = argv[1]
+    expected = argv[3] if rewrap else ""
     masters = None
     try:
         service = config.load(config.ServiceSettings)
@@ -71,7 +83,7 @@ def main(argv: list[str]) -> int:
     logs.configure("api", service.log_level)
     context = tls.client_context(service.secrets_path) if service.internal_tls else None
     database = Database.connect(settings, password, migration=owner, tls=context)
-    return asyncio.run(_run(action, database, masters))
+    return asyncio.run(_run(action, database, masters, expected))
 
 
 if __name__ == "__main__":

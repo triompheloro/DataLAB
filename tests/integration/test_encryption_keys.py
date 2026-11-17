@@ -184,3 +184,39 @@ async def test_the_platform_has_its_own_key(migrated: ScratchDatabase, tmp_path:
     assert value.reveal() == PLANTED
     assert len(keys) == 1
     assert again != sealed
+
+
+async def test_two_transactions_storing_a_scope_first_secret_share_one_key(
+    migrated: ScratchDatabase, tmp_path: Path
+) -> None:
+    import asyncio
+
+    masters = MasterKeys.load(master_folder(tmp_path, "a" * 32, current="a" * 32))
+    workspace = uuid.uuid7()
+    async with migrated.runtime().transaction() as connection:
+        await connection.execute(insert(tables.workspace).values(id=workspace, name="Sales"))
+
+    async def store(value: str) -> bytes:
+        async with migrated.runtime().transaction() as connection:
+            sealer = Envelope(masters, encryption.DatabaseKeys(connection))
+            sealed = await sealer.encrypt(
+                Scope(workspace), "value_enc", uuid.uuid7(), SecretValue(value)
+            )
+            await asyncio.sleep(0.05)
+            return sealed
+
+    first, second = await asyncio.gather(store("one"), store("two"))
+    async with migrated.runtime().transaction() as connection:
+        keys = (await connection.execute(select(tables.encryption_key))).all()
+    assert len(keys) == 1
+    assert envelope.read_header(first).key_id == envelope.read_header(second).key_id
+
+
+async def test_keys_left_under_another_master_key_are_counted(
+    migrated: ScratchDatabase, tmp_path: Path
+) -> None:
+    masters = MasterKeys.load(master_folder(tmp_path, "a" * 32, current="a" * 32))
+    await store_secret(migrated, masters)
+    async with migrated.runtime().transaction() as connection:
+        assert await encryption.count_not_under(connection, "a" * 32) == 0
+        assert await encryption.count_not_under(connection, "b" * 32) == 1

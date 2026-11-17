@@ -143,11 +143,16 @@ def test_rewrap_runs_as_the_services_role_with_the_master_keys(
 
     assert cli.main(["db", "migrate"]) == 0
     # The services' role needs its own password and the master keys, which migrate does not.
-    assert cli.main(["db", "rewrap"]) == 2
+    expect = ["db", "rewrap", "--expect", "a" * 32]
+    assert cli.main(["db", "rewrap"]) == 2  # the expected key must be named
+    assert cli.main(expect) == 2
     assert "database_password" in capsys.readouterr().err
     (tmp_path / "database_password").write_text("unused-with-trust", encoding="utf-8")
-    assert cli.main(["db", "rewrap"]) == 2
+    assert cli.main(expect) == 2
     assert "no master key" in capsys.readouterr().err
     write_master_key(tmp_path)
     monkeypatch.setenv("DL_DATABASE_USER", "datalab_test_runtime")
-    assert cli.main(["db", "rewrap"]) == 0
+    assert cli.main(expect) == 0
+    # A rotation that expects another current key stops instead of re-wrapping.
+    assert cli.main(["db", "rewrap", "--expect", "b" * 32]) == 3
+    assert "the current master key is not" in capsys.readouterr().err

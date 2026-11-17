@@ -11,7 +11,8 @@ from collections.abc import Sequence
 from typing import Any, Final
 
 from datalab_common.envelope import MasterKeys, Scope, WrappedKey, rewrap
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from datalab_api.db.tables import encryption_key
@@ -59,8 +60,12 @@ class DatabaseKeys:
         return _row(row) if row is not None else None
 
     async def add(self, wrapped: WrappedKey) -> None:
+        """Store a new data key, unless another transaction stored this scope's version first:
+        the envelope then reads the one that was stored."""
         await self.connection.execute(
-            encryption_key.insert().values(
+            insert(encryption_key)
+            .on_conflict_do_nothing(constraint="uq_encryption_key_workspace_id_version")
+            .values(
                 key_id=wrapped.key_id,
                 version=wrapped.version,
                 workspace_id=wrapped.scope.workspace_id,
@@ -90,3 +95,9 @@ async def rewrap_all(connection: AsyncConnection, masters: MasterKeys) -> int:
         )
         changed += 1
     return changed
+
+
+async def count_not_under(connection: AsyncConnection, master_key_id: str) -> int:
+    """How many data keys are wrapped by another master key than `master_key_id`."""
+    query = select(func.count()).where(encryption_key.c.master_key_id != master_key_id)
+    return int((await connection.execute(query)).scalar_one())

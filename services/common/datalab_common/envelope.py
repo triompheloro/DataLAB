@@ -2,7 +2,8 @@
 """The secrets envelope (NFR-SEC-002; secrets-and-crypto.md, "Algorithms", "Key hierarchy").
 
 - The master key: 256 bits in a file of the secrets volume, `keys/master/<id>.key`, the current
-  one named in `keys/master/current`. Earlier keys stay beside it during a rotation.
+  one named in `keys/master/current`. Earlier keys stay beside it during a rotation. Services
+  load them each time they need them (`MasterKeys.load`), so a rotation needs no restart.
 - Data keys: one per scope (the platform, or a workspace), random, stored in the database only
   wrapped by the master key with AES-256-GCM.
 - Values: AES-256-GCM under the scope's data key, with a random 96-bit nonce and associated data
@@ -22,6 +23,7 @@ Only the `cryptography` library's primitives are used; nothing here is a primiti
 """
 
 import os
+import re
 import stat
 import uuid
 from dataclasses import dataclass, field
@@ -39,6 +41,7 @@ KEY_BYTES: Final = 32
 NONCE_BYTES: Final = 12
 HEADER_BYTES: Final = 1 + 1 + 16 + 4 + NONCE_BYTES
 CURRENT_FILE: Final = "current"
+MASTER_KEY_ID = re.compile(r"[0-9a-f]{32}")
 # Where the master keys are, under a service's secrets path.
 MASTER_FOLDER: Final = "keys/master"
 VALUE_LABEL: Final = b"datalab secret value\x00"
@@ -124,7 +127,9 @@ class MasterKeys:
             raise MasterKeyError(f"no master key in {folder}") from None
         by_id = {}
         for path in sorted(folder.glob("*.key")):
-            by_id[path.stem] = MasterKey(path.stem, _read_key(path))
+            # Only keys named as install and rotation name them; anything else is not a key.
+            if MASTER_KEY_ID.fullmatch(path.stem):
+                by_id[path.stem] = MasterKey(path.stem, _read_key(path))
         if current_id not in by_id:
             raise MasterKeyError(f"no master key {current_id!r} in {folder}")
         return cls(by_id[current_id], by_id)
@@ -251,7 +256,9 @@ class KeyStore(Protocol):
 
     async def current(self, scope: Scope) -> WrappedKey | None: ...
     async def find(self, key_id: uuid.UUID, version: int) -> WrappedKey | None: ...
-    async def add(self, wrapped: WrappedKey) -> None: ...
+    async def add(self, wrapped: WrappedKey) -> None:
+        """Store a new data key; keep the existing one if the scope's version is taken."""
+        ...
 
 
 class Envelope:
@@ -266,7 +273,11 @@ class Envelope:
         if wrapped is None:
             key = DataKey(uuid.uuid7(), 1, os.urandom(KEY_BYTES))
             await self.keys.add(wrap(key, scope, self.masters.current))
-            return key
+            # Another transaction may have stored the scope's first key at the same time; the
+            # store keeps one, and that is the one to use.
+            wrapped = await self.keys.current(scope)
+            if wrapped is None:
+                raise DecryptionError
         return unwrap(wrapped, self.masters)
 
     async def encrypt(
