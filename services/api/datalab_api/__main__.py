@@ -5,6 +5,7 @@ import asyncio
 import sys
 
 from datalab_common import config, envelope, logs, server, tls
+from datalab_common.clock import SystemClock
 from datalab_common.database import (
     CREDENTIAL_FILE,
     MIGRATION_CREDENTIAL_FILE,
@@ -15,6 +16,7 @@ from datalab_common.database import (
 from datalab_api.app import SERVICE, build
 from datalab_api.audit import service as audit
 from datalab_api.audit.schemas import AuditError
+from datalab_api.auth import service as auth_setup
 from datalab_api.db import migrate
 from datalab_api.settings import ApiSettings
 
@@ -47,12 +49,20 @@ async def _run(
     database: Database,
     migrator: Database | None,
     audit_key: audit.CheckpointKey,
+    client_secret: config.SecretValue | None,
 ) -> int:
+    http = auth_setup.http_client(settings) if client_secret is not None else None
     try:
         if migrator is not None and not await _migrate(migrator):
             return 1
+        clock = SystemClock()
+        authentication = (
+            auth_setup.authentication(settings, database, clock, client_secret, http)
+            if client_secret is not None and http is not None
+            else None
+        )
         try:
-            app = build(settings, database)
+            app = build(settings, database, clock=clock, authentication=authentication)
         except OSError as error:
             log.error("service.start_failed", "The storage volume cannot be prepared", error=error)
             return 1
@@ -64,6 +74,8 @@ async def _run(
             await audit.stop(checkpoints)
         return 0
     finally:
+        if http is not None:
+            await http.aclose()
         await database.close()
 
 
@@ -89,6 +101,12 @@ def main() -> int:
         # (secrets-and-crypto.md, "Key hierarchy"; T-STO-06).
         envelope.MasterKeys.load(settings.secrets_path / envelope.MASTER_FOLDER)
         audit_key = audit.CheckpointKey.load(settings.secrets_path / AUDIT_KEY)
+        # Without a public host name nothing can sign in, and the client secret is not needed.
+        client_secret = (
+            config.read_secret(settings.secrets_path, auth_setup.CLIENT_CREDENTIAL_FILE)
+            if settings.hostname
+            else None
+        )
     except (config.SecretError, envelope.MasterKeyError, AuditError) as error:
         return _refuse([str(error)])
     logs.configure(SERVICE, settings.log_level)
@@ -99,7 +117,7 @@ def main() -> int:
         if len(passwords) == 2
         else None
     )
-    return asyncio.run(_run(settings, database, migrator, audit_key))
+    return asyncio.run(_run(settings, database, migrator, audit_key, client_secret))
 
 
 if __name__ == "__main__":

@@ -9,13 +9,20 @@ from datalab_common.storage import LocalStorage
 from datalab_common.web import create_app
 from fastapi import FastAPI
 
+from datalab_api.auth import service as auth
 from datalab_api.db import migrate
 from datalab_api.settings import ApiSettings
 
 SERVICE = "api"
 
 
-def build(settings: ApiSettings, database: Database, *, clock: Clock | None = None) -> FastAPI:
+def build(
+    settings: ApiSettings,
+    database: Database,
+    *,
+    clock: Clock | None = None,
+    authentication: auth.Authentication | None = None,
+) -> FastAPI:
     storage = LocalStorage(settings.storage_path)
 
     async def storage_ready() -> bool:
@@ -30,4 +37,6 @@ def build(settings: ApiSettings, database: Database, *, clock: Clock | None = No
     )
     app.state.storage = storage
     app.state.database = database
+    app.state.authentication = authentication
+    app.include_router(auth.router)
     return app

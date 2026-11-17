@@ -1,10 +1,53 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Settings of the API service (deployment.md, "Configuration")."""
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from datalab_common.config import ServiceSettings, absolute_path, env
+from datalab_common.config import InvalidValueError, ServiceSettings, absolute_path, env
+
+HOST_NAME = re.compile(
+    r"([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+)
+ISSUER = re.compile(r"https://[A-Za-z0-9.-]+(:\d{1,5})?(/[A-Za-z0-9._~/%-]*)?")
+IDENTIFIER = re.compile(r"[A-Za-z0-9._:-]{1,255}")
+
+
+def host_name(raw: str) -> str:
+    if raw and not HOST_NAME.fullmatch(raw):
+        raise InvalidValueError("must be a host name")
+    return raw
+
+
+def true_false(raw: str) -> bool:
+    if raw.lower() not in {"true", "false"}:
+        raise InvalidValueError("must be true or false")
+    return raw.lower() == "true"
+
+
+def issuer(raw: str) -> str:
+    if raw and not ISSUER.fullmatch(raw):
+        raise InvalidValueError("must be one https:// address")
+    return raw.rstrip("/")
+
+
+def identifier(raw: str) -> str:
+    if not IDENTIFIER.fullmatch(raw):
+        raise InvalidValueError("must be letters, digits and . _ : -")
+    return raw
+
+
+def minutes(raw: str) -> int:
+    if not (raw.isascii() and raw.isdigit()) or not 1 <= int(raw) <= 7 * 24 * 60:
+        raise InvalidValueError("must be a number of minutes from 1 to 10080")
+    return int(raw)
+
+
+def hours(raw: str) -> int:
+    if not (raw.isascii() and raw.isdigit()) or not 1 <= int(raw) <= 90 * 24:
+        raise InvalidValueError("must be a number of hours from 1 to 2160")
+    return int(raw)
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,5 +66,63 @@ class ApiSettings(ServiceSettings):
             parse=absolute_path,
             default="/var/lib/datalab/audit",
             doc="Folder of the audit anchor: the latest checkpoint, kept outside the database",
+        )
+    )
+    hostname: str = field(
+        metadata=env(
+            "DL_HOSTNAME",
+            parse=host_name,
+            default="",
+            doc="Public host name of the server; written by `datalab install`",
+        )
+    )
+    bundled_identity: bool = field(
+        metadata=env(
+            "DL_AUTH_BUNDLED_IDP",
+            parse=true_false,
+            default="true",
+            doc="true: run the bundled identity server (Keycloak) with the datalab realm; false: "
+            "use only the provider of DL_OIDC_ISSUER",
+        )
+    )
+    oidc_issuer: str = field(
+        metadata=env(
+            "DL_OIDC_ISSUER",
+            parse=issuer,
+            default="",
+            doc="OpenID Connect issuer DataLab signs in with; empty means the bundled realm, "
+            "https://<DL_HOSTNAME>/auth/realms/datalab",
+        )
+    )
+    oidc_client_id: str = field(
+        metadata=env(
+            "DL_OIDC_CLIENT_ID",
+            parse=identifier,
+            default="datalab",
+            doc="Client identifier of the API service at the issuer",
+        )
+    )
+    oidc_groups_claim: str = field(
+        metadata=env(
+            "DL_OIDC_GROUPS_CLAIM",
+            parse=identifier,
+            default="groups",
+            doc="Claim of the identity token that lists the user's groups",
+        )
+    )
+    session_idle_minutes: int = field(
+        metadata=env(
+            "DL_SESSION_IDLE_MINUTES",
+            parse=minutes,
+            default="480",
+            doc="Minutes without a request after which a session ends",
+        )
+    )
+    session_max_hours: int = field(
+        metadata=env(
+            "DL_SESSION_MAX_HOURS",
+            parse=hours,
+            default="168",
+            doc="Hours after sign-in after which a session ends, however active",
         )
     )

@@ -1,0 +1,11 @@
+{
+  "sign_in_request": {
+    "state_hash": "bytea",
+    "nonce": "text",
+    "code_verifier": "text",
+    "return_to": "text",
+    "reauthenticated_session_id": "uuid null",
+    "created_at": "timestamptz",
+    "expires_at": "timestamptz"
+  }
+}
