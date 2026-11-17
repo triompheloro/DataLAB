@@ -99,7 +99,7 @@ the age of each key. Every rotation is audited.
 | Link | Configuration |
 |---|---|
 | Browser → gateway | TLS 1.2+; certificate from the organisation's authority (`DL_TLS_MODE=provided`), from an internal ACME server (`auto`), or issued by the installation's private authority (`self-signed`, whose root the operator distributes to clients). HSTS; port 80 only redirects |
-| Service → service, service → PostgreSQL and Valkey | TLS 1.3 with certificates from the private authority created at install; services present client certificates and accept only the expected peer names (`NFR-SEC-001`) |
+| Service → service, service → PostgreSQL and Valkey | TLS 1.3 with certificates from the private authority created at install; services present client certificates and accept only the expected peers (`NFR-SEC-001`): PostgreSQL accepts a role only from the certificate whose common name is that role; an HTTP service accepts only certificates of its callers' authority (the API: the gateway and its own health probe); Valkey, which cannot check names, accepts only clients holding its password, given only to the services that use it |
 | Sandbox → data access listener | TLS with the private authority's root in the sandbox image; the sandbox token authenticates the caller |
 | Query service → source databases | TLS required by default per connection; turning verification off needs an explicit option, shows a warning on the connection and is audited |
 | Server → mail, webhooks, package repository | TLS required; certificate verification cannot be disabled |

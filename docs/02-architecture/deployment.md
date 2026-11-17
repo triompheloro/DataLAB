@@ -75,7 +75,14 @@ unprivileged ports inside its container, published as 443 and 80.
 
 The secrets volume holds one folder per service (`api`, `migrate`, `postgres`, `valkey`,
 `gateway`), and each service mounts only its own, read-only. Each folder has `tls/` with the
-installation authority's root and the service's certificate, valid as server and client.
+installation authority's root and the service's certificate, valid as server and client. The
+gateway's certificate, and the API's health probe's, come from a second authority, of the API's
+callers: the only certificates the API accepts. Both authorities' keys stay in the volume's
+`authority/` folder, which no service mounts, so certificates can be renewed or issued to a
+service added later.
+
+The gateway's ports are published on IPv4 only: Docker relays IPv6 clients through a proxy that
+hides their address, which would defeat the allowed client ranges.
 
 ## Installation
 
