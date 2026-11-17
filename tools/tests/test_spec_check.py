@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from pathlib import Path
+from unittest import mock
 
 import pytest
 import spec_check
@@ -43,3 +44,13 @@ def test_decision_records_need_continuous_numbers_a_status_and_an_index_entry() 
 @pytest.mark.req("NFR-MNT-008")
 def test_the_specification_of_this_repository_passes() -> None:
     assert spec_check.main(["spec_check.py", str(Path(__file__).resolve().parents[2])]) == 0
+
+
+@pytest.mark.req("NFR-MNT-004")
+def test_a_crash_of_the_mermaid_script_fails_the_check(tmp_path: Path) -> None:
+    broken = tmp_path / "mermaid_check.mjs"
+    broken.write_text('import "a-module-that-does-not-exist";\n', encoding="utf-8")
+    with mock.patch.object(spec_check, "__file__", str(broken.with_name("spec_check.py"))):
+        problems = spec_check.mermaid_problems(FIXTURE)
+    assert len(problems) == 1
+    assert problems[0].startswith("Mermaid check could not run")

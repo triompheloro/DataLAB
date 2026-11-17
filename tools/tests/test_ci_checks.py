@@ -76,8 +76,13 @@ def test_a_documentation_only_change_runs_no_code_job() -> None:
     assert changes.classify(["docs/a.md", "README.md"]) == {
         "docs": True,
         "code": False,
+        "requirements": False,
         "query": False,
     }
+    # Markdown outside docs/ and the root is an input of code jobs (fixtures, templates).
+    assert changes.classify(["tools/tests/fixtures/spec/docs/page.md"])["code"] is True
+    # Requirements and the backlog feed the requirement coverage report.
+    assert changes.classify(["docs/07-roadmap/backlog.md"])["requirements"] is True
     assert changes.classify(["docs/a.md", "services/query/x.py"])["code"] is True
     assert changes.classify(["services/query/x.py"])["query"] is True
 
@@ -96,3 +101,16 @@ def test_every_required_check_is_a_job_of_the_pull_request_workflow() -> None:
     root = Path(__file__).resolve().parents[2]
     assert check_workflows.required_check_problems(root) == []
     assert check_workflows.main(["check_workflows.py", str(root)]) == 0
+
+
+@pytest.mark.req("NFR-MNT-004")
+def test_a_skipped_test_needs_an_issue_reference_in_three_languages() -> None:
+    import skipped_tests
+
+    fixture = Path(__file__).parent / "fixtures" / "skipped"
+    assert skipped_tests.problems(fixture) == [
+        "crates/dl-demo/src/lib.rs:3: skipped test without an issue reference (#123)",
+        "packages/demo/tests/skips.test.ts:2: skipped test without an issue reference (#123)",
+        "services/demo/tests/test_skips.py:5: skipped test without an issue reference (#123)",
+    ]
+    assert skipped_tests.problems(Path(__file__).resolve().parents[2]) == []

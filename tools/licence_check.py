@@ -128,9 +128,11 @@ def python_licence(name: str, version: str) -> str:
     expression = fields.get("License-Expression")
     if expression:
         return str(expression)
-    classifiers = [CLASSIFIERS[c] for c in fields.get_all("Classifier") or [] if c in CLASSIFIERS]
-    if len(classifiers) == 1:
-        return classifiers[0]
+    licences = [c for c in fields.get_all("Classifier") or [] if c.startswith("License ::")]
+    if licences:
+        # Every licence classifier must be understood; one unknown makes the licence unknown.
+        mapped = {CLASSIFIERS.get(c, UNKNOWN) for c in licences}
+        return mapped.pop() if len(mapped) == 1 else UNKNOWN
     return str(fields.get("License") or UNKNOWN)
 
 

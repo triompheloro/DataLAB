@@ -1,23 +1,34 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Which kinds of input a change touches, for the path filters of the pipeline (ci-cd.md).
 
-Usage: changes.py BASE HEAD. Prints `docs=…`, `code=…` and `query=…` lines (true or false) for
-$GITHUB_OUTPUT. A change is documentation-only when every file is Markdown or under docs/;
-anything else counts as code, so an unknown kind of file runs every job.
+Usage: changes.py BASE HEAD. Prints `docs=…`, `code=…`, `requirements=…` and `query=…` lines
+(true or false) for $GITHUB_OUTPUT. Documentation is docs/ and the Markdown files at the root;
+anything else counts as code, so an unknown kind of file runs every job. `requirements` marks the
+documents the requirement coverage report reads.
 """
 
 import subprocess
 import sys
 
 QUERY_PATHS = ("services/query/", "crates/dl-expr/", "benchmarks/")
+REQUIREMENT_PATHS = (
+    "docs/01-requirements/",
+    "docs/04-security/threat-model.md",
+    "docs/07-roadmap/backlog.md",
+)
+
+
+def is_documentation(path: str) -> bool:
+    return path.startswith("docs/") or ("/" not in path and path.endswith(".md"))
 
 
 def classify(files: list[str]) -> dict[str, bool]:
-    docs = [f for f in files if f.startswith("docs/") or f.endswith(".md")]
-    code = [f for f in files if f not in docs]
+    docs = [f for f in files if is_documentation(f)]
+    code = [f for f in files if not is_documentation(f)]
     return {
         "docs": bool(docs),
         "code": bool(code),
+        "requirements": any(f.startswith(REQUIREMENT_PATHS) for f in docs),
         "query": any(f.startswith(QUERY_PATHS) for f in code),
     }
 

@@ -83,6 +83,7 @@ def file_counts(directory: Path) -> dict[str, tuple[tuple[int, int], tuple[int, 
                 )
     rust = directory / "rust.json"
     if rust.is_file():
+        # Branch counts are real only with `llvm-cov --branch` on the nightly of `just coverage`.
         for entry in json.loads(rust.read_text(encoding="utf-8"))["data"][0]["files"]:
             s = entry["summary"]
             found[relative(entry["filename"])] = (

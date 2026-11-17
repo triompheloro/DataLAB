@@ -10,6 +10,9 @@ export PATH := justfile_directory() / ".toolchains/bin" + ":" + justfile_directo
 portable_crates := "-p dl-expr -p dl-sheet -p dl-doc"
 results := "target/test-results"
 coverage_dir := "target/coverage"
+# Branch coverage of Rust is only measured by a nightly compiler; this pinned one is used for the
+# coverage measurement alone (test-strategy.md, "Coverage"). Builds and tests use the stable pin.
+coverage_toolchain := `cat tools/setup/rust-coverage-toolchain`
 
 # List the commands
 default:
@@ -18,6 +21,7 @@ default:
 # Install the pinned toolchains and the dependencies from the lock files
 setup:
     rustup toolchain install
+    rustup toolchain install {{ coverage_toolchain }} --profile minimal --component llvm-tools
     uv python install
     uv sync --all-packages --locked
     tools/setup/install-node.sh
@@ -74,6 +78,7 @@ spec:
 
 # Unit, property, component and contract tests; results go to target/test-results
 test:
+    uv run --locked python tools/lint/skipped_tests.py
     mkdir -p {{ results }}
     uv run --locked pytest --junitxml={{ results }}/python.xml
     pnpm exec vitest run --reporter=default --reporter=junit --outputFile.junit={{ results }}/typescript.xml
@@ -81,7 +86,8 @@ test:
 
 # Integration and security suites against containers
 test-integration:
-    uv run --locked python tools/ci/run_suite.py tests/integration tests/security
+    mkdir -p {{ results }}
+    uv run --locked python tools/ci/run_suite.py {{ results }}/python-integration.xml tests/integration tests/security
 
 # End-to-end tests, all or one user story (US-001 …)
 test-e2e story="":
@@ -92,12 +98,13 @@ coverage baseline="":
     mkdir -p {{ coverage_dir }}
     uv run --locked pytest --quiet --cov --cov-report=json:{{ coverage_dir }}/python.json services packages/client-python
     pnpm exec vitest run --coverage
-    cargo llvm-cov --workspace --locked --json --summary-only --output-path {{ coverage_dir }}/rust.json
+    cargo +{{ coverage_toolchain }} llvm-cov --workspace --locked --branch --json --summary-only --output-path {{ coverage_dir }}/rust.json
     uv run --locked python tools/coverage_check.py {{ coverage_dir }} {{ baseline }}
 
-# Requirement coverage report from the last `just test` (requirements-coverage.md)
-coverage-requirements:
-    uv run --locked python tools/reqcov.py
+# Requirement coverage report from the last test runs (requirements-coverage.md); WP also requires
+# the requirements of that work package
+coverage-requirements wp="":
+    uv run --locked python tools/reqcov.py {{ if wp == "" { "" } else { "--work-package " + wp } }}
 
 # Regenerate derived files (OpenAPI, TypeScript client, schema-derived files)
 generate:

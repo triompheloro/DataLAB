@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="UTF-8" ?><testsuites><testsuite name="e2e"><testcase classname="tests/e2e/US-001-a-story.spec.ts" name="the analyst publishes the dashboard"/></testsuite></testsuites>

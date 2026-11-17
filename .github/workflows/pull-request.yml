@@ -1,6 +1,6 @@
 # Pull request pipeline of docs/06-quality/ci-cd.md: three stages, each job calling `just`.
 # Job names are the required checks of .github/rulesets/main.json. A job whose inputs did not
-# change runs no step and reports success.
+# change runs no step and reports success; when the classification is missing, every job runs.
 name: Pull request
 
 on:
@@ -10,6 +10,11 @@ on:
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    # bash -eo pipefail: a failing command in a pipe fails its step.
+    shell: bash
 
 concurrency:
   group: pr-${{ github.event.pull_request.number || github.ref }}
@@ -23,6 +28,7 @@ jobs:
     outputs:
       code: ${{ steps.classify.outputs.code }}
       docs: ${{ steps.classify.outputs.docs }}
+      requirements: ${{ steps.classify.outputs.requirements }}
       query: ${{ steps.classify.outputs.query }}
       base: ${{ steps.classify.outputs.base }}
       head: ${{ steps.classify.outputs.head }}
@@ -36,6 +42,7 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: |
           python3 tools/ci/changes.py "$BASE" "$HEAD" | tee -a "$GITHUB_OUTPUT"
+          grep -q '^code=' "$GITHUB_OUTPUT"
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
           echo "head=$HEAD" >> "$GITHUB_OUTPUT"
 
@@ -48,14 +55,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
       - uses: ./.github/actions/setup
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
         with:
           parts: all
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code != 'false'
         run: just fmt-check lint-python lint-typescript lint-rust lint-repository lint-selftest
-      - if: needs.changes.outputs.code != 'true'
+      - if: needs.changes.outputs.code == 'false'
         run: echo "Not needed for this change."
 
   module-boundaries:
@@ -65,17 +72,17 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
       - uses: ./.github/actions/setup
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
         with:
           parts: all
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code != 'false'
         run: |
           uv run --locked python tools/lint/python_boundaries.py
           uv run --locked python tools/lint/rust_boundaries.py
           pnpm exec eslint --max-warnings 0 .
-      - if: needs.changes.outputs.code != 'true'
+      - if: needs.changes.outputs.code == 'false'
         run: echo "Not needed for this change."
 
   generated-files:
@@ -85,14 +92,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
       - uses: ./.github/actions/setup
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
         with:
           parts: all
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code != 'false'
         run: just generate-check
-      - if: needs.changes.outputs.code != 'true'
+      - if: needs.changes.outputs.code == 'false'
         run: echo "Not needed for this change."
 
   api-compatibility:
@@ -111,14 +118,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
       - uses: ./.github/actions/setup
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
         with:
           parts: all
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code != 'false'
         run: just licences
-      - if: needs.changes.outputs.code != 'true'
+      - if: needs.changes.outputs.code == 'false'
         run: echo "Not needed for this change."
 
   secrets:
@@ -133,7 +140,10 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           parts: bootstrap
-      - run: just secrets "${{ needs.changes.outputs.base }}..${{ needs.changes.outputs.head }}"
+      - env:
+          BASE: ${{ needs.changes.outputs.base }}
+          HEAD: ${{ needs.changes.outputs.head }}
+        run: just secrets "$BASE..$HEAD"
 
   translations:
     name: Translations
@@ -142,14 +152,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
       - uses: ./.github/actions/setup
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
         with:
           parts: docs
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code != 'false'
         run: just lint-translations
-      - if: needs.changes.outputs.code != 'true'
+      - if: needs.changes.outputs.code == 'false'
         run: echo "Not needed for this change."
 
   specification:
@@ -193,14 +203,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
       - uses: ./.github/actions/setup
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
         with:
           parts: all
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code != 'false'
         run: just test
-      - if: needs.changes.outputs.code != 'true'
+      - if: needs.changes.outputs.code == 'false'
         run: echo "Not needed for this change."
 
   # Stage 2: integration, build and security analysis. Runs only when stage 1 passed.
@@ -225,14 +235,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
       - uses: ./.github/actions/setup
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
         with:
           parts: all
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code != 'false'
         run: just test-integration
-      - if: needs.changes.outputs.code != 'true'
+      - if: needs.changes.outputs.code == 'false'
         run: echo "Not needed for this change."
 
   build-images:
@@ -255,14 +265,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
       - uses: ./.github/actions/setup
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
         with:
           parts: all
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code != 'false'
         run: just build
-      - if: needs.changes.outputs.code != 'true'
+      - if: needs.changes.outputs.code == 'false'
         run: echo "Not needed for this change."
 
   static-analysis:
@@ -285,14 +295,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
       - uses: ./.github/actions/setup
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
         with:
           parts: all
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code != 'false'
         run: just static-analysis
-      - if: needs.changes.outputs.code != 'true'
+      - if: needs.changes.outputs.code == 'false'
         run: echo "Not needed for this change."
 
   vulnerabilities:
@@ -315,14 +325,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
       - uses: ./.github/actions/setup
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
         with:
           parts: all
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code != 'false'
         run: just audit-deps
-      - if: needs.changes.outputs.code != 'true'
+      - if: needs.changes.outputs.code == 'false'
         run: echo "Not needed for this change."
 
   # Stage 3: end-to-end, performance smoke and coverage. Runs only when stage 2 passed.
@@ -334,14 +344,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
       - uses: ./.github/actions/setup
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
         with:
           parts: all
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code != 'false'
         run: just test-e2e
-      - if: needs.changes.outputs.code != 'true'
+      - if: needs.changes.outputs.code == 'false'
         run: echo "Not needed for this change."
 
   performance-smoke:
@@ -350,9 +360,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - if: needs.changes.outputs.query == 'true'
+      - if: needs.changes.outputs.query != 'false'
         run: echo "The query path changed, but benchmarks has no suite yet."
-      - if: needs.changes.outputs.query != 'true'
+      - if: needs.changes.outputs.query == 'false'
         run: echo "Not needed, the query path did not change."
 
   coverage:
@@ -367,19 +377,19 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
       - uses: ./.github/actions/setup
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false'
         with:
           parts: all
-      - if: needs.changes.outputs.code == 'true'
+      - if: needs.changes.outputs.code != 'false'
         run: |
           baseline=""
           # No baseline before the first successful run of main.yml: only the thresholds apply.
           run=$(gh run list --workflow main.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty' 2>/dev/null || true)
           if [ -n "$run" ] && gh run download "$run" --name coverage-summary --dir target/baseline; then baseline=target/baseline/summary.json; fi
           just coverage $baseline
-      - if: needs.changes.outputs.code != 'true'
+      - if: needs.changes.outputs.code == 'false'
         run: echo "Not needed for this change."
 
   requirement-coverage:
@@ -389,16 +399,22 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false' || needs.changes.outputs.requirements != 'false'
       - uses: ./.github/actions/setup
-        if: needs.changes.outputs.code == 'true'
+        if: needs.changes.outputs.code != 'false' || needs.changes.outputs.requirements != 'false'
         with:
           parts: all
-      - if: needs.changes.outputs.code == 'true'
-        run: just test coverage-requirements
-      - if: needs.changes.outputs.code != 'true'
+      # The work package of a branch wp/<id>-… must have a passing test for each requirement.
+      - if: needs.changes.outputs.code != 'false' || needs.changes.outputs.requirements != 'false'
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          work_package=""
+          if [[ "$BRANCH" =~ ^wp/([A-Z0-9]+-[0-9]+|S[0-9]+)- ]]; then work_package="WP-${BASH_REMATCH[1]}"; fi
+          just test test-integration coverage-requirements "$work_package"
+      - if: needs.changes.outputs.code == 'false' && needs.changes.outputs.requirements == 'false'
         run: echo "Not needed for this change."
-      - if: always() && needs.changes.outputs.code == 'true'
+      - if: always() && (needs.changes.outputs.code != 'false' || needs.changes.outputs.requirements != 'false')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: requirements-coverage

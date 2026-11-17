@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Requirement coverage report (NFR-MNT-002, test-strategy.md "Citing requirements").
 
-Usage: reqcov.py [ROOT [RESULTS_DIR [OUTPUT]]]. Lists every R1 requirement with the work packages
-that list it, the tests that cite it and their last result, read from the reports `just test`
-writes into RESULTS_DIR (python.xml, typescript.xml, rust.txt). Writes OUTPUT, by default
-ROOT/requirements-coverage.md, and fails when an R1 requirement of a work package marked `done`
-has no passing test.
+Usage: reqcov.py [ROOT] [--results DIR] [--output FILE] [--work-package WP-…]. Lists every R1
+requirement with the work packages that list it, the tests that cite it and their last result, read
+from the reports the test commands write into target/test-results. Writes requirements-coverage.md
+and fails when an R1 requirement of a work package marked `done`, or of the work package given
+(the one a pull request delivers), has no passing test.
 """
 
+import argparse
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -20,10 +21,13 @@ RUST_RUNNING = re.compile(r"Running .*\(.*/([a-z0-9_]+)-[0-9a-f]+\)")
 PASSED, FAILED, SKIPPED, NOT_RUN = "passed", "failed", "skipped", "not run"
 
 
-def junit_results(path: Path, language: str) -> dict[tuple[str, str], str]:
-    results: dict[tuple[str, str], str] = {}
-    if not path.is_file():
-        return results
+def record(results: dict[str, str], key: str, outcome: str) -> None:
+    """Keep the worst outcome of a key: parametrised cases and reruns share one."""
+    if results.get(key) != FAILED:
+        results[key] = outcome
+
+
+def junit_results(path: Path, language: str, results: dict[str, str]) -> None:
     for case in ET.parse(path).getroot().iter("testcase"):  # noqa: S314 (own report)
         outcome = PASSED
         if case.find("failure") is not None or case.find("error") is not None:
@@ -32,38 +36,36 @@ def junit_results(path: Path, language: str) -> dict[tuple[str, str], str]:
             outcome = SKIPPED
         name, classname = case.get("name", ""), case.get("classname", "")
         if language == "python":
-            key = (classname.rsplit(".", 1)[-1], name.split("[", 1)[0])
+            key = f"{classname}.{name.split('[', 1)[0]}"
         else:
-            key = (classname, name.rsplit(" > ", 1)[-1])
-        # Parametrised cases share a key; one failure makes the test fail.
-        if results.get(key) != FAILED:
-            results[key] = outcome
-    return results
+            key = f"{classname}::{name.rsplit(' > ', 1)[-1]}"
+        record(results, key, outcome)
 
 
-def rust_results(path: Path) -> dict[tuple[str, str], str]:
-    results: dict[tuple[str, str], str] = {}
-    if not path.is_file():
-        return results
-    crate = ""
+def rust_results(path: Path, results: dict[str, str]) -> None:
+    binary = ""
     outcomes = {"ok": PASSED, "FAILED": FAILED, "ignored": SKIPPED}
     for line in path.read_text(encoding="utf-8").splitlines():
         if running := RUST_RUNNING.search(line):
-            crate = running.group(1)
+            binary = running.group(1)
         elif result := RUST_RESULT.match(line):
-            results[(crate, result.group(1).rsplit("::", 1)[-1])] = outcomes[result.group(2)]
+            name = result.group(1).rsplit("::", 1)[-1]
+            record(results, f"{binary}::{name}", outcomes[result.group(2)])
+
+
+def load_results(directory: Path) -> dict[str, dict[str, str]]:
+    """Read every report in the directory: python*.xml, typescript*.xml and e2e*.xml, rust*.txt."""
+    results: dict[str, dict[str, str]] = {"python": {}, "typescript": {}, "rust": {}}
+    for path in sorted(directory.glob("python*.xml")):
+        junit_results(path, "python", results["python"])
+    for path in sorted([*directory.glob("typescript*.xml"), *directory.glob("e2e*.xml")]):
+        junit_results(path, "typescript", results["typescript"])
+    for path in sorted(directory.glob("rust*.txt")):
+        rust_results(path, results["rust"])
     return results
 
 
-def load_results(directory: Path) -> dict[str, dict[tuple[str, str], str]]:
-    return {
-        "python": junit_results(directory / "python.xml", "python"),
-        "typescript": junit_results(directory / "typescript.xml", "typescript"),
-        "rust": rust_results(directory / "rust.txt"),
-    }
-
-
-def report(root: Path, results_dir: Path) -> tuple[str, list[str]]:
+def report(root: Path, results_dir: Path, work_package: str = "") -> tuple[str, list[str]]:
     known = spec_index.requirements(root)
     packages = spec_index.backlog(root, known)
     results = load_results(results_dir)
@@ -77,14 +79,13 @@ def report(root: Path, results_dir: Path) -> tuple[str, list[str]]:
     covered = 0
     for identifier in release_one:
         listing = sorted(wp for wp, (_, reqs) in packages.items() if identifier in reqs)
-        done = [wp for wp in listing if packages[wp][0] == "done"]
+        # Requirements of done packages, and of the package a pull request delivers.
+        done = [wp for wp in listing if packages[wp][0] == "done" or wp == work_package]
         tests = cited.get(identifier, [])
         passing = any(outcome == PASSED for _, outcome in tests)
         covered += passing
         if done and not passing:
-            problems.append(
-                f"{identifier}: listed by done work package {', '.join(done)}, no passing test"
-            )
+            problems.append(f"{identifier}: listed by {', '.join(done)}, no passing test")
         test_cell = "<br>".join(f"`{c.path}` {c.test}" for c, _ in tests) or "—"
         result_cell = "<br>".join(outcome for _, outcome in tests) or "—"
         rows.append(f"| {identifier} | {', '.join(listing) or '—'} | {test_cell} | {result_cell} |")
@@ -105,10 +106,20 @@ def report(root: Path, results_dir: Path) -> tuple[str, list[str]]:
 
 
 def main(argv: list[str]) -> int:
-    root = Path(argv[1]) if len(argv) > 1 else Path()
-    results_dir = Path(argv[2]) if len(argv) > 2 else root / "target/test-results"
-    output = Path(argv[3]) if len(argv) > 3 else root / "requirements-coverage.md"
-    text, problems = report(root, results_dir)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", nargs="?", default=".")
+    parser.add_argument("--results", help="directory of test reports (ROOT/target/test-results)")
+    parser.add_argument("--output", help="report file (ROOT/requirements-coverage.md)")
+    parser.add_argument("--work-package", default="", help="also require this package's tests")
+    arguments = parser.parse_args(argv[1:])
+    root = Path(arguments.root)
+    results_dir = Path(arguments.results or root / "target/test-results")
+    output = Path(arguments.output or root / "requirements-coverage.md")
+    known_packages = spec_index.backlog(root, spec_index.requirements(root))
+    if arguments.work_package and arguments.work_package not in known_packages:
+        print(f"error: {arguments.work_package} is not in the backlog")
+        return 1
+    text, problems = report(root, results_dir, arguments.work_package)
     output.write_text(text, encoding="utf-8")
     print(f"wrote {output}")
     for problem in problems:

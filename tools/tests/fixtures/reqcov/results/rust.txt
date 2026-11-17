@@ -1,2 +1,4 @@
      Running unittests src/lib.rs (target/debug/deps/dl_demo-0123456789abcdef)
-test computes_the_total_fr_demo_005 ... ok
+test tests::computes_the_total_fr_demo_005 ... FAILED
+     Running unittests src/lib.rs (target/debug/deps/dl_demo-0123456789abcdef)
+test tests::computes_the_total_fr_demo_005 ... ok

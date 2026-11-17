@@ -20,7 +20,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           parts: bootstrap
-      - run: python3 tools/audit_deps.py
+      - run: just audit-deps
 
   report:
     name: Report a failure
@@ -30,9 +30,10 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
       issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: tools/ci/report_failure.sh vulnerabilities
+        run: tools/ci/report_failure.sh vulnerabilities daily.yml

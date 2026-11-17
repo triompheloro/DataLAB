@@ -128,9 +128,12 @@ def mermaid_problems(root: Path) -> list[str]:
         check=False,
         cwd=Path(__file__).resolve().parents[1],
     )
-    if result.returncode not in {0, 1}:
-        return [f"Mermaid check could not run: {result.stderr.strip()}"]
-    return result.stdout.splitlines()
+    problems = result.stdout.splitlines()
+    # Exit 1 is "some diagram does not parse" only when the diagrams were reported; a crash of
+    # the script (missing module, bad input) also exits 1 and must not pass.
+    if result.returncode != 0 and not problems:
+        return [f"Mermaid check could not run: {result.stderr.strip() or 'no output'}"]
+    return problems
 
 
 def decision_record_problems(root: Path) -> list[str]:

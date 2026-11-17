@@ -17,6 +17,7 @@ CITED = re.compile(r"\b(?:(?:FR|NFR)-[A-Z]+-\d{3}|US-\d{3}|T-[A-Z]+-\d{2})\b")
 RUST_SUFFIX = re.compile(r"(?:^|_)((?:fr|nfr)_[a-z]+_\d{3}|us_\d{3}|t_[a-z]+_\d{2})(?=_|$)")
 TS_TEST = re.compile(r"\b(?:it|test)(?:\.\w+)?\(\s*([\"'`])(.+?)\1")
 TS_ID = re.compile(r"\[([A-Z][A-Z0-9-]+)\]")
+STORY_FILE = re.compile(r"^(US-\d{3})\b")
 BACKLOG_ROW = re.compile(
     r"^\|\s*\[?(WP-[A-Z0-9-]+)\]?[^|]*\|[^|]*\|([^|]*)\|.*\|\s*([a-z ]+?)\s*\|\s*$"
 )
@@ -26,13 +27,13 @@ SKIPPED_DIRS = {"node_modules", ".venv", "target", ".toolchains", "fixtures", ".
 
 @dataclass(frozen=True)
 class Citation:
-    """A test that cites an identifier. `key` matches the test in the runners' reports."""
+    """A test that cites an identifier. `key` names the test as the runners' reports do."""
 
     identifier: str
     language: str
     path: str
     test: str
-    key: tuple[str, str]
+    key: str
 
 
 def requirements(root: Path) -> dict[str, str]:
@@ -112,13 +113,27 @@ def test_files(root: Path) -> list[Path]:
     return files
 
 
-def python_citations(path: Path, relative: str) -> list[Citation]:
+def python_tests(tree: ast.Module) -> list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]]:
+    """Test functions with their qualified name: `test_x` or `TestThing.test_x`."""
     found = []
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            found.append((node.name, node))
+        elif isinstance(node, ast.ClassDef):
+            found += [
+                (f"{node.name}.{item.name}", item)
+                for item in node.body
+                if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef)
+            ]
+    return found
+
+
+def python_citations(path: Path, relative: str) -> list[Citation]:
+    module = relative.removesuffix(".py").replace("/", ".")
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            continue
-        for decorator in node.decorator_list:
+    found = []
+    for name, function in python_tests(tree):
+        for decorator in function.decorator_list:
             if (
                 isinstance(decorator, ast.Call)
                 and isinstance(decorator.func, ast.Attribute)
@@ -126,27 +141,33 @@ def python_citations(path: Path, relative: str) -> list[Citation]:
             ):
                 for argument in decorator.args:
                     if isinstance(argument, ast.Constant) and isinstance(argument.value, str):
-                        key = (path.stem, node.name)
-                        found.append(Citation(argument.value, "python", relative, node.name, key))
+                        key = f"{module}.{name}"
+                        found.append(Citation(argument.value, "python", relative, name, key))
     return found
 
 
 def typescript_citations(path: Path, relative: str) -> list[Citation]:
+    # An end-to-end file is its user story: every test in it cites the story (test-strategy.md).
+    story = STORY_FILE.match(path.name) if relative.startswith("tests/e2e/") else None
     found = []
     for match in TS_TEST.finditer(path.read_text(encoding="utf-8")):
         title = match.group(2)
-        for identifier in TS_ID.findall(title):
-            found.append(Citation(identifier, "typescript", relative, title, (relative, title)))
+        identifiers = TS_ID.findall(title) + ([story.group(1)] if story else [])
+        for identifier in dict.fromkeys(identifiers):
+            key = f"{relative}::{title}"
+            found.append(Citation(identifier, "typescript", relative, title, key))
     return found
 
 
 def rust_citations(path: Path, relative: str) -> list[Citation]:
-    crate = Path(relative).parts[1].replace("-", "_")
+    parts = Path(relative).parts
+    # Unit tests run in the crate's binary; crates/<crate>/tests/<name>.rs in a binary <name>.
+    binary = path.stem if len(parts) > 3 and parts[2] == "tests" else parts[1].replace("-", "_")
     found = []
     for name in re.findall(r"\bfn\s+(\w+)\s*\(", path.read_text(encoding="utf-8")):
         for suffix in RUST_SUFFIX.findall(name):
             identifier = suffix.upper().replace("_", "-")
-            found.append(Citation(identifier, "rust", relative, name, (crate, name)))
+            found.append(Citation(identifier, "rust", relative, name, f"{binary}::{name}"))
     return found
 
 
