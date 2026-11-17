@@ -14,12 +14,12 @@ operation and are not evidence.
 | `time` | Server time in UTC, microseconds |
 | `actor_id`, `actor_type` | User id, or `system` / `scheduler` / `operator`; never the email |
 | `on_behalf_of` | Set for view-as, scheduled jobs (owner) and sandbox calls (running user) |
-| `auth` | `session`, `api_token` (with token id), `sandbox_token`, `service` |
+| `auth`, `auth_token_id` | `session`, `api_token` (with the token's id), `sandbox_token`, `service` |
 | `source_addr` | Client address as seen by the gateway |
 | `event` | Name from the catalogue below |
 | `workspace_id`, `object_type`, `object_id` | Target |
 | `outcome` | `success`, `denied`, `error` |
-| `details` | Event-specific, schema per event; identifiers and counts only |
+| `details` | Event-specific: the fields each event allows are listed in the catalogue's code (`datalab_api/audit/catalogue.py`); values are identifiers, counts, durations, booleans and names from a fixed vocabulary only, and the writer refuses anything else |
 | `correlation_id` | Links to service logs and traces |
 | `prev_hash`, `hash` | Chain (below) |
 
@@ -42,7 +42,7 @@ duration, not by its SQL.
 | Code | `code.kernel_started`, `code.kernel_stopped`, `code.executed` (per cell run: notebook, cell id, duration; not the source), `code.job_started`, `code.job_ended`, `environment.built` |
 | Machine learning | `model.registered`, `model.stage_changed`, `model.deleted`, `model.downloaded`, `prediction.batch_run` |
 | Jobs | `schedule.created`, `schedule.changed`, `schedule.deleted`, `schedule.suspended`, `job.run`, `job.failed` |
-| Platform | `settings.changed` (name of the setting, not secret values), `auth_settings.changed`, `egress.allow_list_changed`, `key.rotated`, `audit.exported`, `audit.retention_applied`, `audit.verified`, `backup.completed`, `restore.completed`, `upgrade.completed`, `operator.admin_reset` |
+| Platform | `settings.changed` (name of the setting, not secret values), `auth_settings.changed`, `egress.allow_list_changed`, `key.rotated`, `audit.exported`, `audit.retention_applied`, `audit.verified`, `audit.reanchored`, `backup.completed`, `restore.completed`, `upgrade.completed`, `operator.admin_reset` |
 | Privacy | `privacy.export_requested`, `privacy.deletion_requested`, `privacy.deletion_completed` |
 
 Denied attempts are recorded for every action in the catalogue. Read access to documents
@@ -73,11 +73,45 @@ flowchart LR
 - Each entry's hash covers the previous hash and a canonical serialisation of its own fields, so
   changing, removing or inserting an entry breaks every later hash (`FR-WS-052`).
 - Every day, and at every key rotation, a **checkpoint** records the last sequence number and
-  hash, authenticated with the audit checkpoint key held on the secrets volume, outside the
-  database.
+  hash, authenticated with HMAC-SHA-256 and the audit checkpoint key held on the secrets volume,
+  outside the database. The API service records one when it starts and then every 24 hours, and
+  does not start without a usable key. The latest checkpoint is also kept in the **anchor**, a
+  file on a volume only the API service mounts (`DL_AUDIT_ANCHOR_PATH`): removing the newest
+  entries together with their checkpoints from the database is still detected against it.
+- **A checkpoint never vouches for a changed log.** Before recording one, the writer checks that
+  the entry at the anchor's sequence number still has the anchor's hash and that the chain links
+  from there to the last entry. If not, it records nothing, logs at level error, and records
+  `audit.verified` with outcome `error`; later checkpoints keep refusing until the operator acts.
+  A missing, unreadable or unauthentic anchor while the database holds checkpoints is refused the
+  same way. The anchor is written only after the checkpoint's transaction has committed, never
+  moves back, and its writers are serialised by a lock file next to it.
+- **Re-anchoring.** After investigating, the operator runs `datalab doctor --re-anchor`: it
+  verifies, records `audit.reanchored` with what the verification found (entry count, checkpoint
+  count, first broken sequence number), checkpoints the current last entry and rewrites the
+  anchor. Checkpoints then resume. The `audit.reanchored` entry, covered from then on by the
+  chain and the new anchor, is the lasting record of the break; verification still reports it
+  wherever the database keeps a checkpoint that disagrees. Re-anchoring accepts the state, it
+  does not hide that something happened.
+- **A refused checkpoint never blocks a key rotation:** `key.rotated` is recorded and the rotation
+  succeeds, with a warning, so that someone who broke the chain cannot stop the rotation that
+  answers the incident.
+- Entries written since the last checkpoint are protected by the chain alone until the next one.
+- Values are hashed in the form PostgreSQL returns them (addresses compressed and lower case,
+  without a zone, which is refused; UUIDs, no negative zero), so verification recomputes the same bytes. A writer holds the chain's
+  lock until its transaction ends: `record()` comes last before the commit, and a refused action
+  is never recorded while a transaction that recorded is open.
+- **Canonical form** hashed for each entry: its fields `seq`, `time` (UTC, microseconds),
+  `actor_id`, `actor_type`, `on_behalf_of`, `auth`, `auth_token_id`, `source_addr`, `event`,
+  `workspace_id`, `object_type`, `object_id`, `outcome`, `details`, `correlation_id`, as a JSON
+  array of `[name, value]` pairs, keys sorted, no spaces, ASCII. The first entry's previous hash is
+  32 zero bytes. Writers take a transaction-level advisory lock, so the sequence has no gap.
 - `datalab doctor --verify-audit` and the administration screen recompute the chain and verify the
   checkpoints; the result is itself audited (`audit.verified`). A scheduled verification runs
   weekly and alerts platform administrators on failure.
+- **Backup and restore:** the anchor is not backed up. `datalab restore`, and the automatic
+  restore of `datalab upgrade`, verify the restored chain against its own latest checkpoint, then
+  rewrite the anchor from that checkpoint and record `audit.verified`; a restored log that does
+  not verify stops the restore (deployment.md, "Backup and restore").
 - **Limit:** someone controlling both the database and the secrets volume can rebuild a consistent
   chain. Continuous forwarding to an external collector (below) is the control against that, and
   the health page warns when forwarding is not configured.

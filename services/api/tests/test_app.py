@@ -203,3 +203,12 @@ def test_the_api_refuses_to_start_without_a_usable_master_key(
         (folder / f"{'a' * 32}.key").chmod(0o640)
     assert main() == 2
     assert message in capsys.readouterr().err
+
+
+@pytest.mark.req("FR-WS-052")
+def test_the_api_refuses_to_start_without_its_audit_checkpoint_key(
+    environment: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (environment / "secrets" / "keys" / "audit_checkpoint.key").chmod(0o644)
+    assert main() == 2
+    assert "audit checkpoint key" in capsys.readouterr().err

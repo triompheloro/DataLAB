@@ -650,6 +650,18 @@ def report_ranges(values: dict[str, str]) -> bool:
     return bool(public or invalid)
 
 
+def audit_command(context: Context, action: str) -> tuple[int, str]:
+    """Run an audit command in the API image; its exit code and the last line it printed."""
+    result = run(
+        context.compose(
+            "run", "--rm", "--no-deps", "-T", "api", "python", "-m", "datalab_api.audit", action
+        ),
+        context=context,
+    )
+    output = (result.stdout or b"").decode().strip().splitlines()
+    return result.returncode, output[-1] if output else f"Audit log: the {action} could not run"
+
+
 def doctor(arguments: argparse.Namespace, context: Context) -> int:
     if not context.env_file.exists():
         raise OperatorError(f"no configuration at {context.env_file}; run `datalab install` first")
@@ -662,7 +674,16 @@ def doctor(arguments: argparse.Namespace, context: Context) -> int:
     warned = report_ranges(values)
     if not problems and not sandbox_runtime():
         print("Warning: the gVisor runtime (runsc) is not installed")
-    return 1 if problems or warned else 0
+    audit_broken = False
+    if arguments.re_anchor:
+        # After an investigation: records audit.reanchored and re-anchors at the last entry.
+        print(audit_command(context, "reanchor")[1])
+    if arguments.verify_audit:
+        # Recomputes the chain, checks the checkpoints, and records audit.verified.
+        code, line = audit_command(context, "verify")
+        print(line)
+        audit_broken = code != 0
+    return 1 if problems or warned or audit_broken else 0
 
 
 def status(arguments: argparse.Namespace, context: Context) -> int:
@@ -767,7 +788,13 @@ def _switch(context: Context, state: dict[str, str]) -> str:
 
 def _rewrap(context: Context, state: dict[str, str]) -> str:
     rewrap_under(context, state["to"])
+    record_rotation(context, state["to"], "rewrapped")
     return f"every data key is wrapped by {state['to']}."
+
+
+def record_rotation(context: Context, key_id: str, step: str) -> None:
+    """Every rotation is audited, with a checkpoint (secrets-and-crypto.md, "Rotation")."""
+    run_in_api(context, "python", "-m", "datalab_api.audit", "rotated", "master", key_id, step)
 
 
 def rewrap_under(context: Context, expected: str) -> None:
@@ -824,6 +851,7 @@ def confirm_master(context: Context, state: dict[str, str] | None) -> int:
     # Once more, and checked: the earlier key is deleted only when it wraps nothing.
     rewrap_under(context, state["to"])
     in_volume(context, f'rm -f "{MASTER_FOLDER}/{state["from"]}.key" "{ROTATION_STATE}"')
+    record_rotation(context, state["to"], "confirmed")
     print(f"Master key: the earlier key {state['from']} is removed.")
     return 0
 
@@ -871,9 +899,18 @@ def parser() -> argparse.ArgumentParser:
     )
     rotation.add_argument("--stop-after", choices=ROTATION_STEPS, help=argparse.SUPPRESS)
     rotation.set_defaults(handler=rotate_key)
-    commands.add_parser("doctor", help="check the configuration and the host").set_defaults(
-        handler=doctor
+    checking = commands.add_parser("doctor", help="check the configuration and the host")
+    checking.add_argument(
+        "--verify-audit",
+        action="store_true",
+        help="also verify the audit log's chain and checkpoints",
     )
+    checking.add_argument(
+        "--re-anchor",
+        action="store_true",
+        help="after investigating a refused audit checkpoint: record it and re-anchor the log",
+    )
+    checking.set_defaults(handler=doctor)
     return main
 
 

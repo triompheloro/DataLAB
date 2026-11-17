@@ -30,6 +30,7 @@ DATA_MODEL = ROOT / "docs/02-architecture/data-model.md"
 TYPES = {
     "uuid": "uuid",
     "int": "int4",
+    "bigint": "int8",
     "text": "text",
     "bool": "bool",
     "timestamptz": "timestamptz",
@@ -59,18 +60,14 @@ async def columns(database: Database) -> dict[str, dict[str, str]]:
 
 
 def data_model() -> dict[str, dict[str, str]]:
-    """The listed tables of data-model.md's identity-and-access diagram, with column types."""
-    section = (
-        DATA_MODEL.read_text(encoding="utf-8")
-        .split("## Metadata schema — identity and access")[1]
-        .split("\n## ")[0]
-    )
+    """Every entity of data-model.md's diagrams, with column types."""
+    text_of_model = DATA_MODEL.read_text(encoding="utf-8")
     entities = {}
-    for name, body in ENTITY.findall(section):
+    for name, body in ENTITY.findall(text_of_model):
         entities[name.lower()] = {
             match[2]: TYPES[match[1]]
             for line in body.splitlines()
-            if (match := ATTRIBUTE.match(line))
+            if (match := ATTRIBUTE.match(line)) and match[1] in TYPES
         }
     return entities
 
@@ -103,7 +100,8 @@ async def test_the_schema_matches_its_description_and_the_data_model(database: D
         table: {column: kind.removesuffix(" null") for column, kind in found.items()}
         for table, found in described.items()
     }
-    assert without_nullability == data_model()
+    model = data_model()
+    assert without_nullability == {table: model[table] for table in without_nullability}
 
 
 async def test_the_table_definitions_match_the_migrated_schema(database: Database) -> None:
@@ -397,8 +395,11 @@ async def test_a_folder_or_object_cannot_point_into_another_workspace(database: 
 # table, or a migration that grants more or less, fails until this map says so.
 PRIVILEGES = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
 ROW_ACCESS = {"SELECT", "INSERT", "UPDATE", "DELETE"}
+# Audit rows are written and read, never changed or removed (FR-WS-052).
+APPEND_ONLY = {"audit_event", "audit_checkpoint"}
 EXPECTED_PRIVILEGES = {
     **{table.name: ROW_ACCESS for table in tables.metadata.sorted_tables},
+    **{name: {"SELECT", "INSERT"} for name in APPEND_ONLY},
     "alembic_version": {"SELECT"},
 }
 

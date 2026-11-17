@@ -1,0 +1,28 @@
+{
+  "audit_checkpoint": {
+    "seq": "int8",
+    "hash": "bytea",
+    "time": "timestamptz",
+    "key_id": "text",
+    "mac": "bytea"
+  },
+  "audit_event": {
+    "seq": "int8",
+    "time": "timestamptz",
+    "actor_id": "uuid null",
+    "actor_type": "text",
+    "on_behalf_of": "uuid null",
+    "auth": "text",
+    "auth_token_id": "uuid null",
+    "source_addr": "inet null",
+    "event": "text",
+    "workspace_id": "uuid null",
+    "object_type": "text null",
+    "object_id": "uuid null",
+    "outcome": "text",
+    "correlation_id": "text null",
+    "details": "jsonb",
+    "prev_hash": "bytea",
+    "hash": "bytea"
+  }
+}

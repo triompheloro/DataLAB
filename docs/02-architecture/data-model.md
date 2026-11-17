@@ -376,6 +376,7 @@ erDiagram
         text actor_type "user | system | scheduler | operator"
         uuid on_behalf_of
         text auth "session | api_token | sandbox_token | service"
+        uuid auth_token_id "the token, when auth is api_token"
         inet source_addr
         text event
         text object_type
@@ -387,11 +388,19 @@ erDiagram
         bytea prev_hash
         bytea hash
     }
+    AUDIT_CHECKPOINT {
+        bigint seq PK "the last entry it covers"
+        bytea hash "that entry's hash"
+        timestamptz time
+        text key_id "which audit checkpoint key"
+        bytea mac "HMAC-SHA-256 with that key"
+    }
 ```
 
 - `AUDIT_EVENT` is append-only. The application's database role has `INSERT` and `SELECT` on it and
   nothing else. Each row stores the hash of the previous row and its own hash, so removal or
-  alteration is detectable (`FR-WS-052`). The table is partitioned by month for retention.
+  alteration is detectable (`FR-WS-052`). Retention (WP-M7-07) partitions it by month; until then
+  it is one table. `AUDIT_CHECKPOINT` is append-only in the same way.
 - `RUN_METRIC` is partitioned by experiment; per-step metrics of large runs are down-sampled for
   display, never on write.
 

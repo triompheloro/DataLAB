@@ -57,7 +57,7 @@ flowchart TB
 | Service | Image | Networks | Volumes | Notes |
 |---|---|---|---|---|
 | `gateway` | Caddy + built web app | edge, internal | certificates | Only service with a published port (443, and 80 for redirect) |
-| `api` | Python | internal, sandbox (data access listener only) | storage, secrets (read-only) | Stateless; two listeners: main API and sandbox data access, on different ports and networks |
+| `api` | Python | internal, sandbox (data access listener only) | storage, audit (the anchor), secrets (read-only) | Stateless; two listeners: main API and sandbox data access, on different ports and networks |
 | `sync` | Rust | internal | — | |
 | `query` | Python + DuckDB | internal | storage | Sized by `DL_QUERY_MEMORY`, `DL_QUERY_WORKERS` |
 | `worker` | Python | internal | storage | Also runs the scheduler (one leader by database lock) |
@@ -173,7 +173,12 @@ needed to start.
 3. The `secrets` volume, encrypted with a passphrase given by the operator. Without the data
    encryption key, stored credentials cannot be decrypted.
 
-`datalab restore <source>` rebuilds a server from a backup. Continuous integration runs a backup
+The `audit` volume is not backed up: the anchor names the newest audit checkpoint, which a
+restored database, older than the server it replaces, would never reach.
+
+`datalab restore <source>` rebuilds a server from a backup. It verifies the restored audit chain
+against its latest checkpoint, then rewrites the anchor from that checkpoint and records
+`audit.verified`; a restored log that does not verify stops the restore. Continuous integration runs a backup
 and a restore on every release candidate and compares the result.
 
 Not backed up: Valkey, the result cache, exports, sandbox scratch space.

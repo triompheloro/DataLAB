@@ -142,9 +142,13 @@ def _openssl(*arguments: str | Path) -> None:
 
 
 def write_master_key(secrets: Path) -> None:
-    """A master key as install writes it: keys/master/<id>.key, readable by its owner only."""
+    """The API's keys as install writes them: the master key (keys/master/<id>.key and
+    `current`) and the audit checkpoint key, readable by their owner only."""
     folder = secrets / "keys" / "master"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{'a' * 32}.key").write_bytes(bytes(32))
     (folder / f"{'a' * 32}.key").chmod(0o400)
     (folder / "current").write_text("a" * 32, encoding="utf-8")
+    audit_key = secrets / "keys" / "audit_checkpoint.key"
+    audit_key.write_bytes(bytes(range(32)))
+    audit_key.chmod(0o400)
