@@ -46,8 +46,45 @@ erDiagram
     }
     GROUP {
         uuid id PK
-        text name
+        text name UK
         text origin "local | federated"
+    }
+    GROUP_MEMBER {
+        uuid group_id PK,FK
+        uuid user_id PK,FK
+    }
+    USER_ATTRIBUTE {
+        uuid user_id PK,FK
+        text name PK
+        text value
+        text source "administrator | identity_provider"
+    }
+    SESSION {
+        uuid id PK
+        uuid user_id FK
+        bytea token_hash UK "SHA-256 of the identifier"
+        bytea csrf_hash "SHA-256 of the CSRF token"
+        text auth_method "local | federated"
+        bool two_factor
+        inet address "at creation"
+        text user_agent "at creation"
+        timestamptz created_at
+        timestamptz last_activity_at
+        timestamptz expires_at "maximum lifetime"
+        timestamptz revoked_at
+    }
+    API_TOKEN {
+        uuid id PK
+        uuid user_id FK
+        text name
+        bytea token_hash UK "SHA-256 of the token"
+        text[] scopes "read | write | run | admin"
+        uuid workspace_id FK "optional binding"
+        cidr allowed_range "optional binding"
+        timestamptz created_at
+        timestamptz expires_at "at most 1 year"
+        timestamptz last_used_at
+        timestamptz revoked_at
     }
     WORKSPACE {
         uuid id PK
@@ -56,10 +93,17 @@ erDiagram
         jsonb quotas
     }
     WORKSPACE_MEMBER {
-        uuid workspace_id FK
-        uuid principal_id "user or group"
-        text principal_type
+        uuid workspace_id PK,FK
+        uuid principal_id PK "user or group"
+        text principal_type "user | group"
         text role "admin | editor | viewer"
+    }
+    FOLDER {
+        uuid id PK
+        uuid workspace_id FK
+        uuid parent_id FK "null at the workspace root"
+        text name
+        timestamptz deleted_at "recycle bin"
     }
     OBJECT {
         uuid id PK
@@ -75,16 +119,21 @@ erDiagram
     }
     PERMISSION {
         uuid id PK
+        uuid workspace_id FK
         uuid target_id "object or folder"
+        text target_type "object | folder"
         uuid principal_id
-        text principal_type
+        text principal_type "user | group"
         text level "view | edit | manage"
     }
     WORKSPACE_PERMISSION {
+        uuid id PK
         uuid workspace_id FK
-        uuid principal_id "role, user or group"
-        text capability "export | sensitive | run_code | gpu | use_connection | register_model | promote_model"
-        uuid scope_id "connection id when relevant"
+        text principal_type "role | user | group"
+        text role "admin | editor | viewer, when principal_type is role"
+        uuid principal_id "user or group, otherwise"
+        text capability "authorization.md, Capabilities"
+        uuid scope_id "connection or dataset id when relevant"
         bool allowed
     }
     SECRET {
@@ -94,6 +143,18 @@ erDiagram
         bytea value_enc
     }
 ```
+
+Keys and constraints of these tables, beyond the diagram:
+
+- `USER.email` is unique compared case-insensitively ([authentication.md](../04-security/authentication.md)).
+- `FOLDER` names are unique among the folders of one parent; `OBJECT` names are not, since an object is
+  found by id.
+- `PERMISSION` has one row per target and principal; `target_id` has no foreign key because it names a
+  folder or an object, as `target_type` says.
+- `WORKSPACE_PERMISSION` has one row per workspace, principal, capability and scope.
+- A text column listing values in the diagram accepts only those values.
+- Row-level security policies on the tables that carry `workspace_id` are created with the security
+  context (WP-M1-11), which sets the workspaces of the current request.
 
 `OBJECT` is the common catalogue row for everything shown in the workspace browser. Each type has
 its own table keyed by the same `id` (below). Search, permissions, lineage, favourites, comments

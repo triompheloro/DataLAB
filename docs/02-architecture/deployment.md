@@ -110,6 +110,7 @@ One file, `datalab.env`, documented variable by variable (`NFR-OPS-003`). Main g
 | Limits | `DL_UPLOAD_MAX_BYTES`, `DL_SESSION_IDLE_MINUTES`, `DL_AUDIT_RETENTION_DAYS` |
 | Network | `DL_ALLOWED_CLIENT_RANGES` (default: private ranges), `DL_TRUSTED_PROXIES`, `DL_OUTPUT_HOSTNAME`, `DL_EGRESS_ALLOW`, `DL_SMTP_URL`, `DL_PACKAGE_INDEX_URL` |
 | Storage | `DL_STORAGE_PATH`, `DL_PGDATA_PATH` |
+| Metadata database | `DL_DATABASE_HOST`, `DL_DATABASE_PORT`, `DL_DATABASE_NAME`, `DL_DATABASE_USER` (its password is the secret `database_password`), `DL_DATABASE_POOL_SIZE`, `DL_DATABASE_POOL_MAX_OVERFLOW`, `DL_DATABASE_MIGRATE` (`auto`: the API service applies migrations at start; `off`: `python -m datalab_api.db migrate` does) |
 | Service | `DL_LOG_LEVEL` (default `info`), `DL_HTTP_PORT`, `DL_METRICS_PORT`, `DL_SECRETS_PATH`, `DL_CONFIG_FILE` (the file read when a variable is not in the environment) |
 
 Settings that administrators change at run time (quotas, environments, allowed destinations) are
