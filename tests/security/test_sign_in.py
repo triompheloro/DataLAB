@@ -82,6 +82,7 @@ class Issuer:
             "name": "Ada Lovelace",
             "iat": now,
             "exp": now + 300,
+            "auth_time": now,
             "nonce": nonce,
             "sid": "idp-session-1",
             **self.claims,
@@ -962,6 +963,23 @@ async def test_re_authentication_as_someone_else_is_refused(site: Site) -> None:
     (opened,) = await site.rows(tables.session)
     assert opened.token_hash == sessions.digest(before)
     assert [row.subject for row in await site.rows(tables.user)] == ["subject-1"]
+
+
+@pytest.mark.parametrize("auth_time", [None, "earlier"], ids=["missing", "before the request"])
+async def test_re_authentication_without_a_new_authentication_is_refused(
+    site: Site, auth_time: str | None
+) -> None:
+    # An issuer that ignores prompt=login gives back its old authentication time (OIDC Core
+    # 3.1.2.1): the session stays as it was.
+    await site.sign_in()
+    before = site.client.cookies.get(sessions.COOKIE) or ""
+    started = int(site.clock.now().timestamp())
+    site.clock.advance(3600)
+    answer = await reauthenticate(site, auth_time=None if auth_time is None else started - 120)
+    assert answer.status_code == 401
+    assert (await failures(site))[-1]["reason"] == "reauthentication"
+    (opened,) = await site.rows(tables.session)
+    assert opened.token_hash == sessions.digest(before)
 
 
 async def test_re_authentication_needs_a_signed_in_user_and_the_forgery_checks(site: Site) -> None:

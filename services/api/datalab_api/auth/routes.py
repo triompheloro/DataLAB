@@ -38,7 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from datalab_api.audit import service as audit
 from datalab_api.audit.schemas import Actor, Auth, Entry
 from datalab_api.auth import sessions
-from datalab_api.auth.oidc import Identity, Provider, SignInError
+from datalab_api.auth.oidc import LEEWAY_SECONDS, Identity, Provider, SignInError
 from datalab_api.auth.provisioning import provision
 from datalab_api.auth.schemas import Reauthentication, ReauthenticationRequest
 from datalab_api.db.tables import sign_in_request
@@ -164,6 +164,7 @@ class Pending:
     verifier: str
     return_to: str
     reauthenticated: uuid.UUID | None
+    created_at: datetime
 
 
 async def _take(connection: AsyncConnection, state: str, now: datetime) -> Pending | None:
@@ -178,13 +179,18 @@ async def _take(connection: AsyncConnection, state: str, now: datetime) -> Pendi
                 sign_in_request.c.return_to,
                 sign_in_request.c.reauthenticated_session_id,
                 sign_in_request.c.expires_at,
+                sign_in_request.c.created_at,
             )
         )
     ).first()
     if found is None or found.expires_at <= now:
         return None
     return Pending(
-        found.nonce, found.code_verifier, found.return_to, found.reauthenticated_session_id
+        found.nonce,
+        found.code_verifier,
+        found.return_to,
+        found.reauthenticated_session_id,
+        found.created_at,
     )
 
 
@@ -243,6 +249,11 @@ async def _open(
             connection, identity, origin=context.method, now=now, address=address
         )
         if pending.reauthenticated is not None:
+            # The issuer must have authenticated the person after the request: one that ignores
+            # prompt=login gives back an older `auth_time`, or none (OIDC Core 3.1.2.1).
+            asked = pending.created_at.timestamp() - LEEWAY_SECONDS
+            if identity.authenticated_at is None or identity.authenticated_at < asked:
+                raise SignInError("reauthentication")
             # The same person, on the session that asked: a new identifier (authentication.md,
             # "Renewal"), never a second session.
             renewed = await sessions.renew(
