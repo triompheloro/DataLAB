@@ -1,0 +1,17 @@
+[package]
+name = "dl-py"
+description = "Python bindings exposing dl-expr, dl-sheet and dl-doc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Not the workspace lints: the binding layer requires unsafe (repository.md, "Rust" rule 3).
+[lints.rust]
+unsafe_code = "allow"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+undocumented_unsafe_blocks = "deny"

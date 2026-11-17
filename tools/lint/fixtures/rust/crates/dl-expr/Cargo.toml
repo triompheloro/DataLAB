@@ -1,0 +1,9 @@
+# Negative fixture: dl-expr depends on another DataLab crate (repository.md, "Rust" rule 1).
+[package]
+name = "dl-expr"
+
+[dependencies]
+dl-doc = { path = "../dl-doc" }
+
+[lints]
+workspace = true

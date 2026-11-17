@@ -4,10 +4,23 @@ DataLab is an open-source, self-hosted platform for data analysis and data scien
 preparation, spreadsheets, a semantic data model, dashboards and notebooks together in one web
 application, so that the same data moves between them without exports.
 
-**Status:** specification complete and validated. No application code exists yet. This repository
-holds the specification that development agents will implement.
+**Status:** specification complete and validated; implementation of milestone M1 (Foundation) has
+started. No functional feature exists yet.
 
-**License:** AGPL-3.0-or-later (planned).
+**License:** AGPL-3.0-or-later ([LICENSE](LICENSE)). Documentation: CC BY-SA 4.0.
+
+## Quick start for contributors
+
+On Linux, with `git`, `curl`, a C compiler, [`just`](https://just.systems),
+[`uv`](https://docs.astral.sh/uv/) and [`rustup`](https://rustup.rs) installed:
+
+```sh
+just setup   # pinned Python, Rust, Node.js and pnpm, then all dependencies from the lock files
+just check   # formatting, linters, type checkers, module boundaries and tests
+```
+
+`just --list` shows every command. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to propose a
+change.
 
 ## Specification map
 

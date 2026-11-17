@@ -1,0 +1,19 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace.lints.rust]
+# repository.md, "Rust" rule 3. dl-py, which needs unsafe for its bindings, declares its own lints.
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+# conventions.md, "Rust": pedantic group enabled. Documented exceptions are listed below this line.
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"

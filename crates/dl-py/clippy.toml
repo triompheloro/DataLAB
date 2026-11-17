@@ -1,0 +1,4 @@
+# This crate may use the clock, files and network; see crates/clippy.toml for the portable crates.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+doc-valid-idents = ["DataLab", ".."]

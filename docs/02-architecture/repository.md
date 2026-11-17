@@ -62,7 +62,8 @@ services is one reviewed commit and development agents see the whole system.
 │   ├── integration/             cross-service tests with real PostgreSQL and DuckDB
 │   └── security/                authorisation matrix, row-level security, sandbox escape tests
 ├── benchmarks/                  data generator and performance suite (NFR-PERF)
-└── tools/                       code generation, licence check, requirement coverage report
+└── tools/                       code generation, licence check, lint checks, toolchain set-up,
+                                 requirement coverage report
 ```
 
 ## Tooling
