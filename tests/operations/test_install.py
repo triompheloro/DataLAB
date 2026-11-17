@@ -106,8 +106,10 @@ def operator_tool() -> ModuleType:
 def generate(folder: Path) -> dict[str, bytes]:
     folder.mkdir()
     operator_tool().generate(folder, "localhost", "self-signed")
+    current = (folder / "api/keys/master/current").read_text(encoding="utf-8").strip()
+    # The master key's file is named after its random id: compared under one name.
     return {
-        str(path.relative_to(folder)): path.read_bytes()
+        str(path.relative_to(folder)).replace(current, "MASTER"): path.read_bytes()
         for path in sorted(folder.rglob("*"))
         if path.is_file()
     }
@@ -118,6 +120,7 @@ def test_two_installations_generate_different_secrets(tmp_path: Path) -> None:
     first, second = generate(tmp_path / "first"), generate(tmp_path / "second")
     assert set(first) == set(second)
     shared = {"authority.pem", ".installed"}
+    assert first["api/keys/master/current"] != second["api/keys/master/current"]
     for name in set(first) - shared:
         if name.endswith("ca.pem"):
             continue  # each folder's copy of its own installation's authority

@@ -350,7 +350,11 @@ def generate(
 
     keys = folder / "api" / "keys"
     keys.mkdir()
-    (keys / "master.key").write_bytes(secrets.token_bytes(32))
+    master = keys / "master"
+    master.mkdir()
+    first = secrets.token_hex(16)
+    (master / f"{first}.key").write_bytes(secrets.token_bytes(32))
+    (master / "current").write_text(first + "\n", encoding="utf-8")
     (keys / "audit_checkpoint.key").write_bytes(secrets.token_bytes(32))
     openssl("genpkey", "-algorithm", "ed25519", "-out", keys / "token_signing.pem")
 
@@ -670,6 +674,145 @@ def status(arguments: argparse.Namespace, context: Context) -> int:
     return 0 if healthy else 1
 
 
+# --- Key rotation ------------------------------------------------------------------------
+
+MASTER_FOLDER: Final = "/run/secrets/datalab/api/keys/master"
+ROTATION_STATE: Final = f"{MASTER_FOLDER}/rotation"
+ROTATION_STEPS: Final = ("key-written", "switched", "restarted", "rewrapped")
+KEY_ID = re.compile(r"[0-9a-f]{32}")
+
+
+def in_volume(context: Context, script: str, stdin: bytes | None = None) -> bytes:
+    """Run a fixed shell script in a container holding the secrets volume, as the DataLab user."""
+    return checked(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "-i",
+            "--network",
+            "none",
+            "--read-only",
+            "--entrypoint",
+            "sh",
+            "-v",
+            f"{context.secrets_volume}:/run/secrets/datalab",
+            "datalab/api:dev",
+            "-c",
+            script,
+        ],
+        stdin=stdin,
+    )
+
+
+def write_in_volume(context: Context, path: str, content: bytes) -> None:
+    """Replace a file of the volume with `content`, readable only by its owner."""
+    in_volume(context, f'rm -f "{path}" && umask 0377 && cat > "{path}"', stdin=content)
+
+
+def rotation_state(context: Context) -> dict[str, str] | None:
+    text = in_volume(context, f'cat "{ROTATION_STATE}" 2>/dev/null || true').decode()
+    if not text.strip():
+        return None
+    state: dict[str, str] = json.loads(text)
+    if not (
+        KEY_ID.fullmatch(state.get("from", ""))
+        and KEY_ID.fullmatch(state.get("to", ""))
+        and state.get("step") in ROTATION_STEPS
+    ):
+        raise OperatorError(f"the rotation state in {ROTATION_STATE} is not valid")
+    return state
+
+
+def save_state(context: Context, state: dict[str, str]) -> None:
+    write_in_volume(context, ROTATION_STATE, json.dumps(state).encode())
+
+
+def run_in_api(context: Context, *command: str) -> None:
+    checked(context.compose("run", "--rm", "--no-deps", "-T", "api", *command), context=context)
+
+
+def _start_rotation(context: Context) -> dict[str, str]:
+    current = in_volume(context, f'cat "{MASTER_FOLDER}/current"').decode().strip()
+    if not KEY_ID.fullmatch(current):
+        raise OperatorError("the current master key cannot be identified")
+    new = secrets.token_hex(16)
+    write_in_volume(context, f"{MASTER_FOLDER}/{new}.key", secrets.token_bytes(32))
+    state = {"from": current, "to": new, "step": "key-written"}
+    save_state(context, state)
+    print(f"Master key: new key {new} written.")
+    return state
+
+
+def _switch(context: Context, state: dict[str, str]) -> str:
+    write_in_volume(context, f"{MASTER_FOLDER}/current", (state["to"] + "\n").encode())
+    return "the new key is now the current one."
+
+
+def _restart(context: Context, state: dict[str, str]) -> str:
+    # From here on the API wraps new data keys with the new master key only.
+    checked(
+        context.compose("up", "--detach", "--no-deps", "--force-recreate", "--wait", "api"),
+        context=context,
+    )
+    return "the API service runs with the new key."
+
+
+def _rewrap(context: Context, state: dict[str, str]) -> str:
+    run_in_api(context, "python", "-m", "datalab_api.db", "rewrap")
+    return f"every data key is wrapped by {state['to']}."
+
+
+# Each step, after the one recorded: what it does, and the step it records when done.
+NEXT_STEPS: Final = {
+    "key-written": (_switch, "switched"),
+    "switched": (_restart, "restarted"),
+    "restarted": (_rewrap, "rewrapped"),
+}
+
+
+def rotate_master(arguments: argparse.Namespace, context: Context) -> int:
+    """`datalab rotate-key master` (secrets-and-crypto.md, "Rotation"). Each step is recorded on
+    the secrets volume before the next starts, and repeating a step changes nothing, so running
+    the command again after an interruption resumes it. The earlier key is kept until
+    `--confirm`, to be run after a backup."""
+    if not secrets_complete(context):
+        raise OperatorError("no installation to rotate the key of; run `datalab install`")
+    state = rotation_state(context)
+    if arguments.confirm:
+        return confirm_master(context, state)
+    if state is None:
+        state = _start_rotation(context)
+        if arguments.stop_after == "key-written":
+            return 0
+    while state["step"] in NEXT_STEPS:
+        action, done = NEXT_STEPS[state["step"]]
+        print(f"Master key: {action(context, state)}")
+        state = {**state, "step": done}
+        save_state(context, state)
+        if arguments.stop_after == done:
+            return 0
+    print(
+        f"Master key: rotated to {state['to']}. The earlier key {state['from']} is kept: after "
+        "a backup, run `datalab rotate-key master --confirm` to remove it."
+    )
+    return 0
+
+
+def confirm_master(context: Context, state: dict[str, str] | None) -> int:
+    if state is None or state["step"] != "rewrapped":
+        raise OperatorError("no finished rotation to confirm; run `datalab rotate-key master`")
+    # Once more, for any data key made between the switch and the restart.
+    run_in_api(context, "python", "-m", "datalab_api.db", "rewrap")
+    in_volume(context, f'rm -f "{MASTER_FOLDER}/{state["from"]}.key" "{ROTATION_STATE}"')
+    print(f"Master key: the earlier key {state['from']} is removed.")
+    return 0
+
+
+def rotate_key(arguments: argparse.Namespace, context: Context) -> int:
+    return rotate_master(arguments, context)
+
+
 def logs(arguments: argparse.Namespace, context: Context) -> int:
     command = context.compose(
         "logs", "--no-color", "--tail", str(arguments.tail), *arguments.services
@@ -702,6 +845,13 @@ def parser() -> argparse.ArgumentParser:
     reading.add_argument("services", nargs="*")
     reading.add_argument("--tail", type=int, default=200)
     reading.set_defaults(handler=logs)
+    rotation = commands.add_parser("rotate-key", help="rotate a key of the installation")
+    rotation.add_argument("key", choices=["master"])
+    rotation.add_argument(
+        "--confirm", action="store_true", help="remove the earlier key, after a backup"
+    )
+    rotation.add_argument("--stop-after", choices=ROTATION_STEPS, help=argparse.SUPPRESS)
+    rotation.set_defaults(handler=rotate_key)
     commands.add_parser("doctor", help="check the configuration and the host").set_defaults(
         handler=doctor
     )

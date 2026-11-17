@@ -13,7 +13,6 @@ from pathlib import Path
 
 import pytest
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
 from datalab_common import envelope
 from datalab_common.config import SecretValue
 from datalab_common.envelope import (
@@ -145,7 +144,8 @@ async def test_a_truncated_ciphertext_fails(sealer: Envelope, cut: int) -> None:
 
 
 async def test_round_trip_holds_for_any_value_and_scope(sealer: Envelope) -> None:
-    generator = random.Random(20261117)  # fixed seed: deterministic property test
+    # A fixed seed makes the property test deterministic; nothing here is for security.
+    generator = random.Random(20261117)  # noqa: S311
     for _ in range(200):
         length = generator.randrange(0, 300)
         value = "".join(chr(generator.randrange(32, 0x2FFF)) for _ in range(length))
@@ -283,3 +283,81 @@ def test_secret_values_compare_in_constant_time_and_are_not_hashable() -> None:
     assert SecretValue(PLANTED) != PLANTED
     with pytest.raises(TypeError):
         hash(SecretValue(PLANTED))
+
+
+def test_master_keys_are_not_serialised(masters: MasterKeys) -> None:
+    with pytest.raises(TypeError):
+        pickle.dumps(masters.current)
+
+
+def test_a_master_key_that_is_not_a_file_is_refused(tmp_path: Path) -> None:
+    folder = tmp_path / "master"
+    (folder / f"{'a' * 32}.key").mkdir(parents=True)
+    (folder / "current").write_text("a" * 32, encoding="utf-8")
+    with pytest.raises(MasterKeyError, match="not a file"):
+        MasterKeys.load(folder)
+
+
+async def test_a_data_key_wrapped_by_an_unknown_or_tampered_master_key_fails(
+    sealer: Envelope, store: MemoryKeys, tmp_path: Path
+) -> None:
+    await sealer.encrypt(Scope(WORKSPACE), "value_enc", RECORD, SecretValue(PLANTED))
+    (row,) = store.rows.values()
+    write_master(tmp_path / "other", "b" * 32, os.urandom(32))
+    stranger = MasterKeys.load(tmp_path / "other")
+    altered = bytearray(row.blob)
+    altered[-1] ^= 1
+    header_changed = bytearray(row.blob)
+    header_changed[0] ^= 1
+    for wrapped, keys in [
+        (row, stranger),
+        (
+            envelope.WrappedKey(
+                row.key_id, row.version, row.scope, row.master_key_id, row.blob[:20]
+            ),
+            sealer.masters,
+        ),
+        (
+            envelope.WrappedKey(
+                row.key_id, row.version, row.scope, row.master_key_id, bytes(altered)
+            ),
+            sealer.masters,
+        ),
+        (
+            envelope.WrappedKey(
+                row.key_id, row.version, row.scope, row.master_key_id, bytes(header_changed)
+            ),
+            sealer.masters,
+        ),
+        (
+            envelope.WrappedKey(
+                row.key_id, row.version, Scope(OTHER_WORKSPACE), row.master_key_id, row.blob
+            ),
+            sealer.masters,
+        ),
+    ]:
+        with pytest.raises(DecryptionError):
+            envelope.unwrap(wrapped, keys)
+
+
+async def test_a_ciphertext_of_an_unknown_format_or_key_fails(sealer: Envelope) -> None:
+    blob = await sealer.encrypt(Scope(WORKSPACE), "value_enc", RECORD, SecretValue(PLANTED))
+    key = envelope.DataKey(uuid.UUID(int=9), 1, bytes(32))
+    with pytest.raises(DecryptionError):
+        envelope.open_sealed(blob, key, Scope(WORKSPACE), "value_enc", RECORD)
+    unknown = bytes([2]) + blob[1:]
+    with pytest.raises(DecryptionError):
+        envelope.open_sealed(unknown, key, Scope(WORKSPACE), "value_enc", RECORD)
+    other_key = bytearray(blob)
+    other_key[5] ^= 1
+    with pytest.raises(DecryptionError):
+        await sealer.decrypt(Scope(WORKSPACE), "value_enc", RECORD, bytes(other_key))
+
+
+def test_a_master_key_link_to_nothing_is_refused(tmp_path: Path) -> None:
+    folder = tmp_path / "master"
+    folder.mkdir()
+    (folder / f"{'a' * 32}.key").symlink_to(tmp_path / "gone")
+    (folder / "current").write_text("a" * 32, encoding="utf-8")
+    with pytest.raises(MasterKeyError, match="cannot be read"):
+        MasterKeys.load(folder)

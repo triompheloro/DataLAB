@@ -4,7 +4,7 @@
 import asyncio
 import sys
 
-from datalab_common import config, logs, server, tls
+from datalab_common import config, envelope, logs, server, tls
 from datalab_common.database import (
     CREDENTIAL_FILE,
     MIGRATION_CREDENTIAL_FILE,
@@ -72,7 +72,10 @@ def main() -> int:
         names.append(MIGRATION_CREDENTIAL_FILE)
     try:
         passwords = [config.read_secret(settings.secrets_path, name) for name in names]
-    except config.SecretError as error:
+        # Only this service holds the master key; it does not start without a usable one
+        # (secrets-and-crypto.md, "Key hierarchy"; T-STO-06).
+        envelope.MasterKeys.load(settings.secrets_path / envelope.MASTER_FOLDER)
+    except (config.SecretError, envelope.MasterKeyError) as error:
         return _refuse([str(error)])
     logs.configure(SERVICE, settings.log_level)
     context = tls.client_context(settings.secrets_path) if settings.internal_tls else None

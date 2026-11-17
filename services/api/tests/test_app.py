@@ -12,6 +12,7 @@ from datalab_api.app import build
 from datalab_api.settings import ApiSettings
 from datalab_common import config
 from datalab_common.database import Database
+from datalab_common.testing import write_master_key
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -34,6 +35,7 @@ def environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     secrets.mkdir()
     for name in ("database_password", "database_migration_password"):
         (secrets / name).write_text(PLANTED, encoding="utf-8")
+    write_master_key(secrets)
     monkeypatch.setenv("DL_SECRETS_PATH", str(secrets))
     monkeypatch.setenv("DL_STORAGE_PATH", str(tmp_path / "storage"))
     monkeypatch.setenv("DL_DATABASE_MIGRATE", "off")
@@ -184,3 +186,20 @@ def test_internal_tls_reaches_the_database_with_the_service_certificate(
     assert main() == 0
     assert connected
     assert all(isinstance(context, ssl.SSLContext) for context in connected)
+
+
+@pytest.mark.req("NFR-SEC-002")
+@pytest.mark.req("T-STO-06")
+@pytest.mark.parametrize(
+    ("change", "message"), [("missing", "no master key"), ("permissive", "readable by others")]
+)
+def test_the_api_refuses_to_start_without_a_usable_master_key(
+    environment: Path, capsys: pytest.CaptureFixture[str], change: str, message: str
+) -> None:
+    folder = environment / "secrets" / "keys" / "master"
+    if change == "missing":
+        (folder / "current").unlink()
+    else:
+        (folder / f"{'a' * 32}.key").chmod(0o640)
+    assert main() == 2
+    assert message in capsys.readouterr().err
