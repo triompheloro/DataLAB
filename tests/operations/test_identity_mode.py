@@ -226,3 +226,19 @@ def test_install_checks_that_the_external_provider_answers(
 def test_install_refuses_a_provider_that_does_not_answer() -> None:
     with pytest.raises(tool.OperatorError, match="does not answer"):
         tool.check_issuer({"DL_OIDC_ISSUER": "https://127.0.0.1:9/realms/none"})
+
+
+@pytest.mark.req("NFR-SEC-035")
+def test_the_setup_code_is_random_and_kept_only_as_its_digest() -> None:
+    import hashlib
+    import re
+
+    first, second = tool.setup_code(), tool.setup_code()
+    assert first != second
+    assert re.fullmatch(r"[A-Z2-7]{4}(-[A-Z2-7]{4}){7}", first)
+    record = json.loads(tool.setup_record(first, 1_000))
+    assert record == {
+        "sha256": hashlib.sha256(first.replace("-", "").encode()).hexdigest(),
+        "expires": 1_000 + 24 * 3600,
+    }
+    assert first not in tool.setup_record(first, 1_000)

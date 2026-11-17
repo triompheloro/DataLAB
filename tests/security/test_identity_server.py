@@ -213,13 +213,125 @@ def totp(secret: bytes, at: float | None = None) -> str:
     return f"{value % 1_000_000:06d}"
 
 
+@dataclass(frozen=True)
+class FirstRun:
+    """What the first visits of a new installation showed (criterion 6), observed before any
+    other test creates a user."""
+
+    offered: httpx.Response
+    expired: httpx.Response
+    wrong_code: httpx.Response
+    weak_password: httpx.Response
+    created: httpx.Response
+    email: str
+    password: str
+    afterwards: httpx.Response
+
+
+def replace_setup_record(stack: Stack, record: str) -> None:
+    """Rewrite the setup code's record in the identity server's secrets, as its owner."""
+    stack.docker(
+        "run",
+        "--rm",
+        "-i",
+        "--network",
+        "none",
+        "--entrypoint",
+        "sh",
+        "-v",
+        f"{stack.project}_secrets:/s",
+        "datalab/api:dev",
+        "-c",
+        "cat > /s/keycloak/.setup_code && chmod 0400 /s/keycloak/.setup_code"
+        " && mv -f /s/keycloak/.setup_code /s/keycloak/setup_code",
+        stdin=record,
+    )
+
+
 @pytest.fixture(scope="session")
-def realm(stack: Stack) -> Realm:
+def first_run(stack: Stack) -> FirstRun:
+    found = re.search(r"setup code ([A-Z2-7]{4}(?:-[A-Z2-7]{4})+)", stack.install_output)
+    assert found, stack.install_output
+    code = found.group(1)
+    email, password = f"admin-{secrets.token_hex(4)}@example.org", strong_password()
+
+    def attempt(setup_code: str, chosen: str) -> httpx.Response:
+        browser = Browser(stack)
+        fields = {
+            "setupCode": setup_code,
+            "email": email,
+            "firstName": "Ada",
+            "lastName": "Admin",
+            "password": chosen,
+            "password-confirm": chosen,
+        }
+        return browser.submit(browser.open(), fields)
+
+    offered = Browser(stack).open()
+    record = stack.secret("keycloak/setup_code")
+    replace_setup_record(stack, json.dumps({**json.loads(record), "expires": int(time.time()) - 1}))
+    expired = attempt(code, password)
+    replace_setup_record(stack, record)
+    wrong_code = attempt("AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHH", password)
+    weak_password = attempt(code, "short")
+    created = attempt(code.lower().replace("-", " "), password)
+    afterwards = Browser(stack).open()
+    return FirstRun(
+        offered, expired, wrong_code, weak_password, created, email, password, afterwards
+    )
+
+
+@pytest.fixture(scope="session")
+def realm(stack: Stack, first_run: FirstRun) -> Realm:
+    # The first visits come before any other test creates a user.
     return Realm(stack)
 
 
+# --- The first administrator (criterion 6) -----------------------------------------------
+
+
+@pytest.mark.req("NFR-SEC-035")
+def test_with_no_account_the_sign_in_page_asks_for_the_setup_code(first_run: FirstRun) -> None:
+    assert "Create the first administrator" in first_run.offered.text
+    assert 'name="setupCode"' in first_run.offered.text
+    assert 'name="username"' not in first_run.offered.text
+
+
+@pytest.mark.req("NFR-SEC-035")
+def test_without_the_right_setup_code_no_administrator_is_created(
+    first_run: FirstRun, realm: Realm
+) -> None:
+    assert "The setup code has expired" in first_run.expired.text
+    assert "not the one printed by the installer" in first_run.wrong_code.text
+    assert (
+        "minimum length" in first_run.weak_password.text.lower()
+        or "12" in first_run.weak_password.text
+    )
+    for answer in (first_run.expired, first_run.wrong_code, first_run.weak_password):
+        assert not signed_in(answer)
+    found = realm.get(f"/users?email={first_run.email}&exact=true")
+    assert len(found) == 1  # only the one created with the right code
+
+
+@pytest.mark.req("NFR-SEC-035")
+def test_the_setup_code_creates_one_platform_administrator_once(
+    first_run: FirstRun, realm: Realm, stack: Stack
+) -> None:
+    page = first_run.created
+    assert signed_in(page), (page.status_code, re.findall(r'(?:name|id)="([^"]+)"', page.text))
+    user = realm.get(f"/users?email={first_run.email}&exact=true")[0]
+    assert (user["firstName"], user["lastName"], user["emailVerified"]) == ("Ada", "Admin", True)
+    user = realm.get(f"/users?email={first_run.email}&exact=true")[0]
+    roles = {role["name"] for role in realm.get(f"/users/{user['id']}/role-mappings/realm")}
+    assert "platform-admin" in roles
+    # From then on the usual sign-in page: the code never works again.
+    assert 'name="setupCode"' not in first_run.afterwards.text
+    assert 'name="username"' in first_run.afterwards.text
+    assert signed_in(Browser(stack).sign_in(first_run.email, first_run.password))
+
+
 @pytest.fixture
-def browser(stack: Stack) -> Browser:
+def browser(stack: Stack, first_run: FirstRun) -> Browser:
     return Browser(stack)
 
 
@@ -821,3 +933,9 @@ def test_recovery_codes_are_issued_and_each_works_once(realm: Realm, stack: Stac
     assert with_code(codes[0])
     assert not with_code(codes[0])
     assert with_code(codes[1])
+
+
+@pytest.mark.req("NFR-USE-002")
+def test_the_first_administrator_page_passes_the_accessibility_check(first_run: FirstRun) -> None:
+    assert axe(first_run.offered.text) == []
+    assert axe(first_run.wrong_code.text) == []
