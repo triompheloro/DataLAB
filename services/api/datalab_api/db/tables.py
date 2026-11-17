@@ -9,6 +9,7 @@ from typing import Final
 
 from sqlalchemy import (
     ARRAY,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Column,
@@ -341,4 +342,50 @@ encryption_key = Table(
     ),
     CheckConstraint("version >= 1", name="version"),
     CheckConstraint("master_key_id ~ '^[0-9a-f]{32}$'", name="master_key_id"),
+)
+
+
+# audit.md, "Entry format": append-only; the services' role may insert and read, never change.
+audit_event = Table(
+    "audit_event",
+    metadata,
+    Column("seq", BigInteger, primary_key=True, autoincrement=False),
+    timestamp("time", nullable=False),
+    Column("actor_id", UUID(as_uuid=True)),
+    Column("actor_type", Text, nullable=False),
+    Column("on_behalf_of", UUID(as_uuid=True)),
+    Column("auth", Text, nullable=False),
+    Column("auth_token_id", UUID(as_uuid=True)),
+    Column("source_addr", INET),
+    Column("event", Text, nullable=False),
+    Column("workspace_id", UUID(as_uuid=True)),
+    Column("object_type", Text),
+    Column("object_id", UUID(as_uuid=True)),
+    Column("outcome", Text, nullable=False),
+    Column("correlation_id", Text),
+    Column("details", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("prev_hash", LargeBinary, nullable=False),
+    Column("hash", LargeBinary, nullable=False),
+    CheckConstraint(
+        one_of("actor_type", ("user", "system", "scheduler", "operator")), name="actor_type"
+    ),
+    CheckConstraint(
+        one_of("auth", ("session", "api_token", "sandbox_token", "service")), name="auth"
+    ),
+    CheckConstraint(one_of("outcome", ("success", "denied", "error")), name="outcome"),
+    Index("ix_audit_event_time", "time"),
+    Index("ix_audit_event_workspace_id", "workspace_id"),
+    Index("ix_audit_event_actor_id", "actor_id"),
+)
+
+# audit.md, "Tamper evidence": the last sequence number and hash, authenticated with the audit
+# checkpoint key, which is outside the database.
+audit_checkpoint = Table(
+    "audit_checkpoint",
+    metadata,
+    Column("seq", BigInteger, primary_key=True, autoincrement=False),
+    Column("hash", LargeBinary, nullable=False),
+    timestamp("time", nullable=False),
+    Column("key_id", Text, nullable=False),
+    Column("mac", LargeBinary, nullable=False),
 )

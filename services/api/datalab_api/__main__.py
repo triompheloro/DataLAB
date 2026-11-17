@@ -13,10 +13,13 @@ from datalab_common.database import (
 )
 
 from datalab_api.app import SERVICE, build
+from datalab_api.audit import service as audit
+from datalab_api.audit.schemas import AuditError
 from datalab_api.db import migrate
 from datalab_api.settings import ApiSettings
 
 log = logs.get_logger(__name__)
+AUDIT_KEY = "keys/audit_checkpoint.key"
 
 
 def _refuse(problems: list[str]) -> int:
@@ -39,7 +42,12 @@ async def _migrate(migrator: Database) -> bool:
     return True
 
 
-async def _run(settings: ApiSettings, database: Database, migrator: Database | None) -> int:
+async def _run(
+    settings: ApiSettings,
+    database: Database,
+    migrator: Database | None,
+    audit_key: audit.CheckpointKey,
+) -> int:
     try:
         if migrator is not None and not await _migrate(migrator):
             return 1
@@ -48,7 +56,11 @@ async def _run(settings: ApiSettings, database: Database, migrator: Database | N
         except OSError as error:
             log.error("service.start_failed", "The storage volume cannot be prepared", error=error)
             return 1
-        await server.serve(app, settings)
+        checkpoints = asyncio.create_task(audit.daily_checkpoints(database, audit_key))
+        try:
+            await server.serve(app, settings)
+        finally:
+            checkpoints.cancel()
         return 0
     finally:
         await database.close()
@@ -75,7 +87,8 @@ def main() -> int:
         # Only this service holds the master key; it does not start without a usable one
         # (secrets-and-crypto.md, "Key hierarchy"; T-STO-06).
         envelope.MasterKeys.load(settings.secrets_path / envelope.MASTER_FOLDER)
-    except (config.SecretError, envelope.MasterKeyError) as error:
+        audit_key = audit.CheckpointKey.load(settings.secrets_path / AUDIT_KEY)
+    except (config.SecretError, envelope.MasterKeyError, AuditError) as error:
         return _refuse([str(error)])
     logs.configure(SERVICE, settings.log_level)
     context = tls.client_context(settings.secrets_path) if settings.internal_tls else None
@@ -85,7 +98,7 @@ def main() -> int:
         if len(passwords) == 2
         else None
     )
-    return asyncio.run(_run(settings, database, migrator))
+    return asyncio.run(_run(settings, database, migrator, audit_key))
 
 
 if __name__ == "__main__":
