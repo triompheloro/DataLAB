@@ -51,7 +51,7 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M1-04](work-packages/WP-M1-04.md) | Create the metadata database foundation | `NFR-SEC-008` (parameterised queries) | M1-03 | done |
 | [WP-M1-05](work-packages/WP-M1-05.md) | Deploy the stack with one command behind the gateway | `NFR-OPS-001`, `NFR-SEC-001`, `-032`, `-035`, `-036` | M1-03 | done |
 | [WP-M1-09](work-packages/WP-M1-09.md) | Implement the secrets envelope and key rotation | `NFR-SEC-002` | M1-04 | done |
-| [WP-M1-10](work-packages/WP-M1-10.md) | Implement the audit log writer and its hash chain | `FR-WS-050` (mechanism), `-051`, `-052` | M1-04, M1-09 | in progress |
+| [WP-M1-10](work-packages/WP-M1-10.md) | Implement the audit log writer and its hash chain | `FR-WS-050` (mechanism), `-051`, `-052` | M1-04, M1-09 | in review |
 | [WP-M1-06](work-packages/WP-M1-06.md) | Package the identity server | `FR-WS-001` (realm), `-002`, `-003`, `-004`, `-008`, `NFR-SEC-003` (passwords) | M1-05 | ready |
 | [WP-M1-07](work-packages/WP-M1-07.md) | Implement sign-in, sessions and request forgery protection | `FR-WS-001`, `-005`, `-006`, `-024` (creation) | M1-04, M1-06, M1-10 | ready |
 | [WP-M1-08](work-packages/WP-M1-08.md) | Add personal API tokens and rate limits | `FR-WS-007`, `-021` (tokens end), `NFR-SEC-003` (tokens) | M1-07 | ready |
