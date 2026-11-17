@@ -12,6 +12,10 @@
       "title": "Vous n'avez pas l'autorisation de faire cela",
       "detail": "Demandez l'accès à un propriétaire de l'objet ou à un administrateur."
     },
+    "reauthentication_required": {
+      "title": "Reconnectez-vous pour faire cela",
+      "detail": "Pour votre sécurité, cette action demande une connexion récente. Reconnectez-vous, puis réessayez."
+    },
     "not_found": {
       "title": "Introuvable",
       "detail": "Cet élément n'existe pas, ou vous n'y avez pas accès."

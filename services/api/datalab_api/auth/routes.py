@@ -27,10 +27,11 @@ from datalab_common.database import Database
 from datalab_common.errors import (
     NotAuthenticatedError,
     PermissionDeniedError,
+    ReauthenticationRequiredError,
     ServiceUnavailableError,
 )
 from fastapi import APIRouter, Depends, Query, Request, Response
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import delete, insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
@@ -39,6 +40,7 @@ from datalab_api.audit.schemas import Actor, Auth, Entry
 from datalab_api.auth import sessions
 from datalab_api.auth.oidc import Identity, Provider, SignInError
 from datalab_api.auth.provisioning import provision
+from datalab_api.auth.schemas import Reauthentication, ReauthenticationRequest
 from datalab_api.db.tables import sign_in_request
 
 SIGN_IN_COOKIE: Final = "__Host-dl_sign_in"
@@ -240,17 +242,31 @@ async def _open(
         provisioned = await provision(
             connection, identity, origin=context.method, now=now, address=address
         )
-        opened = await sessions.open_session(
-            connection,
-            user_id=provisioned.user_id,
-            method=context.method,
-            two_factor=identity.two_factor,
-            idp_session_id=identity.session_id,
-            address=address,
-            user_agent=request.headers.get("user-agent"),
-            now=now,
-            lifetimes=context.lifetimes,
-        )
+        if pending.reauthenticated is not None:
+            # The same person, on the session that asked: a new identifier (authentication.md,
+            # "Renewal"), never a second session.
+            renewed = await sessions.renew(
+                connection,
+                pending.reauthenticated,
+                provisioned.user_id,
+                two_factor=identity.two_factor,
+                now=now,
+            )
+            if renewed is None:
+                raise SignInError("reauthentication")
+            opened = renewed
+        else:
+            opened = await sessions.open_session(
+                connection,
+                user_id=provisioned.user_id,
+                method=context.method,
+                two_factor=identity.two_factor,
+                idp_session_id=identity.session_id,
+                address=address,
+                user_agent=request.headers.get("user-agent"),
+                now=now,
+                lifetimes=context.lifetimes,
+            )
         entries = [
             *provisioned.entries,
             Entry(
@@ -353,3 +369,47 @@ async def logout(context: Context, user: User) -> Response:
     response = Response(status_code=204)
     clear_session_cookies(response)
     return response
+
+
+@router.post("/reauthenticate")
+async def reauthenticate(
+    context: Context, user: User, wanted: ReauthenticationRequest
+) -> Reauthentication:
+    """Start a fresh authentication of the signed-in user, for a sensitive action
+    (authentication.md, "Re-authentication"); the callback renews this session instead of
+    opening another."""
+    try:
+        async with context.database.transaction() as connection:
+            address, state = await start_sign_in(
+                context,
+                connection,
+                return_to=safe_return(wanted.return_to),
+                session_id=user.session.session_id,
+            )
+    except SignInError:
+        raise NotAuthenticatedError() from None
+    response = JSONResponse(Reauthentication(location=address).model_dump())
+    response.set_cookie(
+        SIGN_IN_COOKIE,
+        state,
+        max_age=SIGN_IN_MINUTES * 60,
+        path="/",
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )
+    return response  # type: ignore[return-value]  # the model's JSON with the sign-in cookie
+
+
+RECENT: Final = timedelta(minutes=10)
+
+
+async def recently_authenticated(context: Context, user: User) -> SignedIn:
+    """The signed-in user, authenticated within the last 10 minutes; otherwise 403
+    `reauthentication_required`, and the client starts POST /auth/reauthenticate."""
+    if context.clock.now() - user.session.authenticated_at > RECENT:
+        raise ReauthenticationRequiredError()
+    return user
+
+
+RecentUser = Annotated[SignedIn, Depends(recently_authenticated)]

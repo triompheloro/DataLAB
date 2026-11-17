@@ -145,6 +145,36 @@ async def current(
     )
 
 
+async def renew(
+    connection: AsyncConnection,
+    session_id: uuid.UUID,
+    user_id: uuid.UUID,
+    *,
+    two_factor: bool,
+    now: datetime,
+) -> Opened | None:
+    """After a re-authentication: a new identifier for the same live session of this user, with
+    its authentication time and second factor brought up to date; None when the session has
+    ended or belongs to someone else."""
+    token = new_token()
+    renewed = await connection.execute(
+        update(session_table)
+        .where(
+            session_table.c.id == session_id,
+            session_table.c.user_id == user_id,
+            session_table.c.revoked_at.is_(None),
+            session_table.c.expires_at > now,
+        )
+        .values(
+            token_hash=digest(token),
+            authenticated_at=now,
+            two_factor=two_factor,
+            last_activity_at=now,
+        )
+    )
+    return Opened(session_id, token) if renewed.rowcount == 1 else None
+
+
 async def revoke(connection: AsyncConnection, session_id: uuid.UUID, *, now: datetime) -> bool:
     """End a session now; False when it had already ended."""
     ended = await connection.execute(

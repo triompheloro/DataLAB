@@ -2,15 +2,17 @@
 """The authz module's functions for other modules (repository.md, "Module boundaries").
 
 Only what exists so far: the personal workspace of a new account (FR-WS-024), created with the
-account by the auth module. The authorisation core comes with WP-M1-11.
+account by the auth module, and the workspaces a user belongs to, for their profile. The
+authorisation core comes with WP-M1-11.
 """
 
 import uuid
+from dataclasses import dataclass
 
-from sqlalchemy import insert
+from sqlalchemy import insert, or_, select
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from datalab_api.db.tables import workspace, workspace_member
+from datalab_api.db.tables import group_member, workspace, workspace_member
 
 
 async def create_personal_workspace(
@@ -29,3 +31,43 @@ async def create_personal_workspace(
         )
     )
     return workspace_id
+
+
+@dataclass(frozen=True)
+class Membership:
+    workspace_id: uuid.UUID
+    name: str
+    is_personal: bool
+    role: str
+
+
+ROLE_RANK = {"viewer": 0, "editor": 1, "administrator": 2}
+
+
+async def memberships(connection: AsyncConnection, user_id: uuid.UUID) -> list[Membership]:
+    """The workspaces a user belongs to, directly or through a group, with their highest role."""
+    groups = select(group_member.c.group_id).where(group_member.c.user_id == user_id)
+    rows = (
+        await connection.execute(
+            select(
+                workspace.c.id, workspace.c.name, workspace.c.is_personal, workspace_member.c.role
+            )
+            .join(workspace_member, workspace_member.c.workspace_id == workspace.c.id)
+            .where(
+                or_(
+                    (workspace_member.c.principal_type == "user")
+                    & (workspace_member.c.principal_id == user_id),
+                    (workspace_member.c.principal_type == "group")
+                    & workspace_member.c.principal_id.in_(groups),
+                )
+            )
+        )
+    ).all()
+    best: dict[uuid.UUID, Membership] = {}
+    for row in rows:
+        found = best.get(row.id)
+        if found is None or ROLE_RANK[row.role] > ROLE_RANK[found.role]:
+            best[row.id] = Membership(row.id, row.name, row.is_personal, row.role)
+    return sorted(
+        best.values(), key=lambda item: (not item.is_personal, item.name.lower(), item.workspace_id)
+    )

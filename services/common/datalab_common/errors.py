@@ -72,6 +72,13 @@ class PermissionDeniedError(DataLabError):
     code, status = "permission_denied", 403
 
 
+class ReauthenticationRequiredError(DataLabError):
+    """A sensitive action needs a sign-in within the last 10 minutes (authentication.md,
+    "Sessions", Re-authentication); the client starts one with POST /auth/reauthenticate."""
+
+    code, status = "reauthentication_required", 403
+
+
 class NotFoundError(DataLabError):
     code, status = "not_found", 404
 
