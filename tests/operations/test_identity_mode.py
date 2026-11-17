@@ -242,3 +242,35 @@ def test_the_setup_code_is_random_and_kept_only_as_its_digest() -> None:
         "expires": 1_000 + 24 * 3600,
     }
     assert first not in tool.setup_record(first, 1_000)
+
+
+@pytest.mark.req("NFR-SEC-035")
+def test_the_setup_code_is_printed_even_when_the_services_do_not_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import argparse
+
+    context = tool.Context(env_file(tmp_path), "p")
+
+    def unhealthy(*arguments: object) -> None:
+        raise tool.OperatorError("not healthy after 600 s: keycloak")
+
+    monkeypatch.setattr(tool, "prerequisites", list)
+    monkeypatch.setattr(tool, "sandbox_runtime", lambda: True)
+    monkeypatch.setattr(tool, "checked", lambda *arguments, **options: b"")
+    monkeypatch.setattr(tool, "store_secrets", lambda *arguments: "ABCD-EFGH")
+    monkeypatch.setattr(tool, "wait_until_healthy", unhealthy)
+    arguments = argparse.Namespace(
+        hostname=None,
+        tls_mode="self-signed",
+        acme_ca=None,
+        acme_root=None,
+        certificate=None,
+        key=None,
+        smtp_password_file=None,
+        timeout=1.0,
+    )
+    with pytest.raises(tool.OperatorError, match="not healthy"):
+        tool.install(arguments, context)
+    # A later install keeps the secrets and cannot show the code again: it is printed first.
+    assert "enter the setup code ABCD-EFGH" in capsys.readouterr().out

@@ -760,13 +760,14 @@ def install(arguments: argparse.Namespace, context: Context) -> int:
     if arguments.smtp_password_file:
         smtp_password = Path(arguments.smtp_password_file).read_text(encoding="utf-8").strip()
     code = store_secrets(context, values, provided, acme_root, smtp_password)
+    # Printed now, before anything can fail: a later run keeps the secrets and cannot show it.
+    print_setup_code(code, values)
     print("Services: starting…")
     checked(context.compose("up", "--detach", "--remove-orphans"), context=context)
     wait_until_healthy(context, arguments.timeout)
     if bundled_identity(values):
         wait_for_realm(context, arguments.timeout)
     print(f"DataLab is running: https://{values['DL_HOSTNAME']}/")
-    print_setup_code(code, values)
     return 0
 
 
@@ -774,8 +775,11 @@ def print_setup_code(code: str | None, values: dict[str, str]) -> None:
     """Printed once, by the install that generated it: only its digest is kept
     (authentication.md, "First administrator")."""
     if code is not None and bundled_identity(values):
-        print(f"First administrator: open the address above and enter the setup code {code}")
-        print("It works once, within 24 hours.")
+        print(
+            f"First administrator: once DataLab is running, open https://{values['DL_HOSTNAME']}/"
+            f" and enter the setup code {code}"
+        )
+        print("It works once, within 24 hours. Keep it until then: it is not shown again.")
 
 
 def report_ranges(values: dict[str, str]) -> bool:

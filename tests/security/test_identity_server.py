@@ -223,6 +223,7 @@ class FirstRun:
     wrong_code: httpx.Response
     weak_password: httpx.Response
     created: httpx.Response
+    replayed: httpx.Response
     email: str
     password: str
     afterwards: httpx.Response
@@ -274,10 +275,24 @@ def first_run(stack: Stack) -> FirstRun:
     replace_setup_record(stack, record)
     wrong_code = attempt("AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHH", password)
     weak_password = attempt(code, "short")
+    # A form opened before the creation and sent after it, with the right code.
+    stale = Browser(stack)
+    stale_form = stale.open()
     created = attempt(code.lower().replace("-", " "), password)
+    replayed = stale.submit(
+        stale_form,
+        {
+            "setupCode": code,
+            "email": f"second-{email}",
+            "firstName": "Second",
+            "lastName": "Admin",
+            "password": password,
+            "password-confirm": password,
+        },
+    )
     afterwards = Browser(stack).open()
     return FirstRun(
-        offered, expired, wrong_code, weak_password, created, email, password, afterwards
+        offered, expired, wrong_code, weak_password, created, replayed, email, password, afterwards
     )
 
 
@@ -303,10 +318,7 @@ def test_without_the_right_setup_code_no_administrator_is_created(
 ) -> None:
     assert "The setup code has expired" in first_run.expired.text
     assert "not the one printed by the installer" in first_run.wrong_code.text
-    assert (
-        "minimum length" in first_run.weak_password.text.lower()
-        or "12" in first_run.weak_password.text
-    )
+    assert "Invalid password: minimum length 12." in first_run.weak_password.text
     for answer in (first_run.expired, first_run.wrong_code, first_run.weak_password):
         assert not signed_in(answer)
     found = realm.get(f"/users?email={first_run.email}&exact=true")
@@ -324,6 +336,9 @@ def test_the_setup_code_creates_one_platform_administrator_once(
     user = realm.get(f"/users?email={first_run.email}&exact=true")[0]
     roles = {role["name"] for role in realm.get(f"/users/{user['id']}/role-mappings/realm")}
     assert "platform-admin" in roles
+    # A form opened earlier and sent with the right code creates nobody.
+    assert not signed_in(first_run.replayed)
+    assert realm.get(f"/users?email=second-{first_run.email}&exact=true") == []
     # From then on the usual sign-in page: the code never works again.
     assert 'name="setupCode"' not in first_run.afterwards.text
     assert 'name="username"' in first_run.afterwards.text

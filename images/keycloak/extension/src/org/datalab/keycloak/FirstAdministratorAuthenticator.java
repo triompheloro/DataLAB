@@ -72,9 +72,9 @@ public final class FirstAdministratorAuthenticator implements Authenticator {
     String password = value(fields, "password");
     String first = value(fields, "firstName").trim();
     String last = value(fields, "lastName").trim();
-    String error = problem(session, code, email, password, value(fields, "password-confirm"));
+    Problem error = problem(session, code, email, password, value(fields, "password-confirm"));
     if (error == null && (first.isEmpty() || last.isEmpty())) {
-      error = "missingNameMessage";
+      error = new Problem("missingNameMessage");
     }
     if (error != null) {
       context.challenge(form(context, error, email));
@@ -98,35 +98,38 @@ public final class FirstAdministratorAuthenticator implements Authenticator {
     context.success();
   }
 
-  /** The message key of what is wrong with the form, or null. */
-  private String problem(
+  /** A message of the sign-in pages, with its parameters. */
+  record Problem(String key, Object... parameters) {}
+
+  /** What is wrong with the form, or null. */
+  private Problem problem(
       KeycloakSession session, String code, String email, String password, String confirmation) {
     Setup setup = setup();
     if (setup == null || Instant.now().getEpochSecond() >= setup.expires()) {
-      return "datalabSetupCodeExpired";
+      return new Problem("datalabSetupCodeExpired");
     }
     if (!MessageDigest.isEqual(sha256(code), setup.digest())) {
-      return "datalabSetupCodeInvalid";
+      return new Problem("datalabSetupCodeInvalid");
     }
     if (!EmailValidationUtil.isValidEmail(email)) {
-      return "invalidEmailMessage";
+      return new Problem("invalidEmailMessage");
     }
     if (!password.equals(confirmation)) {
-      return "notMatchPasswordMessage";
+      return new Problem("notMatchPasswordMessage");
     }
     PolicyError policy =
         session.getProvider(PasswordPolicyManagerProvider.class).validate(email, password);
-    return policy == null ? null : policy.getMessage();
+    return policy == null ? null : new Problem(policy.getMessage(), policy.getParameters());
   }
 
   private static boolean open(KeycloakSession session, RealmModel realm) {
     return !"true".equals(realm.getAttribute(DONE)) && session.users().getUsersCount(realm) == 0;
   }
 
-  private static Response form(AuthenticationFlowContext context, String error, String email) {
+  private static Response form(AuthenticationFlowContext context, Problem error, String email) {
     LoginFormsProvider form = context.form().setAttribute("email", email);
     if (error != null) {
-      form.setError(error);
+      form.setError(error.key(), error.parameters());
     }
     return form.createForm(FORM);
   }
