@@ -68,7 +68,13 @@ async def test_calls_without_tls_or_with_an_unknown_certificate_are_refused(
         assert await asyncio.to_thread(call, ours) == 200
         with pytest.raises(httpx.HTTPError):
             await asyncio.to_thread(call, False, f"http://127.0.0.1:{port}/healthz")
-        stranger = tls.client_context(tmp_path / "other" / "gateway")
+        # A foreign client certificate, from a client that trusts this server's authority: the
+        # handshake fails because the server refuses the client, not the other way round.
+        stranger = ssl.create_default_context(cafile=str(tmp_path / "ours" / "ca.pem"))
+        stranger.load_cert_chain(
+            str(tmp_path / "other/gateway/tls/cert.pem"),
+            str(tmp_path / "other/gateway/tls/key.pem"),
+        )
         stranger.check_hostname = False
         with pytest.raises(httpx.HTTPError):
             await asyncio.to_thread(call, stranger)
@@ -85,3 +91,36 @@ def test_uvicorn_is_given_no_tls_when_it_is_off() -> None:
     built = server._server(create_app("test"), 8000, "info")
     assert isinstance(built, uvicorn.Server)
     assert built.config.ssl_certfile is None
+
+
+@pytest.mark.anyio
+async def test_a_server_with_a_callers_authority_accepts_only_its_certificates(
+    tmp_path: Path,
+) -> None:
+    issue_certificates(tmp_path / "ours", ["api", "migrate"])
+    issue_certificates(tmp_path / "callers", ["gateway"])
+    api = tmp_path / "ours" / "api"
+    (api / "tls" / "callers.pem").write_bytes((tmp_path / "callers" / "ca.pem").read_bytes())
+    assert tls.files(api).accepted_callers == api / "tls" / "callers.pem"
+    port = free_port()
+    running = server._server(create_app("test"), port, "warning", api)
+    task = asyncio.create_task(running.serve())
+    try:
+        while not running.started:
+            await asyncio.sleep(0.02)
+
+        def call(certificate_folder: Path) -> int:
+            context = ssl.create_default_context(cafile=str(tmp_path / "ours" / "ca.pem"))
+            context.load_cert_chain(
+                str(certificate_folder / "cert.pem"), str(certificate_folder / "key.pem")
+            )
+            context.check_hostname = False
+            with httpx.Client(verify=context) as client:
+                return client.get(f"https://127.0.0.1:{port}/healthz").status_code
+
+        assert await asyncio.to_thread(call, tmp_path / "callers/gateway/tls") == 200
+        with pytest.raises(httpx.HTTPError):
+            await asyncio.to_thread(call, tmp_path / "ours/migrate/tls")
+    finally:
+        running.should_exit = True
+        await task

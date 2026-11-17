@@ -74,3 +74,19 @@ def test_running_the_module_exits_with_the_status_of_main(monkeypatch: pytest.Mo
     with pytest.raises(SystemExit) as exited:
         runpy.run_path(healthcheck.__file__, run_name="__main__")
     assert exited.value.code == 2
+
+
+@pytest.mark.req("NFR-SEC-001")
+async def test_the_probe_uses_its_own_certificate_when_only_callers_are_accepted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    issue_certificates(tmp_path / "installation", ["api"])
+    issue_certificates(tmp_path / "callers", ["api-probe"])
+    secrets = tmp_path / "installation" / "api"
+    (secrets / "tls" / "callers.pem").write_bytes((tmp_path / "callers" / "ca.pem").read_bytes())
+    probe = secrets / "tls" / "probe"
+    probe.mkdir()
+    for name in ("cert.pem", "key.pem"):
+        (probe / name).write_bytes((tmp_path / "callers/api-probe/tls" / name).read_bytes())
+    monkeypatch.setenv("DL_SECRETS_PATH", str(secrets))
+    assert await check_against(True, secrets, monkeypatch) == 0

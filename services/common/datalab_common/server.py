@@ -2,8 +2,8 @@
 """Run a service: its HTTP interface and, on a second port, its Prometheus metrics.
 
 With `DL_INTERNAL_TLS=on` (the default) both listeners speak TLS 1.3 only and require a client
-certificate from the installation's private authority (NFR-SEC-001): a call without TLS, or with
-a certificate the authority did not issue, is refused during the handshake.
+certificate of the service's expected callers (`tls.Files.accepted_callers`, NFR-SEC-001): a
+call without TLS, or with any other certificate, is refused during the handshake.
 """
 
 import asyncio
@@ -39,7 +39,7 @@ def _server(app: ASGIApp, port: int, level: str, secrets: Path | None = None) ->
         server_header=False,
         ssl_certfile=str(found.certificate) if found else None,
         ssl_keyfile=str(found.key) if found else None,
-        ssl_ca_certs=str(found.authority) if found else None,
+        ssl_ca_certs=str(found.accepted_callers) if found else None,
         ssl_cert_reqs=ssl.CERT_REQUIRED if found else ssl.CERT_NONE,
     )
     if found is not None:

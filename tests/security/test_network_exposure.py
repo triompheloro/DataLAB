@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Network exposure of an installed stack (WP-M1-05, acceptance criteria 2, 3 and 6)."""
+"""Network exposure of an installed stack (WP-M1-05, acceptance criteria 2, 3 and 6).
 
+Each refusal is checked against the same attempt with valid credentials, which succeeds: a call
+is refused for the reason under test, not for another one.
+"""
+
+import ipaddress
+import json
 import secrets
 import ssl
-import subprocess
+from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import cast
 
 import httpx
 import pytest
@@ -15,107 +20,179 @@ from datalab_common.testing_stack import Stack
 
 @pytest.mark.req("NFR-SEC-036")
 @pytest.mark.req("T-NET-04")
-def test_only_443_and_80_are_published_and_80_only_redirects(stack: Stack) -> None:
-    published = {
-        (entry["Service"], publisher["PublishedPort"])
-        for entry in stack.containers()
-        for publisher in cast("list[dict[str, object]]", entry.get("Publishers") or [])
-        if publisher.get("PublishedPort")
+def test_only_443_and_80_are_published_on_ipv4_and_80_only_redirects(stack: Stack) -> None:
+    bindings = set()
+    for entry in stack.containers():
+        inspected = json.loads(stack.docker("inspect", str(entry["ID"])).stdout)[0]
+        for port, published in (inspected["HostConfig"]["PortBindings"] or {}).items():
+            for binding in published:
+                bindings.add((entry["Service"], port, binding["HostIp"], binding["HostPort"]))
+    # IPv4 only: an IPv6 client relayed by Docker's proxy would hide its address (NFR-SEC-036).
+    every_ipv4_address = str(ipaddress.IPv4Address(0))
+    assert bindings == {
+        ("gateway", "8443/tcp", every_ipv4_address, "443"),
+        ("gateway", "8080/tcp", every_ipv4_address, "80"),
     }
-    assert published == {("gateway", 443), ("gateway", 80)}
-    response = httpx.get("http://localhost/healthz", follow_redirects=False, timeout=10)
+    response = httpx.get("http://127.0.0.1/healthz", headers={"host": "localhost"}, timeout=10)
     assert response.status_code == 308
     assert response.headers["location"] == "https://localhost/healthz"
+    assert "server" not in response.headers
+
+
+def api_request_lines(stack: Stack) -> int:
+    logs = stack.compose("logs", "--no-color", "api").stdout
+    return sum('"event":"http.request"' in line for line in logs.splitlines())
+
+
+@pytest.fixture
+def gateway_with(stack: Stack) -> Iterator[Callable[..., None]]:
+    """Restart the gateway with extra configuration lines; restored afterwards."""
+    original = stack.env_file.read_text(encoding="utf-8")
+
+    def apply(*lines: str) -> None:
+        stack.env_file.write_text(original + "\n" + "\n".join(lines) + "\n", encoding="utf-8")
+        stack.compose("up", "--detach", "--force-recreate", "--wait", "gateway")
+
+    yield apply
+    stack.env_file.write_text(original, encoding="utf-8")
+    stack.compose("up", "--detach", "--force-recreate", "--wait", "gateway")
+
+
+def https(stack: Stack, path: str, headers: dict[str, str] | None = None) -> httpx.Response:
+    context = ssl.create_default_context(cafile=str(stack.authority))
+    return httpx.get(f"https://localhost{path}", verify=context, headers=headers, timeout=10)
 
 
 @pytest.mark.req("NFR-SEC-036")
-def test_a_client_outside_the_allowed_ranges_is_refused_before_the_api(stack: Stack) -> None:
-    original = stack.env_file.read_text(encoding="utf-8")
-    probe = f"/refused-{secrets.token_hex(8)}"
-    try:
-        # Only a documentation range is allowed: this test's address is outside it.
-        stack.env_file.write_text(
-            original + "\nDL_ALLOWED_CLIENT_RANGES=192.0.2.0/24\n", encoding="utf-8"
-        )
-        stack.compose("up", "--detach", "--force-recreate", "--wait", "gateway")
-        context = ssl.create_default_context(cafile=str(stack.authority))
-        with pytest.raises(httpx.HTTPError):
-            httpx.get(f"https://localhost{probe}", verify=context, timeout=10)
-        with pytest.raises(httpx.HTTPError):
-            httpx.get(f"http://localhost{probe}", timeout=10)
-        assert probe not in stack.compose("logs", "--no-color", "api").stdout
-    finally:
-        stack.env_file.write_text(original, encoding="utf-8")
-        stack.compose("up", "--detach", "--force-recreate", "--wait", "gateway")
+def test_a_client_outside_the_allowed_ranges_is_refused_before_the_api(
+    stack: Stack, gateway_with: Callable[..., None]
+) -> None:
+    # Only a documentation range is allowed: this test's address is outside it.
+    gateway_with("DL_ALLOWED_CLIENT_RANGES=192.0.2.0/24")
+    before = api_request_lines(stack)
+    with pytest.raises(httpx.HTTPError):
+        https(stack, "/no-such-page")
+    with pytest.raises(httpx.HTTPError):
+        httpx.get("http://127.0.0.1/no-such-page", headers={"host": "localhost"}, timeout=10)
+    assert api_request_lines(stack) == before
+    # The control: the same request from an allowed address reaches the API and is logged.
+    gateway_with("DL_ALLOWED_CLIENT_RANGES=0.0.0.0/0")
+    assert https(stack, "/no-such-page").status_code == 404
+    assert api_request_lines(stack) == before + 1
+
+
+@pytest.mark.req("NFR-SEC-036")
+def test_forwarded_addresses_count_only_from_trusted_proxies_and_cannot_be_spoofed(
+    stack: Stack, gateway_with: Callable[..., None]
+) -> None:
+    # This test's requests arrive from Docker's bridge, here the trusted proxy.
+    gateway_with("DL_ALLOWED_CLIENT_RANGES=10.0.0.0/8", "DL_TRUSTED_PROXIES=172.16.0.0/12")
+    assert https(stack, "/healthz", {"X-Forwarded-For": "10.1.1.1"}).status_code == 200
+    with pytest.raises(httpx.HTTPError):
+        https(stack, "/healthz", {"X-Forwarded-For": "203.0.113.5"})
+    # A client prepending an allowed address is still the right-most untrusted one.
+    with pytest.raises(httpx.HTTPError):
+        https(stack, "/healthz", {"X-Forwarded-For": "10.1.1.1, 203.0.113.5"})
+    with pytest.raises(httpx.HTTPError):
+        https(stack, "/healthz")
 
 
 PROBE = r"""
 import asyncio, socket, ssl, sys
 
-def plain_http(host, port):
-    with socket.create_connection((host, port), timeout=5) as s:
-        s.sendall(b"GET /healthz HTTP/1.1\r\nHost: api\r\n\r\n")
-        return s.recv(100)
+def http_get(raw):
+    raw.sendall(b"GET /healthz HTTP/1.1\r\nHost: api\r\nConnection: close\r\n\r\n")
+    return raw.recv(200)
 
-def tls(host, port, folder, name):
-    context = ssl.create_default_context(cafile=f"{folder}/ca.pem")
-    if folder.endswith("stranger"):
-        context = ssl.create_default_context()
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE
+def context_for(folder, trusted):
+    context = ssl.create_default_context(cafile=trusted)
     context.load_cert_chain(f"{folder}/cert.pem", f"{folder}/key.pem")
-    with socket.create_connection((host, port), timeout=5) as raw:
-        with context.wrap_socket(raw, server_hostname=name) as s:
-            s.sendall(b"GET /healthz HTTP/1.1\r\nHost: api\r\n\r\n")
-            return s.recv(100)
+    return context
 
-async def database(ssl_mode):
+def over_tls(host, port, folder, trusted, send):
+    with socket.create_connection((host, port), timeout=5) as raw:
+        with context_for(folder, trusted).wrap_socket(raw, server_hostname=host) as s:
+            return send(s)
+
+def valkey_ping(password):
+    def send(s):
+        s.sendall(f"AUTH {password}\r\nPING\r\n".encode())
+        answer = b""
+        while answer.count(b"\r\n") < 2:
+            chunk = s.recv(100)
+            if not chunk:
+                break
+            answer += chunk
+        return answer
+    return send
+
+async def database(user, password, tls_context):
     import asyncpg
-    connection = await asyncpg.connect(host="postgres", user="datalab", database="datalab",
-                                       password="wrong-on-purpose", ssl=ssl_mode, timeout=5)
+    connection = await asyncpg.connect(host="postgres", user=user, database="datalab",
+                                       password=password, ssl=tls_context, timeout=5)
     await connection.close()
 
-case = sys.argv[1]
+case, folder, trusted, user, password = sys.argv[1:6]
 try:
-    if case == "api-plain":
-        answer = plain_http("api", 8000)
-        refused = not answer.startswith(b"HTTP/1.1 200")
-    elif case == "api-stranger":
-        tls("api", 8000, "/probe/stranger", "api")
-        refused = False
+    if case == "api":
+        answer = over_tls("api", 8000, folder, trusted, http_get)
+        accepted = answer.startswith(b"HTTP/1.1 200")
+    elif case == "api-plain":
+        with socket.create_connection(("api", 8000), timeout=5) as raw:
+            accepted = http_get(raw).startswith(b"HTTP/1.1 200")
+    elif case == "valkey":
+        accepted = b"+PONG" in over_tls("valkey", 6379, folder, trusted, valkey_ping(password))
     elif case == "valkey-plain":
-        answer = plain_http("valkey", 6379)
-        refused = b"PONG" not in answer
+        with socket.create_connection(("valkey", 6379), timeout=5) as raw:
+            accepted = b"+PONG" in valkey_ping(password)(raw)
+    elif case == "postgres":
+        asyncio.run(database(user, password, context_for(folder, trusted)))
+        accepted = True
     elif case == "postgres-plain":
-        asyncio.run(database(False))
-        refused = False
+        asyncio.run(database(user, password, False))
+        accepted = True
     else:
         raise SystemExit(f"unknown case {case}")
 except Exception as error:
     print(type(error).__name__, error)
-    refused = True
-print("refused" if refused else "accepted")
+    accepted = False
+print("accepted" if accepted else "refused")
 """
 
 
-@pytest.mark.req("NFR-SEC-001")
-@pytest.mark.req("T-NET-04")
-@pytest.mark.parametrize("case", ["api-plain", "api-stranger", "valkey-plain", "postgres-plain"])
-def test_a_call_between_services_without_tls_or_with_an_unknown_certificate_is_refused(
-    stack: Stack, tmp_path: Path, case: str
-) -> None:
-    # A certificate from another authority, presented as a DataLab service would.
-    issue_certificates(tmp_path / "other", ["stranger"])
-    probe = tmp_path / "probe"
-    (probe / "stranger").mkdir(parents=True)
+@pytest.fixture(scope="module")
+def credentials(stack: Stack, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Copies of the services' credentials, and a certificate from a foreign authority, laid out
+    for the probe container."""
+    folder = tmp_path_factory.mktemp("probe")
+    issue_certificates(folder / "foreign", ["api"])
+    files = {
+        "authority.pem": "authority.pem",
+        "api/cert.pem": "api/tls/cert.pem",
+        "api/key.pem": "api/tls/key.pem",
+        "migrate/cert.pem": "migrate/tls/cert.pem",
+        "migrate/key.pem": "migrate/tls/key.pem",
+        "gateway/cert.pem": "gateway/tls/cert.pem",
+        "gateway/key.pem": "gateway/tls/key.pem",
+        "probe/cert.pem": "api/tls/probe/cert.pem",
+        "probe/key.pem": "api/tls/probe/key.pem",
+    }
+    for target, source in files.items():
+        (folder / target).parent.mkdir(parents=True, exist_ok=True)
+        (folder / target).write_text(stack.secret(source), encoding="utf-8")
+    (folder / "stranger").mkdir()
     for name in ("cert.pem", "key.pem"):
-        (probe / "stranger" / name).write_bytes(
-            (tmp_path / "other/stranger/tls" / name).read_bytes()
-        )
-        (probe / "stranger" / name).chmod(0o644)
-    (probe / "probe.py").write_text(PROBE, encoding="utf-8")
-    probe.chmod(0o755)
-    (probe / "stranger").chmod(0o755)
+        (folder / "stranger" / name).write_bytes((folder / "foreign/api/tls" / name).read_bytes())
+    (folder / "probe.py").write_text(PROBE, encoding="utf-8")
+    for path in folder.rglob("*"):
+        path.chmod(0o755 if path.is_dir() else 0o644)
+    folder.chmod(0o755)
+    return folder
+
+
+def probe(
+    stack: Stack, credentials: Path, case: str, identity: str, user: str = "", password: str = ""
+) -> str:
     result = stack.docker(
         "run",
         "--rm",
@@ -123,21 +200,77 @@ def test_a_call_between_services_without_tls_or_with_an_unknown_certificate_is_r
         f"{stack.project}_internal",
         "--read-only",
         "-v",
-        f"{probe}:/probe:ro",
+        f"{credentials}:/probe:ro",
         "--entrypoint",
         "python",
         "datalab/api:dev",
         "/probe/probe.py",
         case,
+        f"/probe/{identity}",
+        "/probe/authority.pem",
+        user,
+        password,
         check=False,
     )
-    assert result.stdout.strip().splitlines()[-1] == "refused", result.stdout + result.stderr
+    return result.stdout.strip().splitlines()[-1]
 
 
-def test_the_probe_reaches_services_that_answer_with_valid_credentials(stack: Stack) -> None:
-    # The refusals above are refusals: the same network path succeeds for the API's own client.
-    result = stack.compose(
-        "exec", "-T", "api", "python", "-m", "datalab_api.healthcheck", check=False
+@pytest.mark.req("NFR-SEC-001")
+@pytest.mark.req("T-NET-04")
+def test_the_api_accepts_only_its_callers_over_tls(stack: Stack, credentials: Path) -> None:
+    assert probe(stack, credentials, "api", "gateway") == "accepted"
+    assert probe(stack, credentials, "api", "probe") == "accepted"
+    assert probe(stack, credentials, "api-plain", "gateway") == "refused"
+    # Certificates of the installation that are not the API's callers, and a foreign one.
+    assert probe(stack, credentials, "api", "migrate") == "refused"
+    assert probe(stack, credentials, "api", "stranger") == "refused"
+
+
+@pytest.mark.req("NFR-SEC-001")
+@pytest.mark.req("T-NET-04")
+def test_postgres_accepts_each_role_only_from_its_service_over_tls(
+    stack: Stack, credentials: Path
+) -> None:
+    services = stack.secret("postgres/services_password")
+    owner = stack.secret("postgres/owner_password")
+    assert probe(stack, credentials, "postgres", "api", "datalab", services) == "accepted"
+    assert probe(stack, credentials, "postgres", "migrate", "datalab_owner", owner) == "accepted"
+    # The right password is not enough without TLS, with another service's certificate, with
+    # the gateway's, or with a foreign one.
+    assert probe(stack, credentials, "postgres-plain", "api", "datalab", services) == "refused"
+    assert probe(stack, credentials, "postgres", "migrate", "datalab", services) == "refused"
+    assert probe(stack, credentials, "postgres", "api", "datalab_owner", owner) == "refused"
+    assert probe(stack, credentials, "postgres", "gateway", "datalab", services) == "refused"
+    assert probe(stack, credentials, "postgres", "stranger", "datalab", services) == "refused"
+
+
+@pytest.mark.req("NFR-SEC-001")
+@pytest.mark.req("T-NET-04")
+def test_valkey_needs_tls_a_certificate_of_the_installation_and_its_password(
+    stack: Stack, credentials: Path
+) -> None:
+    password = stack.secret("valkey/password")
+    assert probe(stack, credentials, "valkey", "api", password=password) == "accepted"
+    assert probe(stack, credentials, "valkey-plain", "api", password=password) == "refused"
+    assert probe(stack, credentials, "valkey", "stranger", password=password) == "refused"
+    assert probe(stack, credentials, "valkey", "api", password=secrets.token_hex(16)) == "refused"
+
+
+def test_the_gateway_health_listener_is_not_reachable_from_the_network(
+    stack: Stack, credentials: Path
+) -> None:
+    result = stack.docker(
+        "run",
+        "--rm",
+        "--network",
+        f"{stack.project}_internal",
+        "--read-only",
+        "--entrypoint",
+        "python",
+        "datalab/api:dev",
+        "-c",
+        "import socket\ntry:\n    socket.create_connection(('gateway', 8081), timeout=5)\n"
+        "    print('reachable')\nexcept OSError:\n    print('closed')",
+        check=False,
     )
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert isinstance(subprocess.CompletedProcess, type)
+    assert result.stdout.strip() == "closed"

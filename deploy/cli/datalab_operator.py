@@ -40,10 +40,10 @@ TLS_MODES: Final = ("auto", "provided", "self-signed")
 DEFAULT_RANGES: Final = "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7 127.0.0.0/8 ::1/128"
 MINIMUM_ENGINE: Final = (26, 0)
 MINIMUM_COMPOSE: Final = (2, 27)
-SERVICES_WITH_TLS: Final = ("api", "migrate", "postgres", "valkey", "gateway")
 LONG_RUNNING: Final = ("gateway", "api", "postgres", "valkey")
 ONE_SHOT: Final = ("migrate",)
 INSTALLED_MARKER: Final = ".installed"
+ACME_ADDRESS = re.compile(r"https://[A-Za-z0-9.-]+(:\d{1,5})?(/[A-Za-z0-9._~/%-]*)?")
 HOSTNAME = re.compile(
     r"(?=.{1,253}$)([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
 )
@@ -129,6 +129,8 @@ def write_env(path: Path, hostname: str, tls_mode: str, acme_ca: str | None) -> 
         raise OperatorError(f"the TLS mode is one of {', '.join(TLS_MODES)}")
     if tls_mode == "auto" and not acme_ca:
         raise OperatorError("--acme-ca is required with --tls-mode auto")
+    if acme_ca is not None and not ACME_ADDRESS.fullmatch(acme_ca):
+        raise OperatorError("--acme-ca must be one https:// address")
     chosen = [f"DL_HOSTNAME={hostname}", f"DL_TLS_MODE={tls_mode}"]
     if acme_ca:
         chosen.append(f"DL_ACME_CA={acme_ca}")
@@ -164,6 +166,42 @@ def public_ranges(listed: list[str]) -> tuple[list[str], list[str]]:
     return public, invalid
 
 
+def check_configuration(values: dict[str, str]) -> None:
+    """Refuse a configuration the gateway would not start with, before touching the stack."""
+    _, invalid = public_ranges(ranges(values))
+    proxies = [item for item in re.split(r"[,\s]+", values.get("DL_TRUSTED_PROXIES", "")) if item]
+    _, invalid_proxies = public_ranges(proxies)
+    problems = [f"DL_ALLOWED_CLIENT_RANGES: {item} is not an address range" for item in invalid]
+    problems += [f"DL_TRUSTED_PROXIES: {item} is not an address range" for item in invalid_proxies]
+    mode = values.get("DL_TLS_MODE", "self-signed")
+    if mode not in TLS_MODES:
+        problems.append(f"DL_TLS_MODE: must be one of {', '.join(TLS_MODES)}")
+    if mode == "auto" and not ACME_ADDRESS.fullmatch(values.get("DL_ACME_CA", "")):
+        problems.append("DL_ACME_CA: must be one https:// address with DL_TLS_MODE=auto")
+    if problems:
+        raise OperatorError("invalid configuration: " + "; ".join(problems))
+
+
+def check_provided(certificate_file: Path, key_file: Path, hostname: str) -> None:
+    """The operator's certificate exists, is valid now, names the host and matches its key."""
+    for path in (certificate_file, key_file):
+        if not path.is_file():
+            raise OperatorError(f"{path} does not exist")
+    host_check = "-checkip" if _is_address(hostname) else "-checkhost"
+    valid = run(["openssl", "x509", "-in", str(certificate_file), "-noout", "-checkend", "0"])
+    if valid.returncode != 0:
+        raise OperatorError("the certificate has expired or cannot be read")
+    names = run(["openssl", "x509", "-in", str(certificate_file), "-noout", host_check, hostname])
+    if names.returncode != 0 or b" does match " not in (names.stdout or b""):
+        raise OperatorError(f"the certificate does not name {hostname}")
+    from_certificate = checked(
+        ["openssl", "x509", "-in", str(certificate_file), "-noout", "-pubkey"]
+    )
+    from_key = checked(["openssl", "pkey", "-in", str(key_file), "-pubout"])
+    if from_certificate != from_key:
+        raise OperatorError("the key does not belong to the certificate")
+
+
 # --- Secrets -----------------------------------------------------------------------------
 
 
@@ -175,8 +213,9 @@ def openssl(*arguments: str | Path) -> None:
     checked(["openssl", *map(str, arguments)])
 
 
-def authority(folder: Path) -> tuple[Path, Path]:
-    root, key = folder / "ca.pem", folder / "ca.key"
+def authority(folder: Path, name: str, title: str) -> tuple[Path, Path]:
+    """A self-signed authority: `name`.pem and `name`.key in `folder`."""
+    root, key = folder / f"{name}.pem", folder / f"{name}.key"
     openssl(
         "req",
         "-x509",
@@ -192,7 +231,7 @@ def authority(folder: Path) -> tuple[Path, Path]:
         "-days",
         "3650",
         "-subj",
-        "/CN=DataLab installation authority",
+        f"/CN={title}",
         "-addext",
         "basicConstraints=critical,CA:TRUE,pathlen:0",
         "-addext",
@@ -201,8 +240,17 @@ def authority(folder: Path) -> tuple[Path, Path]:
     return root, key
 
 
-def certificate(target: Path, name: str, root: Path, root_key: Path, *, days: int = 825) -> None:
-    """A certificate for `name` in `target`: cert.pem and key.pem, server and client use."""
+def certificate(
+    target: Path,
+    name: str,
+    root: Path,
+    root_key: Path,
+    *,
+    days: int = 825,
+    common_name: str | None = None,
+) -> None:
+    """A certificate for `name` in `target`: cert.pem and key.pem, server and client use. Its
+    common name is `common_name` when given: PostgreSQL compares it with the role."""
     target.mkdir(parents=True, exist_ok=True)
     alternative = f"IP:{name}" if _is_address(name) else f"DNS:{name}"
     extensions = target / "extensions.cnf"
@@ -224,7 +272,7 @@ def certificate(target: Path, name: str, root: Path, root_key: Path, *, days: in
         "-out",
         request,
         "-subj",
-        f"/CN={name}",
+        f"/CN={common_name or name}",
     )
     openssl(
         "x509",
@@ -248,20 +296,41 @@ def certificate(target: Path, name: str, root: Path, root_key: Path, *, days: in
 
 
 def generate(
-    folder: Path, hostname: str, tls_mode: str, provided: tuple[Path, Path] | None = None
+    folder: Path,
+    hostname: str,
+    tls_mode: str,
+    provided: tuple[Path, Path] | None = None,
+    acme_root: Path | None = None,
 ) -> None:
     """Every secret of an installation, laid out as the secrets volume: one folder per service.
 
-    Passwords of PostgreSQL's three roles and of Valkey; the private authority and a certificate
-    for each service; the gateway's public certificate (self-signed mode) or the operator's
-    (provided mode); the master key, token signing key and audit checkpoint key of
-    secrets-and-crypto.md, "Key hierarchy"."""
-    work = folder / ".authority"
-    work.mkdir()
-    root, root_key = authority(work)
-    for service in SERVICES_WITH_TLS:
-        certificate(folder / service / "tls", service, root, root_key)
+    - Passwords of PostgreSQL's three roles and of Valkey.
+    - The installation's authority, which issues each service's certificate. Its key stays in
+      `authority/`, which no service mounts, so later certificates can be issued.
+    - The authority of the API's callers, which issues the gateway's certificate and the API's
+      own health probe's: the API accepts only those (secrets-and-crypto.md, "TLS": only the
+      expected peers). PostgreSQL maps certificate names to roles; Valkey's password is given
+      only to the services that use it.
+    - The gateway's public certificate (self-signed mode) or the operator's (provided mode).
+    - The master key, token signing key and audit checkpoint key of "Key hierarchy".
+
+    The marker that says the secrets are complete is not written here: see `archive`."""
+    keep = folder / "authority"
+    keep.mkdir()
+    root, root_key = authority(keep, "ca", "DataLab installation authority")
+    callers, callers_key = authority(keep, "api-callers", "DataLab API callers")
+    # PostgreSQL accepts each role only from the certificate whose common name is that role.
+    roles = {"api": "datalab", "migrate": "datalab_owner"}
+    for service in ("api", "migrate", "postgres", "valkey"):
+        certificate(
+            folder / service / "tls", service, root, root_key, common_name=roles.get(service)
+        )
         shutil.copy(root, folder / service / "tls" / "ca.pem")
+    # The API accepts calls only from certificates of its callers' authority.
+    shutil.copy(callers, folder / "api" / "tls" / "callers.pem")
+    certificate(folder / "api" / "tls" / "probe", "api-probe", callers, callers_key)
+    certificate(folder / "gateway" / "tls", "gateway", callers, callers_key)
+    shutil.copy(root, folder / "gateway" / "tls" / "ca.pem")
 
     owner, services, superuser, valkey = password(), password(), password(), password()
     files = {
@@ -291,9 +360,10 @@ def generate(
         public.mkdir()
         shutil.copy(provided[0], public / "cert.pem")
         shutil.copy(provided[1], public / "key.pem")
+    elif acme_root is not None:
+        public.mkdir()
+        shutil.copy(acme_root, public / "acme-root.pem")
     shutil.copy(root, folder / "authority.pem")
-    shutil.rmtree(work)
-    (folder / INSTALLED_MARKER).write_text("1\n", encoding="utf-8")
 
 
 def valkey_configuration(secret: str) -> str:
@@ -319,19 +389,30 @@ def valkey_configuration(secret: str) -> str:
 
 
 def archive(folder: Path) -> bytes:
-    """The generated secrets as a tar stream: folders 0700, files 0400, owned by the reader."""
+    """The generated secrets as a tar stream: folders 0700, files 0400, owned by the reader.
+    The marker that says the secrets are complete comes last, so an interrupted copy is not
+    taken for a complete one by the next install."""
     buffer = io.BytesIO()
+
+    def entry(info: tarfile.TarInfo, directory: bool) -> tarfile.TarInfo:
+        info.uid = info.gid = 10001
+        info.uname = info.gname = "datalab"
+        info.mode = 0o700 if directory else 0o400
+        return info
+
     with tarfile.open(fileobj=buffer, mode="w") as stream:
         for path in sorted(folder.rglob("*")):
-            info = stream.gettarinfo(str(path), arcname=str(path.relative_to(folder)))
-            info.uid = info.gid = 10001
-            info.uname = info.gname = "datalab"
-            info.mode = 0o700 if path.is_dir() else 0o400
+            info = entry(
+                stream.gettarinfo(str(path), arcname=str(path.relative_to(folder))), path.is_dir()
+            )
             if path.is_dir():
                 stream.addfile(info)
             else:
                 with path.open("rb") as content:
                     stream.addfile(info, content)
+        marker = entry(tarfile.TarInfo(INSTALLED_MARKER), directory=False)
+        marker.size = 2
+        stream.addfile(marker, io.BytesIO(b"1\n"))
     return buffer.getvalue()
 
 
@@ -349,11 +430,9 @@ def volume_exists(context: Context) -> bool:
     return run(["docker", "volume", "inspect", context.secrets_volume]).returncode == 0
 
 
-def store_secrets(
-    context: Context, values: dict[str, str], certificate_files: tuple[Path, Path] | None
-) -> None:
-    """Generate the secrets into the secrets volume, unless an installation already did."""
-    if (
+def secrets_complete(context: Context) -> bool:
+    """The secrets volume exists and a previous installation finished writing it."""
+    return (
         volume_exists(context)
         and run(
             [
@@ -372,9 +451,22 @@ def store_secrets(
             ]
         ).returncode
         == 0
-    ):
+    )
+
+
+def store_secrets(
+    context: Context,
+    values: dict[str, str],
+    certificate_files: tuple[Path, Path] | None,
+    acme_root: Path | None = None,
+) -> None:
+    """Generate the secrets into the secrets volume, unless an installation already did."""
+    if secrets_complete(context):
         print("Secrets: kept from the existing installation.")
         return
+    if volume_exists(context):
+        # Left by an interrupted install: it is incomplete, so it is made again.
+        checked(["docker", "volume", "rm", context.secrets_volume])
     checked(
         [
             "docker",
@@ -393,6 +485,7 @@ def store_secrets(
             values["DL_HOSTNAME"],
             values.get("DL_TLS_MODE", "self-signed"),
             certificate_files,
+            acme_root,
         )
         root = (folder / "authority.pem").read_bytes()
         # The volume takes the ownership of the image's folder, the DataLab user's.
@@ -507,10 +600,19 @@ def install(arguments: argparse.Namespace, context: Context) -> int:
         print(f"Configuration: kept {context.env_file}")
     values = read_env(context.env_file)
     report_ranges(values)
+    check_configuration(values)
+    provided = None
+    if values.get("DL_TLS_MODE") == "provided" and not secrets_complete(context):
+        if not (arguments.certificate and arguments.key):
+            raise OperatorError("--certificate and --key are required with --tls-mode provided")
+        provided = (Path(arguments.certificate), Path(arguments.key))
+        check_provided(*provided, values["DL_HOSTNAME"])
+    acme_root = Path(arguments.acme_root) if arguments.acme_root else None
+    if acme_root is not None and not acme_root.is_file():
+        raise OperatorError(f"{acme_root} does not exist")
     print("Images: building (the first time takes a few minutes)…")
     checked(context.compose("build", "--quiet"), context=context)
-    provided = (Path(arguments.certificate), Path(arguments.key)) if arguments.certificate else None
-    store_secrets(context, values, provided)
+    store_secrets(context, values, provided, acme_root)
     print("Services: starting…")
     checked(context.compose("up", "--detach", "--remove-orphans"), context=context)
     wait_until_healthy(context, arguments.timeout)
@@ -577,6 +679,7 @@ def parser() -> argparse.ArgumentParser:
     setup.add_argument("--hostname", help="public host name (asked when not given)")
     setup.add_argument("--tls-mode", choices=TLS_MODES, default="self-signed")
     setup.add_argument("--acme-ca", help="ACME directory address, for --tls-mode auto")
+    setup.add_argument("--acme-root", help="the ACME server's authority, for --tls-mode auto")
     setup.add_argument("--certificate", help="certificate file, for --tls-mode provided")
     setup.add_argument("--key", help="private key file, for --tls-mode provided")
     setup.add_argument("--timeout", type=float, default=300.0, help=argparse.SUPPRESS)

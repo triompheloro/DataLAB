@@ -7,20 +7,20 @@
 	auto_https disable_redirects
 	http_port 8080
 	https_port 8443
-	import /config/generated/proxies.caddy
-	servers {
-		protocols h1 h2
-	}
+	import /config/generated/servers.caddy
 }
 
 # Health of the gateway itself, for the container health check; not published.
 http://127.0.0.1:8081 {
+	bind 127.0.0.1
+	header -Server
 	respond /healthz 200
 }
 
 # Port 80 only redirects (NFR-SEC-036), after the same address check as 443.
 http://:8080 {
 	@outside not client_ip {$DATALAB_ALLOWED_RANGES}
+	header -Server
 	# In this order: Caddy would otherwise run the redirect before the refusal.
 	route {
 		abort @outside

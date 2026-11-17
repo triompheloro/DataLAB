@@ -18,7 +18,10 @@ def main() -> int:
         return 2
     try:
         if settings.internal_tls:
-            context = tls.client_context(settings.secrets_path)
+            # The probe's certificate when the service accepts only its callers' authority.
+            probe = settings.secrets_path / tls.FOLDER / "probe"
+            identity = f"{tls.FOLDER}/probe" if probe.is_dir() else tls.FOLDER
+            context = tls.client_context(settings.secrets_path, identity)
             # The certificate names the service, not the loopback address it is reached on here.
             context.check_hostname = False
             connection: http.client.HTTPConnection = http.client.HTTPSConnection(

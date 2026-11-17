@@ -24,9 +24,11 @@ services:
     image: datalab/gateway:dev
     build: { context: ../.., dockerfile: images/gateway/Dockerfile }
     restart: unless-stopped
+    # IPv4 only: Docker relays IPv6 clients through a proxy that hides their address, which would
+    # defeat the allowed client ranges (NFR-SEC-036).
     ports:
-      - "443:8443"
-      - "80:8080"
+      - "0.0.0.0:443:8443"
+      - "0.0.0.0:80:8080"
     networks: [edge, internal]
     tmpfs: ["/config:uid=10001,gid=10001,mode=0700", /tmp]
     volumes:
