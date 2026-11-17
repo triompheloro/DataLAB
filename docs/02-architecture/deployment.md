@@ -63,12 +63,19 @@ flowchart TB
 | `worker` | Python | internal | storage | Also runs the scheduler (one leader by database lock) |
 | `launcher` | Python | internal | container runtime socket | The only service with the socket; read-only root file system |
 | `keycloak` | Keycloak + DataLab theme | internal | — | Identity server; database `keycloak` in `postgres`; only `/auth` sign-in paths are routed by the gateway, the console only for platform administrators; not started when `DL_AUTH_BUNDLED_IDP=false` |
+| `migrate` | Python (the API image) | internal | secrets (read-only) | One-shot: applies the migrations as the schema owner, then exits; `api` starts after it |
 | `postgres` | PostgreSQL | internal | pgdata | Two databases: `datalab` and `keycloak`, separate roles |
 | `valkey` | Valkey | internal | — | No persistence |
 | `egress-proxy` | Forward proxy | sandbox, edge | — | Started only when the allow-list is not empty |
 | sandboxes | Environment images | sandbox | scratch (ephemeral) | Created by the launcher, not declared in the Compose file |
 
-All images run as non-root with a read-only root file system (`NFR-SEC-032`).
+All images run as non-root with a read-only root file system (`NFR-SEC-032`): one DataLab
+user (uid 10001) in every container, no capability, no privilege gain. The gateway listens on
+unprivileged ports inside its container, published as 443 and 80.
+
+The secrets volume holds one folder per service (`api`, `migrate`, `postgres`, `valkey`,
+`gateway`), and each service mounts only its own, read-only. Each folder has `tls/` with the
+installation authority's root and the service's certificate, valid as server and client.
 
 ## Installation
 
@@ -104,7 +111,7 @@ One file, `datalab.env`, documented variable by variable (`NFR-OPS-003`). Main g
 
 | Group | Examples |
 |---|---|
-| Public address and TLS | `DL_HOSTNAME`, `DL_TLS_MODE` (`auto`, `provided`, `self-signed`) |
+| Public address and TLS | `DL_HOSTNAME`, `DL_TLS_MODE` (`auto`, `provided`, `self-signed`; default `self-signed`), `DL_ACME_CA` (the internal ACME server's directory, for `auto`), `DL_INTERNAL_TLS` (default `on`: TLS 1.3 between services; `off` only for development and tests) |
 | Authentication | `DL_AUTH_BUNDLED_IDP` (default `true`), `DL_OIDC_ISSUER` (default: the bundled Keycloak realm), `DL_OIDC_CLIENT_ID`, `DL_OIDC_GROUPS_CLAIM` |
 | Resources | `DL_QUERY_MEMORY`, `DL_QUERY_WORKERS`, `DL_SANDBOX_DEFAULT_MEMORY`, `DL_GPU_ENABLED` |
 | Limits | `DL_UPLOAD_MAX_BYTES`, `DL_SESSION_IDLE_MINUTES`, `DL_AUDIT_RETENTION_DAYS` |
@@ -139,7 +146,8 @@ needed to start.
   service and into job records (`NFR-OPS-005`). Export is off by default and goes only to a
   collector configured by the operator.
 - **Correlation id:** one per request, 32 lower-case hexadecimal digits. The gateway creates it
-  and sets `X-DL-Request-Id`, replacing any value a client sent; a service calling another passes
+  (as a UUID, whose dashes the services drop) and sets `X-DL-Request-Id`, replacing any value a
+  client sent; a service calling another passes
   its own. A service creates one when the header is absent or malformed. It is the `reference` of
   an error, so it is never taken from a client: a client's `traceparent` is honoured by carrying
   its trace into the traces, not by reusing its trace id, which many requests share.
