@@ -1006,6 +1006,10 @@ def test_sign_in_through_the_identity_server(realm: Realm, stack: Stack) -> None
         stack, "SELECT subject, origin FROM \"user\" WHERE email = :'email'", email
     )
     assert rows == f"{user_id}|local"
+    profile = browser.client.get("/api/v1/me")
+    assert profile.status_code == 200, profile.text
+    assert profile.json()["email"] == email
+    assert [item["is_personal"] for item in profile.json()["workspaces"]] == [True]
     # Signing out with the forgery token from the page's cookie.
     csrf = browser.client.cookies.get("__Host-dl_csrf") or ""
     out = browser.client.post("/api/v1/auth/logout", headers={"Origin": ORIGIN, "X-DL-CSRF": csrf})
