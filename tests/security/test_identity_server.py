@@ -1,0 +1,708 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The bundled identity server (WP-M1-06; authentication.md, "Identity server settings").
+
+The checks read the running realm of an installed stack and compare each security setting with
+the specification, one test per setting, so that the security evidence can cite them. Helpers:
+the realm read and changed through Keycloak's administration interface, and a browser that signs
+in through the gateway."""
+
+import base64
+import hashlib
+import hmac
+import html
+import json
+import re
+import secrets
+import shutil
+import ssl
+import struct
+import subprocess
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Final
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+import httpx
+import pytest
+from datalab_common.testing_stack import HOSTNAME, Stack
+
+ORIGIN: Final = f"https://{HOSTNAME}"
+REALM_PATH: Final = "/auth/realms/datalab"
+CALLBACK: Final = f"{ORIGIN}/api/v1/auth/callback"
+CONSOLE: Final = f"{ORIGIN}/auth/admin/datalab/console/"
+SIGN_IN_ERROR: Final = (
+    "Email or password is incorrect. After several attempts, wait a few minutes before trying "
+    "again."
+)
+
+# Runs in the API's container, on the internal network: the administration interface of the
+# `master` realm is never routed by the gateway. Reads {password, calls} on standard input.
+ADMIN_SCRIPT: Final = """
+import json, sys, httpx
+spec = json.loads(sys.stdin.read())
+base = "https://keycloak:8443/auth"
+with httpx.Client(verify="/run/secrets/datalab/tls/ca.pem", timeout=60) as client:
+    token = client.post(
+        base + "/realms/master/protocol/openid-connect/token",
+        data={"grant_type": "password", "client_id": "admin-cli", "username": "admin",
+              "password": spec["password"]},
+    )
+    token.raise_for_status()
+    headers = {"Authorization": "Bearer " + token.json()["access_token"]}
+    results = []
+    for method, path, body in spec["calls"]:
+        answer = client.request(method, base + "/admin/realms/datalab" + path, headers=headers,
+                                json=body)
+        kind = answer.headers.get("content-type", "")
+        content = answer.json() if answer.content and kind.startswith("application/json") else None
+        results.append([answer.status_code, content, answer.headers.get("location", "")])
+print(json.dumps(results))
+"""
+
+
+@dataclass
+class Realm:
+    """The running `datalab` realm, through the bootstrap administrator of `master`."""
+
+    stack: Stack
+    password: str = field(repr=False, default="")
+
+    def calls(self, *requests: tuple[str, str, object]) -> list[tuple[int, Any, str]]:
+        if not self.password:
+            self.password = self.stack.secret("keycloak/admin_password")
+        answer = self.stack.docker(
+            "exec",
+            "-i",
+            f"{self.stack.project}-api-1",
+            "python",
+            "-c",
+            ADMIN_SCRIPT,
+            stdin=json.dumps({"password": self.password, "calls": list(requests)}),
+        )
+        return [(status, body, location) for status, body, location in json.loads(answer.stdout)]
+
+    def call(self, method: str, path: str, body: object = None) -> tuple[int, Any]:
+        status, content, _ = self.calls((method, path, body))[0]
+        return status, content
+
+    def get(self, path: str) -> Any:
+        status, content = self.call("GET", path)
+        assert status == 200, (path, status, content)
+        return content
+
+    def settings(self) -> dict[str, Any]:
+        return dict(self.get(""))
+
+    def create_user(self, password: str, *, temporary: bool = False) -> tuple[str, str]:
+        """A new user with this password; its email and id."""
+        email = f"user-{secrets.token_hex(4)}@example.org"
+        body = {
+            "username": email,
+            "email": email,
+            "emailVerified": True,
+            "enabled": True,
+            "firstName": "Test",
+            "lastName": "User",
+            "credentials": [{"type": "password", "value": password, "temporary": temporary}],
+        }
+        status, _, location = self.calls(("POST", "/users", body))[0]
+        assert status == 201, status
+        return email, location.rsplit("/", 1)[-1]
+
+    def set_password(self, user_id: str, password: str, *, temporary: bool = False) -> int:
+        body = {"type": "password", "value": password, "temporary": temporary}
+        return self.call("PUT", f"/users/{user_id}/reset-password", body)[0]
+
+    def grant(self, user_id: str, role: str) -> None:
+        found = self.get(f"/roles/{role}")
+        assert self.call("POST", f"/users/{user_id}/role-mappings/realm", [found])[0] == 204
+
+
+def strong_password() -> str:
+    return "Long and unusual " + secrets.token_urlsafe(12)
+
+
+@dataclass
+class Browser:
+    """Signs in through the gateway, as a browser does: cookies kept, redirects not followed."""
+
+    stack: Stack
+    client: httpx.Client = field(init=False)
+    verifier: str = field(init=False, default_factory=lambda: secrets.token_urlsafe(48))
+    redirect: str = field(init=False, default=CALLBACK)
+
+    def __post_init__(self) -> None:
+        self.client = httpx.Client(
+            base_url=ORIGIN,
+            verify=ssl.create_default_context(cafile=self.stack.authority),
+            follow_redirects=False,
+            timeout=60,
+        )
+
+    def open(
+        self, *, client_id: str = "datalab", redirect: str = CALLBACK, locale: str | None = None
+    ) -> httpx.Response:
+        challenge = (
+            base64.urlsafe_b64encode(hashlib.sha256(self.verifier.encode()).digest())
+            .rstrip(b"=")
+            .decode()
+        )
+        query = {
+            "client_id": client_id,
+            "response_type": "code",
+            "redirect_uri": redirect,
+            "scope": "openid",
+            "state": secrets.token_urlsafe(16),
+            "nonce": secrets.token_urlsafe(16),
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+        }
+        if locale:
+            query["ui_locales"] = locale
+        self.redirect = redirect
+        return self.client.get(f"{REALM_PATH}/protocol/openid-connect/auth?{urlencode(query)}")
+
+    def submit(self, page: httpx.Response, fields: dict[str, str]) -> httpx.Response:
+        found = re.search(r'<form[^>]*action="([^"]+)"', page.text)
+        assert found, page.text[:2000]
+        return self.follow(self.client.post(html.unescape(found.group(1)), data=fields))
+
+    def follow(self, answer: httpx.Response) -> httpx.Response:
+        """Follow the identity server's own redirects (to a required action, say), never the
+        final one to the client."""
+        while (
+            answer.status_code in {302, 303}
+            and answer.headers["location"].startswith(f"{ORIGIN}/auth/")
+            and not answer.headers["location"].startswith(self.redirect)
+        ):
+            answer = self.client.get(answer.headers["location"])
+        return answer
+
+    def sign_in(self, email: str, password: str, **opening: str) -> httpx.Response:
+        return self.submit(self.open(**opening), {"username": email, "password": password})
+
+    def token(self, answer: httpx.Response, *, client_id: str, redirect: str) -> dict[str, Any]:
+        """Exchange the code of a successful sign-in, for a public client."""
+        code = parse_qs(urlsplit(answer.headers["location"]).query)["code"][0]
+        exchanged = self.client.post(
+            f"{REALM_PATH}/protocol/openid-connect/token",
+            data={
+                "grant_type": "authorization_code",
+                "client_id": client_id,
+                "code": code,
+                "redirect_uri": redirect,
+                "code_verifier": self.verifier,
+            },
+        )
+        assert exchanged.status_code == 200, exchanged.text
+        return dict(exchanged.json())
+
+
+def signed_in(answer: httpx.Response, redirect: str = CALLBACK) -> bool:
+    location = answer.headers.get("location", "")
+    return answer.status_code == 302 and location.startswith(redirect) and "code=" in location
+
+
+def totp(secret: bytes, at: float | None = None) -> str:
+    """The time-based one-time code of RFC 6238 (HMAC-SHA-1, 6 digits, 30 seconds)."""
+    counter = int((time.time() if at is None else at) // 30)
+    digest = hmac.new(secret, struct.pack(">Q", counter), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    value = struct.unpack(">I", digest[offset : offset + 4])[0] & 0x7FFFFFFF
+    return f"{value % 1_000_000:06d}"
+
+
+@pytest.fixture(scope="session")
+def realm(stack: Stack) -> Realm:
+    return Realm(stack)
+
+
+@pytest.fixture
+def browser(stack: Stack) -> Browser:
+    return Browser(stack)
+
+
+# --- The sign-in page ---------------------------------------------------------------------
+
+
+@pytest.mark.req("FR-WS-001")
+@pytest.mark.parametrize(
+    ("locale", "title"), [("en", "Sign in to DataLab"), ("fr", "Se connecter à DataLab")]
+)
+def test_the_sign_in_page_has_the_datalab_theme_and_loads_nothing_from_elsewhere(
+    browser: Browser, locale: str, title: str
+) -> None:
+    page = browser.open(locale=locale)
+    assert page.status_code == 200
+    assert title in page.text
+    assert "/login/datalab/css/datalab.css" in page.text
+    policy = page.headers["content-security-policy"]
+    assert "default-src 'self'" in policy
+    assert "frame-ancestors 'none'" in policy
+    addresses = re.findall(r'(?:href|src|action)="([^"]+)"', page.text)
+    addresses += re.findall(r'"(https?://[^"]+)"', page.text)
+    assert addresses
+    for address in addresses:
+        assert address.startswith(("/", f"{ORIGIN}/", "#")), address
+    for resource in re.findall(r'(?:href|src)="(/auth/resources/[^"]+)"', page.text):
+        assert browser.client.get(resource).status_code == 200, resource
+
+
+def test_only_the_datalab_realm_is_routed(browser: Browser) -> None:
+    for path in (
+        "/auth/",
+        "/auth/realms/master/account",
+        "/auth/admin/master/console/",
+        "/auth/realms/master/protocol/openid-connect/certs",
+        "/auth/admin/realms/master/users",
+    ):
+        assert browser.client.get(path).status_code == 404, path
+    discovery = browser.client.get(f"{REALM_PATH}/.well-known/openid-configuration").json()
+    assert discovery["issuer"] == f"{ORIGIN}{REALM_PATH}"
+
+
+# --- One check per setting of authentication.md, "Identity server settings" --------------
+
+
+@pytest.mark.req("NFR-SEC-003")
+def test_setting_password_hashing_is_argon2id(realm: Realm) -> None:
+    assert "hashAlgorithm(argon2)" in realm.settings()["passwordPolicy"]
+    _, user = realm.create_user(strong_password())
+    stored = [
+        item for item in realm.get(f"/users/{user}/credentials") if item["type"] == "password"
+    ]
+    data = json.loads(stored[0]["credentialData"])
+    assert data["algorithm"] == "argon2"
+    assert data["additionalParameters"]["type"] == ["id"]
+
+
+@pytest.mark.req("FR-WS-002")
+def test_setting_password_policy(realm: Realm) -> None:
+    rules = set(realm.settings()["passwordPolicy"].split(" and "))
+    assert rules == {
+        "length(12)",
+        "maxLength(128)",
+        "notEmail(undefined)",
+        "passwordBlacklist(common-passwords.txt)",
+        "passwordHistory(3)",
+        "hashAlgorithm(argon2)",
+    }
+    # No composition rule: no digits, upper case, lower case or special characters required.
+    assert not [
+        rule
+        for rule in rules
+        if rule.split("(")[0] in {"digits", "upperCase", "lowerCase", "specialChars"}
+    ]
+
+
+@pytest.mark.req("FR-WS-003")
+def test_setting_two_factor(realm: Realm) -> None:
+    settings = realm.settings()
+    assert (
+        settings["otpPolicyType"],
+        settings["otpPolicyDigits"],
+        settings["otpPolicyPeriod"],
+    ) == (
+        "totp",
+        6,
+        30,
+    )
+    actions = {item["alias"]: item for item in realm.get("/authentication/required-actions")}
+    # Optional per user, and can be made mandatory for all local accounts (a default action).
+    assert actions["CONFIGURE_TOTP"]["enabled"] and not actions["CONFIGURE_TOTP"]["defaultAction"]
+    assert actions["CONFIGURE_RECOVERY_AUTHN_CODES"]["enabled"]
+    flows = realm.get("/authentication/flows/browser/executions")
+    assert any(step.get("providerId") == "auth-otp-form" for step in flows)
+
+
+@pytest.mark.req("FR-WS-004")
+def test_setting_brute_force_protection(realm: Realm) -> None:
+    settings = realm.settings()
+    assert {
+        name: settings[name]
+        for name in (
+            "bruteForceProtected",
+            "permanentLockout",
+            "failureFactor",
+            "waitIncrementSeconds",
+            "maxFailureWaitSeconds",
+            "bruteForceStrategy",
+        )
+    } == {
+        "bruteForceProtected": True,
+        "permanentLockout": False,
+        "failureFactor": 5,
+        "waitIncrementSeconds": 30,
+        "maxFailureWaitSeconds": 900,
+        "bruteForceStrategy": "LINEAR",
+    }
+
+
+@pytest.mark.req("T-NET-07")
+def test_setting_one_sign_in_error_for_unknown_email_and_wrong_password(
+    realm: Realm, stack: Stack
+) -> None:
+    email, _ = realm.create_user(strong_password())
+    wrong = Browser(stack).sign_in(email, "not the password at all")
+    unknown = Browser(stack).sign_in(f"nobody-{secrets.token_hex(4)}@example.org", "whatever it is")
+    assert SIGN_IN_ERROR in wrong.text
+    assert SIGN_IN_ERROR in unknown.text
+    assert wrong.text.count("incorrect") == unknown.text.count("incorrect") == 1
+
+
+@pytest.mark.req("FR-WS-008")
+def test_setting_password_reset_without_a_mail_server(realm: Realm) -> None:
+    settings = realm.settings()
+    # No mail server configured in the test installation: reset by an administrator only.
+    assert settings["resetPasswordAllowed"] is False
+    assert settings["smtpServer"] == {}
+    assert settings["actionTokenGeneratedByUserLifespan"] == 1800
+
+
+@pytest.mark.req("FR-WS-020")
+def test_setting_self_registration_is_off(realm: Realm, browser: Browser) -> None:
+    assert realm.settings()["registrationAllowed"] is False
+    assert "registration" not in browser.open().text.lower()
+
+
+def test_setting_email_as_user_name(realm: Realm, stack: Stack) -> None:
+    settings = realm.settings()
+    assert settings["registrationEmailAsUsername"] is True
+    assert settings["loginWithEmailAllowed"] is True
+    assert settings["duplicateEmailsAllowed"] is False
+    password = strong_password()
+    email, _ = realm.create_user(password)
+    # Compared case-insensitively.
+    assert signed_in(Browser(stack).sign_in(email.upper(), password))
+    copy = {"username": email.upper(), "email": email.upper(), "enabled": True}
+    assert realm.call("POST", "/users", copy)[0] == 409
+
+
+def test_setting_one_confidential_client_with_pkce_and_an_exact_redirect(realm: Realm) -> None:
+    clients = realm.get("/clients?clientId=datalab")
+    assert len(clients) == 1
+    client = clients[0]
+    assert client["publicClient"] is False
+    assert client["clientAuthenticatorType"] == "client-secret"
+    assert (client["standardFlowEnabled"], client["implicitFlowEnabled"]) == (True, False)
+    assert client["directAccessGrantsEnabled"] is False
+    assert client["serviceAccountsEnabled"] is False
+    assert client["redirectUris"] == [CALLBACK]
+    assert client["attributes"]["pkce.code.challenge.method"] == "S256"
+
+
+def test_setting_a_redirect_other_than_the_exact_address_is_refused(browser: Browser) -> None:
+    for redirect in (f"{CALLBACK}/other", f"{CALLBACK}?next=x", "https://elsewhere.example/cb"):
+        page = browser.open(redirect=redirect)
+        assert page.status_code == 400, redirect
+        assert not page.headers.get("location")
+
+
+def test_setting_the_client_secret_is_the_one_the_api_holds(realm: Realm, stack: Stack) -> None:
+    client = realm.get("/clients?clientId=datalab")[0]
+    secret = realm.get(f"/clients/{client['id']}/client-secret")["value"]
+    assert secret == stack.secret("api/oidc_client_secret")
+
+
+@pytest.mark.req("FR-WS-001")
+def test_setting_the_administration_console_is_only_for_platform_administrators(
+    realm: Realm, stack: Stack
+) -> None:
+    def console_token(email: str, password: str) -> str:
+        browser = Browser(stack)
+        answer = browser.sign_in(
+            email, password, client_id="security-admin-console", redirect=CONSOLE
+        )
+        assert signed_in(answer, CONSOLE), answer.text[:500]
+        return str(
+            browser.token(answer, client_id="security-admin-console", redirect=CONSOLE)[
+                "access_token"
+            ]
+        )
+
+    password = strong_password()
+    member, _ = realm.create_user(password)
+    administrator, administrator_id = realm.create_user(password)
+    realm.grant(administrator_id, "platform-admin")
+    client = Browser(stack).client
+    users = "/auth/admin/realms/datalab/users"
+    refused = client.get(
+        users, headers={"Authorization": f"Bearer {console_token(member, password)}"}
+    )
+    allowed = client.get(
+        users, headers={"Authorization": f"Bearer {console_token(administrator, password)}"}
+    )
+    assert refused.status_code == 403
+    assert allowed.status_code == 200
+    assert client.get("/auth/admin/datalab/console/").status_code == 200
+
+
+@pytest.mark.req("FR-WS-006")
+def test_setting_company_single_sign_on_by_brokering(realm: Realm, browser: Browser) -> None:
+    provider = {
+        "alias": "test-provider",
+        "displayName": "Test Company",
+        "providerId": "oidc",
+        "enabled": True,
+        "firstBrokerLoginFlowAlias": "first broker login",
+        "config": {
+            "issuer": f"{ORIGIN}/auth/realms/test-provider",
+            "authorizationUrl": f"{ORIGIN}/auth/realms/test-provider/protocol/openid-connect/auth",
+            "tokenUrl": "https://keycloak:8443/auth/realms/test-provider/protocol/openid-connect/token",
+            "clientId": "datalab",
+            "clientSecret": "test-only",
+            "clientAuthMethod": "client_secret_post",
+            "syncMode": "IMPORT",
+        },
+    }
+    assert realm.call("POST", "/identity-provider/instances", provider)[0] == 201
+    try:
+        page = browser.open()
+        assert "Test Company" in page.text
+        broker = realm.get("/identity-provider/instances/test-provider")
+        assert broker["firstBrokerLoginFlowAlias"] == "first broker login"
+    finally:
+        realm.call("DELETE", "/identity-provider/instances/test-provider")
+
+
+# --- Behaviour --------------------------------------------------------------------------
+
+
+@pytest.mark.req("FR-WS-002")
+def test_short_common_reused_or_email_passwords_are_refused(realm: Realm) -> None:
+    first = strong_password()
+    email, user = realm.create_user(first)
+    for refused in ("too short", "1qaz2wsx3edc", "Q1W2E3R4T5Y6", email, "x" * 129):
+        assert realm.set_password(user, refused) == 400, refused
+    second, third = strong_password(), strong_password()
+    assert realm.set_password(user, second) == 204
+    assert realm.set_password(user, third) == 204
+    # One of the last three.
+    assert realm.set_password(user, first) == 400
+    assert realm.set_password(user, "twelve chars") == 204
+
+
+@pytest.mark.req("FR-WS-004")
+@pytest.mark.req("T-NET-07")
+def test_an_account_is_locked_after_five_failures_without_revealing_it(
+    realm: Realm, stack: Stack
+) -> None:
+    password = strong_password()
+    email, user = realm.create_user(password)
+    for _ in range(5):
+        assert SIGN_IN_ERROR in Browser(stack).sign_in(email, "a wrong password").text
+    locked = Browser(stack).sign_in(email, password)
+    assert not signed_in(locked)
+    # The same message as for an email that does not exist.
+    assert SIGN_IN_ERROR in locked.text
+    status = realm.get(f"/attack-detection/brute-force/users/{user}")
+    assert status["disabled"] is True
+    assert status["numFailures"] == 5
+    time.sleep(31)
+    assert signed_in(Browser(stack).sign_in(email, password))
+
+
+@pytest.mark.req("FR-WS-003")
+def test_two_factor_with_a_one_time_code(realm: Realm, stack: Stack) -> None:
+    password = strong_password()
+    email, user = realm.create_user(password)
+    body = realm.get(f"/users/{user}")
+    body["requiredActions"] = ["CONFIGURE_TOTP"]
+    assert realm.call("PUT", f"/users/{user}", body)[0] == 204
+    browser = Browser(stack)
+    setup = browser.sign_in(email, password)
+    found = re.search(r'name="totpSecret"[^>]*value="([^"]+)"', setup.text) or re.search(
+        r'value="([^"]+)"[^>]*name="totpSecret"', setup.text
+    )
+    assert found, setup.text[:3000]
+    secret = html.unescape(found.group(1)).encode()
+    configured = browser.submit(
+        setup, {"totp": totp(secret), "totpSecret": found.group(1), "userLabel": "phone"}
+    )
+    assert signed_in(configured), configured.text[:2000]
+    # From then on, the code is asked after the password.
+    second = Browser(stack)
+    asked = second.sign_in(email, password)
+    assert 'name="otp"' in asked.text
+    assert not signed_in(
+        second.submit(asked, {"otp": "000000" if totp(secret) != "000000" else "111111"})
+    )
+    # A code is accepted once: the next one comes with the next 30-second period.
+    time.sleep(30 - time.time() % 30 + 1)
+    third = Browser(stack)
+    assert signed_in(third.submit(third.sign_in(email, password), {"otp": totp(secret)}))
+
+
+@pytest.mark.req("FR-WS-003")
+def test_two_factor_can_be_made_mandatory_for_all_local_accounts(
+    realm: Realm, stack: Stack
+) -> None:
+    action = realm.get("/authentication/required-actions/CONFIGURE_TOTP")
+    try:
+        assert (
+            realm.call(
+                "PUT",
+                "/authentication/required-actions/CONFIGURE_TOTP",
+                {**action, "defaultAction": True},
+            )[0]
+            == 204
+        )
+        password = strong_password()
+        email, _ = realm.create_user(password)
+        page = Browser(stack).sign_in(email, password)
+        assert 'name="totpSecret"' in page.text
+    finally:
+        realm.call("PUT", "/authentication/required-actions/CONFIGURE_TOTP", action)
+
+
+@pytest.mark.req("FR-WS-008")
+def test_an_administrator_sets_a_temporary_password_changed_at_first_sign_in(
+    realm: Realm, stack: Stack
+) -> None:
+    email, user = realm.create_user(strong_password())
+    temporary = strong_password()
+    assert realm.set_password(user, temporary, temporary=True) == 204
+    browser = Browser(stack)
+    page = browser.sign_in(email, temporary)
+    assert 'name="password-new"' in page.text
+    chosen = strong_password()
+    done = browser.submit(page, {"password-new": chosen, "password-confirm": chosen})
+    assert signed_in(done), done.text[:2000]
+    assert signed_in(Browser(stack).sign_in(email, chosen))
+
+
+# --- Accessibility of the themed pages -------------------------------------------------
+
+
+def axe(page: str) -> list[dict[str, Any]]:
+    node = shutil.which("node")
+    assert node, "the accessibility check needs Node.js (just setup)"
+    result = subprocess.run(  # noqa: S603 - the repository's own script
+        [node, str(Path(__file__).parent / "accessibility" / "axe_page.mjs")],
+        input=page,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=120,
+        cwd=Path(__file__).parents[2],
+    )
+    return list(json.loads(result.stdout))
+
+
+@pytest.mark.req("NFR-USE-002")
+@pytest.mark.parametrize("locale", ["en", "fr"])
+def test_the_themed_pages_pass_the_accessibility_check(
+    realm: Realm, stack: Stack, locale: str
+) -> None:
+    sign_in = Browser(stack).open(locale=locale)
+    email, user = realm.create_user(strong_password())
+    temporary = strong_password()
+    realm.set_password(user, temporary, temporary=True)
+    change = Browser(stack).sign_in(email, temporary, locale=locale)
+    assert 'name="password-new"' in change.text
+    failed = Browser(stack).sign_in(email, "wrong password here", locale=locale)
+    for page in (sign_in, change, failed):
+        assert f'lang="{locale}"' in page.text
+        assert axe(page.text) == [], page.url
+
+
+THEME_CSS: Final = (
+    Path(__file__).parents[2] / "images/keycloak/theme/datalab/login/resources/css/datalab.css"
+)
+
+
+def tokens(selector: str) -> dict[str, str]:
+    text = THEME_CSS.read_text(encoding="utf-8")
+    block = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", text)
+    assert block, selector
+    return dict(re.findall(r"(--[a-z-]+):\s*(#[0-9a-f]{6})", block.group(1)))
+
+
+def contrast(first: str, second: str) -> float:
+    def luminance(colour: str) -> float:
+        channels = [int(colour[index : index + 2], 16) / 255 for index in (1, 3, 5)]
+        linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+    high, low = sorted((luminance(first), luminance(second)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+@pytest.mark.req("NFR-USE-002")
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_theme_colours_have_enough_contrast(theme: str) -> None:
+    colours = tokens(":root")
+    if theme == "dark":
+        colours |= tokens(":root.pf-v5-theme-dark")
+    text_pairs = [
+        ("--text", "--bg-surface"),
+        ("--text", "--bg-app"),
+        ("--text-muted", "--bg-surface"),
+        ("--accent", "--bg-surface"),
+        ("--on-accent", "--accent"),
+        ("--on-accent", "--accent-hover"),
+        ("--danger", "--bg-surface"),
+    ]
+    for foreground, background in text_pairs:
+        assert contrast(colours[foreground], colours[background]) >= 4.5, (foreground, background)
+    for foreground, background in (
+        ("--border-strong", "--bg-surface"),
+        ("--focus-ring", "--bg-surface"),
+    ):
+        assert contrast(colours[foreground], colours[background]) >= 3, (foreground, background)
+
+
+def realm_file(stack: Stack, tmp_path: Path, *environment: str) -> dict[str, Any]:
+    """The realm file the identity server's entry point would import, with these variables."""
+    secrets_folder = tmp_path / "secrets"
+    secrets_folder.mkdir()
+    for name, value in {
+        "database_password": "unused",
+        "admin_password": "unused",
+        "oidc_client_secret": "unused",
+        "smtp_password": 'mail "password" \\ with quotes',
+    }.items():
+        (secrets_folder / name).write_text(value, encoding="utf-8")
+        (secrets_folder / name).chmod(0o644)
+    options = [part for item in ("DL_HOSTNAME=localhost", *environment) for part in ("-e", item)]
+    printed = stack.docker(
+        "run",
+        "--rm",
+        "--read-only",
+        "--network",
+        "none",
+        *options,
+        "-v",
+        f"{secrets_folder}:/run/secrets/datalab:ro",
+        "datalab/keycloak:dev",
+        "realm",
+    )
+    return dict(json.loads(printed.stdout))
+
+
+@pytest.mark.req("FR-WS-008")
+def test_setting_password_reset_by_email_link_with_a_mail_server(
+    stack: Stack, tmp_path: Path
+) -> None:
+    configured = realm_file(
+        stack,
+        tmp_path,
+        "DL_SMTP_URL=smtp://datalab%40example.org@mail.example.org?from=datalab%40example.org",
+    )
+    assert configured["resetPasswordAllowed"] is True
+    assert configured["actionTokenGeneratedByUserLifespan"] == 1800
+    assert configured["smtpServer"] == {
+        "host": "mail.example.org",
+        "port": "587",
+        "from": "datalab@example.org",
+        "ssl": "false",
+        "starttls": "true",
+        "auth": "true",
+        "user": "datalab@example.org",
+        "password": 'mail "password" \\ with quotes',
+    }
+    (tmp_path / "none").mkdir()
+    without = realm_file(stack, tmp_path / "none")
+    assert without["resetPasswordAllowed"] is False
+    assert without["smtpServer"] == {}
