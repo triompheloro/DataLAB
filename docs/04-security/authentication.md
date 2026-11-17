@@ -32,7 +32,13 @@ setting.
 
 **First administrator.** On first visit, when no user exists, the installer's one-time setup code
 (printed by `datalab install`) is required to create the first platform administrator. There is no
-default account (`NFR-SEC-035`).
+default account (`NFR-SEC-035`). The code is 160 random bits in base 32, printed in groups of four
+by the install that generates the secrets, and kept only as its SHA-256 with its expiry (24 hours),
+in the identity server's secrets folder (`setup_code`). A step of the realm's browser flow, DataLab's
+own extension of the identity server (`images/keycloak/extension/`), replaces the sign-in form while
+the realm has no user: it asks for the code, an email and a password under the password policy,
+creates the user with the role `platform-admin`, signs them in, and marks the realm so that the step
+never opens again, even if every user is later removed.
 
 **Lockout safety.** Disabling a sign-in method is refused if it would leave no platform
 administrator able to sign in. `datalab doctor --reset-admin` on the host creates a one-time
