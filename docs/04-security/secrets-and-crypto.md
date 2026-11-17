@@ -73,7 +73,7 @@ flowchart TD
 
 | Key | Command | Effect | Service interruption |
 |---|---|---|---|
-| Master key | `datalab rotate-key master` | New key file; it becomes the current key; the API restarts with it; every workspace and platform key is re-wrapped in one transaction. Each step is recorded on the secrets volume, so an interrupted rotation resumes where it stopped. The old key is kept until the operator confirms after a backup (`datalab rotate-key master --confirm`), then removed | None |
+| Master key | `datalab rotate-key master` | New key file; it becomes the current key, which services read each time they use the master key, so nothing restarts; every workspace and platform key is re-wrapped in one transaction, and the key is removed only once none is left under it. Each step is recorded on the secrets volume, so an interrupted rotation resumes where it stopped. The old key is kept until the operator confirms after a backup (`datalab rotate-key master --confirm`), then removed | None |
 | Workspace key | Administration screen, per workspace | New key version; secrets re-encrypted in the background; old version deleted when done | None |
 | Token signing key | `datalab rotate-key signing` | New key signs; the previous one is accepted for 15 minutes | None |
 | Audit checkpoint key | `datalab rotate-key audit` | New checkpoints use the new key; a checkpoint signed by the old key records the change | None |
