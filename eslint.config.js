@@ -42,6 +42,10 @@ export default defineConfig([
   {
     files: ["**/*.{js,mjs,ts,tsx}"],
     plugins: { datalab },
-    rules: { "datalab/module-boundaries": "error", "datalab/literal-style": "error" },
+    rules: {
+      "datalab/module-boundaries": "error",
+      "datalab/literal-style": "error",
+      "datalab/visible-text": "error",
+    },
   },
 ]);

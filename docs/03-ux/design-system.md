@@ -81,6 +81,8 @@ so that the browser's text-size setting applies.
 |---|---|
 | `--space-1` … `--space-6` | 4, 8, 12, 16, 24, 32 px |
 | `--radius-sm`, `--radius-md` | 3 px (inputs, buttons), 6 px (cards, dialogs) |
+| `--top-bar-height`, `--side-bar-collapsed`, `--side-bar-expanded` | 40 px, 48 px, 220 px: the application shell ([information-architecture.md](information-architecture.md#application-shell)) |
+| `--line-width` | 1 px: borders and separators |
 | `--shadow-float` | Menus, popovers, dialogs, dragged items only |
 | `--z-…` | Fixed scale, lowest first: base, sticky, dialog, dropdown, toast. A list, menu or popover opened in a dialog sits above it |
 

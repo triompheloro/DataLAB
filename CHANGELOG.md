@@ -38,3 +38,12 @@ All notable changes to DataLab are recorded here, in the
   operable by keyboard. A gallery shows them in every state; `just test-visual` checks it in
   Chromium (accessibility, focus, themes, screenshots). A literal colour or size in `apps/web`
   styles fails the lint (WP-M1-15).
+- The web application's shell, served by the gateway: side bar with the user's workspaces, top
+  bar with search, help, notifications and the user menu, a drawer under 768 px, the addresses
+  of the URL scheme, sign-in that comes back to the address asked for, re-authentication and
+  expiry notices, English and French with the user's regional format, theme and density,
+  keyboard shortcuts with their help panel, and the shared loading, error, not-found and offline
+  states. The build fails on a missing, unused or unknown translation key and on visible text
+  written outside the translation files (WP-M1-16).
+- `just test-e2e` installs a stack, runs the end-to-end stories in the pinned Playwright image
+  and removes the stack; `tests/e2e/README.md` says how to run one story (WP-M1-16).

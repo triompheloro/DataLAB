@@ -42,3 +42,10 @@ it("sends the request forgery token on a state-changing request only [T-NET-03]"
   expect(at(0).headers.has("X-DL-CSRF")).toBe(false);
   expect(at(1).headers.get("X-DL-CSRF")).toBe("forgery-token");
 });
+
+it("asks for errors in the interface language [NFR-USE-004]", async () => {
+  const { at, fetch } = recording();
+  const client = createClient({ fetch, language: () => "fr" });
+  await client.GET("/api/v1/workspaces", { baseUrl: "http://localhost" });
+  expect(at(0).headers.get("Accept-Language")).toBe("fr");
+});

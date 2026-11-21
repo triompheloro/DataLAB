@@ -132,6 +132,12 @@ export const TOKENS = {
     "radius-sm": "0.1875rem",
     "radius-md": "0.375rem",
   },
+  layout: {
+    "top-bar-height": "2.5rem",
+    "side-bar-collapsed": "3rem",
+    "side-bar-expanded": "13.75rem",
+    "line-width": "1px",
+  },
   z: {
     "z-base": "0",
     "z-sticky": "100",

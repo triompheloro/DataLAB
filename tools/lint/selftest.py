@@ -70,6 +70,11 @@ CASES: list[tuple[str, list[str], list[str]]] = [
             "Literal style: a colour is written in apps/web",
             "Literal style: a length is written in apps/web",
             "Literal style: a style attribute in apps/web",
+            "visible-text.tsx",
+            "Visible text: 'Delete dataset' is written in apps/web",
+            "Visible text: the aria-label attribute is written in apps/web",
+            "Visible text: the title attribute is written in apps/web",
+            "Visible text: a literal child is written in apps/web",
         ],
     ),
     (
