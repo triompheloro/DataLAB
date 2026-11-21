@@ -174,6 +174,44 @@ describe("Leaving a menu or a popover with Tab", () => {
   });
 });
 
+describe("Escape inside a popover", () => {
+  function WithSelect({ onClose }: { onClose: () => void }) {
+    const anchor = useRef<HTMLButtonElement>(null);
+    return (
+      <>
+        <button ref={anchor} type="button">
+          Filter
+        </button>
+        <Popover label="Filter rows" anchor={anchor} onClose={onClose}>
+          <Select
+            label="Column"
+            value="a"
+            onChange={vi.fn()}
+            options={[
+              { value: "a", label: "A" },
+              { value: "b", label: "B" },
+            ]}
+          />
+        </Popover>
+      </>
+    );
+  }
+
+  it("closes the open list first, then the popover [FR-NAV-008]", async () => {
+    const user = userEvent.setup();
+    const closed = vi.fn();
+    render(<WithSelect onClose={closed} />);
+    screen.getByRole("combobox", { name: "Column" }).focus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("listbox")).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(closed).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    expect(closed).toHaveBeenCalledWith(true);
+  });
+});
+
 describe("Focus after the control pressed goes away", () => {
   function Panel() {
     const [open, setOpen] = useState(true);

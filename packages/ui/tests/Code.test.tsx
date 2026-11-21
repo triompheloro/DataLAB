@@ -285,6 +285,29 @@ describe("ExpressionInput", () => {
     expect(changed).toHaveBeenLastCalledWith('x yCONCAT("a\nb", 1) ');
   });
 
+  it("one line keeps a value given from outside as it is, and does not write it back", () => {
+    const changed = vi.fn();
+    const props = {
+      onChange: changed,
+      language: "excel" as const,
+      names: [],
+      placeLabel: PLACE,
+      labels: {
+        input: "Formula",
+        language: "L",
+        excel: "E",
+        python: "P",
+        sql: "S",
+        expand: "Expand",
+        collapse: "Collapse",
+      },
+    };
+    const { rerender } = render(<ExpressionInput value="1" {...props} />);
+    rerender(<ExpressionInput value={'CONCAT("a\nb", 1)'} {...props} />);
+    expect(view(content("Formula")).state.doc.toString()).toBe('CONCAT("a\nb", 1)');
+    expect(changed).not.toHaveBeenCalled();
+  });
+
   it("expands to several lines; Ctrl+Enter submits there [FR-NAV-008]", async () => {
     const user = userEvent.setup();
     const submitted = vi.fn();

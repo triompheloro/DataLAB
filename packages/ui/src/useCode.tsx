@@ -2,7 +2,13 @@
 // The CodeMirror view behind the code editor and the expression input (ADR-0006).
 import { autocompletion } from "@codemirror/autocomplete";
 import { setDiagnostics } from "@codemirror/lint";
-import { Compartment, EditorState, type Extension, type TransactionSpec } from "@codemirror/state";
+import {
+  Annotation,
+  Compartment,
+  EditorState,
+  type Extension,
+  type TransactionSpec,
+} from "@codemirror/state";
 import { EditorView, type KeyBinding, keymap } from "@codemirror/view";
 import { type RefObject, useEffect, useId, useRef } from "react";
 
@@ -37,8 +43,11 @@ export interface CodeOptions {
 
 /** In one line, a line break typed or pasted becomes a space. Breaks already in the value, for
  * example inside a string, are kept as they are. */
+/** Marks the replacement of the text by a value given from outside: it is kept as it is. */
+const FROM_OUTSIDE = Annotation.define<boolean>();
+
 const SINGLE_LINE = EditorState.transactionFilter.of((transaction) => {
-  if (!transaction.docChanged) {
+  if (!transaction.docChanged || transaction.annotation(FROM_OUTSIDE) === true) {
     return transaction;
   }
   const breaks: { from: number; to: number; insert: string }[] = [];
@@ -140,7 +149,10 @@ export function useCode(options: CodeOptions): {
   useEffect(() => {
     const editor = view.current;
     if (editor !== null && editor.state.doc.toString() !== value) {
-      editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: value } });
+      editor.dispatch({
+        changes: { from: 0, to: editor.state.doc.length, insert: value },
+        annotations: FROM_OUTSIDE.of(true),
+      });
     }
   }, [value]);
   useEffect(() => {

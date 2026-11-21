@@ -43,8 +43,12 @@ export function Popover({ label, anchor, children, onClose }: PopoverProps) {
         return;
       }
       if (event.key === "Escape") {
-        event.preventDefault();
-        onClose(true);
+        // An open list inside (a select, a completion) or a tooltip closes first, on its own.
+        const expanded = document.activeElement?.getAttribute("aria-expanded") === "true";
+        if (!event.defaultPrevented && !expanded) {
+          event.preventDefault();
+          onClose(true);
+        }
         return;
       }
       if (event.key !== "Tab") {
