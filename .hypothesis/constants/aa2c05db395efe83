@@ -1,4 +1,0 @@
-# file: /home/triomphe/Documents/DataLab/DataLAB/services/common/datalab_common/sanitiser/__init__.py
-# hypothesis_version: 6.140.0
-
-['a', 'attributes', 'commonmark', 'data', 'html', 'http', 'https', 'link_rel', 'mailto', 'rel', 'removed_with_content', 'rules.json', 'strikethrough', 'table', 'tags', 'utf-8', 'values']

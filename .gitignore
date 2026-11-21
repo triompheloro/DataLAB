@@ -24,3 +24,6 @@ requirements-coverage.md
 # Written by `datalab install`
 deploy/compose/datalab.env
 deploy/compose/datalab-authority.pem
+
+# Hypothesis example database (local)
+.hypothesis/

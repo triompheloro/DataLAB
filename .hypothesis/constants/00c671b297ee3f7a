@@ -1,4 +1,0 @@
-# file: /home/triomphe/Documents/DataLab/DataLAB/services/common/datalab_common/logs.py
-# hypothesis_version: 6.140.0
-
-['+00:00', ',', ':', 'Z', '[redacted]', '_', 'access_key', 'api_key', 'apikey', 'authorization', 'body', 'cell', 'cells', 'content', 'contents', 'cookie', 'cookies', 'correlation_id', 'credential', 'credentials', 'data', 'debug', 'dl_event', 'dl_fields', 'error', 'event', 'exception_type', 'fastapi', 'frames', 'httpcore', 'httpx', 'info', 'level', 'log.record', 'message', 'milliseconds', 'parameters', 'params', 'passphrase', 'passwd', 'password', 'payload', 'private_key', 'query', 'query_text', 'result', 'results', 'row', 'rows', 'secret', 'service', 'set_cookie', 'sql', 'sql_text', 'statement', 'time', 'token', 'user_id', 'uvicorn', 'uvicorn.access', 'uvicorn.error', 'value', 'values', 'warning']

@@ -5,7 +5,8 @@ NFR-SEC-022; #70, decision 11).
 The list is the operator's entries of `DL_EGRESS_ALLOW`, read-only, and the entries platform
 administrators keep here, stored as the platform setting `egress.allow` with its version (the
 ETag). `PUT` replaces the administrators' entries; every change is audited as
-`egress.allow_list_changed` with the number of entries, never their values.
+`egress.allow_list_changed` with the number of entries and the purposes and hosts added and
+removed, never the ports.
 """
 
 from typing import Annotated, Any, Final
@@ -43,6 +44,15 @@ async def _stored(connection: AsyncConnection, *, lock: bool = False) -> tuple[i
 
 def _destination(item: dict[str, Any]) -> egress.Destination:
     return egress.Destination(item["purpose"], item["host"], frozenset(item["ports"]))
+
+
+def _names(entries: list[Any]) -> set[str]:
+    """`purpose:host` of each entry, as audit details allow: a range's `/` is written `_`."""
+    return {f"{item['purpose']}:{item['host'].replace('/', '_')}" for item in entries}
+
+
+# Audit details hold at most 50 items per list; `entry_count` gives the size of the new list.
+AUDITED: Final = 50
 
 
 def operator_entries(request: Request) -> tuple[egress.Destination, ...]:
@@ -103,7 +113,7 @@ async def replace_network(
         context.database.transaction() as connection,
     ):
         _platform_only(who)
-        version, _ = await _stored(connection, lock=True)
+        version, before = await _stored(connection, lock=True)
         if if_match is not None and if_match != etag(version):
             raise PreconditionFailedError(headers={"ETag": etag(version)})
         entries = [
@@ -120,7 +130,14 @@ async def replace_network(
         )
         await audit.record(
             connection,
-            _entry(who, caller, "egress.allow_list_changed", entry_count=len(entries)),
+            _entry(
+                who,
+                caller,
+                "egress.allow_list_changed",
+                entry_count=len(entries),
+                added=sorted(_names(entries) - _names(before))[:AUDITED],
+                removed=sorted(_names(before) - _names(entries))[:AUDITED],
+            ),
             clock=context.clock,
         )
     response.headers["ETag"] = etag(version + 1)

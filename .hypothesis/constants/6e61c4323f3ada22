@@ -1,4 +1,0 @@
-# file: /home/triomphe/Documents/DataLab/DataLAB/services/common/datalab_common/testing_postgres.py
-# hypothesis_version: 6.140.0
-
-['*/bin', '--auth=trust', '--no-instructions', '--no-sync', '-D', '-E', '-U', '-c', '-d', '-h', '-l', '-m', '-o', '-p', '-w', '/usr/lib/postgresql', '127.0.0.1', 'AUTOCOMMIT', 'DL_TEST_POSTGRES_BIN', 'UTF8', 'createdb', 'data', 'datalab_app', 'datalab_test', 'datalab_test_owner', 'datalab_test_runtime', 'immediate', 'initdb', 'pg_ctl', 'postgres', 'psql', 'search_path', 'server.log', 'server_settings', 'session', 'start', 'stop']

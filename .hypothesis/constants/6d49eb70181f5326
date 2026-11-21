@@ -1,4 +1,0 @@
-# file: /home/triomphe/Documents/DataLab/DataLAB/services/common/datalab_common/testing_stack.py
-# hypothesis_version: 6.140.0
-
-[300, 900, 10000, '--all', '--detach', '--entrypoint', '--env-file', '--file', '--format', '--hostname', '--network', '--project', '--project-name', '--remove-orphans', '--rm', '--volumes', '--wait', '-v', 'COMPOSE_PROFILES', 'DATALAB_ENV_FILE', 'a', 'api', 'cat', 'compose', 'datalab-test', 'datalab.env', 'datalab/api:dev', 'docker', 'down', 'identity', 'install', 'json', 'localhost', 'none', 'ps', 'run', 'session', 'up', 'utf-8']

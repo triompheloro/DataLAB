@@ -32,6 +32,8 @@ def _value(element: str, attribute: str, value: str) -> str | None:
     """The value kept, or None to remove the attribute."""
     if element == "a" and attribute == "rel":
         return value  # added by the sanitiser itself
+    # Surrounding white space goes, as the browser's sanitiser trims it, before the pattern.
+    value = value.strip()
     if attribute not in ALLOWED.get(element, ()):
         return None  # the library's own generic attributes (`lang`, `title`) are not allowed
     pattern = PATTERNS.get(f"{element}.{attribute}")

@@ -151,3 +151,29 @@ def test_a_body_over_one_megabyte_is_refused_by_the_gateway_as_a_problem(
         title,
     )
     assert uuid.UUID(problem["reference"])
+
+
+@pytest.mark.req("NFR-SEC-006")
+@pytest.mark.req("T-NET-02")
+def test_the_gateways_own_answer_when_the_api_is_down_carries_the_policy(stack: Stack) -> None:
+    stack.compose("stop", "api")
+    try:
+        answer = https(stack, "/api/v1/me")
+    finally:
+        stack.compose("up", "--detach", "--wait", "api")
+    assert answer.status_code == 503
+    assert answer.headers["content-type"] == "application/problem+json"
+    assert answer.json()["code"] == "service_unavailable"
+    for name, value in HEADERS.items():
+        assert answer.headers.get(name) == value, name
+    assert answer.headers.get("content-security-policy") == POLICY
+    assert "server" not in answer.headers
+
+
+@pytest.mark.req("NFR-SEC-006")
+def test_the_redirect_from_port_80_carries_the_headers(stack: Stack) -> None:
+    with httpx.Client(timeout=10) as client:
+        answer = client.get("http://localhost/x")
+    assert answer.status_code == 308
+    assert answer.headers["x-content-type-options"] == "nosniff"
+    assert answer.headers.get("content-security-policy") == POLICY

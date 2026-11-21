@@ -66,6 +66,12 @@ async def test_an_allowed_destination_is_reached_at_the_address_checked() -> Non
         "255.255.255.255",
         "::ffff:127.0.0.1",
         "::ffff:169.254.169.254",
+        "::7f00:1",
+        "::ffff:0:7f00:1",
+        "64:ff9b::a9fe:a9fe",
+        "64:ff9b:1::7f00:1",
+        "2002:7f00:1::",
+        "2001:0:4136:e378:8000:63bf:3fff:fdd2",
         "172.18.0.4",
     ],
 )
@@ -255,3 +261,13 @@ def test_the_container_networks_are_read_from_the_routing_tables(tmp_path: Path)
     found = egress.connected_networks(folder / "route", folder / "ipv6_route")
     assert found == (ipaddress.ip_network("172.18.0.0/16"), ipaddress.ip_network("fd00::/64"))
     assert egress.connected_networks(folder / "missing", folder / "missing6") == ()
+
+
+@pytest.mark.req("NFR-SEC-022")
+def test_no_connection_is_kept_for_another_name_at_the_same_address() -> None:
+    checker = egress.Guard(ALLOWED, resolver=Resolver(), container_networks=())
+    client = checker.http_client("webhook")
+    transport = client._transport
+    assert isinstance(transport, egress._GuardedTransport)
+    pool = transport.inner._pool  # type: ignore[attr-defined]
+    assert pool._max_keepalive_connections == 0

@@ -55,7 +55,14 @@ async def test_a_platform_administrator_replaces_the_list_beside_the_operators(
         assert stale.status_code == 412
         assert stale.headers["ETag"] == changed.headers["ETag"]
     [event] = await events(api_site)
-    assert (event.outcome, event.details) == ("success", {"entry_count": 2})
+    assert (event.outcome, event.details) == (
+        "success",
+        {
+            "entry_count": 2,
+            "added": ["data_source:10.20.0.0_16", "webhook:hooks.example.org"],
+            "removed": [],
+        },
+    )
     # The guard's list holds both sources.
     async with api_site.database.transaction() as connection:
         found = await admin.allow_list(connection, Request({"type": "http", "app": app}))

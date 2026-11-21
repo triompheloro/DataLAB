@@ -141,7 +141,8 @@ EVENTS: Final[dict[str, frozenset[str]]] = {
     # Platform
     **_events("settings.changed", fields=frozenset({"setting"})),
     **_events("auth_settings.changed", fields=frozenset({"setting"})),
-    **_events("egress.allow_list_changed", fields=frozenset({"entry_count"})),
+    # The destinations added and removed, as `purpose:host`, never their ports (#70, decision 11).
+    **_events("egress.allow_list_changed", fields=frozenset({"entry_count", "added", "removed"})),
     **_events("key.rotated", fields=frozenset({"key", "key_id", "step", "key_count"})),
     **_events("audit.exported", fields=frozenset({"entry_count", "format"})),
     **_events("audit.retention_applied", fields=frozenset({"first_seq", "last_seq"})),

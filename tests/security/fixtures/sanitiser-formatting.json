@@ -35,5 +35,83 @@
     "kind": "markdown",
     "input": "| a | b |\n|---|--:|\n| 1 | 2 |\n\n~~old~~",
     "output": "<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>1</td>\n<td>2</td>\n</tr>\n</tbody>\n</table>\n<p><s>old</s></p>"
+  },
+  {
+    "name": "rule-link-https",
+    "kind": "html",
+    "input": "<a href=\"https://example.org\">x</a>",
+    "output": "<a href=\"https://example.org\" rel=\"noopener noreferrer\">x</a>"
+  },
+  {
+    "name": "rule-link-internal",
+    "kind": "html",
+    "input": "<a href=\"/w/1/dashboards/2\">x</a>",
+    "output": "<a href=\"/w/1/dashboards/2\" rel=\"noopener noreferrer\">x</a>"
+  },
+  {
+    "name": "rule-link-protocol-relative",
+    "kind": "html",
+    "input": "<a href=\"//evil.example\">x</a>",
+    "output": "<a rel=\"noopener noreferrer\">x</a>"
+  },
+  {
+    "name": "rule-link-backslash",
+    "kind": "html",
+    "input": "<a href=\"/\\evil.example\">x</a>",
+    "output": "<a rel=\"noopener noreferrer\">x</a>"
+  },
+  {
+    "name": "rule-link-newline",
+    "kind": "html",
+    "input": "<a href=\"/\n/evil.example\">x</a>",
+    "output": "<a rel=\"noopener noreferrer\">x</a>"
+  },
+  {
+    "name": "rule-link-javascript",
+    "kind": "html",
+    "input": "<a href=\"javascript:alert(1)\">x</a>",
+    "output": "<a rel=\"noopener noreferrer\">x</a>"
+  },
+  {
+    "name": "rule-image-tab",
+    "kind": "html",
+    "input": "<img src=\"/\t/evil.example/x.png\">",
+    "output": "<img>"
+  },
+  {
+    "name": "rule-image-other-host",
+    "kind": "html",
+    "input": "<img src=\"https://tracker.example/p.gif\">",
+    "output": "<img>"
+  },
+  {
+    "name": "rule-image-data-final-newline",
+    "kind": "html",
+    "input": "<img src=\"data:image/png;base64,AAAA\n\">",
+    "output": "<img src=\"data:image/png;base64,AAAA\">"
+  },
+  {
+    "name": "rule-width-final-newline",
+    "kind": "html",
+    "input": "<img src=\"/x.png\" width=\"12\n\">",
+    "output": "<img src=\"/x.png\" width=\"12\">"
+  },
+  {
+    "name": "rule-xmp",
+    "kind": "html",
+    "input": "<xmp><img src=\"/x.png\"></xmp>after",
+    "output": "after"
+  },
+  {
+    "name": "rule-noembed",
+    "kind": "html",
+    "input": "<noembed>n</noembed>after",
+    "output": "after"
+  },
+  {
+    "name": "rule-generic-attributes",
+    "kind": "html",
+    "input": "<p lang=\"en\" title=\"t\" onclick=\"x\">t</p>",
+    "output": "<p>t</p>"
   }
 ]

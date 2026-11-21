@@ -45,6 +45,13 @@ BLOCKED: Final[tuple[Network, ...]] = tuple(
         "fe80::/10",
         "ff00::/8",
         "fd00:ec2::254/128",  # the IPv6 metadata address
+        # IPv6 forms that carry an IPv4 address, internal ones included: refused whole.
+        "::/96",  # IPv4-compatible
+        "::ffff:0:0:0/96",  # IPv4-translated
+        "64:ff9b::/96",  # NAT64
+        "64:ff9b:1::/48",  # local NAT64
+        "2002::/16",  # 6to4
+        "2001::/32",  # Teredo
     )
 )
 MAX_REDIRECTS: Final = 5
@@ -201,7 +208,13 @@ class Guard:
         """An HTTP client whose every request, redirects included, passes the guard. Proxy
         settings of the environment are ignored: they would take the connection elsewhere."""
         return httpx.AsyncClient(
-            transport=_GuardedTransport(self, purpose, inner or httpx.AsyncHTTPTransport()),
+            # No connection is kept: the pool is keyed on the address, and a connection whose
+            # certificate was checked for one name must not serve another name at that address.
+            transport=_GuardedTransport(
+                self,
+                purpose,
+                inner or httpx.AsyncHTTPTransport(limits=httpx.Limits(max_keepalive_connections=0)),
+            ),
             follow_redirects=purpose != "webhook",
             max_redirects=MAX_REDIRECTS,
             timeout=timeout,

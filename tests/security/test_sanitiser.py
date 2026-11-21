@@ -105,6 +105,8 @@ def test_the_allowed_formatting_is_kept(case: dict[str, str]) -> None:
         ('<a href="#part">x</a>', '<a href="#part" rel="noopener noreferrer">x</a>'),
         ('<a href="//evil.example">x</a>', '<a rel="noopener noreferrer">x</a>'),
         ('<a href="/\\evil.example">x</a>', '<a rel="noopener noreferrer">x</a>'),
+        ('<a href="/\n/evil.example">x</a>', '<a rel="noopener noreferrer">x</a>'),
+        ('<img src="/\t/evil.example/x.png">', "<img>"),
         ('<a href="ftp://example.org">x</a>', '<a rel="noopener noreferrer">x</a>'),
         ('<a href="data:text/html,x">x</a>', '<a rel="noopener noreferrer">x</a>'),
         ('<img src="https://tracker.example/p.gif">', "<img>"),
