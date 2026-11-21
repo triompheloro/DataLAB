@@ -277,7 +277,11 @@ def test_a_recycle_bin_retention_out_of_range_is_refused(tmp_path: Path, raw: st
 def test_the_operators_outgoing_destinations_are_read(tmp_path: Path) -> None:
     values = {"DL_STORAGE_PATH": str(tmp_path), "DL_EGRESS_ALLOW": "mail=smtp.example.org:587"}
     [entry] = config.load(ApiSettings, values).egress_allow
-    assert (entry.purpose, entry.host, entry.ports) == ("mail", "smtp.example.org", {587})
+    assert (entry.purpose, entry.host, entry.ports) == (
+        "mail",
+        "smtp.example.org",
+        frozenset({587}),
+    )
     assert config.load(ApiSettings, {"DL_STORAGE_PATH": str(tmp_path)}).egress_allow == ()
 
 
