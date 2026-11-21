@@ -53,7 +53,8 @@ function Harness({
   );
 }
 
-const item = (name: string) => screen.getByRole("treeitem", { name: new RegExp(`^${name}`, "u") });
+const item = (name: string) =>
+  screen.getByRole("treeitem", { name: (accessible) => accessible.startsWith(name) });
 const selection = () => screen.getByTestId("selected").textContent;
 
 describe("Tree", () => {

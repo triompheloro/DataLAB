@@ -74,7 +74,7 @@ export function Foundations() {
           </thead>
           <tbody>
             {measure("light").map((light, index) => {
-              const dark = measure("dark")[index];
+              const dark = measure("dark").at(index);
               const shown = (value: number | undefined, passes: boolean | undefined) =>
                 `${(value ?? 0).toFixed(2)}:1${passes === false ? " — fails" : ""}`;
               return (

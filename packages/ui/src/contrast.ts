@@ -82,13 +82,23 @@ export function ratio(first: string, second: string): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
+const COLOURS = new Map(
+  Object.entries(TOKENS.colour) as [ColourToken, { light: string; dark: string }][],
+);
+
+/** The value of a colour token in a theme. */
+export function colour(token: ColourToken, theme: Theme): string {
+  const entry = COLOURS.get(token);
+  if (entry === undefined) {
+    throw new Error(`unknown colour token: ${token}`);
+  }
+  return theme === "light" ? entry.light : entry.dark;
+}
+
 /** Every pair in `theme`, with its ratio and whether it meets what it needs. */
 export function measure(theme: Theme): Measure[] {
   return PAIRS.map((pair) => {
-    const value = ratio(
-      TOKENS.colour[pair.foreground][theme],
-      TOKENS.colour[pair.background][theme],
-    );
+    const value = ratio(colour(pair.foreground, theme), colour(pair.background, theme));
     const required = REQUIRED[pair.need];
     return {
       ...pair,

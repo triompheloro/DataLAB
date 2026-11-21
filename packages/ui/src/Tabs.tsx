@@ -41,7 +41,7 @@ export function Tabs({ label, tabs, selected, onChange, variant = "page", childr
       End: count - 1,
     };
     const move = moves[event.key];
-    const tab = move === undefined ? undefined : enabled[move];
+    const tab = move === undefined ? undefined : enabled.at(move);
     if (tab !== undefined) {
       event.preventDefault();
       onChange(tab.id);

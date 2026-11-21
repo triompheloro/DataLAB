@@ -15,18 +15,18 @@ export interface BannerProps {
   action?: ReactNode;
 }
 
-const ICONS: Record<BannerProps["kind"], IconName> = {
-  info: "info",
-  warning: "warning",
-  danger: "error",
-};
+const ICONS = new Map<BannerProps["kind"], IconName>([
+  ["info", "info"],
+  ["warning", "warning"],
+  ["danger", "error"],
+]);
 
 /** A persistent state of the page (offline, read-only, unpublished changes), announced when it
  * appears. */
 export function Banner({ kind, children, action }: BannerProps) {
   return (
     <div role="status" className={classes("dl-banner", `dl-banner--${kind}`)}>
-      <Icon name={ICONS[kind]} />
+      <Icon name={ICONS.get(kind) ?? "info"} />
       <div className="dl-banner__text">{children}</div>
       {action !== undefined && <div className="dl-banner__action">{action}</div>}
     </div>

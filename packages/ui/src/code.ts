@@ -56,7 +56,13 @@ function excelToken(stream: StringStream): string | null {
   if (stream.match(/^\[[^\]]*\]?/u)) {
     return "variableName";
   }
-  if (stream.match(/^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?%?/u)) {
+  // A number, read piece by piece: digits and a decimal point, an exponent, a percent sign.
+  if (stream.match(/^\.?\d/u, false)) {
+    stream.eatWhile(/[\d.]/u);
+    if (stream.match(/^[eE][+-]?\d/u)) {
+      stream.eatWhile(/\d/u);
+    }
+    stream.eat("%");
     return "number";
   }
   if (stream.match(/^(?:TRUE|FALSE)\b/iu)) {
@@ -223,7 +229,7 @@ export function callAt(text: string, cursor: number): { name: string; argument: 
   let index = 0;
   const end = Math.min(cursor, text.length);
   while (index < end) {
-    const char = text[index] ?? "";
+    const char = text.charAt(index);
     if (char === '"' || char === "'") {
       const close = text.indexOf(char, index + 1);
       if (close === -1 || close >= end) {

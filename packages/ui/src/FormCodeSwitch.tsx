@@ -29,7 +29,8 @@ export function FormCodeSwitch({ value, onChange, labels, codeOnly }: FormCodeSw
       }}
       options={POSITIONS.map((position) => ({
         value: position,
-        label: labels[position],
+        label:
+          position === "form" ? labels.form : position === "split" ? labels.split : labels.code,
         icon: position === "code" ? "code" : undefined,
         disabled: codeOnly !== undefined && position !== "code",
         reason: codeOnly !== undefined && position !== "code" ? codeOnly.reason : undefined,

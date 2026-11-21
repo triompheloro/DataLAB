@@ -54,7 +54,7 @@ function signatureParts(
   const at = Math.min(index, args.length - 1);
   const before = `${signature.slice(0, open + 1)}${args.slice(0, at).join(",")}${at > 0 ? "," : ""}`;
   const after = `${at < args.length - 1 ? "," : ""}${args.slice(at + 1).join(",")}${signature.slice(close)}`;
-  return { before, current: args[at] ?? "", after };
+  return { before, current: args.at(at) ?? "", after };
 }
 
 /** One line, expandable to several, for an expression in the Excel-like language, Python or SQL,

@@ -27,11 +27,11 @@ export interface StepItemProps {
   onDragStart?: () => void;
 }
 
-const STATE_ICONS: Partial<Record<StepState, IconName>> = {
-  failed: "status-failed",
-  "not-evaluated": "status-queued",
-  disabled: "hide",
-};
+const STATE_ICONS = new Map<StepState, IconName>([
+  ["failed", "status-failed"],
+  ["not-evaluated", "status-queued"],
+  ["disabled", "hide"],
+]);
 
 /** One step of a recipe or a pipeline: number, icon, name, summary, state and menu
  * (design-system.md, "Step item"). */
@@ -48,7 +48,7 @@ export function StepItem({
   onAction,
   onDragStart,
 }: StepItemProps) {
-  const stateIcon = STATE_ICONS[state];
+  const stateIcon = STATE_ICONS.get(state);
   return (
     <div role="group" aria-label={name} className={classes("dl-step", `dl-step--${state}`)}>
       {onDragStart !== undefined && (

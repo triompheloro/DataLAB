@@ -259,7 +259,7 @@ describe("Tree moves", () => {
     );
   }
   const item = (name: string) =>
-    screen.getByRole("treeitem", { name: new RegExp(`^${name}`, "u") });
+    screen.getByRole("treeitem", { name: (accessible) => accessible.startsWith(name) });
 
   it("a folder never goes into what it holds, by keyboard or by dragging [FR-NAV-008]", async () => {
     const user = userEvent.setup();

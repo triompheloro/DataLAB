@@ -9,16 +9,16 @@ export type Status =
   "draft" | "published" | "running" | "queued" | "succeeded" | "failed" | "stale" | "stopped";
 
 /** The colour of each status; the word and the icon carry the meaning as well. */
-const TONES: Record<Status, "neutral" | "info" | "success" | "warning" | "danger"> = {
-  draft: "neutral",
-  published: "success",
-  running: "info",
-  queued: "neutral",
-  succeeded: "success",
-  failed: "danger",
-  stale: "warning",
-  stopped: "neutral",
-};
+const TONES = new Map<Status, "neutral" | "info" | "success" | "warning" | "danger">([
+  ["draft", "neutral"],
+  ["published", "success"],
+  ["running", "info"],
+  ["queued", "neutral"],
+  ["succeeded", "success"],
+  ["failed", "danger"],
+  ["stale", "warning"],
+  ["stopped", "neutral"],
+]);
 
 export interface StatusChipProps {
   status: Status;
@@ -30,7 +30,7 @@ export interface StatusChipProps {
 export function StatusChip({ status, label }: StatusChipProps) {
   const icon: IconName = `status-${status}`;
   return (
-    <span className={classes("dl-chip", `dl-chip--${TONES[status]}`)}>
+    <span className={classes("dl-chip", `dl-chip--${TONES.get(status) ?? "neutral"}`)}>
       <Icon name={icon} />
       {label}
     </span>

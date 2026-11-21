@@ -8,7 +8,7 @@ import { Avatar, colourOf, initials, Presence, textOn } from "../src/Avatar.js";
 import { Banner } from "../src/Banner.js";
 import { Button } from "../src/Button.js";
 import { Card } from "../src/Card.js";
-import { ratio } from "../src/contrast.js";
+import { colour, ratio } from "../src/contrast.js";
 import { EmptyState } from "../src/EmptyState.js";
 import { Progress } from "../src/Progress.js";
 import { Skeleton } from "../src/Skeleton.js";
@@ -185,10 +185,10 @@ describe("Avatar and Presence", () => {
   it.each(["light", "dark"] as const)(
     "the initials contrast with every data colour in the %s theme [NFR-USE-002]",
     (theme) => {
-      TOKENS.data[theme].forEach((background, index) => {
+      (theme === "light" ? TOKENS.data.light : TOKENS.data.dark).forEach((background, index) => {
         const text = textOn(index + 1);
-        const colour = text === "var(--bg-surface)" ? TOKENS.colour["bg-surface"][theme] : text;
-        expect(ratio(background, colour)).toBeGreaterThanOrEqual(4.5);
+        const shown = text === "var(--bg-surface)" ? colour("bg-surface", theme) : text;
+        expect(ratio(background, shown)).toBeGreaterThanOrEqual(4.5);
       });
     },
   );

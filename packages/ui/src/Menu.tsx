@@ -54,7 +54,7 @@ export function Menu({
   const style = useFloating(anchor, floating, true);
   const enabled = items.filter(isAction).filter((item) => item.disabled !== true);
   const [active, setActive] = useState(initial === "first" ? 0 : Math.max(0, enabled.length - 1));
-  const focused = enabled[active]?.id;
+  const focused = enabled.at(active)?.id;
   useEffect(() => {
     if (focused !== undefined) {
       floating.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(focused)}"]`)?.focus();

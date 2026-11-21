@@ -3,6 +3,8 @@ import "./Icon.css";
 
 import { type IconName, ICONS } from "./icons.js";
 
+const BY_NAME = new Map(Object.entries(ICONS) as [IconName, (typeof ICONS)[IconName]][]);
+
 export interface IconProps {
   /** The icon's meaning, from the action-to-icon table (design-system.md, "Icons"). */
   name: IconName;
@@ -12,7 +14,7 @@ export interface IconProps {
 
 /** An icon of the design system's set, sized to the text around it. */
 export function Icon({ name, label }: IconProps) {
-  const Svg = ICONS[name];
+  const Svg = BY_NAME.get(name) ?? ICONS.help;
   return label === undefined ? (
     <Svg className="dl-icon" aria-hidden="true" focusable="false" />
   ) : (
