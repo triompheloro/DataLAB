@@ -47,6 +47,8 @@ SHARED: Final = uuid.UUID("01900000-0000-7000-8000-000000000001")
 # Members are added as the outsider and removed as the viewer.
 OUTSIDER: Final = uuid.UUID("01900000-0000-7000-8000-000000000002")
 VIEWER: Final = uuid.UUID("01900000-0000-7000-8000-000000000003")
+# A local group, with the viewer in it.
+GROUP: Final = uuid.UUID("01900000-0000-7000-8000-000000000004")
 
 
 def row(*, anonymous: int, session: int, deactivated: int, **token: int) -> dict[str, int]:
@@ -60,6 +62,12 @@ def row(*, anonymous: int, session: int, deactivated: int, **token: int) -> dict
 # The issuer does not answer in this suite: what needs it answers 503.
 PUBLIC_START = dict.fromkeys(PERSONAS, 503)
 PUBLIC_CALLBACK = dict.fromkeys(PERSONAS, 401)  # no sign-in state in this browser
+
+# A platform administrator's change: a session, or a token with the `admin` scope.
+PLATFORM_ONLY = {
+    **row(anonymous=401, session=403, deactivated=401, token_admin=200),
+    "platform": 200,
+}
 
 MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
     ("GET", "/api/v1/auth/start"): PUBLIC_START,
@@ -134,6 +142,31 @@ MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
         "editor": 404,
         "viewer": 403,
     },
+    # The directory: everyone, or those who share a workspace (#57, decision 14).
+    ("GET", "/api/v1/users"): row(anonymous=401, session=200, deactivated=401, token_read=200),
+    ("GET", "/api/v1/users/{user_id}"): {
+        **row(anonymous=401, session=200, deactivated=401, token_read=200),
+        "outsider": 404,
+        "grantee": 404,
+    },
+    ("PATCH", "/api/v1/users/{user_id}"): PLATFORM_ONLY,
+    ("POST", "/api/v1/users/{user_id}/deactivate"): PLATFORM_ONLY,
+    ("POST", "/api/v1/users/{user_id}/reactivate"): PLATFORM_ONLY,
+    ("POST", "/api/v1/users/{user_id}/reassign"): PLATFORM_ONLY,
+    ("GET", "/api/v1/groups"): row(anonymous=401, session=200, deactivated=401, token_read=200),
+    ("POST", "/api/v1/groups"): {**PLATFORM_ONLY, "platform": 201, "token_admin": 201},
+    ("PATCH", "/api/v1/groups/{group_id}"): PLATFORM_ONLY,
+    ("DELETE", "/api/v1/groups/{group_id}"): {**PLATFORM_ONLY, "platform": 204, "token_admin": 204},
+    ("PUT", "/api/v1/groups/{group_id}/members/{user_id}"): {
+        **PLATFORM_ONLY,
+        "platform": 204,
+        "token_admin": 204,
+    },
+    ("DELETE", "/api/v1/groups/{group_id}/members/{user_id}"): {
+        **PLATFORM_ONLY,
+        "platform": 204,
+        "token_admin": 204,
+    },
     # By default only platform administrators create workspaces (#57, decision 3).
     ("POST", "/api/v1/workspaces"): {
         **row(anonymous=401, session=403, deactivated=401),
@@ -148,6 +181,10 @@ def bodies(clock: ManualClock) -> dict[tuple[str, str], Any]:
         ("POST", "/api/v1/auth/reauthenticate"): {},
         ("PATCH", "/api/v1/me"): {"theme": "dark"},
         ("POST", "/api/v1/workspaces"): {"name": "Matrix"},
+        ("PATCH", "/api/v1/users/{user_id}"): {"attributes": {"region": "emea"}},
+        ("POST", "/api/v1/users/{user_id}/reassign"): {"owner_id": str(OUTSIDER)},
+        ("POST", "/api/v1/groups"): {"name": "Matrix"},
+        ("PATCH", "/api/v1/groups/{group_id}"): {"name": "Renamed"},
         ("PATCH", "/api/v1/workspaces/{workspace_id}"): {"description": "Matrix"},
         ("PUT", "/api/v1/workspaces/{workspace_id}/secrets/{name}"): {"value": "s3cret"},
         ("PUT", "/api/v1/workspaces/{workspace_id}/members/{principal_id}"): {
@@ -220,6 +257,8 @@ async def _people(
                     role=role,
                 )
             )
+        await connection.execute(insert(tables.group).values(id=GROUP, name="g", origin="local"))
+        await connection.execute(insert(tables.group_member).values(group_id=GROUP, user_id=VIEWER))
         await connection.execute(
             insert(tables.folder).values(id=top, workspace_id=shared, name="t")
         )
@@ -327,6 +366,8 @@ def path_of(method: str, template: str) -> str:
     principal = OUTSIDER if method == "PUT" else VIEWER
     return (
         template.replace("{principal_id}", str(principal))
+        .replace("{user_id}", str(VIEWER))
+        .replace("{group_id}", str(GROUP))
         .replace("{name}", "WAREHOUSE_PASSWORD")
         .replace("{session_id}", SOMETHING)
         .replace("{token_id}", SOMETHING)

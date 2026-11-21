@@ -3,7 +3,33 @@
 boundaries")."""
 
 from datalab_api.catalogue.members import router as member_router
+from datalab_api.catalogue.paging import (
+    DEFAULT_LIMIT,
+    Cursor,
+    Limit,
+    decode_cursor,
+    encode_cursor,
+)
 from datalab_api.catalogue.secrets import router as secret_router
+from datalab_api.catalogue.workspaces import (
+    RefusedError,
+    UnknownError,
+    refusals_audited,
+    security,
+)
 from datalab_api.catalogue.workspaces import router as workspace_router
 
-__all__ = ["member_router", "secret_router", "workspace_router"]
+__all__ = [
+    "DEFAULT_LIMIT",
+    "Cursor",
+    "Limit",
+    "RefusedError",
+    "UnknownError",
+    "decode_cursor",
+    "encode_cursor",
+    "member_router",
+    "refusals_audited",
+    "secret_router",
+    "security",
+    "workspace_router",
+]

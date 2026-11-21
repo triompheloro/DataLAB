@@ -33,7 +33,7 @@ from datalab_api.catalogue.workspaces import (
     refusals_audited,
 )
 from datalab_api.db import encryption
-from datalab_api.db.tables import secret
+from datalab_api.db.tables import secret, workspace
 
 router = APIRouter(prefix="/api/v1/workspaces/{workspace_id}/secrets", tags=["workspaces"])
 Name = Annotated[str, Path(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,99}$")]
@@ -115,6 +115,10 @@ async def put_secret(
         _may_manage(who, workspace_id)
         masters = _masters(request)
         await _scoped(connection, who)
+        # One writer at a time per workspace: two first writes of a name cannot both insert.
+        await connection.execute(
+            select(workspace.c.id).where(workspace.c.id == workspace_id).with_for_update()
+        )
         sealer = envelope.Envelope(masters, encryption.DatabaseKeys(connection))
         scope = envelope.Scope(workspace_id)
         existing = (

@@ -129,7 +129,9 @@ async def test_a_secret_name_is_a_variable_name(api_site: ApiSite, name: str) ->
     assert answer.status_code == 400
 
 
-@pytest.mark.parametrize("body", [{"value": ""}, {"value": "x" * 65537}, {"value": "v", "x": 1}])
+@pytest.mark.parametrize(
+    "body", [{"value": ""}, {"value": "x" * 65537}, {"value": "é" * 40000}, {"value": "v", "x": 1}]
+)
 async def test_an_invalid_value_is_refused(api_site: ApiSite, body: dict[str, object]) -> None:
     workspace_id = await team(api_site)
     async with await api_site.session("ada") as ada:

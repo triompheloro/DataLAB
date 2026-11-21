@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
 
 Role = Literal["administrator", "editor", "viewer"]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -92,3 +92,11 @@ class SecretRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     value: Annotated[str, StringConstraints(min_length=1, max_length=65536)]
+
+    @field_validator("value")
+    @classmethod
+    def at_most_64_kib(cls, value: str) -> str:
+        """64 KiB of UTF-8, not of characters (#57, decision 12)."""
+        if len(value.encode()) > 65536:
+            raise ValueError("too long")
+        return value

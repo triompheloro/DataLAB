@@ -10,6 +10,7 @@ from datalab_common.storage import LocalStorage
 from datalab_common.web import create_app
 from fastapi import FastAPI
 
+from datalab_api.admin import service as admin
 from datalab_api.auth import service as auth
 from datalab_api.authz import service as authz
 from datalab_api.catalogue import service as catalogue
@@ -50,6 +51,8 @@ def build(
     app.include_router(catalogue.workspace_router)
     app.include_router(catalogue.member_router)
     app.include_router(catalogue.secret_router)
+    app.include_router(admin.user_router)
+    app.include_router(admin.group_router)
     app.add_middleware(auth.RateLimitHeaders)
     # Every API route declares what it requires, or the application does not start (#49).
     authz.check_declared(app)
