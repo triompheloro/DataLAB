@@ -11,21 +11,30 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 Description = Annotated[str, StringConstraints(max_length=2000)]
 
 
-class Workspace(BaseModel):
+class WorkspaceDetails(BaseModel):
     """A workspace the caller belongs to, with the caller's role in it."""
 
     id: uuid.UUID
     name: str
     description: str
     is_personal: bool
-    default_theme: str | None = None
     my_role: Role
     etag: str
 
 
 class Workspaces(BaseModel):
-    items: list[Workspace]
+    items: list[WorkspaceDetails]
     next_cursor: str | None = None
+
+
+class WorkspaceChange(BaseModel):
+    """`PATCH /workspaces/{id}`, merge-patch: a field given changes; `description: null` clears
+    it. The name cannot be cleared (#57, decision 9)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Name | None = None
+    description: Description | None = None
 
 
 class WorkspaceRequest(BaseModel):
@@ -35,3 +44,26 @@ class WorkspaceRequest(BaseModel):
 
     name: Name
     description: Description = ""
+
+
+class Member(BaseModel):
+    """A user or a group with a role in a workspace (FR-WS-023)."""
+
+    principal_id: uuid.UUID
+    principal_type: Literal["user", "group"]
+    name: str
+    role: Role
+
+
+class Members(BaseModel):
+    items: list[Member]
+    next_cursor: str | None = None
+
+
+class MemberRequest(BaseModel):
+    """`PUT /workspaces/{id}/members/{principal_id}`: add a member or change their role."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    principal_type: Literal["user", "group"]
+    role: Role

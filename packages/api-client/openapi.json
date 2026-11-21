@@ -14,6 +14,77 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "Member": {
+        "description": "A user or a group with a role in a workspace (FR-WS-023).",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "principal_id": {
+            "format": "uuid",
+            "title": "Principal Id",
+            "type": "string"
+          },
+          "principal_type": {
+            "enum": ["user", "group"],
+            "title": "Principal Type",
+            "type": "string"
+          },
+          "role": {
+            "enum": ["administrator", "editor", "viewer"],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": ["principal_id", "principal_type", "name", "role"],
+        "title": "Member",
+        "type": "object"
+      },
+      "MemberRequest": {
+        "additionalProperties": false,
+        "description": "`PUT /workspaces/{id}/members/{principal_id}`: add a member or change their role.",
+        "properties": {
+          "principal_type": {
+            "enum": ["user", "group"],
+            "title": "Principal Type",
+            "type": "string"
+          },
+          "role": {
+            "enum": ["administrator", "editor", "viewer"],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": ["principal_type", "role"],
+        "title": "MemberRequest",
+        "type": "object"
+      },
+      "Members": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": ["items"],
+        "title": "Members",
+        "type": "object"
+      },
       "Preferences": {
         "additionalProperties": false,
         "description": "The user's own settings (FR-NAV-006, -007); absent means the default.",
@@ -94,7 +165,7 @@
           },
           "workspaces": {
             "items": {
-              "$ref": "#/components/schemas/datalab_api__auth__schemas__Workspace"
+              "$ref": "#/components/schemas/Workspace"
             },
             "title": "Workspaces",
             "type": "array"
@@ -557,53 +628,7 @@
         "title": "ValidationError",
         "type": "object"
       },
-      "WorkspaceRequest": {
-        "additionalProperties": false,
-        "description": "`POST /workspaces` (FR-WS-022).",
-        "properties": {
-          "description": {
-            "default": "",
-            "maxLength": 2000,
-            "title": "Description",
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": ["name"],
-        "title": "WorkspaceRequest",
-        "type": "object"
-      },
-      "Workspaces": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/datalab_api__catalogue__schemas__Workspace"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "next_cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Cursor"
-          }
-        },
-        "required": ["items"],
-        "title": "Workspaces",
-        "type": "object"
-      },
-      "datalab_api__auth__schemas__Workspace": {
+      "Workspace": {
         "properties": {
           "id": {
             "format": "uuid",
@@ -628,20 +653,42 @@
         "title": "Workspace",
         "type": "object"
       },
-      "datalab_api__catalogue__schemas__Workspace": {
-        "description": "A workspace the caller belongs to, with the caller's role in it.",
+      "WorkspaceChange": {
+        "additionalProperties": false,
+        "description": "`PATCH /workspaces/{id}`, merge-patch: a field given changes; `description: null` clears\nit. The name cannot be cleared (#57, decision 9).",
         "properties": {
-          "default_theme": {
+          "description": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Default Theme"
+            "title": "Description"
           },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "WorkspaceChange",
+        "type": "object"
+      },
+      "WorkspaceDetails": {
+        "description": "A workspace the caller belongs to, with the caller's role in it.",
+        "properties": {
           "description": {
             "title": "Description",
             "type": "string"
@@ -670,7 +717,53 @@
           }
         },
         "required": ["id", "name", "description", "is_personal", "my_role", "etag"],
-        "title": "Workspace",
+        "title": "WorkspaceDetails",
+        "type": "object"
+      },
+      "WorkspaceRequest": {
+        "additionalProperties": false,
+        "description": "`POST /workspaces` (FR-WS-022).",
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "title": "WorkspaceRequest",
+        "type": "object"
+      },
+      "Workspaces": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceDetails"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": ["items"],
+        "title": "Workspaces",
         "type": "object"
       }
     }
@@ -1128,6 +1221,27 @@
       "post": {
         "description": "A new workspace; its creator becomes its administrator (FR-WS-022).",
         "operationId": "create_workspace_api_v1_workspaces_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "pattern": "^[\\x21-\\x7e]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1143,7 +1257,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/datalab_api__catalogue__schemas__Workspace"
+                  "title": "Response Create Workspace Api V1 Workspaces Post"
                 }
               }
             },
@@ -1167,6 +1281,58 @@
       }
     },
     "/api/v1/workspaces/{workspace_id}": {
+      "delete": {
+        "description": "Delete a workspace and everything in it.",
+        "operationId": "delete_workspace_api_v1_workspaces__workspace_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Workspace",
+        "tags": ["workspaces"],
+        "x-datalab-requires": "workspace admin, recent authentication",
+        "x-datalab-scope": "none"
+      },
       "get": {
         "description": "One workspace the caller belongs to; any other is not found.",
         "operationId": "get_workspace_api_v1_workspaces__workspace_id__get",
@@ -1187,7 +1353,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/datalab_api__catalogue__schemas__Workspace"
+                  "$ref": "#/components/schemas/WorkspaceDetails"
                 }
               }
             },
@@ -1208,6 +1374,257 @@
         "tags": ["workspaces"],
         "x-datalab-requires": "member",
         "x-datalab-scope": "read"
+      },
+      "patch": {
+        "description": "Rename a workspace or change its description.",
+        "operationId": "change_workspace_api_v1_workspaces__workspace_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceDetails"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Workspace",
+        "tags": ["workspaces"],
+        "x-datalab-requires": "workspace admin",
+        "x-datalab-scope": "write"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/members": {
+      "get": {
+        "description": "The members of a workspace and their roles (FR-WS-023).",
+        "operationId": "list_members_api_v1_workspaces__workspace_id__members_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Members"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Members",
+        "tags": ["workspaces"],
+        "x-datalab-requires": "workspace admin to change",
+        "x-datalab-scope": "read"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/members/{principal_id}": {
+      "delete": {
+        "description": "Remove a member from a workspace (FR-WS-023).",
+        "operationId": "remove_member_api_v1_workspaces__workspace_id__members__principal_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "principal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Principal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Member",
+        "tags": ["workspaces"],
+        "x-datalab-requires": "workspace admin to change",
+        "x-datalab-scope": "write"
+      },
+      "put": {
+        "description": "Add a member, or change the role of one (FR-WS-023).",
+        "operationId": "put_member_api_v1_workspaces__workspace_id__members__principal_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "principal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Principal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Member",
+        "tags": ["workspaces"],
+        "x-datalab-requires": "workspace admin to change",
+        "x-datalab-scope": "write"
       }
     }
   }

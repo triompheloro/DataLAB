@@ -1,8 +1,16 @@
 {
   "workspace": {
     "description": "text",
-    "default_theme": "text null",
     "version": "int4"
+  },
+  "idempotency_key": {
+    "user_id": "uuid",
+    "key": "text",
+    "request_digest": "text",
+    "status": "int4 null",
+    "body": "jsonb null",
+    "headers": "jsonb null",
+    "expires_at": "timestamptz"
   },
   "platform_setting": {
     "name": "text",

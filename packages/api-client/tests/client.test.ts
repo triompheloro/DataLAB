@@ -22,7 +22,7 @@ function recording() {
   return { at, fetch };
 }
 
-it("calls the API on the page's own origin [NFR-SEC-022]", async () => {
+it("calls an operation by its path, typed from the OpenAPI file", async () => {
   const { at, fetch } = recording();
   const client = createClient({ fetch });
   const { data } = await client.GET("/api/v1/workspaces", { baseUrl: "http://localhost" });
@@ -31,7 +31,7 @@ it("calls the API on the page's own origin [NFR-SEC-022]", async () => {
   expect(at(0).headers.has("X-DL-CSRF")).toBe(false);
 });
 
-it("sends the request forgery token on a state-changing request only [NFR-SEC-022]", async () => {
+it("sends the request forgery token on a state-changing request only [T-NET-03]", async () => {
   const { at, fetch } = recording();
   const client = createClient({ fetch, csrfToken: () => "forgery-token" });
   await client.GET("/api/v1/workspaces", { baseUrl: "http://localhost" });

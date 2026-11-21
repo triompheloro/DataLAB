@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
  * The DataLab API client, typed from the generated OpenAPI file (repository.md, "Contracts").
- * Requests go to the page's own origin only (NFR-SEC-022).
+ * Paths are relative: requests go to the page's own origin.
  */
 import createFetchClient from "openapi-fetch";
 

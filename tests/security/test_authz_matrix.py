@@ -43,6 +43,9 @@ PERSONAS: Final = ("anonymous", *SESSIONS, "deactivated", *TOKENS)
 SOMETHING: Final = str(uuid.UUID(int=7))
 # The workspace of the role personas; paths naming a workspace name this one.
 SHARED: Final = uuid.UUID("01900000-0000-7000-8000-000000000001")
+# Members are added as the outsider and removed as the viewer.
+OUTSIDER: Final = uuid.UUID("01900000-0000-7000-8000-000000000002")
+VIEWER: Final = uuid.UUID("01900000-0000-7000-8000-000000000003")
 
 
 def row(*, anonymous: int, session: int, deactivated: int, **token: int) -> dict[str, int]:
@@ -79,6 +82,37 @@ MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
         "editor": 200,
         "viewer": 200,
     },
+    ("PATCH", "/api/v1/workspaces/{workspace_id}"): {
+        **row(anonymous=401, session=404, deactivated=401),
+        "wadmin": 200,
+        "editor": 403,
+        "viewer": 403,
+    },
+    # A session only, recently authenticated: every token is refused.
+    ("DELETE", "/api/v1/workspaces/{workspace_id}"): {
+        **row(anonymous=401, session=404, deactivated=401),
+        "wadmin": 204,
+        "editor": 403,
+        "viewer": 403,
+    },
+    ("GET", "/api/v1/workspaces/{workspace_id}/members"): {
+        **row(anonymous=401, session=404, deactivated=401, token_read=200),
+        "wadmin": 200,
+        "editor": 200,
+        "viewer": 200,
+    },
+    ("PUT", "/api/v1/workspaces/{workspace_id}/members/{principal_id}"): {
+        **row(anonymous=401, session=404, deactivated=401),
+        "wadmin": 200,
+        "editor": 403,
+        "viewer": 403,
+    },
+    ("DELETE", "/api/v1/workspaces/{workspace_id}/members/{principal_id}"): {
+        **row(anonymous=401, session=404, deactivated=401),
+        "wadmin": 204,
+        "editor": 403,
+        "viewer": 403,
+    },
     # By default only platform administrators create workspaces (#57, decision 3).
     ("POST", "/api/v1/workspaces"): {
         **row(anonymous=401, session=403, deactivated=401),
@@ -93,6 +127,11 @@ def bodies(clock: ManualClock) -> dict[tuple[str, str], Any]:
         ("POST", "/api/v1/auth/reauthenticate"): {},
         ("PATCH", "/api/v1/me"): {"theme": "dark"},
         ("POST", "/api/v1/workspaces"): {"name": "Matrix"},
+        ("PATCH", "/api/v1/workspaces/{workspace_id}"): {"description": "Matrix"},
+        ("PUT", "/api/v1/workspaces/{workspace_id}/members/{principal_id}"): {
+            "principal_type": "user",
+            "role": "viewer",
+        },
         ("POST", "/api/v1/me/tokens"): {
             "name": "matrix",
             "scopes": ["read"],
@@ -124,6 +163,7 @@ async def _people(
 ) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
     """The personas of authorization.md, "Verification", with their credentials."""
     ids = {name: uuid.uuid7() for name in (*SESSIONS, "deactivated")}
+    ids.update(outsider=OUTSIDER, viewer=VIEWER)
     shared, other, top = SHARED, uuid.uuid7(), uuid.uuid7()
     cookies: dict[str, str] = {}
     headers: dict[str, dict[str, str]] = {}
@@ -253,9 +293,11 @@ def unconnected(tmp_path: Path) -> tuple[ApiSettings, Database]:
     return settings, Database(create_async_engine("postgresql+asyncpg://datalab@127.0.0.1:1/x"))
 
 
-def path_of(template: str) -> str:
+def path_of(method: str, template: str) -> str:
+    principal = OUTSIDER if method == "PUT" else VIEWER
     return (
-        template.replace("{session_id}", SOMETHING)
+        template.replace("{principal_id}", str(principal))
+        .replace("{session_id}", SOMETHING)
         .replace("{token_id}", SOMETHING)
         .replace("{workspace_id}", str(SHARED))
     )
@@ -279,7 +321,7 @@ async def test_each_persona_gets_the_status_of_its_row(
     body = bodies(site.clock).get((method, template))
     async with site.client(persona) as client:
         answer = await client.request(
-            method, path_of(template), **({"json": body} if body is not None else {})
+            method, path_of(method, template), **({"json": body} if body is not None else {})
         )
     assert answer.status_code == MATRIX[(method, template)][persona], answer.text
 

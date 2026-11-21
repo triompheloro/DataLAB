@@ -234,7 +234,59 @@ export interface paths {
     get: operations["get_workspace_api_v1_workspaces__workspace_id__get"];
     put?: never;
     post?: never;
+    /**
+     * Delete Workspace
+     * @description Delete a workspace and everything in it.
+     */
+    delete: operations["delete_workspace_api_v1_workspaces__workspace_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Change Workspace
+     * @description Rename a workspace or change its description.
+     */
+    patch: operations["change_workspace_api_v1_workspaces__workspace_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/workspaces/{workspace_id}/members": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Members
+     * @description The members of a workspace and their roles (FR-WS-023).
+     */
+    get: operations["list_members_api_v1_workspaces__workspace_id__members_get"];
+    put?: never;
+    post?: never;
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/workspaces/{workspace_id}/members/{principal_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Put Member
+     * @description Add a member, or change the role of one (FR-WS-023).
+     */
+    put: operations["put_member_api_v1_workspaces__workspace_id__members__principal_id__put"];
+    post?: never;
+    /**
+     * Remove Member
+     * @description Remove a member from a workspace (FR-WS-023).
+     */
+    delete: operations["remove_member_api_v1_workspaces__workspace_id__members__principal_id__delete"];
     options?: never;
     head?: never;
     patch?: never;
@@ -248,6 +300,52 @@ export interface components {
     HTTPValidationError: {
       /** Detail */
       detail?: components["schemas"]["ValidationError"][];
+    };
+    /**
+     * Member
+     * @description A user or a group with a role in a workspace (FR-WS-023).
+     */
+    Member: {
+      /** Name */
+      name: string;
+      /**
+       * Principal Id
+       * Format: uuid
+       */
+      principal_id: string;
+      /**
+       * Principal Type
+       * @enum {string}
+       */
+      principal_type: "user" | "group";
+      /**
+       * Role
+       * @enum {string}
+       */
+      role: "administrator" | "editor" | "viewer";
+    };
+    /**
+     * MemberRequest
+     * @description `PUT /workspaces/{id}/members/{principal_id}`: add a member or change their role.
+     */
+    MemberRequest: {
+      /**
+       * Principal Type
+       * @enum {string}
+       */
+      principal_type: "user" | "group";
+      /**
+       * Role
+       * @enum {string}
+       */
+      role: "administrator" | "editor" | "viewer";
+    };
+    /** Members */
+    Members: {
+      /** Items */
+      items: components["schemas"]["Member"][];
+      /** Next Cursor */
+      next_cursor?: string | null;
     };
     /**
      * Preferences
@@ -278,7 +376,7 @@ export interface components {
       is_platform_admin: boolean;
       preferences: components["schemas"]["Preferences"];
       /** Workspaces */
-      workspaces: components["schemas"]["datalab_api__auth__schemas__Workspace"][];
+      workspaces: components["schemas"]["Workspace"][];
     };
     /**
      * ProfileChange
@@ -443,28 +541,8 @@ export interface components {
       /** Error Type */
       type: string;
     };
-    /**
-     * WorkspaceRequest
-     * @description `POST /workspaces` (FR-WS-022).
-     */
-    WorkspaceRequest: {
-      /**
-       * Description
-       * @default
-       */
-      description?: string;
-      /** Name */
-      name: string;
-    };
-    /** Workspaces */
-    Workspaces: {
-      /** Items */
-      items: components["schemas"]["datalab_api__catalogue__schemas__Workspace"][];
-      /** Next Cursor */
-      next_cursor?: string | null;
-    };
     /** Workspace */
-    datalab_api__auth__schemas__Workspace: {
+    Workspace: {
       /**
        * Id
        * Format: uuid
@@ -481,12 +559,21 @@ export interface components {
       role: "administrator" | "editor" | "viewer";
     };
     /**
-     * Workspace
+     * WorkspaceChange
+     * @description `PATCH /workspaces/{id}`, merge-patch: a field given changes; `description: null` clears
+     *     it. The name cannot be cleared (#57, decision 9).
+     */
+    WorkspaceChange: {
+      /** Description */
+      description?: string | null;
+      /** Name */
+      name?: string | null;
+    };
+    /**
+     * WorkspaceDetails
      * @description A workspace the caller belongs to, with the caller's role in it.
      */
-    datalab_api__catalogue__schemas__Workspace: {
-      /** Default Theme */
-      default_theme?: string | null;
+    WorkspaceDetails: {
       /** Description */
       description: string;
       /** Etag */
@@ -505,6 +592,26 @@ export interface components {
       my_role: "administrator" | "editor" | "viewer";
       /** Name */
       name: string;
+    };
+    /**
+     * WorkspaceRequest
+     * @description `POST /workspaces` (FR-WS-022).
+     */
+    WorkspaceRequest: {
+      /**
+       * Description
+       * @default
+       */
+      description?: string;
+      /** Name */
+      name: string;
+    };
+    /** Workspaces */
+    Workspaces: {
+      /** Items */
+      items: components["schemas"]["WorkspaceDetails"][];
+      /** Next Cursor */
+      next_cursor?: string | null;
     };
   };
   responses: never;
@@ -844,7 +951,9 @@ export interface operations {
   create_workspace_api_v1_workspaces_post: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        "Idempotency-Key"?: string | null;
+      };
       path?: never;
       cookie?: never;
     };
@@ -860,7 +969,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["datalab_api__catalogue__schemas__Workspace"];
+          "application/json": unknown;
         };
       };
       /** @description Validation Error */
@@ -891,8 +1000,176 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["datalab_api__catalogue__schemas__Workspace"];
+          "application/json": components["schemas"]["WorkspaceDetails"];
         };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  delete_workspace_api_v1_workspaces__workspace_id__delete: {
+    parameters: {
+      query?: never;
+      header?: {
+        "If-Match"?: string | null;
+      };
+      path: {
+        workspace_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  change_workspace_api_v1_workspaces__workspace_id__patch: {
+    parameters: {
+      query?: never;
+      header?: {
+        "If-Match"?: string | null;
+      };
+      path: {
+        workspace_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["WorkspaceChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WorkspaceDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_members_api_v1_workspaces__workspace_id__members_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        cursor?: string | null;
+      };
+      header?: never;
+      path: {
+        workspace_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Members"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  put_member_api_v1_workspaces__workspace_id__members__principal_id__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspace_id: string;
+        principal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MemberRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Member"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  remove_member_api_v1_workspaces__workspace_id__members__principal_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspace_id: string;
+        principal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {

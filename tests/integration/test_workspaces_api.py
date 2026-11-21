@@ -37,7 +37,6 @@ async def test_a_platform_administrator_creates_a_workspace_and_administers_it(
         assert body["description"] == "Q"
         assert body["my_role"] == "administrator"
         assert body["is_personal"] is False
-        assert "default_theme" not in body  # absent values are omitted
         assert created.headers["Location"] == f"/api/v1/workspaces/{body['id']}"
         assert created.headers["ETag"] == body["etag"] == 'W/"1"'
         fetched = await ada.get(f"/api/v1/workspaces/{body['id']}")
@@ -112,7 +111,6 @@ async def test_a_personal_workspace_is_its_users_only(api_site: ApiSite) -> None
         assert (await ada.get(f"/api/v1/workspaces/{mine[0]['id']}")).status_code == 404
 
 
-@pytest.mark.req("FR-WS-023")
 async def test_the_list_comes_by_pages_in_order_of_creation(api_site: ApiSite) -> None:
     await api_site.person("ada", platform_admin=True)
     async with await api_site.session("ada") as ada:

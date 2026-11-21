@@ -44,6 +44,7 @@ def build(
     app.include_router(auth.profile_router)
     app.include_router(auth.token_router)
     app.include_router(catalogue.workspace_router)
+    app.include_router(catalogue.member_router)
     app.add_middleware(auth.RateLimitHeaders)
     # Every API route declares what it requires, or the application does not start (#49).
     authz.check_declared(app)

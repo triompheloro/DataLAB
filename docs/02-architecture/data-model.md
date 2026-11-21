@@ -110,8 +110,16 @@ erDiagram
         bool is_personal
         jsonb quotas
         text description
-        text default_theme "null: the platform default"
         int version "grows with every change; the ETag"
+    }
+    IDEMPOTENCY_KEY {
+        uuid user_id PK,FK
+        text key PK "the Idempotency-Key header"
+        text request_digest "method, path and body of the first use"
+        int status "null while the first request runs"
+        jsonb body "the first answer; never a secret"
+        jsonb headers
+        timestamptz expires_at "24 hours"
     }
     PLATFORM_SETTING {
         text name PK "workspace_creation, …"

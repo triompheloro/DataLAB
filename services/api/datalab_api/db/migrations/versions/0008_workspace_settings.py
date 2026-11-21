@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Workspace description, default theme and version; platform settings (#57, decisions 3 and 4).
+"""Workspace description and version; platform settings (#57, decisions 3, 4 and 9).
 
 - `workspace.version` starts at 1 and grows with every change: the ETag is `W/"<version>"`.
+- `idempotency_key` keeps for 24 hours the first answer to a creating `POST` sent with an
+  `Idempotency-Key` header, per user (conventions.md, "Concurrency").
 - `platform_setting` holds one value per name; `workspace_creation` says who may create
   workspaces (`everyone` or `platform_admins`, the default when absent).
 
@@ -22,7 +24,6 @@ def upgrade() -> None:
     op.add_column(
         "workspace", sa.Column("description", sa.Text(), server_default="", nullable=False)
     )
-    op.add_column("workspace", sa.Column("default_theme", sa.Text(), nullable=True))
     op.add_column(
         "workspace", sa.Column("version", sa.Integer(), server_default="1", nullable=False)
     )
@@ -36,6 +37,28 @@ def upgrade() -> None:
     )
     # Read by every service that applies a setting; written by the platform settings (WP-M1-18).
     op.execute("GRANT SELECT, INSERT, UPDATE ON platform_setting TO datalab_app")
+    op.create_table(
+        "idempotency_key",
+        sa.Column("user_id", sa.UUID(), nullable=False),
+        sa.Column("key", sa.Text(), nullable=False),
+        sa.Column("request_digest", sa.Text(), nullable=False),
+        sa.Column("status", sa.Integer(), nullable=True),
+        sa.Column("body", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
+        sa.Column("headers", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
+        sa.Column("expires_at", postgresql.TIMESTAMP(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["user_id"],
+            ["user.id"],
+            name=op.f("fk_idempotency_key_user_id_user"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("user_id", "key", name=op.f("pk_idempotency_key")),
+    )
+    op.create_index(
+        op.f("ix_idempotency_key_expires_at"), "idempotency_key", ["expires_at"], unique=False
+    )
+    # Claimed, completed and replaced when expired by the API.
+    op.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON idempotency_key TO datalab_app")
 
 
 def downgrade() -> None:

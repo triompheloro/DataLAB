@@ -118,7 +118,7 @@ Data rows are not paged this way: see [data-queries.md](data-queries.md).
 
 | Rule | |
 |---|---|
-| Metadata resources | Carry an `etag`. `PATCH`, `PUT` and `DELETE` accept `If-Match`; when sent and stale, the answer is 412 with the current resource. The browser always sends it |
+| Metadata resources | Carry an `etag`. `PATCH`, `PUT` and `DELETE` accept `If-Match`; when sent and stale, the answer is 412 (problem JSON, `precondition_failed`) whose `ETag` header gives the current version, which a `GET` reads (#57). The browser always sends it |
 | Document content | Not edited through the HTTP API in the browser: it goes through the sync channel. Scripts replace a draft with `PUT /documents/{id}/content`, which is applied as one change and merges like any other edit |
 | Idempotency | `POST` requests that create or start something accept an `Idempotency-Key` header (any unique string, kept 24 hours); a repeat returns the first answer. The Python library sends one on retries |
 

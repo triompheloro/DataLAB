@@ -31,7 +31,7 @@ def decode_cursor(cursor: str | None) -> uuid.UUID | None:
     if cursor is None:
         return None
     try:
-        raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
+        raw = base64.b64decode(cursor + "=" * (-len(cursor) % 4), altchars=b"-_", validate=True)
         return uuid.UUID(bytes=raw)
     except ValueError, binascii.Error:
         raise MalformedRequestError(

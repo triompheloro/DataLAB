@@ -48,7 +48,7 @@ Columns:
 |---|---|---|---|
 | `GET /workspaces`, `GET /workspaces/{id}` | Workspaces the caller belongs to | member | — |
 | `POST /workspaces` | Create (`FR-WS-022`) | allowed to create | `workspace.created` |
-| `PATCH /workspaces/{id}` | Name, description, default theme | workspace admin | `settings.changed` |
+| `PATCH /workspaces/{id}` | Name, description; the default theme comes with dashboard themes (#57) | workspace admin | `settings.changed` |
 | `DELETE /workspaces/{id}` | Delete | workspace admin, recent authentication | `workspace.deleted` |
 | `GET /workspaces/{id}/members`, `PUT /workspaces/{id}/members/{principal_id}`, `DELETE …` | Members and roles (`FR-WS-023`) | workspace admin to change | `workspace.member_added`, `workspace.role_changed`, `workspace.member_removed` |
 | `GET /workspaces/{id}/capabilities`, `PUT /workspaces/{id}/capabilities` | Capability defaults per role and grants (`FR-WS-033`) | workspace admin | `workspace.capability_changed` |
