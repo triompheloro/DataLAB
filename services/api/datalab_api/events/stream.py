@@ -79,6 +79,11 @@ def _sent(entry_id: str | None, kind: str, data: Mapping[str, Value]) -> str:
     return f"{head}event: {kind}\ndata: {json.dumps(dict(data))}\n\n"
 
 
+def _opening(position: str, comment: str = "open") -> str:
+    """A comment, with the position as an id-only field (no event is dispatched)."""
+    return f": {comment}\n\n" if position == START else f": {comment}\nid: {position}\n\n"
+
+
 def _resync(channel: Channel, position: str) -> str:
     return _sent(position, "system", {"kind": "resync", "at": channel.clock.now().isoformat()})
 
@@ -91,10 +96,17 @@ async def _start(channel: Channel, last_event_id: str | None) -> tuple[str, bool
         return START, True, False
     if last_event_id is None:
         return newest or START, False, False
-    given = entry_key(last_event_id)
-    if channel.expired(last_event_id) or newest is None or given is None:
+    if newest is None or entry_key(last_event_id) is None:
         return newest or START, False, True
-    if given > (entry_key(newest) or (0, 0)):
+    # The newest entry: nothing was missed, however old it is. Otherwise the entry must still be
+    # in the stream (none after it trimmed, Valkey not restarted) and within the retention.
+    if last_event_id == newest:
+        return newest, False, False
+    try:
+        held = await channel.holds(last_event_id)
+    except UnavailableError:
+        return START, True, False
+    if not held or channel.expired(last_event_id):
         return newest, False, True
     return last_event_id, False, False
 
@@ -115,13 +127,14 @@ class _Reader:
         if self.lost:
             return await self._recover(check_at), False
         try:
-            received = await self.channel.read(self.position, block_ms=self.timing.block_ms)
+            received, self.position = await self.channel.read(
+                self.position, block_ms=self.timing.block_ms
+            )
         except UnavailableError:
             self.lost = True
             return [], False
         chunks: list[str] = []
         for item in received:
-            self.position = item.id
             if await admits(self.database, self.tab, item.event):
                 chunks.append(_sent(item.id, item.event.type, item.event.data))
                 if item.event.type == "session.ended":
@@ -154,7 +167,7 @@ async def stream(
     try:
         position, lost, resync = await _start(channel, last_event_id)
         reader = _Reader(channel, database, tab, timing, position, lost)
-        yield ": open\n\n"
+        yield _opening(position)
         if resync:
             yield _resync(channel, position)
         check_at = time.monotonic() + timing.keep_alive
@@ -169,8 +182,12 @@ async def stream(
                 if reason is not None:
                     yield _sent(None, "session.ended", {"reason": reason})
                     return
-                yield ": keep-alive\n\n"
+                # The position, so that a reconnection resumes from it even when nothing
+                # was for this tab: the browser keeps it as the last event id.
+                yield _opening(reader.position, "keep-alive")
                 await channel.keep_open(tab.user_id, tab.key)
                 check_at = time.monotonic() + timing.keep_alive
     finally:
-        await channel.close_stream(tab.user_id, tab.key)
+        # Also when the client went away and the response's task is cancelled.
+        # The removal runs as a task of its own, which that cancellation does not reach.
+        await asyncio.shield(channel.close_stream(tab.user_id, tab.key))

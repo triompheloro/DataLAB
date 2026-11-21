@@ -313,10 +313,10 @@ async def test_an_expired_malformed_or_lost_position_starts_with_resync(
 ) -> None:
     await api_site.person("ada")
     first = await opened("ada")
-    await first.channel.publish(
-        Event("permission.changed", {"object_id": "x"}, (Audience.of_users(api_site.users["ada"]),))
-    )
-    (received,) = await first.until(1)
+    ada = (Audience.of_users(api_site.users["ada"]),)
+    await first.channel.publish(Event("permission.changed", {"object_id": "x"}, ada))
+    await first.channel.publish(Event("permission.changed", {"object_id": "y"}, ada))
+    received, _second = await first.until(2)
     assert received.id is not None
     api_site.clock.advance(5 * 60 + 1)
     for position in (received.id, "not-an-id", "9" * 40):
@@ -326,6 +326,103 @@ async def test_an_expired_malformed_or_lost_position_starts_with_resync(
     api_site.valkey.restart()
     lost = await opened("ada", last_event_id=f"{int(api_site.clock.now().timestamp() * 1000)}-0")
     assert (await lost.until(1))[0].data["kind"] == "resync"
+
+
+async def test_events_lost_with_valkey_give_resync_even_when_newer_ones_exist(
+    api_site: ApiSite, opened: Any
+) -> None:
+    await api_site.person("ada")
+    first = await opened("ada")
+    ada = (Audience.of_users(api_site.users["ada"]),)
+    await first.channel.publish(Event("permission.changed", {"object_id": "one"}, ada))
+    (one,) = await first.until(1)
+    first.task.cancel()
+    await first.channel.publish(Event("permission.changed", {"object_id": "two"}, ada))
+    api_site.valkey.restart()
+    await first.channel.publish(Event("permission.changed", {"object_id": "three"}, ada))
+    again = await opened("ada", last_event_id=one.id)
+    (resync,) = await again.until(1)
+    # The interface reloads what it shows: "three" is read with it, not sent again.
+    assert resync.data["kind"] == "resync"
+
+
+async def test_an_unreadable_entry_is_passed_over(api_site: ApiSite, opened: Any) -> None:
+    from datalab_common.events import STREAM
+
+    await api_site.person("ada")
+    ada = await opened("ada")
+    # Written by a newer version, say, with a type this one does not know.
+    await api_site.valkey.xadd(STREAM, {"type": "later.kind", "data": "{}", "audiences": "[]"})
+    await ada.channel.publish(
+        Event("permission.changed", {"object_id": "x"}, (Audience.of_users(ada.user_id),))
+    )
+    (received,) = await ada.until(1)
+    assert received.data == {"object_id": "x"}
+
+
+async def test_a_quiet_tab_resumes_from_the_position_its_keep_alives_carry(
+    api_site: ApiSite, opened: Any
+) -> None:
+    await api_site.person("ada")
+    await api_site.person("bob")
+    ada = await opened("ada")
+    for _ in range(2):
+        await ada.channel.publish(
+            Event(
+                "permission.changed",
+                {"object_id": "x"},
+                (Audience.of_users(api_site.users["bob"]),),
+            )
+        )
+    newest = await ada.channel.newest()
+    async with asyncio.timeout(5):
+        while not any(item.comment and item.id == newest for item in ada.sent):
+            await asyncio.sleep(0.01)
+    ada.task.cancel()
+    # Long after, with nothing published since: nothing was missed, so no resync.
+    api_site.clock.advance(20 * 60)
+    again = await opened("ada", last_event_id=newest)
+    await asyncio.sleep(0.2)
+    assert again.events() == []
+    # What is published while it reconnects is not lost.
+    await again.channel.publish(
+        Event("permission.changed", {"object_id": "y"}, (Audience.of_users(api_site.users["ada"]),))
+    )
+    assert (await again.until(1))[0].data == {"object_id": "y"}
+
+
+async def test_a_cancelled_stream_no_longer_counts_among_the_open_ones(api_site: ApiSite) -> None:
+    import anyio
+
+    await api_site.person("ada")
+    async with await api_site.session("ada"):
+        pass
+    session_id = await session_of(api_site, "ada")
+    state = api_site.transport.app.state  # type: ignore[attr-defined]
+    receiver = events.Tab(api_site.users["ada"], session_id, frozenset())
+    key = f"datalab:events:open:{receiver.user_id}"
+    assert await state.events.open_stream(receiver.user_id, receiver.key)
+    started = anyio.Event()
+
+    async def consume() -> None:
+        async for _chunk in events.stream(
+            state.events,
+            api_site.database.runtime(),
+            receiver,
+            last_event_id=None,
+            timing=FAST,
+            ended=lambda: events.session_ended(state.authentication, session_id),
+        ):
+            started.set()
+
+    # As Starlette cancels the response's task group when the client goes away.
+    async with anyio.create_task_group() as group:
+        group.start_soon(consume)
+        await started.wait()
+        group.cancel_scope.cancel()
+    async with asyncio.timeout(5):
+        while api_site.valkey.sets.get(key):
+            await asyncio.sleep(0.01)
 
 
 async def test_a_signed_out_or_revoked_session_receives_session_ended_and_closes(

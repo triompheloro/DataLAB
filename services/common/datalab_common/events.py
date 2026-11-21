@@ -199,6 +199,7 @@ class Client(Protocol):
     def xtrim(self, name: str, *, minid: str, approximate: bool) -> Reply: ...
     def expire(self, name: str, time: int) -> Reply: ...
     def xrevrange(self, name: str, *, count: int) -> Reply: ...
+    def xrange(self, name: str, *, min: str, max: str, count: int) -> Reply: ...
     def xread(self, streams: Mapping[str, str], *, count: int, block: int) -> Reply: ...
     def zadd(self, name: str, mapping: Mapping[str, float]) -> Reply: ...
     def zremrangebyscore(self, name: str, min: float, max: float) -> Reply: ...
@@ -266,19 +267,27 @@ class Channel:
         entries = await self._call(self._store().xrevrange(STREAM, count=1))
         return _text(entries[0][0]) if entries else None
 
-    async def read(self, after: str, *, block_ms: int) -> list[Received]:
-        """The entries after `after`, waiting up to `block_ms` for one."""
+    async def holds(self, entry_id: str) -> bool:
+        """Whether the stream still holds this entry: nothing after it was trimmed or lost."""
+        found = await self._call(self._store().xrange(STREAM, min=entry_id, max=entry_id, count=1))
+        return bool(found)
+
+    async def read(self, after: str, *, block_ms: int) -> tuple[list[Received], str]:
+        """The entries after `after`, waiting up to `block_ms` for one, and the position after
+        them: an entry this version cannot read is passed over, not read again."""
         found = await self._call(
             self._store().xread({STREAM: after}, count=100, block=block_ms),
             STORE_TIMEOUT_SECONDS + block_ms / 1000,
         )
         received: list[Received] = []
+        position = after
         for _name, entries in found or []:
             for entry_id, fields in entries:
+                position = _text(entry_id)
                 event = decode(fields)
                 if event is not None:
-                    received.append(Received(_text(entry_id), event))
-        return received
+                    received.append(Received(position, event))
+        return received, position
 
     async def open_stream(self, user_id: uuid.UUID, tab: str) -> bool:
         """Count a newly opened stream of the user; False when it would be one too many."""
