@@ -352,7 +352,14 @@ async def test_an_unreadable_entry_is_passed_over(api_site: ApiSite, opened: Any
     await api_site.person("ada")
     ada = await opened("ada")
     # Written by a newer version, say, with a type this one does not know.
-    await api_site.valkey.xadd(STREAM, {"type": "later.kind", "data": "{}", "audiences": "[]"})
+    unreadable = await api_site.valkey.xadd(
+        STREAM, {"type": "later.kind", "data": "{}", "audiences": "[]"}
+    )
+    # With nothing after it, the position still moves past it: the keep-alive carries its id,
+    # instead of the entry being read again and again.
+    async with asyncio.timeout(5):
+        while not any(item.comment and item.id == unreadable.decode() for item in ada.sent):
+            await asyncio.sleep(0.01)
     await ada.channel.publish(
         Event("permission.changed", {"object_id": "x"}, (Audience.of_users(ada.user_id),))
     )
