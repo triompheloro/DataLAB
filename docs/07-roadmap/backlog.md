@@ -59,8 +59,8 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M1-12](work-packages/WP-M1-12.md) | Manage users, groups, workspaces and members | `FR-WS-020`…`-024`, `FR-NB-046` (storage) | M1-11 | done |
 | [WP-M1-13](work-packages/WP-M1-13.md) | Build the catalogue: folders, objects, search, recycle bin | `FR-NAV-001`…`-005`, `FR-VER-004`, `FR-WS-032` (grants API) | M1-12 | done |
 | [WP-M1-14](work-packages/WP-M1-14.md) | Harden the API surface and the browser policy | `NFR-SEC-006`, `-008`, `-010` (sanitiser), `-022`, `FR-WS-082` (no outside resource) | M1-07 | done |
-| [WP-M1-15](work-packages/WP-M1-15.md) | Build the design system package | `FR-NAV-007`, `-008` (components), `NFR-USE-002` (components), `-005` | M1-02 | in review |
-| [WP-M1-16](work-packages/WP-M1-16.md) | Build the application shell | `FR-NAV-006`, `-007`, `-008`, `NFR-USE-004`, `-007`, `NFR-REL-007` (display) | M1-07, M1-14, M1-15 | ready |
+| [WP-M1-15](work-packages/WP-M1-15.md) | Build the design system package | `FR-NAV-007`, `-008` (components), `NFR-USE-002` (components), `-005` | M1-02 | done |
+| [WP-M1-16](work-packages/WP-M1-16.md) | Build the application shell | `FR-NAV-006`, `-007`, `-008`, `NFR-USE-004`, `-007`, `NFR-REL-007` (display) | M1-07, M1-14, M1-15 | in progress |
 | [WP-M1-17](work-packages/WP-M1-17.md) | Build home, workspace browser, search and user settings | `FR-NAV-001`…`-007` (screens), `FR-VER-004` (screen), `FR-WS-005`, `-007` (screens) | M1-13, M1-16, M1-08 | ready |
 | [WP-M1-18](work-packages/WP-M1-18.md) | Build workspace members and the share dialog | `FR-WS-020`…`-023`, `-032` (screens) | M1-17 | ready |
 | [WP-M1-19](work-packages/WP-M1-19.md) | Build the document core | `FR-COLLAB-003`, `NFR-MNT-006` (versioning mechanism) | M1-02; S2 | ready |
