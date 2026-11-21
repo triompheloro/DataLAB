@@ -3,7 +3,7 @@
 # Writes the parts of the gateway configuration that depend on datalab.env, then starts Caddy
 # (`validate` checks the configuration instead). Variables (deployment.md, "Configuration"):
 # DL_HOSTNAME, DL_TLS_MODE, DL_ACME_CA, DL_ALLOWED_CLIENT_RANGES, DL_TRUSTED_PROXIES,
-# DL_AUTH_BUNDLED_IDP. Lists may
+# DL_AUTH_BUNDLED_IDP, DL_CSP_REPORT_ONLY. Lists may
 # be separated by commas or spaces.
 set -eu
 : "${DL_HOSTNAME:?DL_HOSTNAME is required}"
@@ -12,6 +12,20 @@ DL_ALLOWED_CLIENT_RANGES="${DL_ALLOWED_CLIENT_RANGES:-10.0.0.0/8 172.16.0.0/12 1
 DL_TRUSTED_PROXIES="${DL_TRUSTED_PROXIES:-}"
 generated=/config/generated
 mkdir -p "$generated"
+
+# The content security policy is enforced, or only reported while developing (#70, decision 5).
+case "${DL_CSP_REPORT_ONLY:-off}" in
+  off)
+    export DATALAB_CSP_HEADER=Content-Security-Policy
+    export DATALAB_CSP_OTHER=Content-Security-Policy-Report-Only ;;
+  on)
+    echo "warning: DL_CSP_REPORT_ONLY is on: the content security policy is reported, not enforced. For development only." >&2
+    export DATALAB_CSP_HEADER=Content-Security-Policy-Report-Only
+    export DATALAB_CSP_OTHER=Content-Security-Policy ;;
+  *)
+    echo "DL_CSP_REPORT_ONLY: must be on or off" >&2
+    exit 2 ;;
+esac
 
 list() { printf '%s' "$1" | tr ',' ' ' | tr -s ' '; }
 export DATALAB_ALLOWED_RANGES="$(list "$DL_ALLOWED_CLIENT_RANGES")"
