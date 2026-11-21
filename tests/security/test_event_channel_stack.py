@@ -25,15 +25,16 @@ async def main():
     for reason in ("one", "two"):
         event = Event("session.ended", {"reason": reason}, (Audience.of_sessions(session),))
         await channel.publish(event)
-    mine = [
-        item for item in await channel.read(before, block_ms=100)
-        if session in item.event.audiences[0].sessions
-    ]
+    found, _position = await channel.read(before, block_ms=100)
+    mine = [item for item in found if session in item.event.audiences[0].sessions]
     assert [item.event.data["reason"] for item in mine] == ["one", "two"], mine
     assert not channel.expired(mine[0].id)
-    again = await channel.read(mine[0].id, block_ms=100)
+    assert await channel.holds(mine[0].id)
+    assert not await channel.holds("1-0")
+    again, position = await channel.read(mine[0].id, block_ms=100)
     assert [item.id for item in again] == [mine[1].id], again
-    assert await channel.read(mine[1].id, block_ms=50) == []
+    assert position == mine[1].id
+    assert await channel.read(mine[1].id, block_ms=50) == ([], mine[1].id)
     user = uuid.uuid4()
     assert all([await channel.open_stream(user, f"tab-{index}") for index in range(5)])
     assert not await channel.open_stream(user, "tab-5")
