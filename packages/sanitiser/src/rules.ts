@@ -95,9 +95,9 @@ export const RULES = {
 } as const;
 
 export const PATTERNS: Readonly<Record<string, RegExp>> = {
-  "a.href": /^(?![\s\S]*[\t\n\r])(?:(?:https?|mailto):|\/(?![\/\\])|#)/i,
+  "a.href": /^(?![\s\S]*[\t\n\r])(?:(?:https?|mailto):|\/(?![/\\])|#)/i,
   "img.src":
-    /^(?![\s\S]*[\t\n\r])(?:\/(?![\/\\])|data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+\/=]+(?![\s\S]))/i,
+    /^(?![\s\S]*[\t\n\r])(?:\/(?![/\\])|data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/=]+(?![\s\S]))/i,
   "img.width": /^[0-9]{1,4}(?![\s\S])/i,
   "img.height": /^[0-9]{1,4}(?![\s\S])/i,
   "th.colspan": /^[0-9]{1,3}(?![\s\S])/i,

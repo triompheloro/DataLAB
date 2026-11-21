@@ -18,14 +18,16 @@ HEADER = (
 
 
 def literal(pattern: str) -> str:
-    """`pattern` as a JavaScript literal: every `/` not already escaped gets a backslash."""
+    """`pattern` as a JavaScript literal: a `/` outside a character class, not already escaped,
+    gets a backslash."""
     out: list[str] = []
-    escaped = False
+    escaped = in_class = False
     for char in pattern:
-        if char == "/" and not escaped:
-            out.append("\\/")
-        else:
-            out.append(char)
+        if not escaped and char == "[":
+            in_class = True
+        elif not escaped and char == "]":
+            in_class = False
+        out.append("\\/" if char == "/" and not escaped and not in_class else char)
         escaped = char == "\\" and not escaped
     return "/" + "".join(out) + "/i"
 
