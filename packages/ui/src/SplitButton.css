@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.dl-split-button {
+  display: inline-flex;
+}
+
+.dl-split-button > .dl-button:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.dl-split-button > .dl-button:last-of-type {
+  margin-left: -1px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.dl-split-button > .dl-button--primary:last-of-type {
+  margin-left: 1px;
+}

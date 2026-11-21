@@ -13,6 +13,8 @@ coverage_dir := "target/coverage"
 # Branch coverage of Rust is only measured by a nightly compiler; this pinned one is used for the
 # coverage measurement alone (test-strategy.md, "Coverage"). Builds and tests use the stable pin.
 coverage_toolchain := `cat tools/setup/rust-coverage-toolchain`
+# The Playwright image of the browser tests: its version matches @playwright/test in packages/ui.
+playwright_image := "mcr.microsoft.com/playwright:v1.65.0-noble@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe"
 
 # List the commands
 default:
@@ -55,6 +57,7 @@ lint-python:
 lint-typescript:
     pnpm exec eslint --max-warnings 0 .
     pnpm --recursive run typecheck
+    uv run --locked python tools/lint/style_literals.py
 
 lint-rust:
     cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -95,6 +98,14 @@ test-integration:
 test-e2e story="":
     @if compgen -G "tests/e2e/*.spec.ts" > /dev/null; then pnpm exec playwright test {{ story }}; else echo "No end-to-end test yet: tests/e2e is empty."; fi
 
+# The components gallery in Chromium: accessibility with contrast, keyboard, themes and screenshots
+# (WP-M1-15), in the pinned Playwright image so that every machine renders the same pixels.
+# `just test-visual --update-snapshots` renews the reference images.
+test-visual *args:
+    docker run --rm --network host --ipc host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI \
+        -v "$PWD":/work -w /work/packages/ui {{ playwright_image }} \
+        node node_modules/@playwright/test/cli.js test {{ args }}
+
 # Line and branch coverage of the three languages against test-strategy.md, compared to BASELINE
 coverage baseline="":
     mkdir -p {{ coverage_dir }}
@@ -114,11 +125,12 @@ generate:
     pnpm --filter @datalab/api-client exec openapi-typescript openapi.json --default-non-nullable false --output src/schema.ts
     uv run --locked python tools/generate_openapi.py --licence-header packages/api-client/src/schema.ts
     uv run --locked python tools/generate_sanitiser_rules.py packages/sanitiser/src/rules.ts
-    pnpm exec prettier --log-level warn --write packages/api-client/openapi.json packages/api-client/src/schema.ts packages/sanitiser/src/rules.ts
+    uv run --locked python tools/generate_ui_tokens.py packages/ui/src
+    pnpm exec prettier --log-level warn --write packages/api-client/openapi.json packages/api-client/src/schema.ts packages/sanitiser/src/rules.ts packages/ui/src/tokens.ts packages/ui/src/tokens.css packages/ui/src/fonts.css
     uv run --locked python tools/generate_gateway_problems.py images/gateway/problems.caddy
 
 # Derived files that `just generate` writes; each generator adds its outputs here.
-generated := "packages/api-client/openapi.json packages/api-client/src/schema.ts images/gateway/problems.caddy packages/sanitiser/src/rules.ts"
+generated := "packages/api-client/openapi.json packages/api-client/src/schema.ts images/gateway/problems.caddy packages/sanitiser/src/rules.ts packages/ui/src/tokens.ts packages/ui/src/tokens.css packages/ui/src/fonts.css"
 
 # Fail when a derived file differs from a fresh generation
 generate-check: generate

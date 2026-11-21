@@ -1,0 +1,62 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.dl-segmented {
+  display: inline-flex;
+  margin: 0;
+  padding: 1px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+}
+
+.dl-segmented__slot {
+  position: relative;
+  display: inline-flex;
+}
+
+.dl-segmented__option {
+  position: relative;
+  display: inline-flex;
+  cursor: pointer;
+}
+
+.dl-segmented__input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dl-segmented__face {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: var(--target-min);
+  height: calc(var(--control-height) - 4px);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font: var(--weight-medium) var(--text-md) var(--font-ui);
+  transition: background-color var(--motion-fast);
+}
+
+.dl-segmented__option:hover .dl-segmented__face {
+  color: var(--text);
+}
+
+.dl-segmented__input:checked + .dl-segmented__face {
+  background: var(--bg-surface);
+  box-shadow: 0 0 0 1px var(--border-strong);
+  color: var(--text);
+}
+
+.dl-segmented__input:focus-visible + .dl-segmented__face {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.dl-segmented__option--disabled {
+  cursor: not-allowed;
+}
+
+.dl-segmented__option--disabled .dl-segmented__face {
+  color: var(--text-disabled);
+}

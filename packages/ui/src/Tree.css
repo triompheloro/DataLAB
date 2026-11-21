@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.dl-tree,
+.dl-tree__group {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dl-tree__item {
+  color: var(--text);
+  cursor: pointer;
+  outline: none;
+}
+
+.dl-tree__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--row-height);
+  padding-right: var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+.dl-tree__item:hover > .dl-tree__row {
+  background: var(--bg-subtle);
+}
+
+.dl-tree__item[aria-selected="true"] > .dl-tree__row {
+  background: var(--bg-selected);
+}
+
+.dl-tree__item:focus-visible > .dl-tree__row {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.dl-tree__item[aria-disabled="true"] > .dl-tree__row {
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+/* Cut, waiting to be pasted. */
+.dl-tree__item--cut > .dl-tree__row {
+  opacity: 0.6;
+}
+
+/* The valid target while dragging. */
+.dl-tree__item--target > .dl-tree__row {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+
+.dl-tree__twisty {
+  display: inline-flex;
+  flex: none;
+  width: 1rem;
+  color: var(--text-muted);
+}
+
+.dl-tree__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

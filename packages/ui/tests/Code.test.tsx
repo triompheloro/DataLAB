@@ -1,0 +1,385 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// @vitest-environment jsdom
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
+import { currentCompletions, startCompletion } from "@codemirror/autocomplete";
+import { StreamLanguage } from "@codemirror/language";
+import { EditorView } from "@codemirror/view";
+import { useState } from "react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+import {
+  callAt,
+  type CodeLanguage,
+  type CodeName,
+  type CodeProblem,
+  diagnostics,
+  language,
+  position,
+} from "../src/code.js";
+import { CodeEditor } from "../src/CodeEditor.js";
+import { ExpressionInput } from "../src/ExpressionInput.js";
+import { axe } from "./axe.js";
+
+// jsdom lays nothing out; CodeMirror measures text ranges.
+beforeAll(() => {
+  const empty = () => new DOMRect(0, 0, 0, 0);
+  const rects = () => Object.assign([], { item: () => null }) as unknown as DOMRectList;
+  Range.prototype.getBoundingClientRect = empty;
+  Range.prototype.getClientRects = rects;
+});
+afterEach(cleanup);
+
+const NAMES: CodeName[] = [
+  { label: "Amount", kind: "column", detail: "Number" },
+  { label: "Region", kind: "column", detail: "Text" },
+  { label: "Sales", kind: "dataset" },
+  {
+    label: "SUM",
+    kind: "function",
+    signature: "SUM(number1, [number2], …)",
+    description: "Adds numbers.",
+  },
+  {
+    label: "IF",
+    kind: "function",
+    signature: "IF(condition, then, else)",
+    description: "Chooses a value.",
+  },
+];
+const PLACE = (line: number, column: number) => `Line ${String(line)}, column ${String(column)}`;
+
+function content(name: string): HTMLElement {
+  return screen.getByRole("textbox", { name });
+}
+
+function view(element: HTMLElement): EditorView {
+  const found = EditorView.findFromDOM(element);
+  if (found === null) {
+    throw new Error("no editor");
+  }
+  return found;
+}
+
+describe("code helpers", () => {
+  it("finds the call and argument at the cursor, skipping strings and references", () => {
+    expect(callAt("SUM(1, 2", 8)).toEqual({ name: "SUM", argument: 1 });
+    expect(callAt('IF([a,b] > 1, "x,y", SUM(', 25)).toEqual({ name: "SUM", argument: 0 });
+    expect(callAt('IF(1, "x,', 9)).toBeNull();
+    expect(callAt("IF([a,", 6)).toBeNull();
+    expect(callAt("SUM(1)", 6)).toBeNull();
+    expect(callAt("(1, 2", 5)).toBeNull();
+    expect(callAt("IF(1; 2", 7)).toEqual({ name: "IF", argument: 1 });
+    expect(callAt("1, 2)", 5)).toBeNull();
+  });
+
+  it("reads the Excel-like language: strings, numbers, booleans, references, functions", () => {
+    const excel = language("excel");
+    if (!(excel instanceof StreamLanguage)) {
+      throw new Error("not a stream language");
+    }
+    const text = 'IF([Amount] >= 1.5e2%, "a""b", Sales[Region]) & Sheet2!A1:$B$10 & TRUE & x ~';
+    const found: string[] = [];
+    excel.parser.parse(text).iterate({
+      enter: (node) => {
+        if (node.from < node.to && node.name !== "Document") {
+          found.push(`${node.name}:${text.slice(node.from, node.to)}`);
+        }
+      },
+    });
+    expect(found).toEqual([
+      "function:IF",
+      "variableName:[Amount]",
+      "operator:>=",
+      "number:1.5e2%",
+      'string:"a""b"',
+      // Adjacent pieces of one reference are one node.
+      "variableName:Sales[Region]",
+      "operator:&",
+      "variableName:Sheet2!A1",
+      "operator::",
+      "variableName:$B$10",
+      "operator:&",
+      "atom:TRUE",
+      "operator:&",
+      "variableName:x",
+    ]);
+    expect(language("python")).not.toBe(excel);
+  });
+
+  it("places problems by line and column, kept inside the text", () => {
+    expect(position("a\nbc", 3)).toEqual({ line: 2, column: 2 });
+    expect(position("abc", 99)).toEqual({ line: 1, column: 4 });
+    const problems: CodeProblem[] = [{ from: 5, to: 50, severity: "error", message: "x" }];
+    expect(diagnostics(problems, 8)).toEqual([{ from: 5, to: 8, severity: "error", message: "x" }]);
+    expect(
+      diagnostics([{ from: 20, to: 2, severity: "warning", message: "y" }], 8)[0],
+    ).toMatchObject({ from: 8, to: 8 });
+  });
+});
+
+function Editor({
+  problems,
+  readOnly,
+  language = "python",
+}: {
+  problems?: CodeProblem[];
+  readOnly?: boolean;
+  language?: "python" | "sql";
+}) {
+  const [value, setValue] = useState("df = sales\n");
+  return (
+    <>
+      <CodeEditor
+        label="Code"
+        value={value}
+        onChange={setValue}
+        language={language}
+        readOnly={readOnly}
+        names={NAMES}
+        problems={problems}
+        placeLabel={PLACE}
+      />
+      <output data-testid="value">{value}</output>
+    </>
+  );
+}
+
+describe("CodeEditor", () => {
+  it("is a named multi-line text box with highlighting and no violation [NFR-USE-002]", async () => {
+    const { container } = render(<Editor />);
+    const box = content("Code");
+    expect(box.getAttribute("aria-multiline")).toBe("true");
+    expect(box.getAttribute("contenteditable")).toBe("true");
+    expect(container.querySelector(".cm-line")?.textContent).toBe("df = sales");
+    expect(await axe(container)).toEqual([]);
+  });
+
+  it("types, keeps Tab for leaving the editor, and reports the text [FR-NAV-008]", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Editor />
+        <button type="button">After</button>
+      </>,
+    );
+    await user.click(content("Code"));
+    await user.keyboard("x");
+    expect(screen.getByTestId("value").textContent).toContain("x");
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "After" }));
+  });
+
+  it("lists its problems with their place and links them to the text box", async () => {
+    const { container } = render(
+      <Editor problems={[{ from: 5, to: 10, severity: "error", message: "Unknown name sales" }]} />,
+    );
+    const list = screen.getByText("Line 1, column 6: Unknown name sales");
+    expect(content("Code").getAttribute("aria-describedby")).toBe(list.closest("ul")?.id);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(container.querySelector(".cm-lintRange-error")).toBeTruthy();
+  });
+
+  it("read-only: selectable, not editable, and said so", async () => {
+    const user = userEvent.setup();
+    render(<Editor readOnly language="sql" />);
+    const box = content("Code");
+    expect(box.getAttribute("aria-readonly")).toBe("true");
+    await user.click(box);
+    await user.keyboard("zz");
+    expect(screen.getByTestId("value").textContent).toBe("df = sales\n");
+  });
+
+  it("takes a value given from outside", () => {
+    const { rerender, container } = render(
+      <CodeEditor label="Code" value="a" onChange={vi.fn()} language="python" placeLabel={PLACE} />,
+    );
+    rerender(
+      <CodeEditor
+        label="Code"
+        value="b = 2"
+        onChange={vi.fn()}
+        language="sql"
+        placeLabel={PLACE}
+      />,
+    );
+    expect(container.querySelector(".cm-line")?.textContent).toBe("b = 2");
+  });
+});
+
+function Expression({ onSubmit, fixed }: { onSubmit?: () => void; fixed?: boolean }) {
+  const [value, setValue] = useState("");
+  const [language, setLanguage] = useState<CodeLanguage>("excel");
+  return (
+    <>
+      <ExpressionInput
+        value={value}
+        onChange={setValue}
+        language={language}
+        onLanguageChange={fixed === true ? undefined : setLanguage}
+        names={NAMES}
+        onSubmit={onSubmit}
+        placeLabel={PLACE}
+        labels={{
+          input: "Formula",
+          language: "Language",
+          excel: "Excel-like",
+          python: "Python",
+          sql: "SQL",
+          expand: "Expand",
+          collapse: "Collapse",
+        }}
+      />
+      <output data-testid="value">{value}</output>
+      <output data-testid="language">{language}</output>
+    </>
+  );
+}
+
+describe("ExpressionInput", () => {
+  it("is one line: Enter submits, a pasted line break becomes a space [FR-NAV-008]", async () => {
+    const user = userEvent.setup();
+    const submitted = vi.fn();
+    const { container } = render(<Expression onSubmit={submitted} />);
+    const box = content("Formula");
+    expect(box.getAttribute("aria-multiline")).toBe("false");
+    await user.click(box);
+    await user.keyboard("1+2");
+    await user.keyboard("{Enter}");
+    expect(submitted).toHaveBeenCalledOnce();
+    await user.paste("\n3");
+    expect(screen.getByTestId("value").textContent).toBe("1+2 3");
+    expect(await axe(container)).toEqual([]);
+  });
+
+  it("one line keeps the line breaks already in the value, inside strings too", () => {
+    const changed = vi.fn();
+    render(
+      <ExpressionInput
+        value={'CONCAT("a\nb", 1)'}
+        onChange={changed}
+        language="excel"
+        names={[]}
+        placeLabel={PLACE}
+        labels={{
+          input: "Formula",
+          language: "L",
+          excel: "E",
+          python: "P",
+          sql: "S",
+          expand: "Expand",
+          collapse: "Collapse",
+        }}
+      />,
+    );
+    const editor = view(content("Formula"));
+    act(() => {
+      editor.dispatch({ changes: { from: editor.state.doc.length, insert: " " } });
+    });
+    expect(changed).toHaveBeenLastCalledWith('CONCAT("a\nb", 1) ');
+    act(() => {
+      editor.dispatch({ changes: { from: 0, insert: "x\ny" } });
+    });
+    expect(changed).toHaveBeenLastCalledWith('x yCONCAT("a\nb", 1) ');
+  });
+
+  it("one line keeps a value given from outside as it is, and does not write it back", () => {
+    const changed = vi.fn();
+    const props = {
+      onChange: changed,
+      language: "excel" as const,
+      names: [],
+      placeLabel: PLACE,
+      labels: {
+        input: "Formula",
+        language: "L",
+        excel: "E",
+        python: "P",
+        sql: "S",
+        expand: "Expand",
+        collapse: "Collapse",
+      },
+    };
+    const { rerender } = render(<ExpressionInput value="1" {...props} />);
+    rerender(<ExpressionInput value={'CONCAT("a\nb", 1)'} {...props} />);
+    expect(view(content("Formula")).state.doc.toString()).toBe('CONCAT("a\nb", 1)');
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it("expands to several lines; Ctrl+Enter submits there [FR-NAV-008]", async () => {
+    const user = userEvent.setup();
+    const submitted = vi.fn();
+    render(<Expression onSubmit={submitted} />);
+    await user.click(screen.getByRole("button", { name: "Expand" }));
+    expect(screen.getByRole("button", { name: "Collapse" }).getAttribute("aria-expanded")).toBe(
+      "true",
+    );
+    const box = content("Formula");
+    expect(box.getAttribute("aria-multiline")).toBe("true");
+    await user.click(box);
+    await user.keyboard("1{Enter}2");
+    expect(screen.getByTestId("value").textContent).toBe("1\n2");
+    expect(submitted).not.toHaveBeenCalled();
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(submitted).toHaveBeenCalledOnce();
+  });
+
+  it("shows the signature of the function being typed, the current argument marked", () => {
+    const { container } = render(<Expression />);
+    const editor = view(content("Formula"));
+    act(() => {
+      editor.dispatch({ changes: { from: 0, insert: "sum(1, " }, selection: { anchor: 7 } });
+    });
+    const signature = container.querySelector(".dl-expression__signature");
+    expect(signature?.textContent).toContain("SUM(number1, [number2], …)");
+    expect(signature?.textContent).toContain("Adds numbers.");
+    expect(signature?.querySelector("strong")?.textContent).toBe(" [number2]");
+    expect(screen.getByTestId("value").textContent).toBe("sum(1, ");
+    act(() => {
+      editor.dispatch({ changes: { from: 7, insert: "2)" }, selection: { anchor: 9 } });
+    });
+    expect(signature?.textContent).toBe("");
+    // A function without a signature, or a name that is no function, shows nothing.
+    act(() => {
+      editor.dispatch({ changes: { from: 0, to: 9, insert: "Amount(" }, selection: { anchor: 7 } });
+    });
+    expect(signature?.textContent).toBe("");
+  });
+
+  it("completes columns, datasets and functions; inside [ only columns", async () => {
+    render(<Expression />);
+    const editor = view(content("Formula"));
+    act(() => {
+      editor.dispatch({ changes: { from: 0, insert: "s" }, selection: { anchor: 1 } });
+      startCompletion(editor);
+    });
+    await vi.waitFor(() => {
+      expect(currentCompletions(editor.state).map((each) => each.label)).toEqual(
+        expect.arrayContaining(["Sales", "SUM"]),
+      );
+    });
+    act(() => {
+      editor.dispatch({ changes: { from: 0, to: 1, insert: "[" }, selection: { anchor: 1 } });
+      startCompletion(editor);
+    });
+    await vi.waitFor(() => {
+      expect(currentCompletions(editor.state).map((each) => each.label)).toEqual([
+        "[Amount]",
+        "[Region]",
+      ]);
+    });
+  });
+
+  it("picks its language; without a picker the language is fixed", async () => {
+    const user = userEvent.setup();
+    const first = render(<Expression />);
+    await user.click(screen.getByRole("combobox", { name: "Language" }));
+    await user.click(screen.getByRole("option", { name: "Python" }));
+    expect(screen.getByTestId("language").textContent).toBe("python");
+    first.unmount();
+    render(<Expression fixed />);
+    expect(screen.queryByRole("combobox", { name: "Language" })).toBeNull();
+  });
+});

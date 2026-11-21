@@ -1,0 +1,84 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.dl-side-panel {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-surface);
+  color: var(--text);
+}
+
+.dl-side-panel--left {
+  border-right: 1px solid var(--border);
+}
+
+.dl-side-panel--right {
+  border-left: 1px solid var(--border);
+}
+
+.dl-side-panel--collapsed {
+  align-items: center;
+  width: auto;
+  padding: var(--space-1);
+}
+
+.dl-side-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--panel-padding);
+  border-bottom: 1px solid var(--border);
+}
+
+.dl-side-panel__title {
+  margin: 0;
+  font: var(--weight-semibold) var(--text-md) var(--font-ui);
+}
+
+.dl-side-panel__content {
+  flex: 1;
+  min-height: 0;
+  padding: var(--panel-padding);
+  overflow: auto;
+}
+
+.dl-side-panel__resize {
+  display: contents;
+}
+
+/* The width control is reached by Tab and moved by arrows; what is seen is the edge. */
+.dl-side-panel__range {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.dl-side-panel__handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0.5rem;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.dl-side-panel--left .dl-side-panel__handle {
+  right: -0.25rem;
+}
+
+.dl-side-panel--right .dl-side-panel__handle {
+  left: -0.25rem;
+}
+
+.dl-side-panel__handle:hover {
+  background: var(--accent);
+}
+
+.dl-side-panel__range:focus-visible + .dl-side-panel__handle {
+  background: var(--accent);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}

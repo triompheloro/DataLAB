@@ -1,0 +1,57 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.dl-tabs__list {
+  display: flex;
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--border);
+}
+
+.dl-tabs__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-height);
+  margin-bottom: -1px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font: var(--weight-medium) var(--text-md) var(--font-ui);
+  cursor: pointer;
+  transition: color var(--motion-fast);
+}
+
+.dl-tabs--page .dl-tabs__tab {
+  height: calc(var(--control-height) + var(--space-2));
+  font: var(--weight-semibold) var(--text-md) var(--font-ui);
+}
+
+.dl-tabs__tab:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.dl-tabs__tab:active:not(:disabled) {
+  background: var(--bg-subtle);
+}
+
+.dl-tabs__tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.dl-tabs__tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.dl-tabs__tab:disabled {
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+.dl-tabs__panel {
+  padding: var(--space-3) 0;
+}
+
+.dl-tabs--panel .dl-tabs__panel {
+  padding: var(--panel-padding);
+}

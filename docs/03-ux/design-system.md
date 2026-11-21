@@ -14,9 +14,12 @@ page and nothing else: no colour, size or font value is written directly in a sc
 
 ## Colour tokens
 
-Token names are fixed. The values below are the starting palette; every text/background pair must
-pass an automated contrast check (4.5:1 for text, 3:1 for large text, icons and control borders)
-before the design system is frozen, and values are adjusted if a pair fails.
+Token names are fixed. Every text/background pair passes an automated contrast check (4.5:1 for
+text, 3:1 for large text, icons and control borders), computed from the tokens in both themes; the
+gallery of `packages/ui` publishes every measured ratio. The first measurement (WP-M1-15) darkened
+`--success`, `--warning` and `--border-strong` in the light theme and lightened `--border-strong`
+in the dark theme, which failed on `--bg-subtle` or `--bg-selected`. `--text-disabled` (disabled
+controls) and `--border` (decorative separators) are measured but need no ratio.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
@@ -26,15 +29,15 @@ before the design system is frozen, and values are adjusted if a pair fails.
 | `--bg-subtle` | `#EEF0F3` | `#232830` | Headers, hover, zebra rows |
 | `--bg-selected` | `#E3EDFD` | `#1D3257` | Selected row, cell, item |
 | `--border` | `#D5D9E0` | `#343B46` | Separators, grid lines |
-| `--border-strong` | `#8A93A1` | `#6B7684` | Input borders, focusable outlines |
+| `--border-strong` | `#808895` | `#727D8A` | Input borders, focusable outlines |
 | `--text` | `#1A1D21` | `#E6E9ED` | Main text |
 | `--text-muted` | `#5A6370` | `#A0A9B6` | Secondary text, labels |
 | `--text-disabled` | `#98A1AE` | `#5F6875` | Disabled text |
 | `--accent` | `#1F5FD1` | `#6BA1FF` | Primary buttons, links, focus, selection |
 | `--accent-hover` | `#184CA8` | `#8DB7FF` | Hover on accent |
 | `--on-accent` | `#FFFFFF` | `#0B1220` | Text on accent |
-| `--success` | `#1A7F4B` | `#4CC38A` | Succeeded, valid |
-| `--warning` | `#9A6700` | `#E3B341` | Stale, needs attention |
+| `--success` | `#197A48` | `#4CC38A` | Succeeded, valid |
+| `--warning` | `#926100` | `#E3B341` | Stale, needs attention |
 | `--danger` | `#C62828` | `#FF7B72` | Failed, destructive |
 | `--info` | `#1F5FD1` | `#6BA1FF` | Running, informational |
 | `--focus-ring` | `#1F5FD1` | `#6BA1FF` | 2 px outline, 2 px offset |
@@ -79,19 +82,22 @@ so that the browser's text-size setting applies.
 | `--space-1` … `--space-6` | 4, 8, 12, 16, 24, 32 px |
 | `--radius-sm`, `--radius-md` | 3 px (inputs, buttons), 6 px (cards, dialogs) |
 | `--shadow-float` | Menus, popovers, dialogs, dragged items only |
-| `--z-…` | Fixed scale: base, sticky, dropdown, dialog, toast |
+| `--z-…` | Fixed scale, lowest first: base, sticky, dialog, dropdown, toast. A list, menu or popover opened in a dialog sits above it |
 
 ### Density
 
-| Element | Compact (default) | Comfortable |
-|---|---|---|
-| Control height (button, input) | 28 px | 36 px |
-| Table and list row | 28 px | 40 px |
-| Grid cell (sheet) | 22 px | 28 px |
-| Panel padding | 8 px | 16 px |
-| Minimum pointer target | 24 × 24 px | 32 × 32 px |
+| Element | Token | Compact (default) | Comfortable |
+|---|---|---|---|
+| Control height (button, input) | `--control-height` | 28 px | 36 px |
+| Table and list row | `--row-height` | 28 px | 40 px |
+| Grid cell (sheet) | `--cell-height` | 22 px | 28 px |
+| Panel padding | `--panel-padding` | 8 px | 16 px |
+| Minimum pointer target | `--target-min` | 24 × 24 px | 32 × 32 px |
 
-Density is a user preference applied through a single attribute on the root element.
+Density is a user preference applied through a single attribute on the root element
+(`data-density="comfortable"`), as the theme is (`data-theme="light"` or `"dark"`; without it, the
+system's preference applies). Motion tokens are `--motion-fast` (120 ms) and `--motion-panel`
+(200 ms).
 
 ### Breakpoints
 
@@ -100,6 +106,97 @@ Density is a user preference applied through a single attribute on the root elem
 | Narrow | < 768 px | Viewing only: dashboards (narrow layout), notebook reports, lists. Side bar becomes a drawer. Editors show "Open on a larger screen to edit". |
 | Medium | 768 – 1279 px | Editors usable with one side panel open at a time. |
 | Wide | ≥ 1280 px | Full layout (`NFR-USE-003`). |
+
+## Icons
+
+One icon set, [Lucide](https://lucide.dev) (ISC licence), bundled with the application. An action
+or a type always has the icon of this table, in every module (`NFR-USE-005`); screens name icons
+by the name in the first column (`packages/ui`, `Icon`), never by the set's own name. An action
+missing here is added to the table before it is used.
+
+| Name | Lucide icon | Use |
+|---|---|---|
+| `back` | `ArrowLeft` | Back to the folder or the previous page |
+| `rename` | `Pencil` | Rename, edit a title |
+| `comments` | `MessageSquare` | Comments |
+| `history` | `History` | Version history |
+| `share` | `Share2` | Share |
+| `publish` | `Send` | Publish |
+| `run` | `Play` | Run a step, cell or job |
+| `run-all` | `FastForward` | Run all |
+| `stop` | `Square` | Stop a run |
+| `cancel` | `Ban` | Cancel a running operation |
+| `new` | `Plus` | New, add |
+| `delete` | `Trash2` | Delete, move to the recycle bin |
+| `undo` | `Undo2` | Undo |
+| `redo` | `Redo2` | Redo |
+| `search` | `Search` | Search |
+| `help` | `CircleHelp` | Help, keyboard shortcuts |
+| `notifications` | `Bell` | Notifications |
+| `settings` | `SlidersHorizontal` | User settings, properties |
+| `administration` | `Settings` | Platform administration |
+| `close` | `X` | Close a dialog, panel, toast or tab; remove |
+| `more` | `Ellipsis` | More actions (the `⋯` menu) |
+| `menu` | `ChevronDown` | Open the menu of a split or menu button, a select |
+| `expand` | `ChevronRight` | Expand a tree item or a section |
+| `collapse` | `ChevronDown` | Collapse a tree item or a section |
+| `previous` | `ChevronLeft` | Previous |
+| `next` | `ChevronRight` | Next |
+| `filter` | `Funnel` | Filter |
+| `sort-ascending` | `ArrowUpNarrowWide` | Sort ascending |
+| `sort-descending` | `ArrowDownWideNarrow` | Sort descending |
+| `drag` | `GripVertical` | Drag handle |
+| `copy` | `Copy` | Copy |
+| `cut` | `Scissors` | Cut |
+| `paste` | `ClipboardPaste` | Paste |
+| `download` | `Download` | Download, export |
+| `upload` | `Upload` | Upload a file |
+| `move` | `FolderInput` | Move to a folder |
+| `favourite` | `Star` | Favourite |
+| `home` | `House` | Home |
+| `jobs` | `Timer` | Jobs |
+| `lock` | `Lock` | Restricted, row-level security applies |
+| `refresh` | `RefreshCw` | Refresh |
+| `code` | `Code` | Code, the code position of the form / code switch |
+| `mention` | `AtSign` | Mention a person |
+| `resolve` | `CheckCheck` | Resolve a comment thread |
+| `theme-light` | `Sun` | Light theme |
+| `theme-dark` | `Moon` | Dark theme |
+| `sign-out` | `LogOut` | Sign out |
+| `side-bar` | `PanelLeft` | Show or hide the side bar or the left panel |
+| `right-panel` | `PanelRight` | Show or hide the right panel |
+| `external` | `ExternalLink` | Opens outside the page |
+| `show` | `Eye` | Show |
+| `hide` | `EyeOff` | Hide |
+| `check` | `Check` | Checked (checkbox, selected option) |
+| `indeterminate` | `Minus` | Partly checked |
+| `info` | `Info` | Information |
+| `warning` | `TriangleAlert` | Warning |
+| `error` | `CircleAlert` | Error |
+| `success` | `CircleCheck` | Success |
+| `status-draft` | `FilePen` | Status: Draft |
+| `status-published` | `Globe` | Status: Published |
+| `status-running` | `LoaderCircle` | Status: Running |
+| `status-queued` | `Clock` | Status: Queued |
+| `status-succeeded` | `CircleCheck` | Status: Succeeded |
+| `status-failed` | `CircleX` | Status: Failed |
+| `status-stale` | `Hourglass` | Status: Stale |
+| `status-stopped` | `CircleStop` | Status: Stopped |
+| `plug` | `Plug` | Object type: connection |
+| `list-steps` | `ListOrdered` | Object type: recipe |
+| `table` | `Table` | Object type: dataset |
+| `diagram` | `Network` | Object type: data model |
+| `grid` | `Grid3x3` | Object type: sheet |
+| `chart` | `ChartColumn` | Object type: dashboard |
+| `notebook` | `NotebookPen` | Object type: notebook |
+| `flask` | `FlaskConical` | Object type: experiment |
+| `cube` | `Box` | Object type: registered model |
+| `folder` | `Folder` | Folder |
+| `type-text` | `Type` | Column type: text |
+| `type-number` | `Hash` | Column type: number |
+| `type-date` | `Calendar` | Column type: date and time |
+| `type-boolean` | `ToggleLeft` | Column type: boolean |
+| `measure` | `Sigma` | Measure |
 
 ## Components
 
@@ -113,7 +210,7 @@ active, disabled; inputs also have invalid and read-only.
 | Input | Text, number, password, search; with prefix/suffix; inline validation message below |
 | Select / combobox | Single, multiple, searchable; column pickers show the column type icon |
 | Expression input | Single-line and expanding editor for `FR-EXPR` with completion, signature help, language picker (Excel-like / Python / SQL) |
-| Code editor | Syntax highlighting, completion, inline errors, read-only mode (`FR-CODE-009`) |
+| Code editor | Syntax highlighting, completion, inline errors, read-only mode (`FR-CODE-009`). Highlighting uses only contrast-checked text tokens: `accent` keywords, `success` strings, `info` numbers and booleans, `warning` function names, `text-muted` comments; it carries no meaning the text does not. Errors are underlined and also listed under the editor with their line and column. Tab leaves the editor |
 | Form / code switch | Three positions; see information architecture |
 | Checkbox, radio, toggle | Toggle only for settings that apply immediately |
 | Segmented control | 2 to 4 exclusive options |

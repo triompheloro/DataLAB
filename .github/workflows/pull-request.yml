@@ -428,10 +428,27 @@ jobs:
     name: Accessibility
     needs: [changes, integration, build-images, static-analysis, vulnerabilities]
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
-      # Automatic checks run on components and stories from the design system (WP-M1-15) on.
-      - run: echo "No interface component exists yet."
+      # The components gallery in Chromium, in the pinned Playwright image: automatic WCAG 2.2 AA
+      # rules with colour contrast, keyboard and focus, theme switching and screenshots
+      # (WP-M1-15). End-to-end stories add their own checks (test-strategy.md).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: needs.changes.outputs.code != 'false'
+      - uses: ./.github/actions/setup
+        if: needs.changes.outputs.code != 'false'
+        with:
+          parts: docs
+      - if: needs.changes.outputs.code != 'false'
+        run: just test-visual
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: visual-results
+          path: target/visual/results
+          retention-days: 7
+      - if: needs.changes.outputs.code == 'false'
+        run: echo "Not needed for this change."
 
   tests:
     name: Tests

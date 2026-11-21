@@ -1,0 +1,93 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.dl-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--row-height);
+  padding: 0 var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+}
+
+.dl-step:hover {
+  background: var(--bg-subtle);
+}
+
+.dl-step--selected {
+  border-color: var(--accent);
+  background: var(--bg-selected);
+}
+
+.dl-step--failed {
+  border-color: var(--danger);
+}
+
+.dl-step--disabled .dl-step__main,
+.dl-step--not-evaluated .dl-step__main {
+  color: var(--text-muted);
+}
+
+.dl-step--disabled .dl-step__name {
+  text-decoration: line-through;
+}
+
+.dl-step__drag {
+  display: inline-flex;
+  color: var(--text-muted);
+  cursor: grab;
+}
+
+.dl-step__main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--target-min);
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: var(--weight-regular) var(--text-md) var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.dl-step__number {
+  min-width: 1.25rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.dl-step__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dl-step__name {
+  font-weight: var(--weight-medium);
+}
+
+.dl-step__summary {
+  overflow: hidden;
+  color: var(--text-muted);
+  font: var(--weight-regular) var(--text-sm) var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dl-step__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font: var(--weight-medium) var(--text-xs) var(--font-ui);
+}
+
+.dl-step--failed .dl-step__state {
+  color: var(--danger);
+}

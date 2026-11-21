@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.dl-input {
+  flex: 1;
+  min-width: 0;
+  height: calc(var(--control-height) - 2px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: var(--weight-regular) var(--text-md) var(--font-ui);
+  outline: none;
+}
+
+.dl-input[type="number"] {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.dl-input::placeholder {
+  color: var(--text-muted);
+}
+
+.dl-input:disabled {
+  cursor: not-allowed;
+}
