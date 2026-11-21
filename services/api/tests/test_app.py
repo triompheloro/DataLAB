@@ -33,7 +33,7 @@ def environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A valid configuration whose database is never reached: migrations are off."""
     secrets = tmp_path / "secrets"
     secrets.mkdir()
-    for name in ("database_password", "database_migration_password"):
+    for name in ("database_password", "database_migration_password", "valkey_password"):
         (secrets / name).write_text(PLANTED, encoding="utf-8")
     write_master_key(secrets)
     monkeypatch.setenv("DL_SECRETS_PATH", str(secrets))
@@ -134,6 +134,14 @@ def test_a_missing_database_password_stops_the_api(
     (environment / "secrets" / "database_password").unlink()
     assert main() == 2
     assert "secret 'database_password' cannot be read" in capsys.readouterr().err
+
+
+def test_a_missing_valkey_password_stops_the_api(
+    environment: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (environment / "secrets" / "valkey_password").unlink()
+    assert main() == 2
+    assert "secret 'valkey_password' cannot be read" in capsys.readouterr().err
 
 
 def test_invalid_database_settings_are_reported_with_the_others(

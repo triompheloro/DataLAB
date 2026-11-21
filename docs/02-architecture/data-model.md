@@ -71,6 +71,11 @@ erDiagram
         timestamptz created_at
         timestamptz expires_at "10 minutes"
     }
+    RATE_LIMIT_COUNTER {
+        text name PK "limit, key and minute"
+        int count
+        timestamptz expires_at "two minutes; sign-in limits while Valkey does not answer"
+    }
     SESSION {
         uuid id PK
         uuid user_id FK

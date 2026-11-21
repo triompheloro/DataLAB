@@ -78,7 +78,7 @@ async def test_the_api_process_migrates_starts_and_serves_health_metrics_and_log
     await postgres.create_database(name)
     secrets_folder = tmp_path / "secrets"
     secrets_folder.mkdir()
-    for secret in ("database_password", "database_migration_password"):
+    for secret in ("database_password", "database_migration_password", "valkey_password"):
         (secrets_folder / secret).write_text("unused-with-trust", encoding="utf-8")
     write_master_key(secrets_folder)
     http_port, metrics_port = free_port(), free_port()
@@ -136,7 +136,7 @@ def test_the_service_migrates_as_the_migration_role_before_serving(
 
     name = f"main_{secrets.token_hex(6)}"
     asyncio.run(postgres.create_database(name))
-    for secret in ("database_password", "database_migration_password"):
+    for secret in ("database_password", "database_migration_password", "valkey_password"):
         (tmp_path / secret).write_text("unused-with-trust", encoding="utf-8")
     write_master_key(tmp_path)
     served: list[object] = []

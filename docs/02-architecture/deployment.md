@@ -81,7 +81,8 @@ callers: the only certificates the API accepts. Both authorities' keys stay in t
 `authority/` folder, which no service mounts, so certificates can be renewed or issued to a
 service added later. The API's folder also holds `keys/`: the master keys
 (`keys/master/<id>.key` and `current`), the token signing key and the audit checkpoint key, and
-`oidc_client_secret`, the secret of its client at the identity server. The identity server's
+`oidc_client_secret`, the secret of its client at the identity server, and `valkey_password`, the
+password of Valkey, where it counts the rate limits. The identity server's
 folder holds its database password, the password of its bootstrap administrator (in the `master`
 realm, which nothing routes), the same client secret, and `smtp_password` when the mail server
 needs one (`datalab install --smtp-password-file`).

@@ -81,6 +81,16 @@ algorithm from the token), claims `iss`, `aud` (the single endpoint family that 
 `datalab rotate-key`; two keys are accepted during rotation. A token presented on an endpoint other
 than its audience is refused and audited.
 
+**Signed token details** (decided in issue #43):
+
+| Rule | Behaviour |
+|---|---|
+| Form | JWT in compact form, algorithm `EdDSA` (Ed25519) only; header `kid` = first 16 hex characters of SHA-256 over a fixed label and the raw public key |
+| Claims | All required: `iss` = `https://<DL_HOSTNAME>`, `aud` = one string among `sync`, `kernels`, `sandbox`, `embed`, `sub`, `iat`, `exp`, `jti` (random UUID). Bindings are extra claims and never replace a registered one |
+| Lifetime | 1 second to 15 minutes; expiry checked against the service's clock, without leeway |
+| Keys | `keys/token_signing.pem` signs; `keys/token_signing.previous.pem` is accepted while it exists (rotation removes it after 15 minutes). A key file readable by anyone but its owner is refused |
+| Refusal | One error for the caller; the reason (`malformed`, `key`, `signature`, `audience`, `issuer`, `expired`) goes to the audit event of the endpoint that accepts the token kind |
+
 **Personal API token scopes:** `read` (documents and data the user can view), `write` (documents),
 `run` (jobs and code), `admin` (administration endpoints, only if the user is an administrator). A
 token never exceeds the user's own rights and stops working when the user is deactivated.
@@ -118,6 +128,17 @@ notified.
 
 Exceeding a limit returns status 429 with the time to wait. Limits are counted in Valkey; if Valkey
 is unavailable, the sign-in limits fall back to PostgreSQL and the others are relaxed.
+
+**Rate limit details** (decided in issue #43):
+
+| Rule | Behaviour |
+|---|---|
+| Window | Fixed windows of one minute, read from the service's clock; counter `<limit>:<key>:<minute>` kept 2 minutes in Valkey (`datalab:rate_limit:`) |
+| Sign-in | `/api/v1/auth/start` and `/api/v1/auth/callback`, per client address. The identity server's own pages: issue #25 |
+| Session and token | Counted once the credential is accepted: per user for a session, per token for a personal token. A refused credential is not counted |
+| Answer | Over the limit: 429 `rate_limited`, `Retry-After`, `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` (seconds to the end of the window). A counted request within its limit carries the three `RateLimit-*` headers |
+| Without Valkey | Valkey not answering within 0.5 s: the sign-in limit counts in the PostgreSQL table `rate_limit_counter`, and the others are relaxed with the warning `ratelimit.store_unavailable` |
+| Connection | `valkey:6379`, TLS 1.3 with the API's certificate, password `api/valkey_password` written by `datalab install`; the API does not start without it |
 
 ## Verification
 
