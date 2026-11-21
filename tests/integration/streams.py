@@ -32,7 +32,9 @@ class MemoryValkey:
         self._last = (0, -1)
         self._added = asyncio.Event()
 
-    def _up(self) -> None:
+    async def _up(self) -> None:
+        # A real command waits for the network: a cancellation can land here.
+        await asyncio.sleep(0)
         if not self.answering:
             raise ValkeyConnectionError("no answer")
 
@@ -42,7 +44,7 @@ class MemoryValkey:
         self.sets.clear()
 
     async def xadd(self, name: str, fields: Mapping[str, str]) -> bytes:
-        self._up()
+        await self._up()
         milliseconds = int(self.clock.now().timestamp() * 1000)
         found = (
             (milliseconds, 0)
@@ -58,7 +60,7 @@ class MemoryValkey:
         return entry_id
 
     async def xtrim(self, name: str, *, minid: str, approximate: bool) -> int:
-        self._up()
+        await self._up()
         assert not approximate
         kept = [entry for entry in self.streams.get(name, []) if _key(entry[0]) >= _key(minid)]
         removed = len(self.streams.get(name, [])) - len(kept)
@@ -67,16 +69,21 @@ class MemoryValkey:
         return removed
 
     async def expire(self, name: str, time: int) -> bool:
-        self._up()
+        await self._up()
         assert 0 < time <= 3600
         return name in self.streams or name in self.sets
 
     async def xrevrange(self, name: str, *, count: int) -> list[Entry]:
-        self._up()
+        await self._up()
         return list(reversed(self.streams.get(name, [])))[:count]
 
+    async def xrange(self, name: str, *, min: str, max: str, count: int) -> list[Entry]:
+        await self._up()
+        found = [e for e in self.streams.get(name, []) if _key(min) <= _key(e[0]) <= _key(max)]
+        return found[:count]
+
     async def xread(self, streams: Mapping[str, str], *, count: int, block: int) -> Any:
-        self._up()
+        await self._up()
         ((name, after),) = streams.items()
 
         def after_it() -> list[Entry]:
@@ -89,17 +96,17 @@ class MemoryValkey:
                 await asyncio.wait_for(added.wait(), block / 1000)
             except TimeoutError:
                 return []
-            self._up()
+            await self._up()
             found = after_it()
         return [[name.encode(), found]] if found else []
 
     async def zadd(self, name: str, mapping: Mapping[str, float]) -> int:
-        self._up()
+        await self._up()
         self.sets.setdefault(name, {}).update(mapping)
         return len(mapping)
 
     async def zremrangebyscore(self, name: str, min: float, max: float) -> int:
-        self._up()
+        await self._up()
         held = self.sets.get(name, {})
         gone = [member for member, score in held.items() if min <= score <= max]
         for member in gone:
@@ -107,10 +114,10 @@ class MemoryValkey:
         return len(gone)
 
     async def zcard(self, name: str) -> int:
-        self._up()
+        await self._up()
         return len(self.sets.get(name, {}))
 
     async def zrem(self, name: str, *values: str) -> int:
-        self._up()
+        await self._up()
         held = self.sets.get(name, {})
         return sum(1 for value in values if held.pop(value, None) is not None)
