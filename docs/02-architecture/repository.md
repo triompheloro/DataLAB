@@ -30,7 +30,7 @@ services is one reviewed commit and development agents see the whole system.
 │   │   └── datalab_api/
 │   │       ├── auth/  authz/  audit/
 │   │       ├── catalogue/  prepare/  semantic/  documents/
-│   │       ├── notebooks/  ml/  jobs/  admin/  sandbox_api/
+│   │       ├── notebooks/  ml/  jobs/  admin/  sandbox_api/  events/
 │   │       └── db/              SQLAlchemy models, Alembic migrations
 │   ├── query/                   query service
 │   │   └── datalab_query/
@@ -87,9 +87,11 @@ These rules are enforced by import-linting in continuous integration.
    `schemas.py` (their types). Other modules import nothing else from it.
 2. Allowed dependency direction:
    `common` ← `auth`, `authz`, `audit` ← `catalogue` ← `prepare` ← `semantic` ←
-   `documents`, `notebooks`, `ml` ← `jobs`, `admin`, `sandbox_api`.
+   `documents`, `notebooks`, `ml` ← `jobs`, `admin`, `sandbox_api`, `events`.
    Modules listed together may import each other (through rule 1). `sandbox_api` serves the
-   sandboxes and sits with the last group. `db/` holds the table definitions of every module
+   sandboxes and sits with the last group. `events` serves the server event stream
+   ([realtime.md](../05-api/realtime.md#server-events)) and sits with the last group, so that it
+   can check any object kind; modules publish events through `datalab_common.events`. `db/` holds the table definitions of every module
    (rule 3): any module may import it, and it imports no other module of the API service.
 3. Only `db/` defines tables. A module reads and writes only its own tables; it reaches other
    modules' data through their `service.py`.

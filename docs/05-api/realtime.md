@@ -182,3 +182,25 @@ states what it watches with query parameters (`workspace_id`, `object_id`, `job_
 
 Events carry identifiers and status only, never data values. Every event is filtered by the
 recipient's permissions at send time.
+
+### Delivery (#86)
+
+- **Publishing.** A module that changes something publishes its event after its transaction
+  commits, through `datalab_common.events`. The event names its recipients: a user, the watchers
+  of a workspace, folder, object or job, or everyone. A failure to publish is logged and does not
+  undo the change; the next read shows the truth.
+- **Fan-out and replay.** Events go through Valkey: one stream per user, holding 5 minutes of
+  events. The event id is the stream entry id, so `Last-Event-ID` resumes after the last event
+  the browser received. An id older than the retention starts the stream afresh with a
+  `system` event `{kind: "resync"}`, and the interface reloads what it shows. Losing Valkey loses
+  only live updates.
+- **Filtering.** The API's `events` module keeps the stream of a tab open. Before it sends an
+  event about an object, workspace or job, it checks with `authz` that the user may still view
+  it, so a permission removed after publishing is respected.
+- **Limits.** At most 5 open streams per user (a 6th answers 429 `too_many_streams`) and 50
+  watched identifiers per stream (more answers 400). A comment line is sent every 20 seconds to
+  keep the connection open. The stream closes when the session ends, after a `session.ended`
+  event.
+- **Refusals.** Without a session: 401. With a personal token: 403 `permission_denied`, as the
+  other session-only endpoints. Watching an identifier the user may not view is not an error;
+  that identifier simply sends nothing.

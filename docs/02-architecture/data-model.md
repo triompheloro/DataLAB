@@ -6,7 +6,7 @@ DataLab stores three kinds of data in three places:
 |---|---|---|
 | Metadata and documents | PostgreSQL | Users, permissions, object catalogue, document content, jobs, runs, audit |
 | Bulk data | File storage (mounted volume) | Extracts (Parquet), uploads, model files, checkpoints, notebook outputs, exports |
-| Disposable data | Valkey | Query result cache, rate limit counters, presence |
+| Disposable data | Valkey | Query result cache, rate limit counters, presence, server events (5 minutes) |
 
 Passwords and two-factor secrets are not in this schema: they live in the bundled identity server
 (Keycloak), which has its own database in the same PostgreSQL instance
