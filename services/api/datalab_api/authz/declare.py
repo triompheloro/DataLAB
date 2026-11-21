@@ -11,7 +11,7 @@ from typing import Any, Final
 
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
-from starlette.routing import BaseRoute
+from starlette.routing import BaseRoute, Mount
 
 from datalab_api.authz.context import Scope
 
@@ -43,22 +43,28 @@ def requires(requirement: str, *, scope: Scope | None) -> dict[str, Any]:
     return {REQUIRES: requirement, SCOPE: scope or "none"}
 
 
-def _routes(routes: list[BaseRoute]) -> list[APIRoute]:
-    found: list[APIRoute] = []
+def _routes(routes: list[BaseRoute]) -> list[BaseRoute]:
+    found: list[BaseRoute] = []
     for route in routes:
-        if isinstance(route, APIRoute):
-            found.append(route)
         # A router included into another (FastAPI keeps the router it was given).
-        elif (inner := getattr(route, "original_router", None)) is not None:
+        if (inner := getattr(route, "original_router", None)) is not None:
             found += _routes(inner.routes)
+        else:
+            found.append(route)
     return found
+
+
+def _in_api(route: BaseRoute) -> bool:
+    return str(getattr(route, "path", "")).startswith(API_PREFIX) or (
+        isinstance(route, Mount) and API_PREFIX.startswith(route.path + "/")
+    )
 
 
 def declared(app: FastAPI) -> dict[tuple[str, str], tuple[str, str | None]]:
     """Each API operation (method, path) with its requirement and token scope."""
     found: dict[tuple[str, str], tuple[str, str | None]] = {}
     for route in _routes(app.router.routes):
-        if not route.path.startswith(API_PREFIX):
+        if not isinstance(route, APIRoute) or not route.path.startswith(API_PREFIX):
             continue
         extra = route.openapi_extra or {}
         for method in sorted(route.methods or ()):
@@ -69,12 +75,16 @@ def declared(app: FastAPI) -> dict[tuple[str, str], tuple[str, str | None]]:
 
 
 def check_declared(app: FastAPI) -> None:
-    """Refuse an application with an API route that declares nothing."""
-    missing = sorted(
-        f"{method} {route.path}"
-        for route in _routes(app.router.routes)
-        if route.path.startswith(API_PREFIX) and REQUIRES not in (route.openapi_extra or {})
-        for method in route.methods or ()
-    )
+    """Refuse an application with an API route that declares nothing; a route under `/api/`
+    that cannot declare (a WebSocket route, a mount) is refused too."""
+    missing: list[str] = []
+    for route in _routes(app.router.routes):
+        if not _in_api(route):
+            continue
+        if not isinstance(route, APIRoute):
+            missing.append(f"{type(route).__name__} {getattr(route, 'path', '')}")
+        elif REQUIRES not in (route.openapi_extra or {}):
+            missing += [f"{method} {route.path}" for method in route.methods or ()]
+    missing.sort()
     if missing:
         raise UndeclaredRouteError("routes without a declared requirement: " + ", ".join(missing))

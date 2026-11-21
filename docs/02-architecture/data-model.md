@@ -431,7 +431,7 @@ erDiagram
   `0007`) covers `FOLDER`, `OBJECT`, `PERMISSION`, `WORKSPACE_PERMISSION` and `SECRET`, for reads
   and writes: a row is reached when its `workspace_id` is in the transaction setting
   `datalab.workspaces`, set by `authz` from the security context (the workspaces of the caller's
-  roles and grants, narrowed to a token's workspace), or when `authz` reads across workspaces for
+  roles, grants and owned objects, narrowed to a token's workspace), or when `authz` reads across workspaces for
   itself (`datalab.all_workspaces = on`, while it builds a context). With neither, no row.
   `WORKSPACE` and `WORKSPACE_MEMBER` define the scope and are not covered; `API_TOKEN` belongs to a
   user. Both settings are transaction-local (#49, decisions 12 and 13).

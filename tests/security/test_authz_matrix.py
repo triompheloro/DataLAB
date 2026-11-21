@@ -28,7 +28,8 @@ from datalab_common.clock import ManualClock
 from datalab_common.config import SecretValue
 from datalab_common.database import Database
 from datalab_common.testing_postgres import ScratchDatabase
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, WebSocket
+from fastapi.routing import APIWebSocketRoute
 from sqlalchemy import insert
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -266,6 +267,7 @@ async def test_each_persona_gets_the_status_of_its_row(
 # --- Criterion 6: a route that declares nothing stops the application ---------------------
 
 
+@pytest.mark.req("FR-WS-030")
 def test_the_declarations_name_a_requirement_and_a_token_scope(tmp_path: Path) -> None:
     app = build(*unconnected(tmp_path))
     declared = authz.declared(app)
@@ -295,6 +297,21 @@ def test_an_undeclared_route_keeps_the_application_from_starting(
         build(*unconnected(tmp_path))
 
 
+@pytest.mark.req("FR-WS-030")
+def test_an_api_route_that_cannot_declare_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    async def talk(websocket: WebSocket) -> None:
+        await websocket.close()
+
+    original = list(auth.profile_router.routes)
+    socket = APIWebSocketRoute("/api/v1/me/socket", talk)
+    monkeypatch.setattr(auth.profile_router, "routes", [*original, socket])
+    with pytest.raises(authz.UndeclaredRouteError, match="APIWebSocketRoute /api/v1/me/socket"):
+        build(*unconnected(tmp_path))
+
+
+@pytest.mark.req("FR-WS-030")
 def test_an_unknown_requirement_or_scope_is_refused() -> None:
     with pytest.raises(ValueError, match="requirement"):
         authz.requires("anyone at all", scope=None)

@@ -16,10 +16,10 @@ from datalab_api.audit.schemas import Auth
 from datalab_api.authz import service as authz
 from datalab_api.db import migrate, tables
 from datalab_common.testing_postgres import ScratchDatabase
-from sqlalchemy import Table, func, insert, select, text
+from sqlalchemy import Table, func, insert, select, text, update
 from sqlalchemy.exc import DBAPIError
 
-pytestmark = [pytest.mark.anyio, pytest.mark.req("NFR-SEC-004")]
+pytestmark = pytest.mark.anyio
 
 COVERED: Final = ("folder", "object", "permission", "workspace_permission", "secret")
 
@@ -96,6 +96,12 @@ async def two(database: ScratchDatabase) -> AsyncIterator[Two]:
                 workspace_id=mine, principal_id=user_id, principal_type="user", role="editor"
             )
         )
+        # The object in the other workspace belongs to the grantee, who is not a member there.
+        await connection.execute(
+            update(tables.object_)
+            .where(tables.object_.c.workspace_id == theirs)
+            .values(owner_id=grantee_id)
+        )
     yield Two(database, mine, theirs, user_id, grantee_id)
 
 
@@ -130,11 +136,13 @@ async def user_context(two: Two, user_id: uuid.UUID, **token: object) -> authz.S
     return found
 
 
+@pytest.mark.req("NFR-SEC-004")
 @pytest.mark.parametrize("name", COVERED)
 async def test_without_a_scope_the_services_role_sees_no_row(two: Two, name: str) -> None:
     assert await workspaces_seen(two, name, None) == set()
 
 
+@pytest.mark.req("NFR-SEC-004")
 @pytest.mark.parametrize("name", COVERED)
 async def test_a_scoped_transaction_sees_only_its_workspaces(two: Two, name: str) -> None:
     member = await user_context(two, two.user_id)
@@ -147,11 +155,45 @@ async def test_a_grant_brings_its_workspace_into_scope(two: Two) -> None:
     assert await workspaces_seen(two, "object", grantee) == {two.mine, two.theirs}
 
 
+@pytest.mark.req("FR-WS-030")
+async def test_an_owner_reaches_the_workspace_of_their_object(two: Two) -> None:
+    """Ownership gives `manage` (authorization.md, "Rules"), with no role and no grant."""
+    async with two.database.transaction() as connection:  # the owner of the schema
+        object_id = uuid.uuid7()
+        await connection.execute(
+            insert(tables.object_).values(
+                id=object_id,
+                workspace_id=two.theirs,
+                type="dashboard",
+                name="mine",
+                owner_id=two.user_id,
+            )
+        )
+    owner = await user_context(two, two.user_id)
+    assert owner.workspaces == {two.mine, two.theirs}
+    async with two.database.runtime().transaction() as connection:
+        decision = await authz.decide(
+            connection, owner, authz.Action("manage"), authz.Target.object(object_id)
+        )
+        listed = set(
+            (
+                await connection.execute(
+                    select(tables.object_.c.id).where(
+                        authz.visible(owner, "manage"), tables.object_.c.workspace_id == two.theirs
+                    )
+                )
+            ).scalars()
+        )
+    assert decision.allowed
+    assert listed == {object_id}
+
+
 async def test_a_bound_token_narrows_the_scope_to_its_workspace(two: Two) -> None:
     bound = await user_context(two, two.grantee_id, workspace_id=two.theirs)
     assert await workspaces_seen(two, "object", bound) == {two.theirs}
 
 
+@pytest.mark.req("NFR-SEC-004")
 async def test_a_write_outside_the_scope_is_refused(two: Two) -> None:
     member = await user_context(two, two.user_id)
     with pytest.raises(DBAPIError, match="row-level security"):

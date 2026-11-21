@@ -32,6 +32,7 @@ from datalab_api.authz.context import (
 from datalab_api.authz.declare import UndeclaredRouteError, check_declared, declared, requires
 from datalab_api.db.tables import (
     group_member,
+    object_,
     permission,
     user,
     user_attribute,
@@ -171,7 +172,8 @@ async def context_for(
         item.workspace_id: item.role  # type: ignore[misc]
         for item in await memberships(connection, user_id)
     }
-    # The workspaces of grants to the user or their groups: authz reads them across workspaces,
+    # The workspaces of grants to the user or their groups, and of the objects the user owns
+    # (ownership gives `manage`, authorization.md "Rules"): authz reads them across workspaces,
     # and closes that view before anything else runs in the transaction.
     await _set(connection, ALL_SETTING, "on")
     granted = set(
@@ -179,7 +181,7 @@ async def context_for(
             await connection.execute(
                 select(permission.c.workspace_id)
                 .where(permission.c.principal_id.in_(groups | {user_id}))
-                .distinct()
+                .union(select(object_.c.workspace_id).where(object_.c.owner_id == user_id))
             )
         ).scalars()
     )
