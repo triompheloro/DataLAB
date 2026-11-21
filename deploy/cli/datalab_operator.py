@@ -423,6 +423,8 @@ def generate(
         "migrate/database_migration_password": owner,
         "api/database_password": services,
         "valkey/password": valkey,
+        # The rate limits' counters (authentication.md, "Rate limits").
+        "api/valkey_password": valkey,
         "valkey/valkey.conf": valkey_configuration(valkey),
     }
     for name, content in files.items():

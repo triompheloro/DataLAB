@@ -56,6 +56,10 @@ https://{$DL_HOSTNAME}:8443 {
 		# The identity server's sign-in pages and its realm's console, when it is bundled.
 		import /config/generated/identity.caddy
 		reverse_proxy https://api:8000 {
+			# The address the gateway resolved, alone: behind trusted proxies Caddy would
+			# otherwise pass the list on with the last proxy at its end, and the API keys rate
+			# limits, address ranges and audit addresses on the client's own address.
+			header_up X-Forwarded-For {client_ip}
 			transport http {
 				tls_client_auth /run/secrets/datalab/tls/cert.pem /run/secrets/datalab/tls/key.pem
 				tls_trust_pool file /run/secrets/datalab/tls/ca.pem

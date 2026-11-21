@@ -22,7 +22,7 @@ import ipaddress
 import secrets
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Annotated, Final
 from urllib.parse import urlsplit
@@ -35,6 +35,7 @@ from datalab_common.errors import (
     ReauthenticationRequiredError,
     ServiceUnavailableError,
 )
+from datalab_common.ratelimit import RateLimiter
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import delete, insert
@@ -42,7 +43,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from datalab_api.audit import service as audit
 from datalab_api.audit.schemas import Actor, Auth, Entry
-from datalab_api.auth import sessions, tokens
+from datalab_api.auth import limits, sessions, tokens
 from datalab_api.auth.oidc import LEEWAY_SECONDS, Identity, Provider, SignInError
 from datalab_api.auth.provisioning import provision
 from datalab_api.auth.schemas import Reauthentication, ReauthenticationRequest
@@ -66,6 +67,22 @@ class Authentication:
     lifetimes: sessions.Lifetimes
     origin: str
     method: str  # "local" with the bundled identity server, "federated" with another issuer
+    # Counters in Valkey; None counts the sign-in limits in PostgreSQL and relaxes the others.
+    limiter: RateLimiter | None = None
+    rates: limits.Rates = field(default_factory=limits.Rates)
+
+    def rate_limiter(self) -> RateLimiter:
+        return self.limiter or RateLimiter(None, self.clock)
+
+    async def limit_sign_in(self, request: Request) -> None:
+        """10 sign-in requests a minute per address, counted in PostgreSQL without Valkey."""
+        await limits.enforce(
+            self.rate_limiter(),
+            request,
+            self.rates.sign_in,
+            client_address(request) or "unknown",
+            fallback=limits.PostgresCounter(self.database, self.clock),
+        )
 
 
 def _authentication(request: Request) -> Authentication:
@@ -140,9 +157,12 @@ async def start_sign_in(
 
 @router.get("/start", status_code=302, response_class=RedirectResponse)
 async def start(
-    context: Context, return_to: Annotated[str | None, Query(max_length=MAX_RETURN)] = None
+    context: Context,
+    request: Request,
+    return_to: Annotated[str | None, Query(max_length=MAX_RETURN)] = None,
 ) -> RedirectResponse:
     """Send the browser to the identity server (FR-WS-001)."""
+    await context.limit_sign_in(request)
     try:
         async with context.database.transaction() as connection:
             address, state = await start_sign_in(
@@ -222,6 +242,7 @@ async def callback(
     state: Annotated[str | None, Query(max_length=512)] = None,
 ) -> RedirectResponse:
     """Complete the sign-in and open the session (FR-WS-001, FR-WS-006)."""
+    await context.limit_sign_in(request)
     cookie = request.cookies.get(SIGN_IN_COOKIE)
     if not state or not cookie or not secrets.compare_digest(state.encode(), cookie.encode()):
         raise await _refuse(context, request, "state")
@@ -360,6 +381,7 @@ async def signed_in(context: Context, request: Request) -> SignedIn:
         )
     if found is None:
         raise NotAuthenticatedError()
+    await limits.enforce(context.rate_limiter(), request, context.rates.session, str(found.user_id))
     if request.method not in SAFE_METHODS:
         same_origin = request.headers.get("origin") == context.origin
         if not same_origin or not sessions.csrf_matches(
@@ -416,6 +438,9 @@ async def _token_caller(
         )
     if not isinstance(found, tokens.Use):
         raise NotAuthenticatedError()
+    await limits.enforce(
+        context.rate_limiter(), request, context.rates.api_token, str(found.token_id)
+    )
     needed = scope or ("read" if request.method in SAFE_METHODS else "write")
     if needed not in found.scopes:
         raise PermissionDeniedError()

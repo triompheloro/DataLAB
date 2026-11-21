@@ -100,6 +100,9 @@ class Stack:
         ).stdout
 
 
+STACK_SIGN_IN_LIMIT: Final = 10000
+
+
 @pytest.fixture(scope="session")
 def stack(
     request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
@@ -110,6 +113,11 @@ def stack(
     try:
         if result.returncode != 0:
             pytest.fail(f"datalab install failed:\n{result.stdout}\n{result.stderr}")
+        # These tests sign in far more often than a person does: the sign-in limit is raised for
+        # them. Its default is tested in tests/security/test_rate_limits.py.
+        with installed.env_file.open("a", encoding="utf-8") as configuration:
+            configuration.write(f"\nDL_RATE_LIMIT_SIGN_IN={STACK_SIGN_IN_LIMIT}\n")
+        installed.compose("up", "--detach", "--wait", "api")
         yield dataclasses.replace(installed, install_output=result.stdout)
     finally:
         installed.compose("down", "--volumes", "--remove-orphans", check=False)

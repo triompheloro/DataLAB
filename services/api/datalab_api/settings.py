@@ -53,6 +53,12 @@ def hours(raw: str) -> int:
     return int(raw)
 
 
+def per_minute(raw: str) -> int:
+    if not (raw.isascii() and raw.isdigit()) or not 1 <= int(raw) <= 1_000_000:
+        raise InvalidValueError("must be a number of requests from 1 to 1000000")
+    return int(raw)
+
+
 @dataclass(frozen=True, slots=True)
 class ApiSettings(ServiceSettings):
     storage_path: Path = field(
@@ -127,5 +133,29 @@ class ApiSettings(ServiceSettings):
             parse=hours,
             default="168",
             doc="Hours after sign-in after which a session ends, however active",
+        )
+    )
+    rate_limit_sign_in: int = field(
+        metadata=env(
+            "DL_RATE_LIMIT_SIGN_IN",
+            parse=per_minute,
+            default="10",
+            doc="Sign-in requests a minute from one address",
+        )
+    )
+    rate_limit_token: int = field(
+        metadata=env(
+            "DL_RATE_LIMIT_TOKEN",
+            parse=per_minute,
+            default="600",
+            doc="Requests a minute with one personal API token",
+        )
+    )
+    rate_limit_session: int = field(
+        metadata=env(
+            "DL_RATE_LIMIT_SESSION",
+            parse=per_minute,
+            default="1200",
+            doc="Requests a minute with the sessions of one user",
         )
     )

@@ -50,14 +50,23 @@ async def _run(
     migrator: Database | None,
     audit_key: audit.CheckpointKey,
     client_secret: config.SecretValue | None,
+    valkey_password: config.SecretValue,
 ) -> int:
     http = auth_setup.http_client(settings) if client_secret is not None else None
+    valkey = auth_setup.valkey_client(settings, valkey_password)
     try:
         if migrator is not None and not await _migrate(migrator):
             return 1
         clock = SystemClock()
         authentication = (
-            auth_setup.authentication(settings, database, clock, client_secret, http)
+            auth_setup.authentication(
+                settings,
+                database,
+                clock,
+                client_secret,
+                http,
+                limiter=auth_setup.rate_limiter(valkey, clock),
+            )
             if client_secret is not None and http is not None
             else None
         )
@@ -74,6 +83,7 @@ async def _run(
             await audit.stop(checkpoints)
         return 0
     finally:
+        await valkey.aclose()
         if http is not None:
             await http.aclose()
         await database.close()
@@ -101,6 +111,10 @@ def main() -> int:
         # (secrets-and-crypto.md, "Key hierarchy"; T-STO-06).
         envelope.MasterKeys.load(settings.secrets_path / envelope.MASTER_FOLDER)
         audit_key = audit.CheckpointKey.load(settings.secrets_path / AUDIT_KEY)
+        # The rate limits' counters (authentication.md, "Rate limits").
+        valkey_password = config.read_secret(
+            settings.secrets_path, auth_setup.VALKEY_CREDENTIAL_FILE
+        )
         # Without a public host name nothing can sign in, and the client secret is not needed.
         client_secret = (
             config.read_secret(settings.secrets_path, auth_setup.CLIENT_CREDENTIAL_FILE)
@@ -117,7 +131,9 @@ def main() -> int:
         if len(passwords) == 2
         else None
     )
-    return asyncio.run(_run(settings, database, migrator, audit_key, client_secret))
+    return asyncio.run(
+        _run(settings, database, migrator, audit_key, client_secret, valkey_password)
+    )
 
 
 if __name__ == "__main__":

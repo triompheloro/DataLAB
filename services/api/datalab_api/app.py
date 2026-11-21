@@ -41,4 +41,5 @@ def build(
     app.include_router(auth.router)
     app.include_router(auth.profile_router)
     app.include_router(auth.token_router)
+    app.add_middleware(auth.RateLimitHeaders)
     return app

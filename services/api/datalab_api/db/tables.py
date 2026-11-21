@@ -183,6 +183,18 @@ sign_in_request = Table(
     Index("ix_sign_in_request_expires_at", "expires_at"),
 )
 
+# The sign-in rate limits' counters while Valkey does not answer (authentication.md, "Rate
+# limits"); a counter is removed once its window has passed.
+rate_limit_counter = Table(
+    "rate_limit_counter",
+    metadata,
+    Column("name", Text, primary_key=True),
+    Column("count", Integer, nullable=False),
+    timestamp("expires_at", nullable=False),
+    CheckConstraint("count > 0", name="count"),
+    Index("ix_rate_limit_counter_expires_at", "expires_at"),
+)
+
 workspace = Table(
     "workspace",
     metadata,

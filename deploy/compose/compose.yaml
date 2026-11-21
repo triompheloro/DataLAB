@@ -66,6 +66,7 @@ services:
         }
     depends_on:
       migrate: { condition: service_completed_successfully }
+      valkey: { condition: service_healthy }
 
   migrate:
     <<: [*hardening, *env]
