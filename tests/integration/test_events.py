@@ -11,9 +11,9 @@ import json
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from datetime import timedelta
 from typing import Any
 
+import httpx
 import pytest
 from datalab_api.auth import sessions
 from datalab_api.db import tables
@@ -21,7 +21,7 @@ from datalab_api.events import service as events
 from datalab_common.events import Audience, Channel, Event
 from sqlalchemy import select, update
 
-from .conftest import ApiSite
+from .conftest import ORIGIN, ApiSite
 from .test_catalogue_objects import an_object, team
 
 pytestmark = pytest.mark.anyio
@@ -140,9 +140,9 @@ async def test_access_is_decided_when_the_event_is_sent(api_site: ApiSite) -> No
     assert not await events.admits(database, receiver, event)
     async with api_site.database.transaction() as connection:
         await connection.execute(
-            update(tables.user).where(tables.user.c.id == found.people["dan"]).values(
-                status="deactivated"
-            )
+            update(tables.user)
+            .where(tables.user.c.id == found.people["dan"])
+            .values(status="deactivated")
         )
     assert not await events.admits(database, tab(found.people["dan"], found.report), event)
 
@@ -200,9 +200,7 @@ class Opened:
 
     def events(self, kind: str | None = None) -> list[Sent]:
         return [
-            item
-            for item in self.sent
-            if not item.comment and (kind is None or item.event == kind)
+            item for item in self.sent if not item.comment and (kind is None or item.event == kind)
         ]
 
     async def closed(self) -> None:
@@ -212,22 +210,26 @@ class Opened:
 
 async def session_of(site: ApiSite, name: str) -> uuid.UUID:
     async with site.database.transaction() as connection:
-        return (
-            await connection.execute(
-                select(tables.session.c.id)
-                .where(tables.session.c.user_id == site.users[name])
-                .order_by(tables.session.c.created_at.desc(), tables.session.c.id.desc())
+        found = (
+            (
+                await connection.execute(
+                    select(tables.session.c.id)
+                    .where(tables.session.c.user_id == site.users[name])
+                    .order_by(tables.session.c.created_at.desc(), tables.session.c.id.desc())
+                )
             )
-        ).scalars().first()  # type: ignore[return-value]
+            .scalars()
+            .first()
+        )
+    assert isinstance(found, uuid.UUID)
+    return found
 
 
 @pytest.fixture
 async def opened(api_site: ApiSite) -> AsyncIterator[Any]:
     tasks: list[asyncio.Task[None]] = []
 
-    async def open_one(
-        name: str, *watched: uuid.UUID, last_event_id: str | None = None
-    ) -> Opened:
+    async def open_one(name: str, *watched: uuid.UUID, last_event_id: str | None = None) -> Opened:
         async with await api_site.session(name):
             pass
         session_id = await session_of(api_site, name)
@@ -269,9 +271,14 @@ async def test_a_tab_receives_its_events_in_order_and_nothing_else(
     watchers = Audience.watchers({found.workspace_id}, "object", found.report)
     await carol.channel.publish(changed(found.report, watchers))
     await carol.channel.publish(changed(found.report, Audience.of_users(found.people["dan"])))
-    await carol.channel.publish(changed(found.binned, watchers))
+    binned = Audience.watchers({found.workspace_id}, "object", found.binned)
+    await carol.channel.publish(changed(found.binned, binned))
     await carol.channel.publish(
-        Event("system", {"kind": "maintenance", "at": "2026-12-01T00:00:00+00:00"}, (Audience.of_everyone(),))
+        Event(
+            "system",
+            {"kind": "maintenance", "at": "2026-12-01T00:00:00+00:00"},
+            (Audience.of_everyone(),),
+        )
     )
     received = await carol.until(2)
     assert [(item.event, item.data) for item in received] == [
@@ -288,11 +295,13 @@ async def test_a_tab_resumes_after_its_last_event_once_each(api_site: ApiSite, o
     first = await opened("ada")
     ada = Audience.of_users(api_site.users["ada"])
     for reason in ("one", "two", "three"):
-        await first.channel.publish(Event("session.ended", {"reason": reason}, (Audience.of_sessions(uuid.uuid7()),)))
+        await first.channel.publish(
+            Event("session.ended", {"reason": reason}, (Audience.of_sessions(uuid.uuid7()),))
+        )
         await first.channel.publish(Event("permission.changed", {"object_id": reason}, (ada,)))
     received = await first.until(3)
     first.task.cancel()
-    api_site.clock.advance(timedelta(minutes=4))
+    api_site.clock.advance(4 * 60)
     again = await opened("ada", last_event_id=received[0].id)
     resumed = await again.until(2)
     assert [item.data["object_id"] for item in resumed] == ["two", "three"]
@@ -304,10 +313,12 @@ async def test_an_expired_malformed_or_lost_position_starts_with_resync(
 ) -> None:
     await api_site.person("ada")
     first = await opened("ada")
-    await first.channel.publish(Event("permission.changed", {"object_id": "x"}, (Audience.of_users(api_site.users["ada"]),)))
+    await first.channel.publish(
+        Event("permission.changed", {"object_id": "x"}, (Audience.of_users(api_site.users["ada"]),))
+    )
     (received,) = await first.until(1)
     assert received.id is not None
-    api_site.clock.advance(timedelta(minutes=5, seconds=1))
+    api_site.clock.advance(5 * 60 + 1)
     for position in (received.id, "not-an-id", "9" * 40):
         again = await opened("ada", last_event_id=position)
         (resync,) = await again.until(1)
@@ -324,7 +335,9 @@ async def test_a_signed_out_or_revoked_session_receives_session_ended_and_closes
     # Signed out: the event published by the sign-out reaches the tab at once.
     tab_one = await opened("ada")
     await tab_one.channel.publish(
-        Event("session.ended", {"reason": "signed_out"}, (Audience.of_sessions(tab_one.session_id),))
+        Event(
+            "session.ended", {"reason": "signed_out"}, (Audience.of_sessions(tab_one.session_id),)
+        )
     )
     await tab_one.closed()
     assert [item.data for item in tab_one.events()] == [{"reason": "signed_out"}]
@@ -336,7 +349,7 @@ async def test_a_signed_out_or_revoked_session_receives_session_ended_and_closes
     assert [item.data for item in tab_two.events()] == [{"reason": "revoked"}]
     # Idle past its lifetime.
     tab_three = await opened("ada")
-    api_site.clock.advance(timedelta(hours=9))
+    api_site.clock.advance(9 * 3600)
     await tab_three.closed()
     assert [item.data for item in tab_three.events()] == [{"reason": "expired"}]
 
@@ -347,14 +360,18 @@ async def test_a_stream_survives_valkey_and_resyncs_when_it_returns(
     await api_site.person("ada")
     api_site.valkey.answering = False
     ada = await opened("ada")
-    await ada.channel.publish(Event("permission.changed", {"object_id": "lost"}, (Audience.of_users(ada.user_id),)))
+    await ada.channel.publish(
+        Event("permission.changed", {"object_id": "lost"}, (Audience.of_users(ada.user_id),))
+    )
     await asyncio.sleep(0.2)
     assert ada.events() == []
     assert any(item.comment for item in ada.sent)
     api_site.valkey.answering = True
     (resync,) = await ada.until(1)
     assert resync.data["kind"] == "resync"
-    await ada.channel.publish(Event("permission.changed", {"object_id": "new"}, (Audience.of_users(ada.user_id),)))
+    await ada.channel.publish(
+        Event("permission.changed", {"object_id": "new"}, (Audience.of_users(ada.user_id),))
+    )
     assert (await ada.until(1, kind="permission.changed"))[0].data == {"object_id": "new"}
 
 
@@ -383,9 +400,8 @@ async def test_a_stream_ends_after_its_lifetime(api_site: ApiSite) -> None:
 
 async def test_the_endpoint_needs_a_session_and_no_token(api_site: ApiSite) -> None:
     await api_site.person("ada")
-    async with await api_site.session("ada") as ada:
-        anonymous = await ada.get("/api/v1/events", cookies={sessions.COOKIE: ""})
-    assert anonymous.status_code == 401
+    async with httpx.AsyncClient(transport=api_site.transport, base_url=ORIGIN) as anonymous:
+        assert (await anonymous.get("/api/v1/events")).status_code == 401
     async with await api_site.token("ada", ["read"]) as script:
         refused = await script.get("/api/v1/events")
     assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
@@ -394,7 +410,9 @@ async def test_the_endpoint_needs_a_session_and_no_token(api_site: ApiSite) -> N
 async def test_the_endpoint_streams_and_limits_watched_identifiers(api_site: ApiSite) -> None:
     await api_site.person("ada")
     async with await api_site.session("ada") as ada:
-        many = [("object_id", str(uuid.uuid7())) for _ in range(51)]
+        many: list[tuple[str, str | int | float | bool | None]] = [
+            ("object_id", str(uuid.uuid7())) for _ in range(51)
+        ]
         assert (await ada.get("/api/v1/events", params=many)).status_code == 400
         answer = await ada.get("/api/v1/events", params=many[:50])
     assert answer.status_code == 200
@@ -412,7 +430,7 @@ async def test_a_sixth_open_stream_is_refused(api_site: ApiSite) -> None:
         refused = await ada.get("/api/v1/events")
         assert (refused.status_code, refused.json()["code"]) == (429, "too_many_streams")
         # A stream not kept alive for a minute no longer counts.
-        api_site.clock.advance(timedelta(seconds=61))
+        api_site.clock.advance(61)
         assert (await ada.get("/api/v1/events")).status_code == 200
     assert len(api_site.valkey.sets[key]) == 0
     # Without Valkey the limit is relaxed.
@@ -425,7 +443,9 @@ async def test_a_sixth_open_stream_is_refused(api_site: ApiSite) -> None:
 def published(site: ApiSite) -> list[Event]:
     from datalab_common.events import STREAM, decode
 
-    return [event for _id, fields in site.valkey.streams.get(STREAM, []) if (event := decode(fields))]
+    return [
+        event for _id, fields in site.valkey.streams.get(STREAM, []) if (event := decode(fields))
+    ]
 
 
 async def test_ending_a_session_publishes_session_ended_to_its_tabs(api_site: ApiSite) -> None:

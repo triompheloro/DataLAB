@@ -1790,7 +1790,7 @@
     },
     "/api/v1/auth/logout": {
       "post": {
-        "description": "End the session (FR-WS-005).",
+        "description": "End the session (FR-WS-005); its open tabs hear it at once (realtime.md, \"Session\").",
         "operationId": "logout_api_v1_auth_logout_post",
         "responses": {
           "204": {
@@ -1886,6 +1886,117 @@
         "summary": "Start",
         "tags": ["auth"],
         "x-datalab-requires": "—",
+        "x-datalab-scope": "none"
+      }
+    },
+    "/api/v1/events": {
+      "get": {
+        "description": "The events for this tab, from `Last-Event-ID` when it resumes.",
+        "operationId": "event_stream_api_v1_events_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "object_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Object Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "job_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Job Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "last-event-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last-Event-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The events of this tab, as server-sent events"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Event Stream",
+        "tags": ["events"],
+        "x-datalab-requires": "signed in",
         "x-datalab-scope": "none"
       }
     },

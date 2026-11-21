@@ -44,7 +44,11 @@ class MemoryValkey:
     async def xadd(self, name: str, fields: Mapping[str, str]) -> bytes:
         self._up()
         milliseconds = int(self.clock.now().timestamp() * 1000)
-        found = (milliseconds, 0) if milliseconds > self._last[0] else (self._last[0], self._last[1] + 1)
+        found = (
+            (milliseconds, 0)
+            if milliseconds > self._last[0]
+            else (self._last[0], self._last[1] + 1)
+        )
         self._last = found
         entry_id = f"{found[0]}-{found[1]}".encode()
         encoded = {key.encode(): value.encode() for key, value in fields.items()}
@@ -73,7 +77,7 @@ class MemoryValkey:
 
     async def xread(self, streams: Mapping[str, str], *, count: int, block: int) -> Any:
         self._up()
-        (name, after), = streams.items()
+        ((name, after),) = streams.items()
 
         def after_it() -> list[Entry]:
             return [e for e in self.streams.get(name, []) if _key(e[0]) > _key(after)][:count]

@@ -16,8 +16,9 @@ The last active platform administrator stays active (409).
 import uuid
 from typing import Annotated, Any
 
+from datalab_common import events
 from datalab_common.errors import ConflictError, NotFoundError
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy import Select, delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -250,10 +251,11 @@ async def change_user(
 
 @router.post("/{user_id}/deactivate", openapi_extra=PLATFORM)
 async def deactivate(
-    context: auth.Context, who: Admin, caller: AdminCaller, user_id: uuid.UUID
+    context: auth.Context, who: Admin, caller: AdminCaller, user_id: uuid.UUID, request: Request
 ) -> schemas.DirectoryUser:
     """Deactivate a user: their sessions and tokens end now; what they own stays (FR-WS-021)."""
     now = context.clock.now()
+    ended = False
     async with (
         catalogue.refusals_audited(context, who, "user.deactivated", None, caller.address),
         context.database.transaction() as connection,
@@ -281,7 +283,15 @@ async def deactivate(
                 _entry(who, caller, "user.deactivated", user_id=user_id),
                 clock=context.clock,
             )
+            ended = True
         row = await _locked(connection, user_id)
+    if ended:
+        # Every open tab of the user hears it at once (realtime.md, "Session"; #86).
+        await events.channel(request.app).publish(
+            events.Event(
+                "session.ended", {"reason": "deactivated"}, (events.Audience.of_users(user_id),)
+            )
+        )
     return _person(row)
 
 

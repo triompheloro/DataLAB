@@ -7,7 +7,7 @@ import { api, call, csrfToken, setRequestLanguage } from "../src/data/api.js";
 import { isOnline } from "../src/data/connection.js";
 import { connectEvents, eventsAddress } from "../src/data/events.js";
 import { ApiError, isNotFound, NetworkError, problemOf } from "../src/data/problem.js";
-import { sessionState, signInAddress } from "../src/data/session.js";
+import { sessionState, setSession, signInAddress } from "../src/data/session.js";
 import { PROBE_INTERVAL_MS, watchConnection } from "../src/data/watch.js";
 import { FakeEventSource, json, problem, profile, REFERENCE, serve, setUp } from "./harness.js";
 
@@ -155,5 +155,16 @@ describe("server events", () => {
     }
     expect(source?.closed).toBe(true);
     close();
+  });
+
+  it("still signs out when the sign-out's own session.ended arrived first, and stays signed out", () => {
+    connectEvents({}, {});
+    FakeEventSource.last?.emit("session.ended", JSON.stringify({ reason: "signed_out" }));
+    expect(sessionState()).toBe("ended");
+    setSession("signedOut");
+    expect(sessionState()).toBe("signedOut");
+    setSession("ended");
+    setSession("active");
+    expect(sessionState()).toBe("signedOut");
   });
 });
