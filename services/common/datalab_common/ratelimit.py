@@ -9,6 +9,7 @@ Counters are kept in Valkey. When Valkey does not answer, a limit with a fallbac
 instead (the sign-in limits: PostgreSQL); any other limit is relaxed, and the request passes.
 """
 
+import asyncio
 from dataclasses import dataclass
 from typing import Final, Protocol
 
@@ -19,6 +20,8 @@ from datalab_common.clock import Clock
 from datalab_common.errors import RateLimitedError
 
 WINDOW_SECONDS: Final = 60
+# A store slower than this is treated as not answering (authentication.md, "Rate limit details").
+STORE_TIMEOUT_SECONDS: Final = 0.5
 log = logs.get_logger(__name__)
 
 
@@ -74,8 +77,9 @@ class RateLimiter:
         count = None
         if self._store is not None:
             try:
-                count = await self._store.increment(name, ttl_seconds=2 * WINDOW_SECONDS)
-            except (OSError, ValkeyError) as error:
+                async with asyncio.timeout(STORE_TIMEOUT_SECONDS):
+                    count = await self._store.increment(name, ttl_seconds=2 * WINDOW_SECONDS)
+            except (OSError, ValkeyError) as error:  # TimeoutError is an OSError
                 # Only the kind of error: a client's message may name the server's address.
                 log.warning(
                     "ratelimit.store_unavailable",

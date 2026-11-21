@@ -135,10 +135,11 @@ is unavailable, the sign-in limits fall back to PostgreSQL and the others are re
 |---|---|
 | Settings | `DL_RATE_LIMIT_SIGN_IN`, `DL_RATE_LIMIT_TOKEN`, `DL_RATE_LIMIT_SESSION` change the three defaults above |
 | Window | Fixed windows of one minute, read from the service's clock; counter `<limit>:<key>:<minute>` kept 2 minutes in Valkey (`datalab:rate_limit:`) |
+| Client address | The address the gateway resolved, which it alone passes to the API in `X-Forwarded-For` (behind `DL_TRUSTED_PROXIES`, the right-most untrusted address); the same address serves token address ranges and audit events |
 | Sign-in | `/api/v1/auth/start` and `/api/v1/auth/callback`, per client address. The identity server's own pages: issue #25 |
 | Session and token | Counted once the credential is accepted: per user for a session, per token for a personal token. A refused credential is not counted |
 | Answer | Over the limit: 429 `rate_limited`, `Retry-After`, `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` (seconds to the end of the window). A counted request within its limit carries the three `RateLimit-*` headers |
-| Without Valkey | Valkey not answering within 0.5 s: the sign-in limit counts in the PostgreSQL table `rate_limit_counter`, and the others are relaxed with the warning `ratelimit.store_unavailable` |
+| Without Valkey | Valkey not answering within 0.5 s (the whole count, bounded): the sign-in limit counts in the PostgreSQL table `rate_limit_counter`, and the others are relaxed with the warning `ratelimit.store_unavailable` |
 | Connection | `valkey:6379`, TLS 1.3 with the API's certificate, password `api/valkey_password` written by `datalab install`; the API does not start without it |
 
 ## Verification

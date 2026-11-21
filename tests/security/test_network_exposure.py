@@ -97,6 +97,23 @@ def test_forwarded_addresses_count_only_from_trusted_proxies_and_cannot_be_spoof
         https(stack, "/healthz")
 
 
+def remaining_sign_ins(stack: Stack, forwarded: str) -> int:
+    answer = https(stack, "/api/v1/auth/start", {"X-Forwarded-For": forwarded})
+    assert answer.status_code == 302, answer.text
+    return int(answer.headers["RateLimit-Remaining"])
+
+
+def test_behind_a_trusted_proxy_the_api_keys_each_client_on_its_own_address(
+    stack: Stack, gateway_with: Callable[..., None]
+) -> None:
+    """The sign-in limit is per client, not per proxy (authentication.md, "Rate limit
+    details"): the gateway passes on the address it resolved, not the proxy's."""
+    gateway_with("DL_ALLOWED_CLIENT_RANGES=10.0.0.0/8", "DL_TRUSTED_PROXIES=172.16.0.0/12")
+    first = remaining_sign_ins(stack, "10.2.0.1")
+    assert remaining_sign_ins(stack, "10.2.0.1") == first - 1
+    assert remaining_sign_ins(stack, "10.2.0.2") == first
+
+
 PROBE = r"""
 import asyncio, socket, ssl, sys
 

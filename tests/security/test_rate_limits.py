@@ -5,8 +5,10 @@ Integration tests against the API with a controlled clock. Valkey is stood for b
 memory, or by one that does not answer; PostgreSQL is a real scratch database.
 """
 
+import asyncio
 import dataclasses
 import ssl
+import time
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -300,6 +302,20 @@ async def test_the_headers_middleware_lets_other_scopes_through() -> None:
 
     await limits.RateLimitHeaders(inner)({"type": "lifespan"}, nothing, ignore)
     assert seen == ["lifespan"]
+
+
+async def test_a_slow_valkey_is_treated_as_not_answering(site: Site, small: None) -> None:
+    async def slow(name: str, *, ttl_seconds: int) -> int:
+        await asyncio.sleep(30)
+        return 1
+
+    browser = await site.session()
+    site.valkey.increment = slow  # type: ignore[method-assign]
+    started = time.monotonic()
+    answer = await browser.get("/api/v1/me")
+    assert answer.status_code == 200
+    assert "RateLimit-Limit" not in answer.headers
+    assert time.monotonic() - started < 5
 
 
 # --- On the installed stack ----------------------------------------------------------------

@@ -191,6 +191,9 @@ def verify(
         raise SignedTokenError("malformed") from None
     if expires <= now:
         raise SignedTokenError("expired")
+    # Only this server signs; a token it could not have issued is refused all the same.
+    if issued > now or expires - issued > MAX_LIFETIME:
+        raise SignedTokenError("malformed")
     return Claims(
         issuer=payload["iss"],
         audience=audience,

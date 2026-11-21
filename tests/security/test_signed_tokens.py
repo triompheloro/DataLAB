@@ -245,3 +245,18 @@ def test_an_unusable_key_file_is_refused(tmp_path: Path) -> None:
     write_key(path, generate_private_key(public_exponent=65537, key_size=2048), mode=0o600)
     with pytest.raises(signed.SigningKeyError, match="not an Ed25519 key"):
         signed.SigningKeys.load(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"iat": int(NOW.timestamp()) + 60}, {"exp": int(NOW.timestamp()) + 16 * 60}],
+    ids=["issued in the future", "longer than 15 minutes"],
+)
+def test_a_token_this_server_could_not_have_issued_is_refused(
+    keys: signed.SigningKeys, change: dict[str, int]
+) -> None:
+    header, payload, _ = parts(issue(keys))
+    token = jwt.encode(
+        {**payload, **change}, keys.current, algorithm="EdDSA", headers={"kid": header["kid"]}
+    )
+    assert refused(keys, token) == "malformed"
