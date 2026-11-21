@@ -26,7 +26,7 @@ from datalab_api.audit import service as audit
 from datalab_api.audit.schemas import Actor, Auth, Entry
 from datalab_api.auth import service as auth
 from datalab_api.authz import service as authz
-from datalab_api.catalogue import paging, registry, schemas
+from datalab_api.catalogue import live, paging, registry, schemas
 from datalab_api.catalogue.folders import entry
 from datalab_api.catalogue.objects import object_types
 from datalab_api.catalogue.workspaces import RefusedError, Security, UnknownError, _roles
@@ -147,6 +147,9 @@ async def restore(
             ),
             clock=context.clock,
         )
+    await live.publish(
+        request, live.changed("restored", "object", row.id, row.workspace_id, row.folder_id)
+    )
     return _item(row, _retention(request))
 
 

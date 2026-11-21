@@ -29,7 +29,7 @@ from datalab_api.audit import service as audit
 from datalab_api.audit.schemas import Actor, Entry
 from datalab_api.auth import service as auth
 from datalab_api.authz import service as authz
-from datalab_api.catalogue import access, links, paging, registry, schemas
+from datalab_api.catalogue import access, links, live, paging, registry, schemas
 from datalab_api.catalogue.folders import entry
 from datalab_api.catalogue.workspaces import IfMatch, Security, UnknownError, _precondition
 from datalab_api.catalogue.workspaces import refusals_audited as audited
@@ -330,6 +330,7 @@ async def change_object(
     object_id: uuid.UUID,
     change: schemas.ObjectChange,
     response: Response,
+    request: Request,
     if_match: IfMatch = None,
 ) -> schemas.CatalogueObject:
     """Name, description and tags (edit); folder and owner (manage) (FR-NAV-004)."""
@@ -374,6 +375,9 @@ async def change_object(
                 raise ConflictError()
             values["owner_id"] = owner
             event("object.owner_changed", previous_owner_id=row.owner_id, owner_id=owner)
+        heard = live.metadata_changes(
+            "object", row.id, row.workspace_id, row.folder_id, values, "folder_id"
+        )
         if values:
             name = values.get("name", row.name)
             description = values.get("description", row.description)
@@ -395,6 +399,7 @@ async def change_object(
                 await audit.record(connection, found, clock=context.clock)
         # An owner who gives the object away may keep no access to it.
         level = await authz.level_of(connection, who, authz.Target.object(object_id))
+    await live.publish(request, *heard)
     response.headers["ETag"] = paging.etag(row.version)
     return envelope(row, level)
 
@@ -410,6 +415,7 @@ async def delete_object(
     who: Security,
     caller: auth.AnyCaller,
     object_id: uuid.UUID,
+    request: Request,
     if_match: IfMatch = None,
 ) -> Response:
     """Put an object in the recycle bin (FR-VER-004)."""
@@ -439,6 +445,9 @@ async def delete_object(
             ),
             clock=context.clock,
         )
+    await live.publish(
+        request, live.changed("deleted", "object", row.id, row.workspace_id, row.folder_id)
+    )
     return Response(status_code=204)
 
 

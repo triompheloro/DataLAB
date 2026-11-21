@@ -15,7 +15,7 @@ import uuid
 from typing import Any
 
 from datalab_common.errors import ConflictError, NotFoundError
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Request, Response
 from sqlalchemy import delete, func, insert, literal, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
@@ -23,7 +23,7 @@ from datalab_api.audit import service as audit
 from datalab_api.audit.schemas import Actor, Entry
 from datalab_api.auth import service as auth
 from datalab_api.authz import service as authz
-from datalab_api.catalogue import paging, schemas
+from datalab_api.catalogue import live, paging, schemas
 from datalab_api.catalogue.workspaces import (
     RefusedError,
     Security,
@@ -123,6 +123,7 @@ async def put_member(
     workspace_id: uuid.UUID,
     principal_id: uuid.UUID,
     wanted: schemas.MemberRequest,
+    request: Request,
 ) -> schemas.Member:
     """Add a member, or change the role of one (FR-WS-023)."""
     names = _names()
@@ -195,6 +196,8 @@ async def put_member(
             ),
             clock=context.clock,
         )
+        affected = await live.users_of(connection, [(principal_id, wanted.principal_type)])
+    await live.publish(request, live.permission_changed(workspace_id, affected))
     return schemas.Member(principal_id=principal_id, name=name, **values)  # type: ignore[arg-type]
 
 
@@ -210,6 +213,7 @@ async def remove_member(
     caller: auth.AnyCaller,
     workspace_id: uuid.UUID,
     principal_id: uuid.UUID,
+    request: Request,
 ) -> Response:
     """Remove a member from a workspace (FR-WS-023)."""
     async with (
@@ -247,4 +251,6 @@ async def remove_member(
             ),
             clock=context.clock,
         )
+        affected = await live.users_of(connection, [(principal_id, removed.principal_type)])
+    await live.publish(request, live.permission_changed(workspace_id, affected))
     return Response(status_code=204)
