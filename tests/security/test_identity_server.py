@@ -376,6 +376,44 @@ def test_the_sign_in_page_has_the_datalab_theme_and_loads_nothing_from_elsewhere
         assert browser.client.get(resource).status_code == 200, resource
 
 
+# What a stylesheet or a script loads: `url(...)` and `@import` targets, and module specifiers.
+LOADED = re.compile(
+    r"""url\(\s*['"]?([^'")\s]+)|@import\s+['"]([^'"]+)|"""
+    r"""\bimport\s*(?:[\w*{}\s,]+\s*from\s*)?['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)"""
+)
+
+
+@pytest.mark.req("FR-WS-082")
+@pytest.mark.req("NFR-SEC-006")
+def test_the_sign_in_page_and_everything_it_loads_come_from_the_deployment(
+    browser: Browser,
+) -> None:
+    """WP-M1-14, acceptance criterion 7, for the one interface that exists before WP-M1-16."""
+    page = browser.open(locale="en")
+    imports = re.findall(r'<script type="importmap">(.*?)</script>', page.text, re.DOTALL)
+    mapped = [target for found in imports for target in json.loads(found)["imports"].values()]
+    pending = [*re.findall(r'(?:href|src)="(/[^/"][^"]*)"', page.text), *mapped]
+    seen: set[str] = set()
+    while pending:
+        address = pending.pop()
+        assert address.startswith(("/", f"{ORIGIN}/", "data:", "#")), address
+        path = address.removeprefix(ORIGIN).split("#")[0]
+        if not path.startswith("/auth/resources/") or path in seen:
+            continue
+        seen.add(path)
+        answer = browser.client.get(path)
+        assert answer.status_code == 200, path
+        kind = answer.headers.get("content-type", "")
+        if "css" in kind or "javascript" in kind:
+            for groups in LOADED.findall(answer.text):
+                target = next(part for part in groups if part)
+                if not target.startswith(("/", "data:", "#", "http")) and "/" in path:
+                    target = path.rsplit("/", 1)[0] + "/" + target  # relative to the resource
+                pending.append(target)
+    assert any(path.endswith(".css") for path in seen)
+    assert any(path.endswith(".js") for path in seen)
+
+
 def test_only_the_datalab_realm_is_routed(browser: Browser) -> None:
     for path in (
         "/auth/",
