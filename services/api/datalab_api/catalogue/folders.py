@@ -14,7 +14,7 @@ import uuid
 from typing import Any
 
 from datalab_common.errors import ConflictError
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Request, Response
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -24,7 +24,7 @@ from datalab_api.audit import service as audit
 from datalab_api.audit.schemas import Actor, Entry
 from datalab_api.auth import service as auth
 from datalab_api.authz import service as authz
-from datalab_api.catalogue import access, links, paging, schemas
+from datalab_api.catalogue import access, links, live, paging, schemas
 from datalab_api.catalogue.workspaces import IfMatch, Security, UnknownError, _precondition
 from datalab_api.catalogue.workspaces import refusals_audited as audited
 from datalab_api.db.tables import folder, object_, permission
@@ -189,6 +189,7 @@ async def change_folder(
     folder_id: uuid.UUID,
     change: schemas.FolderChange,
     response: Response,
+    request: Request,
     if_match: IfMatch = None,
 ) -> schemas.Folder:
     """Rename or move a folder; its content moves with it, and so does what it inherits."""
@@ -242,6 +243,9 @@ async def change_folder(
                     previous_folder_id=row.parent_id,
                 )
             )
+        heard = live.metadata_changes(
+            "folder", folder_id, row.workspace_id, row.parent_id, values, "parent_id"
+        )
         if values:
             row = await _named(
                 connection,
@@ -253,6 +257,7 @@ async def change_folder(
             for event in events:
                 await audit.record(connection, event, clock=context.clock)
         level = await access.level(connection, who, authz.Target.folder(folder_id))
+    await live.publish(request, *heard)
     response.headers["ETag"] = paging.etag(row.version)
     return _folder(row, level)
 
@@ -263,6 +268,7 @@ async def delete_folder(
     who: Security,
     caller: auth.AnyCaller,
     folder_id: uuid.UUID,
+    request: Request,
     if_match: IfMatch = None,
 ) -> Response:
     """Delete an empty folder for good (#63, decision 4)."""
@@ -308,4 +314,7 @@ async def delete_folder(
             ),
             clock=context.clock,
         )
+    await live.publish(
+        request, live.changed("deleted", "folder", folder_id, row.workspace_id, row.parent_id)
+    )
     return Response(status_code=204)

@@ -13,14 +13,14 @@ import uuid
 from typing import Any, Literal
 
 from datalab_common.errors import ConflictError, MalformedRequestError
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Request, Response
 from sqlalchemy import Table, delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from datalab_api.audit import service as audit
 from datalab_api.auth import service as auth
 from datalab_api.authz import service as authz
-from datalab_api.catalogue import access, paging, schemas
+from datalab_api.catalogue import access, live, paging, schemas
 from datalab_api.catalogue.folders import entry
 from datalab_api.catalogue.objects import is_member
 from datalab_api.catalogue.workspaces import IfMatch, Security, UnknownError, _precondition
@@ -106,6 +106,7 @@ async def replace(
     wanted: schemas.GrantsRequest,
     if_match: str | None,
     response: Response,
+    request: Request,
 ) -> schemas.Grants:
     principals = [item.principal_id for item in wanted.items]
     if len(set(principals)) != len(principals):
@@ -123,8 +124,10 @@ async def replace(
         current = {item.principal_id: item for item in await _grants(connection, target_id)}
         wanted_by_id = {item.principal_id: item for item in wanted.items}
         object_type = row.type if kind == "object" else "folder"
+        touched: list[tuple[uuid.UUID, str]] = []
 
         async def record(event: str, item: schemas.GrantItem) -> None:
+            touched.append((item.principal_id, item.principal_type))
             await audit.record(
                 connection,
                 entry(
@@ -189,6 +192,8 @@ async def replace(
             )
         ).scalar_one()
         items = await _grants(connection, target_id)
+        affected = await live.users_of(connection, touched)
+    await live.publish(request, live.permission_changed(target_id, affected))
     response.headers["ETag"] = paging.etag(version)
     return schemas.Grants(items=items, etag=paging.etag(version))
 
@@ -209,11 +214,12 @@ async def replace_object_grants(
     object_id: uuid.UUID,
     wanted: schemas.GrantsRequest,
     response: Response,
+    request: Request,
     if_match: IfMatch = None,
 ) -> schemas.Grants:
     """Replace the direct grants of an object (FR-WS-032)."""
     return await replace(
-        context, who, caller.address, "object", object_id, wanted, if_match, response
+        context, who, caller.address, "object", object_id, wanted, if_match, response, request
     )
 
 
@@ -233,9 +239,10 @@ async def replace_folder_grants(
     folder_id: uuid.UUID,
     wanted: schemas.GrantsRequest,
     response: Response,
+    request: Request,
     if_match: IfMatch = None,
 ) -> schemas.Grants:
     """Replace the direct grants of a folder (FR-WS-032)."""
     return await replace(
-        context, who, caller.address, "folder", folder_id, wanted, if_match, response
+        context, who, caller.address, "folder", folder_id, wanted, if_match, response, request
     )
