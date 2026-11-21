@@ -175,6 +175,8 @@ erDiagram
         uuid workspace_id FK
         text name
         bytea value_enc
+        timestamptz created_at
+        timestamptz updated_at
     }
     ENCRYPTION_KEY {
         uuid key_id PK "one per scope"

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """`Idempotency-Key` on a creating `POST` (conventions.md, "Concurrency"; #57).
 
-The first request with a key claims it in its own transaction; a repeat within 24 hours gets the
-first answer. A repeat sent while the first still runs waits for it (the claim is a row under a
-unique key). The same key with another method, path or body is a conflict. A request that fails
-leaves no claim behind, so it can be sent again.
+The first request with a key claims it in the request's own transaction; a repeat within 24
+hours gets the first answer. A repeat sent while the first still runs waits for it (the claim is
+a row under a unique key). The same key with another method, path or body is a conflict. A
+request that fails leaves no claim behind, so it can be sent again.
 """
 
 import hashlib

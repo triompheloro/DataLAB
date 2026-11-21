@@ -30,6 +30,7 @@ REQUIREMENTS: Final = frozenset(
         "workspace admin",
         "workspace admin, recent authentication",
         "workspace admin to change",
+        "secret.manage",
     }
 )
 SCOPES: Final = frozenset({"read", "write", "run", "admin"})

@@ -17,9 +17,10 @@ from datalab_api.auth.routes import Authentication
 from datalab_api.authz import service as authz
 from datalab_api.db import migrate, tables
 from datalab_api.settings import ApiSettings
-from datalab_common import config
+from datalab_common import config, envelope
 from datalab_common.clock import ManualClock
 from datalab_common.config import SecretValue
+from datalab_common.testing import write_master_key
 from datalab_common.testing_postgres import ScratchDatabase
 from sqlalchemy import insert
 
@@ -131,7 +132,15 @@ async def api_site(
         ApiSettings,
         {"DL_STORAGE_PATH": str(tmp_path / "storage"), "DL_HOSTNAME": "datalab.example"},
     )
-    app = build(settings, database.runtime(), clock=clock, authentication=authentication)
+    write_master_key(tmp_path / "secrets")
+    masters = envelope.MasterKeys.load(tmp_path / "secrets" / envelope.MASTER_FOLDER)
+    app = build(
+        settings,
+        database.runtime(),
+        clock=clock,
+        authentication=authentication,
+        masters=masters,
+    )
     yield ApiSite(database, clock, httpx.ASGITransport(app=app, client=("203.0.113.7", 50000)))
     await http.aclose()
 

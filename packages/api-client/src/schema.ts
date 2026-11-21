@@ -292,6 +292,50 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/workspaces/{workspace_id}/secrets": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Secrets
+     * @description The names and dates of a workspace's secrets (FR-NB-046).
+     */
+    get: operations["list_secrets_api_v1_workspaces__workspace_id__secrets_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/workspaces/{workspace_id}/secrets/{name}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Put Secret
+     * @description Store a secret, or replace its value (FR-NB-046).
+     */
+    put: operations["put_secret_api_v1_workspaces__workspace_id__secrets__name__put"];
+    post?: never;
+    /**
+     * Delete Secret
+     * @description Remove a secret (FR-NB-046).
+     */
+    delete: operations["delete_secret_api_v1_workspaces__workspace_id__secrets__name__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -406,6 +450,39 @@ export interface components {
     ReauthenticationRequest: {
       /** Return To */
       return_to?: string | null;
+    };
+    /**
+     * Secret
+     * @description A workspace secret as it can be read: its name and dates, never its value (FR-NB-046).
+     */
+    Secret: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Name */
+      name: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * SecretRequest
+     * @description `PUT /workspaces/{id}/secrets/{name}`: the value, written and never read back.
+     */
+    SecretRequest: {
+      /** Value */
+      value: string;
+    };
+    /** Secrets */
+    Secrets: {
+      /** Items */
+      items: components["schemas"]["Secret"][];
+      /** Next Cursor */
+      next_cursor?: string | null;
     };
     /** Session */
     Session: {
@@ -1159,6 +1236,106 @@ export interface operations {
       path: {
         workspace_id: string;
         principal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_secrets_api_v1_workspaces__workspace_id__secrets_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        cursor?: string | null;
+      };
+      header?: never;
+      path: {
+        workspace_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Secrets"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  put_secret_api_v1_workspaces__workspace_id__secrets__name__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspace_id: string;
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SecretRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Secret"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  delete_secret_api_v1_workspaces__workspace_id__secrets__name__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspace_id: string;
+        name: string;
       };
       cookie?: never;
     };

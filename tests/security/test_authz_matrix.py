@@ -23,10 +23,11 @@ from datalab_api.auth.routes import Authentication
 from datalab_api.authz import service as authz
 from datalab_api.db import migrate, tables
 from datalab_api.settings import ApiSettings
-from datalab_common import config
+from datalab_common import config, envelope
 from datalab_common.clock import ManualClock
 from datalab_common.config import SecretValue
 from datalab_common.database import Database
+from datalab_common.testing import write_master_key
 from datalab_common.testing_postgres import ScratchDatabase
 from fastapi import APIRouter, FastAPI, WebSocket
 from fastapi.routing import APIWebSocketRoute
@@ -113,6 +114,26 @@ MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
         "editor": 403,
         "viewer": 403,
     },
+    # secret.manage: editors and administrators (#57, decisions 5 and 12).
+    ("GET", "/api/v1/workspaces/{workspace_id}/secrets"): {
+        **row(anonymous=401, session=404, deactivated=401, token_read=200),
+        "wadmin": 200,
+        "editor": 200,
+        "viewer": 403,
+    },
+    ("PUT", "/api/v1/workspaces/{workspace_id}/secrets/{name}"): {
+        **row(anonymous=401, session=404, deactivated=401, token_write=200),
+        "wadmin": 200,
+        "editor": 200,
+        "viewer": 403,
+    },
+    # No secret of that name yet: the members who may manage secrets learn it is not there.
+    ("DELETE", "/api/v1/workspaces/{workspace_id}/secrets/{name}"): {
+        **row(anonymous=401, session=404, deactivated=401, token_write=404),
+        "wadmin": 404,
+        "editor": 404,
+        "viewer": 403,
+    },
     # By default only platform administrators create workspaces (#57, decision 3).
     ("POST", "/api/v1/workspaces"): {
         **row(anonymous=401, session=403, deactivated=401),
@@ -128,6 +149,7 @@ def bodies(clock: ManualClock) -> dict[tuple[str, str], Any]:
         ("PATCH", "/api/v1/me"): {"theme": "dark"},
         ("POST", "/api/v1/workspaces"): {"name": "Matrix"},
         ("PATCH", "/api/v1/workspaces/{workspace_id}"): {"description": "Matrix"},
+        ("PUT", "/api/v1/workspaces/{workspace_id}/secrets/{name}"): {"value": "s3cret"},
         ("PUT", "/api/v1/workspaces/{workspace_id}/members/{principal_id}"): {
             "principal_type": "user",
             "role": "viewer",
@@ -280,7 +302,15 @@ async def site(
         ApiSettings,
         {"DL_STORAGE_PATH": str(tmp_path / "storage"), "DL_HOSTNAME": "datalab.example"},
     )
-    app = build(settings, database.runtime(), clock=clock, authentication=authentication)
+    write_master_key(tmp_path / "secrets")
+    masters = envelope.MasterKeys.load(tmp_path / "secrets" / envelope.MASTER_FOLDER)
+    app = build(
+        settings,
+        database.runtime(),
+        clock=clock,
+        authentication=authentication,
+        masters=masters,
+    )
     transport = httpx.ASGITransport(app=app, client=("203.0.113.7", 50000))
     cookies, headers = await _people(database, clock)
     yield Site(database, clock, transport, app, headers, cookies)
@@ -297,6 +327,7 @@ def path_of(method: str, template: str) -> str:
     principal = OUTSIDER if method == "PUT" else VIEWER
     return (
         template.replace("{principal_id}", str(principal))
+        .replace("{name}", "WAREHOUSE_PASSWORD")
         .replace("{session_id}", SOMETHING)
         .replace("{token_id}", SOMETHING)
         .replace("{workspace_id}", str(SHARED))

@@ -282,6 +282,68 @@
         "title": "ReauthenticationRequest",
         "type": "object"
       },
+      "Secret": {
+        "description": "A workspace secret as it can be read: its name and dates, never its value (FR-NB-046).",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": ["name", "created_at", "updated_at"],
+        "title": "Secret",
+        "type": "object"
+      },
+      "SecretRequest": {
+        "additionalProperties": false,
+        "description": "`PUT /workspaces/{id}/secrets/{name}`: the value, written and never read back.",
+        "properties": {
+          "value": {
+            "maxLength": 65536,
+            "minLength": 1,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": ["value"],
+        "title": "SecretRequest",
+        "type": "object"
+      },
+      "Secrets": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Secret"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": ["items"],
+        "title": "Secrets",
+        "type": "object"
+      },
       "Session": {
         "properties": {
           "address": {
@@ -1624,6 +1686,188 @@
         "summary": "Put Member",
         "tags": ["workspaces"],
         "x-datalab-requires": "workspace admin to change",
+        "x-datalab-scope": "write"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/secrets": {
+      "get": {
+        "description": "The names and dates of a workspace's secrets (FR-NB-046).",
+        "operationId": "list_secrets_api_v1_workspaces__workspace_id__secrets_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Secrets"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Secrets",
+        "tags": ["workspaces"],
+        "x-datalab-requires": "secret.manage",
+        "x-datalab-scope": "read"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/secrets/{name}": {
+      "delete": {
+        "description": "Remove a secret (FR-NB-046).",
+        "operationId": "delete_secret_api_v1_workspaces__workspace_id__secrets__name__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,99}$",
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Secret",
+        "tags": ["workspaces"],
+        "x-datalab-requires": "secret.manage",
+        "x-datalab-scope": "write"
+      },
+      "put": {
+        "description": "Store a secret, or replace its value (FR-NB-046).",
+        "operationId": "put_secret_api_v1_workspaces__workspace_id__secrets__name__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,99}$",
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Secret"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Secret",
+        "tags": ["workspaces"],
+        "x-datalab-requires": "secret.manage",
         "x-datalab-scope": "write"
       }
     }

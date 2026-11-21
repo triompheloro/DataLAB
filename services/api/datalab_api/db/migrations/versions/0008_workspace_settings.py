@@ -37,6 +37,17 @@ def upgrade() -> None:
     )
     # Read by every service that applies a setting; written by the platform settings (WP-M1-18).
     op.execute("GRANT SELECT, INSERT, UPDATE ON platform_setting TO datalab_app")
+    # Names and dates of secrets are readable; values never (#57, decision 12).
+    for name in ("created_at", "updated_at"):
+        op.add_column(
+            "secret",
+            sa.Column(
+                name,
+                postgresql.TIMESTAMP(timezone=True),
+                server_default=sa.text("now()"),
+                nullable=False,
+            ),
+        )
     op.create_table(
         "idempotency_key",
         sa.Column("user_id", sa.UUID(), nullable=False),

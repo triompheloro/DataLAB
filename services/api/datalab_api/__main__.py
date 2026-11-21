@@ -51,6 +51,7 @@ async def _run(
     audit_key: audit.CheckpointKey,
     client_secret: config.SecretValue | None,
     valkey_password: config.SecretValue,
+    masters: envelope.MasterKeys,
 ) -> int:
     http = auth_setup.http_client(settings) if client_secret is not None else None
     valkey = auth_setup.valkey_client(settings, valkey_password)
@@ -71,7 +72,9 @@ async def _run(
             else None
         )
         try:
-            app = build(settings, database, clock=clock, authentication=authentication)
+            app = build(
+                settings, database, clock=clock, authentication=authentication, masters=masters
+            )
         except OSError as error:
             log.error("service.start_failed", "The storage volume cannot be prepared", error=error)
             return 1
@@ -109,7 +112,7 @@ def main() -> int:
         passwords = [config.read_secret(settings.secrets_path, name) for name in names]
         # Only this service holds the master key; it does not start without a usable one
         # (secrets-and-crypto.md, "Key hierarchy"; T-STO-06).
-        envelope.MasterKeys.load(settings.secrets_path / envelope.MASTER_FOLDER)
+        masters = envelope.MasterKeys.load(settings.secrets_path / envelope.MASTER_FOLDER)
         audit_key = audit.CheckpointKey.load(settings.secrets_path / AUDIT_KEY)
         # The rate limits' counters (authentication.md, "Rate limits").
         valkey_password = config.read_secret(
@@ -132,7 +135,7 @@ def main() -> int:
         else None
     )
     return asyncio.run(
-        _run(settings, database, migrator, audit_key, client_secret, valkey_password)
+        _run(settings, database, migrator, audit_key, client_secret, valkey_password, masters)
     )
 
 

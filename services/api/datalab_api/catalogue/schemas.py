@@ -2,6 +2,7 @@
 """Request and response types of the catalogue (resources.md, "Workspaces")."""
 
 import uuid
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
@@ -67,3 +68,27 @@ class MemberRequest(BaseModel):
 
     principal_type: Literal["user", "group"]
     role: Role
+
+
+SecretName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,99}$")]
+
+
+class Secret(BaseModel):
+    """A workspace secret as it can be read: its name and dates, never its value (FR-NB-046)."""
+
+    name: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class Secrets(BaseModel):
+    items: list[Secret]
+    next_cursor: str | None = None
+
+
+class SecretRequest(BaseModel):
+    """`PUT /workspaces/{id}/secrets/{name}`: the value, written and never read back."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: Annotated[str, StringConstraints(min_length=1, max_length=65536)]

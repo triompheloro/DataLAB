@@ -3,6 +3,7 @@
 
 import asyncio
 
+from datalab_common import envelope
 from datalab_common.clock import Clock
 from datalab_common.database import Database
 from datalab_common.storage import LocalStorage
@@ -24,6 +25,7 @@ def build(
     *,
     clock: Clock | None = None,
     authentication: auth.Authentication | None = None,
+    masters: envelope.MasterKeys | None = None,
 ) -> FastAPI:
     storage = LocalStorage(settings.storage_path)
 
@@ -40,11 +42,14 @@ def build(
     app.state.storage = storage
     app.state.database = database
     app.state.authentication = authentication
+    # The master keys of the secrets envelope; None answers 503 where a secret is sealed.
+    app.state.masters = masters
     app.include_router(auth.router)
     app.include_router(auth.profile_router)
     app.include_router(auth.token_router)
     app.include_router(catalogue.workspace_router)
     app.include_router(catalogue.member_router)
+    app.include_router(catalogue.secret_router)
     app.add_middleware(auth.RateLimitHeaders)
     # Every API route declares what it requires, or the application does not start (#49).
     authz.check_declared(app)

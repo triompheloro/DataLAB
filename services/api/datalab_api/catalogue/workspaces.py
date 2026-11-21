@@ -224,6 +224,8 @@ async def create_workspace(
         refusals_audited(context, who, "workspace.created", None, caller.address),
         context.database.transaction() as connection,
     ):
+        if not await _may_create(connection, who):
+            raise RefusedError()
         if key is not None:
             request = idempotency.digest("POST", router.prefix, wanted.model_dump())
             replay = await idempotency.claim(
@@ -231,8 +233,6 @@ async def create_workspace(
             )
             if replay is not None:
                 return JSONResponse(replay.body, replay.status, headers=replay.headers)
-        if not await _may_create(connection, who):
-            raise RefusedError()
         row = (
             await connection.execute(
                 insert(workspace)
@@ -248,6 +248,12 @@ async def create_workspace(
                 role="administrator",
             )
         )
+        found = _workspace(row, "administrator")
+        headers = {"Location": f"/api/v1/workspaces/{workspace_id}", "ETag": found.etag}
+        if key is not None:
+            answer = idempotency.Replay(201, found.model_dump(mode="json"), headers)
+            await idempotency.complete(connection, user_id=who.user_id, key=key, answer=answer)
+        # Last before the commit (audit/service.py).
         await audit.record(
             connection,
             Entry(
@@ -260,11 +266,6 @@ async def create_workspace(
             ),
             clock=context.clock,
         )
-        found = _workspace(row, "administrator")
-        headers = {"Location": f"/api/v1/workspaces/{workspace_id}", "ETag": found.etag}
-        if key is not None:
-            answer = idempotency.Replay(201, found.model_dump(mode="json"), headers)
-            await idempotency.complete(connection, user_id=who.user_id, key=key, answer=answer)
     response.headers.update(headers)
     return found
 

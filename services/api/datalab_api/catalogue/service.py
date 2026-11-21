@@ -3,6 +3,7 @@
 boundaries")."""
 
 from datalab_api.catalogue.members import router as member_router
+from datalab_api.catalogue.secrets import router as secret_router
 from datalab_api.catalogue.workspaces import router as workspace_router
 
-__all__ = ["member_router", "workspace_router"]
+__all__ = ["member_router", "secret_router", "workspace_router"]

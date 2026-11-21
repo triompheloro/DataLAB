@@ -377,6 +377,8 @@ secret = Table(
     fk("workspace_id", "workspace.id"),
     Column("name", Text, nullable=False),
     Column("value_enc", LargeBinary, nullable=False),
+    timestamp("created_at", nullable=False, now=True),
+    timestamp("updated_at", nullable=False, now=True),
     UniqueConstraint("workspace_id", "name", name="uq_secret_workspace_id_name"),
 )
 
