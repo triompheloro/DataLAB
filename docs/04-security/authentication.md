@@ -85,6 +85,21 @@ than its audience is refused and audited.
 `run` (jobs and code), `admin` (administration endpoints, only if the user is an administrator). A
 token never exceeds the user's own rights and stops working when the user is deactivated.
 
+**Personal API token rules** (decided in issue #37):
+
+| Rule | Behaviour |
+|---|---|
+| Format | `dlp_` followed by 43 base64url characters without padding (256 random bits). Any other shape is malformed |
+| Scope per endpoint | Each endpoint that accepts a token declares its scope; by default a safe method (`GET`, `HEAD`) needs `read` and any other method needs `write`. `run` and `admin` are declared by the endpoints that need them. `GET /me` needs `read`, `PATCH /me` needs `write` |
+| Session only | `/auth/*`, `/me/sessions` and `/me/tokens` refuse a token with 403 `permission_denied`: a stolen token cannot create tokens or end sessions |
+| Token and cookie | A request carrying both `Authorization: Bearer` and the session cookie is refused with 401; neither credential is used |
+| One refusal | An unknown, malformed, revoked or expired token, a token of a deactivated user and a token used from outside its address range all get the same 401 `not_authenticated`. A refusal of a token that exists is audited as `auth.token_rejected` with a reason (`revoked`, `expired`, `deactivated`, `address`); unknown and malformed tokens are not audited |
+| Comparison | The token is found by its SHA-256 through the unique index, then compared with the stored hash with a constant-time comparison |
+| Last use | Written at most once a minute |
+| Creation | `name` (1–100 characters), `scopes` (a non-empty subset of the four), `expires_at` (required, with a time zone, in the future, at most 365 days away), optional `workspace_id` (a workspace the user is a member of now, otherwise 404) and optional `allowed_range` (a CIDR network). `admin` needs a platform administrator, otherwise 403. The answer is 201 with the value, once; `auth.token_created` carries `token_id`, `scopes` and `expires_in_days` |
+| Listing and revocation | `GET /me/tokens` lists the tokens not revoked, expired ones included, without the value or the hash. `DELETE` of one's own token not yet revoked answers 204 (`auth.token_revoked`); anything else is 404 |
+| Workspace binding | Stored and carried by the request's caller; authorisation (WP-M1-11) restricts access to that workspace |
+
 ## Running as a user without the user
 
 Scheduled jobs run with their owner's rights (`FR-WS-061`). The worker does not hold a user token:

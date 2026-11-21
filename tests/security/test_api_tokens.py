@@ -7,6 +7,7 @@ value from which a token could be recovered.
 """
 
 import hashlib
+import hmac
 import re
 import uuid
 from collections.abc import AsyncIterator, Callable
@@ -18,7 +19,7 @@ from typing import Any, Final
 import httpx
 import pytest
 from datalab_api.app import build
-from datalab_api.auth import sessions, tokens
+from datalab_api.auth import sessions
 from datalab_api.auth.oidc import Provider
 from datalab_api.auth.routes import Authentication
 from datalab_api.db import migrate, tables
@@ -295,6 +296,18 @@ async def test_a_token_bound_to_an_address_range_works_only_from_it(ada: Browser
     ]
 
 
+async def test_a_token_bound_to_an_address_range_is_refused_when_the_address_is_unknown(
+    ada: Browser,
+) -> None:
+    value = await ada.value(allowed_range="203.0.113.0/24")
+    async with ada.site.script(value) as script:
+        answer = await script.get("/api/v1/me", headers={"X-Forwarded-For": "unknown"})
+    assert answer.status_code == 401
+    assert [event["reason"] for event in await ada.site.events("auth.token_rejected")] == [
+        "address"
+    ]
+
+
 # --- Criterion 3: the scope limits what a token may call -----------------------------------
 
 
@@ -362,13 +375,13 @@ async def test_the_token_is_compared_to_the_stored_hash_in_constant_time(
 ) -> None:
     value = await ada.value()
     compared: list[tuple[bytes, bytes]] = []
-    original: Callable[[bytes, bytes], bool] = tokens.hmac.compare_digest
+    original: Callable[[bytes, bytes], bool] = hmac.compare_digest
 
     def spy(left: bytes, right: bytes) -> bool:
         compared.append((left, right))
         return original(left, right)
 
-    monkeypatch.setattr(tokens.hmac, "compare_digest", spy)
+    monkeypatch.setattr(hmac, "compare_digest", spy)
     async with ada.site.script(value) as script:
         assert (await script.get("/api/v1/me")).status_code == 200
     digest = hashlib.sha256(value.encode()).digest()
@@ -510,11 +523,14 @@ async def test_a_user_lists_and_revokes_only_their_own_tokens(site: Site) -> Non
     assert len((await eve.client.get("/api/v1/me/tokens")).json()["items"]) == 1
 
 
-async def test_an_expired_token_is_still_listed(ada: Browser) -> None:
-    await ada.value(expires_at=later(ada.site, days=1))
-    ada.site.clock.advance(2 * 86400)
-    (item,) = (await ada.client.get("/api/v1/me/tokens")).json()["items"]
-    assert datetime.fromisoformat(item["expires_at"]) < ada.site.clock.now()
+async def test_an_expired_token_is_still_listed(site: Site) -> None:
+    user_id = await site.user()
+    await (await site.browser(user_id)).value(expires_at=later(site, days=1))
+    site.clock.advance(2 * 86400)
+    # The first session has gone idle meanwhile: the user signs in again.
+    again = await site.browser(user_id)
+    (item,) = (await again.client.get("/api/v1/me/tokens")).json()["items"]
+    assert datetime.fromisoformat(item["expires_at"]) < site.clock.now()
 
 
 async def test_revoking_needs_the_forgery_checks(ada: Browser) -> None:
