@@ -583,6 +583,77 @@ def test_setting_the_client_secret_is_the_one_the_api_holds(realm: Realm, stack:
     assert secret == stack.secret("api/oidc_client_secret")
 
 
+@pytest.mark.req("FR-WS-020")
+def test_setting_the_administration_client_manages_users_only(realm: Realm, stack: Stack) -> None:
+    """`datalab-admin` signs in with client credentials only, and its service account holds
+    `manage-users` and `view-users` of this realm and nothing else (#57, decision 15)."""
+    [client] = realm.get("/clients?clientId=datalab-admin")
+    assert client["serviceAccountsEnabled"] is True
+    flows = ("standardFlowEnabled", "implicitFlowEnabled", "directAccessGrantsEnabled")
+    assert [client[flow] for flow in flows] == [False, False, False]
+    secret = realm.get(f"/clients/{client['id']}/client-secret")["value"]
+    assert secret == stack.secret("api/admin_client_secret")
+    account = realm.get(f"/clients/{client['id']}/service-account-user")
+    mappings = realm.get(f"/users/{account['id']}/role-mappings")
+    held = {
+        role["name"]
+        for found in mappings.get("clientMappings", {}).values()
+        for role in found["mappings"]
+    }
+    assert held == {"manage-users", "view-users"}
+    assert {role["name"] for role in mappings.get("realmMappings", [])} <= {
+        "default-roles-datalab",
+        "offline_access",
+        "uma_authorization",
+    }
+
+
+# Runs in the API's container: the API's own client creates an account and removes it again.
+INVITE_SCRIPT: Final = """
+import asyncio, json, ssl, sys
+import httpx
+from datalab_api.auth.accounts import BundledAccounts, temporary_password
+from datalab_common.config import read_secret
+from pathlib import Path
+
+async def main():
+    folder = Path("/run/secrets/datalab")
+    trust = ssl.create_default_context(cafile=folder / "tls/ca.pem")
+    async with httpx.AsyncClient(verify=trust, timeout=30) as http:
+        accounts = BundledAccounts(http, read_secret(folder, "admin_client_secret"))
+        subject = await accounts.create(sys.argv[1], "Invited Person", temporary_password())
+        print(json.dumps({"subject": subject}))
+        if sys.argv[2] == "remove":
+            await accounts.remove(subject)
+
+try:
+    asyncio.run(main())
+except Exception as error:
+    print(json.dumps({"error": f"{type(error).__name__}: {error}"}))
+"""
+
+
+@pytest.mark.req("FR-WS-020")
+def test_the_api_creates_an_account_that_must_change_its_password(
+    realm: Realm, stack: Stack
+) -> None:
+    def invite(email: str, then: str) -> str:
+        printed = stack.docker(
+            "exec", f"{stack.project}-api-1", "python", "-c", INVITE_SCRIPT, email, then
+        )
+        answer = json.loads(printed.stdout.strip().splitlines()[-1])
+        assert "error" not in answer, answer
+        return str(answer["subject"])
+
+    email = f"invited-{secrets.token_hex(4)}@example.org"
+    subject = invite(email, "keep")
+    found = realm.get(f"/users/{subject}")
+    assert (found["email"], found["enabled"]) == (email, True)
+    assert found["requiredActions"] == ["UPDATE_PASSWORD"]
+    removed = invite(f"gone-{secrets.token_hex(4)}@example.org", "remove")
+    assert realm.call("GET", f"/users/{removed}")[0] == 404
+
+
 @pytest.mark.req("FR-WS-001")
 def test_setting_the_administration_console_is_only_for_platform_administrators(
     realm: Realm, stack: Stack
@@ -839,6 +910,7 @@ def realm_file(stack: Stack, tmp_path: Path, *environment: str) -> dict[str, Any
         "database_password": "unused",
         "admin_password": "unused",
         "oidc_client_secret": "unused",
+        "admin_client_secret": "unused",
         "smtp_password": 'mail "password" \\ with quotes',
     }.items():
         (secrets_folder / name).write_text(value, encoding="utf-8")

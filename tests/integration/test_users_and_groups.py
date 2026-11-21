@@ -119,18 +119,15 @@ async def test_deactivation_ends_sessions_and_tokens_before_it_answers(api_site:
 
 
 @pytest.mark.req("FR-WS-021")
-async def test_the_last_platform_administrator_keeps_the_role(api_site: ApiSite) -> None:
+async def test_the_last_platform_administrator_stays_active(api_site: ApiSite) -> None:
     ada_id = await api_site.person("ada", platform_admin=True)
     async with await api_site.session("ada") as ada:
         assert (await ada.post(f"/api/v1/users/{ada_id}/deactivate")).status_code == 409
-        unflag = await ada.patch(f"/api/v1/users/{ada_id}", json={"is_platform_admin": False})
-        assert unflag.status_code == 409
-        bob_id = await api_site.person("bob")
-        flagged = await ada.patch(f"/api/v1/users/{bob_id}", json={"is_platform_admin": True})
-        assert flagged.json()["is_platform_admin"] is True
+        # The flag is changed at the identity server, not here (#57, decision 17).
+        flag = await ada.patch(f"/api/v1/users/{ada_id}", json={"is_platform_admin": False})
+        assert flag.status_code == 400
+        await api_site.person("bob", platform_admin=True)
         assert (await ada.post(f"/api/v1/users/{ada_id}/deactivate")).status_code == 200
-    [changed] = await events(api_site, "user.platform_admin_changed")
-    assert changed.details == {"user_id": str(bob_id), "enabled": True}
 
 
 @pytest.mark.req("FR-WS-020")

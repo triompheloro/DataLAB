@@ -150,6 +150,8 @@ MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
         "grantee": 404,
     },
     ("PATCH", "/api/v1/users/{user_id}"): PLATFORM_ONLY,
+    # The matrix's application has no administration client of an identity server (#57, 15).
+    ("POST", "/api/v1/users/invitations"): {**PLATFORM_ONLY, "platform": 503, "token_admin": 503},
     ("POST", "/api/v1/users/{user_id}/deactivate"): PLATFORM_ONLY,
     ("POST", "/api/v1/users/{user_id}/reactivate"): PLATFORM_ONLY,
     ("POST", "/api/v1/users/{user_id}/reassign"): PLATFORM_ONLY,
@@ -184,6 +186,7 @@ def bodies(clock: ManualClock) -> dict[tuple[str, str], Any]:
         ("PATCH", "/api/v1/users/{user_id}"): {"attributes": {"region": "emea"}},
         ("POST", "/api/v1/users/{user_id}/reassign"): {"owner_id": str(OUTSIDER)},
         ("POST", "/api/v1/groups"): {"name": "Matrix"},
+        ("POST", "/api/v1/users/invitations"): {"email": "m@example.org", "display_name": "M"},
         ("PATCH", "/api/v1/groups/{group_id}"): {"name": "Renamed"},
         ("PATCH", "/api/v1/workspaces/{workspace_id}"): {"description": "Matrix"},
         ("PUT", "/api/v1/workspaces/{workspace_id}/secrets/{name}"): {"value": "s3cret"},

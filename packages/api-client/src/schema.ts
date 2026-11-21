@@ -288,6 +288,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/users/invitations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Invite
+     * @description Invite a person: an account at the bundled identity server and its DataLab user.
+     */
+    post: operations["invite_api_v1_users_invitations_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/users/{user_id}": {
     parameters: {
       query?: never;
@@ -307,7 +327,7 @@ export interface paths {
     head?: never;
     /**
      * Change User
-     * @description Attributes and the platform flag (FR-WS-020).
+     * @description Attributes (FR-WS-020).
      */
     patch: operations["change_user_api_v1_users__user_id__patch"];
     trace?: never;
@@ -579,6 +599,25 @@ export interface components {
     HTTPValidationError: {
       /** Detail */
       detail?: components["schemas"]["ValidationError"][];
+    };
+    /**
+     * Invitation
+     * @description The new account, and its temporary password, shown this once.
+     */
+    Invitation: {
+      /** Temporary Password */
+      temporary_password: string;
+      user: components["schemas"]["DirectoryUser"];
+    };
+    /**
+     * InvitationRequest
+     * @description `POST /users/invitations`: who is invited (FR-WS-020; #57, decision 15).
+     */
+    InvitationRequest: {
+      /** Display Name */
+      display_name: string;
+      /** Email */
+      email: string;
     };
     /**
      * Member
@@ -858,15 +897,14 @@ export interface components {
     };
     /**
      * UserChange
-     * @description `PATCH /users/{id}`: attributes (null removes one) and the platform flag.
+     * @description `PATCH /users/{id}`: attributes; null removes one. The platform flag is changed at the
+     *     identity server (#57, decision 17).
      */
     UserChange: {
       /** Attributes */
       attributes?: {
         [key: string]: string | null;
       } | null;
-      /** Is Platform Admin */
-      is_platform_admin?: boolean | null;
     };
     /** ValidationError */
     ValidationError: {
@@ -1464,6 +1502,39 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DirectoryUsers"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  invite_api_v1_users_invitations_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["InvitationRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Invitation"];
         };
       };
       /** @description Validation Error */

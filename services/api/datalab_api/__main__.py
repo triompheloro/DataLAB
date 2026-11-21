@@ -52,6 +52,7 @@ async def _run(
     client_secret: config.SecretValue | None,
     valkey_password: config.SecretValue,
     masters: envelope.MasterKeys,
+    admin_secret: config.SecretValue | None,
 ) -> int:
     http = auth_setup.http_client(settings) if client_secret is not None else None
     valkey = auth_setup.valkey_client(settings, valkey_password)
@@ -72,8 +73,18 @@ async def _run(
             else None
         )
         try:
+            accounts = (
+                auth_setup.BundledAccounts(http, admin_secret)
+                if admin_secret is not None and http is not None
+                else None
+            )
             app = build(
-                settings, database, clock=clock, authentication=authentication, masters=masters
+                settings,
+                database,
+                clock=clock,
+                authentication=authentication,
+                masters=masters,
+                accounts=accounts,
             )
         except OSError as error:
             log.error("service.start_failed", "The storage volume cannot be prepared", error=error)
@@ -124,6 +135,12 @@ def main() -> int:
             if settings.hostname
             else None
         )
+        # The bundled identity server's administration client: invitations (#57, decision 15).
+        admin_secret = (
+            config.read_secret(settings.secrets_path, auth_setup.ADMIN_CREDENTIAL_FILE)
+            if settings.hostname and auth_setup.bundled_issuer(settings)
+            else None
+        )
     except (config.SecretError, envelope.MasterKeyError, AuditError) as error:
         return _refuse([str(error)])
     logs.configure(SERVICE, settings.log_level)
@@ -135,7 +152,16 @@ def main() -> int:
         else None
     )
     return asyncio.run(
-        _run(settings, database, migrator, audit_key, client_secret, valkey_password, masters)
+        _run(
+            settings,
+            database,
+            migrator,
+            audit_key,
+            client_secret,
+            valkey_password,
+            masters,
+            admin_secret,
+        )
     )
 
 

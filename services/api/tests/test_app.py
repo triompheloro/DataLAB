@@ -236,14 +236,20 @@ def test_with_a_public_host_name_the_api_signs_in_with_its_client_secret(
     started: list[object] = []
 
     async def fake_serve(app: object, loaded: ApiSettings) -> None:
-        started.append(app.state.authentication)  # type: ignore[attr-defined]  # the application
+        state = app.state  # type: ignore[attr-defined]  # the application
+        started.extend((state.authentication, state.accounts))
 
     monkeypatch.setattr("datalab_common.server.serve", fake_serve)
     # Without the client secret, the API does not start.
     assert main() == 2
     assert "oidc_client_secret" in capsys.readouterr().err
     (secrets / "oidc_client_secret").write_text(PLANTED, encoding="utf-8")
+    # Nor without the bundled identity server's administration client (#57, decision 15).
+    assert main() == 2
+    assert "admin_client_secret" in capsys.readouterr().err
+    (secrets / "admin_client_secret").write_text(PLANTED + "-admin", encoding="utf-8")
     assert main() == 0
-    configured = started[0]
+    configured, accounts = started
     assert configured.origin == "https://datalab.example"  # type: ignore[attr-defined]
     assert PLANTED not in repr(configured)
+    assert PLANTED not in repr(accounts)

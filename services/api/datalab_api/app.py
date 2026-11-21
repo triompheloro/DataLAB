@@ -27,6 +27,7 @@ def build(
     clock: Clock | None = None,
     authentication: auth.Authentication | None = None,
     masters: envelope.MasterKeys | None = None,
+    accounts: auth.Accounts | None = None,
 ) -> FastAPI:
     storage = LocalStorage(settings.storage_path)
 
@@ -45,12 +46,16 @@ def build(
     app.state.authentication = authentication
     # The master keys of the secrets envelope; None answers 503 where a secret is sealed.
     app.state.masters = masters
+    # Invitations: only with the bundled identity server, through its administration client.
+    app.state.bundled_identity = auth.bundled_issuer(settings)
+    app.state.accounts = accounts
     app.include_router(auth.router)
     app.include_router(auth.profile_router)
     app.include_router(auth.token_router)
     app.include_router(catalogue.workspace_router)
     app.include_router(catalogue.member_router)
     app.include_router(catalogue.secret_router)
+    app.include_router(admin.invitation_router)
     app.include_router(admin.user_router)
     app.include_router(admin.group_router)
     app.add_middleware(auth.RateLimitHeaders)

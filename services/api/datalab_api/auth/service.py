@@ -3,6 +3,14 @@
 boundaries"): its router, its configuration, and the signed-in user of a request."""
 
 from datalab_api.auth import signed
+from datalab_api.auth.accounts import (
+    ADMIN_CREDENTIAL_FILE,
+    AccountExistsError,
+    Accounts,
+    AccountsUnavailableError,
+    BundledAccounts,
+    temporary_password,
+)
 from datalab_api.auth.limits import RateLimitHeaders
 from datalab_api.auth.profile import router as profile_router
 from datalab_api.auth.routes import (
@@ -22,6 +30,7 @@ from datalab_api.auth.setup import (
     CLIENT_CREDENTIAL_FILE,
     VALKEY_CREDENTIAL_FILE,
     authentication,
+    bundled_issuer,
     http_client,
     rate_limiter,
     valkey_client,
@@ -29,10 +38,15 @@ from datalab_api.auth.setup import (
 from datalab_api.auth.token_routes import router as token_router
 
 __all__ = [
+    "ADMIN_CREDENTIAL_FILE",
     "CLIENT_CREDENTIAL_FILE",
     "VALKEY_CREDENTIAL_FILE",
+    "AccountExistsError",
+    "Accounts",
+    "AccountsUnavailableError",
     "AnyCaller",
     "Authentication",
+    "BundledAccounts",
     "Caller",
     "Context",
     "RateLimitHeaders",
@@ -40,6 +54,7 @@ __all__ = [
     "SignedIn",
     "User",
     "authentication",
+    "bundled_issuer",
     "caller",
     "http_client",
     "profile_router",
@@ -48,6 +63,7 @@ __all__ = [
     "router",
     "signed",
     "signed_in",
+    "temporary_password",
     "token_router",
     "valkey_client",
 ]

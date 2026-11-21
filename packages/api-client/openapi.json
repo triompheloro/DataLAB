@@ -130,6 +130,42 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "Invitation": {
+        "description": "The new account, and its temporary password, shown this once.",
+        "properties": {
+          "temporary_password": {
+            "title": "Temporary Password",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/DirectoryUser"
+          }
+        },
+        "required": ["user", "temporary_password"],
+        "title": "Invitation",
+        "type": "object"
+      },
+      "InvitationRequest": {
+        "additionalProperties": false,
+        "description": "`POST /users/invitations`: who is invited (FR-WS-020; #57, decision 15).",
+        "properties": {
+          "display_name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": ["email", "display_name"],
+        "title": "InvitationRequest",
+        "type": "object"
+      },
       "Member": {
         "description": "A user or a group with a role in a workspace (FR-WS-023).",
         "properties": {
@@ -797,7 +833,7 @@
       },
       "UserChange": {
         "additionalProperties": false,
-        "description": "`PATCH /users/{id}`: attributes (null removes one) and the platform flag.",
+        "description": "`PATCH /users/{id}`: attributes; null removes one. The platform flag is changed at the\nidentity server (#57, decision 17).",
         "properties": {
           "attributes": {
             "anyOf": [
@@ -823,17 +859,6 @@
               }
             ],
             "title": "Attributes"
-          },
-          "is_platform_admin": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Platform Admin"
           }
         },
         "title": "UserChange",
@@ -1750,6 +1775,48 @@
         "x-datalab-scope": "read"
       }
     },
+    "/api/v1/users/invitations": {
+      "post": {
+        "description": "Invite a person: an account at the bundled identity server and its DataLab user.",
+        "operationId": "invite_api_v1_users_invitations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invitation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Invite",
+        "tags": ["users"],
+        "x-datalab-requires": "platform admin",
+        "x-datalab-scope": "admin"
+      }
+    },
     "/api/v1/users/{user_id}": {
       "get": {
         "description": "One person the caller may know of.",
@@ -1794,7 +1861,7 @@
         "x-datalab-scope": "read"
       },
       "patch": {
-        "description": "Attributes and the platform flag (FR-WS-020).",
+        "description": "Attributes (FR-WS-020).",
         "operationId": "change_user_api_v1_users__user_id__patch",
         "parameters": [
           {

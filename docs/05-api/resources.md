@@ -36,7 +36,7 @@ Columns:
 |---|---|---|---|
 | `GET /users`, `GET /users/{id}` | Directory: id, name, email, status. Non-administrators see only people who share a workspace with them | signed in | — |
 | `POST /users/invitations` | Invite a user (`FR-WS-020`) | platform admin | `user.invited` |
-| `PATCH /users/{id}` | Attributes, platform flag | platform admin | `user.attribute_changed`, `user.platform_admin_changed` |
+| `PATCH /users/{id}` | Attributes. The platform flag follows the realm role `platform-admin` and is changed at the identity server (authentication.md, "User"; #57, decision 17) | platform admin | `user.attribute_changed` |
 | `POST /users/{id}/deactivate`, `/reactivate` | (`FR-WS-021`) | platform admin | `user.deactivated`, `user.reactivated` |
 | `POST /users/{id}/reassign` | Give every object of the user to another active user; body names the new owner (`FR-WS-021`, #57) | platform admin | `object.owner_changed` |
 | `DELETE /users/{id}` | Delete with reassignment of objects; body names the new owner ([privacy.md](../04-security/privacy.md)) | platform admin | `user.deleted`, `privacy.deletion_completed` |

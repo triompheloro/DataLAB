@@ -28,7 +28,9 @@ export KC_HOSTNAME="https://${DL_HOSTNAME}/auth"
 KC_DB_PASSWORD="$(secret database_password)"
 KC_BOOTSTRAP_ADMIN_PASSWORD="$(secret admin_password)"
 DL_OIDC_CLIENT_SECRET="$(secret oidc_client_secret)"
-export KC_DB_PASSWORD KC_BOOTSTRAP_ADMIN_PASSWORD DL_OIDC_CLIENT_SECRET
+# The API's administration client `datalab-admin`: invitations (#57, decision 15).
+DL_ADMIN_CLIENT_SECRET="$(secret admin_client_secret)"
+export KC_DB_PASSWORD KC_BOOTSTRAP_ADMIN_PASSWORD DL_OIDC_CLIENT_SECRET DL_ADMIN_CLIENT_SECRET
 export KC_BOOTSTRAP_ADMIN_USERNAME=admin
 
 # The realm file is written at each start into the import folder (a tmpfs): the template, with

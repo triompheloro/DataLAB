@@ -12,6 +12,7 @@ import httpx
 import pytest
 from datalab_api.app import build
 from datalab_api.auth import limits, sessions, tokens
+from datalab_api.auth import service as auth
 from datalab_api.auth.oidc import Provider
 from datalab_api.auth.routes import Authentication
 from datalab_api.authz import service as authz
@@ -29,10 +30,33 @@ LIFETIMES: Final = sessions.Lifetimes(idle=timedelta(hours=8), maximum=timedelta
 
 
 @dataclass
+class FakeAccounts:
+    """The bundled identity server's accounts, in memory."""
+
+    held: dict[str, str] = field(default_factory=dict)
+    removed: list[str] = field(default_factory=list)
+    down: bool = False
+
+    async def create(self, email: str, display_name: str, password: str) -> str:
+        if self.down:
+            raise auth.AccountsUnavailableError("down")
+        if email.lower() in self.held.values():
+            raise auth.AccountExistsError()
+        subject = str(uuid.uuid4())
+        self.held[subject] = email.lower()
+        return subject
+
+    async def remove(self, subject: str) -> None:
+        self.held.pop(subject, None)
+        self.removed.append(subject)
+
+
+@dataclass
 class ApiSite:
     database: ScratchDatabase
     clock: ManualClock
     transport: httpx.ASGITransport
+    accounts: FakeAccounts
     users: dict[str, uuid.UUID] = field(default_factory=dict)
 
     async def person(self, name: str, *, platform_admin: bool = False) -> uuid.UUID:
@@ -140,8 +164,10 @@ async def api_site(
         clock=clock,
         authentication=authentication,
         masters=masters,
+        accounts=(accounts := FakeAccounts()),
     )
-    yield ApiSite(database, clock, httpx.ASGITransport(app=app, client=("203.0.113.7", 50000)))
+    transport = httpx.ASGITransport(app=app, client=("203.0.113.7", 50000))
+    yield ApiSite(database, clock, transport, accounts)
     await http.aclose()
 
 

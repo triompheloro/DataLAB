@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""People: the directory, attributes, the platform flag, deactivation and reassignment
+"""People: the directory, attributes, deactivation and reassignment
 (resources.md, "Users and groups"; FR-WS-020, -021; #57, decision 14).
 
 - `GET /users`, `GET /users/{id}`: a platform administrator sees everyone; anyone else sees
   themselves and the people who share a workspace with them. Anyone else is not found.
-- `PATCH /users/{id}`: attributes set by administrators, and the platform flag.
+- `PATCH /users/{id}`: attributes set by administrators. The platform flag follows the realm
+  role `platform-admin` at sign-in and is changed at the identity server (#57, decision 17).
 - `POST /users/{id}/deactivate`: sessions and tokens end in the same transaction; what the
   user owns stays theirs. `POST /users/{id}/reactivate` lets them sign in again.
 - `POST /users/{id}/reassign`: the user's objects get another owner.
 
-The last active platform administrator keeps the flag and stays active (409).
+The last active platform administrator stays active (409).
 """
 
 import uuid
@@ -194,7 +195,7 @@ async def change_user(
     user_id: uuid.UUID,
     change: schemas.UserChange,
 ) -> schemas.DirectoryUser:
-    """Attributes and the platform flag (FR-WS-020)."""
+    """Attributes (FR-WS-020)."""
     async with (
         catalogue.refusals_audited(context, who, "user.attribute_changed", None, caller.address),
         context.database.transaction() as connection,
@@ -240,16 +241,6 @@ async def change_user(
                     attribute=name,
                     source="administrator",
                 )
-            )
-        flag = change.is_platform_admin
-        if flag is not None and flag != row.is_platform_admin:
-            if not flag and not await _another_platform_admin(connection, user_id):
-                raise ConflictError()
-            await connection.execute(
-                update(user).where(user.c.id == user_id).values(is_platform_admin=flag)
-            )
-            events.append(
-                _entry(who, caller, "user.platform_admin_changed", user_id=user_id, enabled=flag)
             )
         for entry in events:
             await audit.record(connection, entry, clock=context.clock)

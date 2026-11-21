@@ -27,14 +27,14 @@ class DirectoryUsers(BaseModel):
 
 
 class UserChange(BaseModel):
-    """`PATCH /users/{id}`: attributes (null removes one) and the platform flag."""
+    """`PATCH /users/{id}`: attributes; null removes one. The platform flag is changed at the
+    identity server (#57, decision 17)."""
 
     model_config = ConfigDict(extra="forbid")
 
     attributes: (
         Annotated[dict[AttributeName, AttributeValue | None], Field(max_length=100)] | None
     ) = None
-    is_platform_admin: bool | None = None
 
 
 class Reassignment(BaseModel):
@@ -66,3 +66,26 @@ class GroupRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: GroupName
+
+
+Email = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"),
+]
+DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+class InvitationRequest(BaseModel):
+    """`POST /users/invitations`: who is invited (FR-WS-020; #57, decision 15)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: Email
+    display_name: DisplayName
+
+
+class Invitation(BaseModel):
+    """The new account, and its temporary password, shown this once."""
+
+    user: DirectoryUser
+    temporary_password: str
