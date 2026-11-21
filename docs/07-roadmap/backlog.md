@@ -54,7 +54,7 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M1-10](work-packages/WP-M1-10.md) | Implement the audit log writer and its hash chain | `FR-WS-050` (mechanism), `-051`, `-052` | M1-04, M1-09 | done |
 | [WP-M1-06](work-packages/WP-M1-06.md) | Package the identity server | `FR-WS-001` (realm), `-002`, `-003`, `-004`, `-008`, `NFR-SEC-003` (passwords) | M1-05 | done |
 | [WP-M1-07](work-packages/WP-M1-07.md) | Implement sign-in, sessions and request forgery protection | `FR-WS-001`, `-005`, `-006`, `-024` (creation) | M1-04, M1-06, M1-10 | done |
-| [WP-M1-08](work-packages/WP-M1-08.md) | Add personal API tokens and rate limits | `FR-WS-007`, `-021` (tokens end), `NFR-SEC-003` (tokens) | M1-07 | in progress |
+| [WP-M1-08](work-packages/WP-M1-08.md) | Add personal API tokens and rate limits | `FR-WS-007`, `-021` (tokens end), `NFR-SEC-003` (tokens) | M1-07 | in review |
 | [WP-M1-11](work-packages/WP-M1-11.md) | Implement the authorisation core | `FR-WS-030`, `-031`, `-032`, `NFR-SEC-004` (requests), `-041` (no implicit access) | M1-07, M1-08, M1-10 | ready |
 | [WP-M1-12](work-packages/WP-M1-12.md) | Manage users, groups, workspaces and members | `FR-WS-020`…`-024`, `FR-NB-046` (storage) | M1-11 | ready |
 | [WP-M1-13](work-packages/WP-M1-13.md) | Build the catalogue: folders, objects, search, recycle bin | `FR-NAV-001`…`-005`, `FR-VER-004`, `FR-WS-032` (grants API) | M1-12 | ready |
