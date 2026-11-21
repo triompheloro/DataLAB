@@ -192,7 +192,8 @@ recipient's permissions at send time.
 
   | Audience | Delivered to | Checked at send time |
   |---|---|---|
-  | Users | The listed users | Nothing more |
+  | Users | The tabs of the listed users | Nothing more |
+  | Sessions | The tabs of the listed sessions | Nothing more |
   | Watchers | Tabs watching one of the listed identifiers | `view` on the audience's check target, through `authz` |
   | Everyone | Every tab | Nothing more |
 
@@ -221,7 +222,9 @@ recipient's permissions at send time.
   60 seconds after its last keep-alive; while Valkey does not answer, the limit is relaxed.
 - **Session.** The session is checked at each keep-alive. A session that has ended receives
   `session.ended` and its stream closes. Sign-out, revocation and deactivation also publish
-  `session.ended` to the user, so that it arrives at once.
+  `session.ended`, so that it arrives at once: sign-out and revocation to the tabs of that
+  session, deactivation to all the user's tabs. Its `reason` is `signed_out`, `revoked`,
+  `deactivated` or `expired`.
 - **Valkey not answering.** The stream is opened and kept alive. The server tries Valkey again
   every 5 seconds, and when it answers sends `resync`, as events published meanwhile are lost.
 - **Refusals.** Without a session: 401. With a personal token: 403 `permission_denied`, as the
