@@ -17,6 +17,7 @@ from datalab_api.auth.oidc import Provider
 from datalab_api.auth.routes import Authentication
 from datalab_api.authz import service as authz
 from datalab_api.db import migrate, tables
+from datalab_api.events import service as events
 from datalab_api.settings import ApiSettings
 from datalab_common import config, envelope
 from datalab_common.clock import ManualClock
@@ -24,6 +25,8 @@ from datalab_common.config import SecretValue
 from datalab_common.testing import write_master_key
 from datalab_common.testing_postgres import ScratchDatabase
 from sqlalchemy import insert
+
+from .streams import MemoryValkey
 
 ORIGIN: Final = "https://datalab.example"
 LIFETIMES: Final = sessions.Lifetimes(idle=timedelta(hours=8), maximum=timedelta(days=7))
@@ -57,6 +60,7 @@ class ApiSite:
     clock: ManualClock
     transport: httpx.ASGITransport
     accounts: FakeAccounts
+    valkey: MemoryValkey
     users: dict[str, uuid.UUID] = field(default_factory=dict)
 
     async def person(self, name: str, *, platform_admin: bool = False) -> uuid.UUID:
@@ -165,9 +169,12 @@ async def api_site(
         authentication=authentication,
         masters=masters,
         accounts=(accounts := FakeAccounts()),
+        valkey=(valkey := MemoryValkey(clock)),
+        # A stream of the endpoint ends quickly, so that a test reads its whole answer.
+        event_timing=events.Timing(keep_alive=0.05, lifetime=0.2, retry=0.05, block_ms=20),
     )
     transport = httpx.ASGITransport(app=app, client=("203.0.113.7", 50000))
-    yield ApiSite(database, clock, transport, accounts)
+    yield ApiSite(database, clock, transport, accounts, valkey)
     await http.aclose()
 
 
