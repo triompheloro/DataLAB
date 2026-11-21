@@ -31,6 +31,8 @@ erDiagram
     FOLDER ||--o{ FOLDER : contains
     FOLDER ||--o{ OBJECT : contains
     OBJECT ||--o{ PERMISSION : "granted by"
+    OBJECT ||--o{ OBJECT_VISIT : "visited in"
+    OBJECT ||--o{ FAVOURITE : "favourite of"
     FOLDER ||--o{ PERMISSION : "granted by"
     WORKSPACE ||--o{ WORKSPACE_PERMISSION : sets
     WORKSPACE ||--o{ SECRET : holds
@@ -138,6 +140,7 @@ erDiagram
         uuid parent_id FK "null at the workspace root"
         text name
         timestamptz deleted_at "recycle bin"
+        int version "ETag, grows with every change (#63)"
     }
     OBJECT {
         uuid id PK
@@ -150,6 +153,19 @@ erDiagram
         text[] tags
         timestamptz deleted_at "recycle bin"
         tsvector search
+        int version "ETag, grows with every change (#63)"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    OBJECT_VISIT {
+        uuid user_id PK,FK
+        uuid object_id PK,FK
+        timestamptz visited_at "last visit: /me/recent"
+    }
+    FAVOURITE {
+        uuid user_id PK,FK
+        uuid object_id PK,FK
+        timestamptz created_at
     }
     PERMISSION {
         uuid id PK

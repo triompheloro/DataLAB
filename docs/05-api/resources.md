@@ -65,10 +65,11 @@ Columns:
 
 | Operation | Purpose | Requires | Audit |
 |---|---|---|---|
-| `GET /folders/{id}`, `POST /folders`, `PATCH /folders/{id}`, `DELETE /folders/{id}` | Folders (`FR-NAV-002`) | view / editor / manage | `object.created`, `object.renamed`, `object.moved`, `object.deleted` |
+| `GET /folders?workspace_id=&parent_id=` | The sub-folders the caller may view, of a folder or of the root (`FR-NAV-002`, #63) | signed in | — |
+| `GET /folders/{id}`, `POST /folders`, `PATCH /folders/{id}`, `DELETE /folders/{id}` | Folders (`FR-NAV-002`); only an empty folder is deleted, at most ten levels, never into itself (#63) | view / editor / manage | `object.created`, `object.renamed`, `object.moved`, `object.deleted` |
 | `GET /objects` | List by workspace, folder, type, tag, owner (`FR-NAV-004`) | signed in | — |
 | `GET /objects/{id}` | The common envelope of any object | view | — |
-| `PATCH /objects/{id}` | Name, description, tags, folder (move), owner, restricted flag (`FR-WS-038`) | edit; manage for move, owner and restricted | `object.renamed`, `object.moved`, `object.owner_changed`, `object.restricted_changed` |
+| `PATCH /objects/{id}` | Name, description, tags, folder (move), owner, restricted flag (`FR-WS-038`) | edit; manage for move, owner and restricted | `object.renamed`, `object.details_changed`, `object.moved`, `object.owner_changed`, `object.restricted_changed` |
 | `DELETE /objects/{id}` | To the recycle bin; refused with the list of dependents unless `force` after display (`FR-LIN-003`) | manage | `object.deleted` |
 | `POST /objects/{id}/duplicate` | Copy, optionally to another folder or workspace | view on source, editor on target | `object.created` |
 | `GET /objects/{id}/permissions`, `PUT /objects/{id}/permissions` | Direct grants (`FR-WS-032`, `-034`) | manage | `permission.granted`, `permission.revoked`, `object.shared_outside` |

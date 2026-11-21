@@ -2,7 +2,10 @@
 """The catalogue module's surface for the rest of the API service (repository.md, "Module
 boundaries")."""
 
+from datalab_api.catalogue.folders import router as folder_router
 from datalab_api.catalogue.members import router as member_router
+from datalab_api.catalogue.objects import create_object
+from datalab_api.catalogue.objects import router as object_router
 from datalab_api.catalogue.paging import (
     DEFAULT_LIMIT,
     Cursor,
@@ -10,6 +13,7 @@ from datalab_api.catalogue.paging import (
     decode_cursor,
     encode_cursor,
 )
+from datalab_api.catalogue.registry import Registry, TypeBehaviour
 from datalab_api.catalogue.secrets import router as secret_router
 from datalab_api.catalogue.workspaces import (
     RefusedError,
@@ -24,10 +28,15 @@ __all__ = [
     "Cursor",
     "Limit",
     "RefusedError",
+    "Registry",
+    "TypeBehaviour",
     "UnknownError",
+    "create_object",
     "decode_cursor",
     "encode_cursor",
+    "folder_router",
     "member_router",
+    "object_router",
     "refusals_audited",
     "secret_router",
     "security",

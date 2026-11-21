@@ -55,6 +55,10 @@ def build(
     app.include_router(catalogue.workspace_router)
     app.include_router(catalogue.member_router)
     app.include_router(catalogue.secret_router)
+    app.include_router(catalogue.folder_router)
+    app.include_router(catalogue.object_router)
+    # The object types of the modules (#63, decision 8); none is registered yet.
+    app.state.object_types = catalogue.Registry()
     app.include_router(admin.invitation_router)
     app.include_router(admin.user_router)
     app.include_router(admin.group_router)

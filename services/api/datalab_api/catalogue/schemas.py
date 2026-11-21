@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 Role = Literal["administrator", "editor", "viewer"]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -100,3 +100,104 @@ class SecretRequest(BaseModel):
         if len(value.encode()) > 65536:
             raise ValueError("too long")
         return value
+
+
+# --- The catalogue (WP-M1-13; #63) ----------------------------------------------------------
+
+FolderName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^/\x00-\x1f\x7f]+$"
+    ),
+]
+ObjectName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00-\x1f\x7f]+$"
+    ),
+]
+ObjectDescription = Annotated[str, StringConstraints(max_length=10_000)]
+Tag = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+Permission = Literal["view", "edit", "manage"]
+
+
+class Folder(BaseModel):
+    id: uuid.UUID
+    workspace_id: uuid.UUID
+    parent_id: uuid.UUID | None
+    name: str
+    link: str
+    etag: str
+    my_permission: Permission
+
+
+class Folders(BaseModel):
+    items: list[Folder]
+    # Absent on the last page (conventions.md, "Collections"); nulls elsewhere stay.
+    next_cursor: str | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
+class FolderRequest(BaseModel):
+    """`POST /folders`: a folder at the workspace root, or in `parent_id`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    workspace_id: uuid.UUID
+    parent_id: uuid.UUID | None = None
+    name: FolderName
+
+
+class FolderChange(BaseModel):
+    """`PATCH /folders/{id}`: a new name, a new parent (null: the root), or both."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: FolderName | None = None
+    parent_id: uuid.UUID | None = None
+
+
+class CatalogueObject(BaseModel):
+    """The common envelope of every object (conventions.md, "Resource shape")."""
+
+    id: uuid.UUID
+    type: str
+    workspace_id: uuid.UUID
+    folder_id: uuid.UUID | None
+    name: str
+    description: str
+    tags: list[str]
+    owner_id: uuid.UUID
+    created_at: datetime
+    updated_at: datetime
+    link: str
+    etag: str
+    my_permission: Permission
+    # Information for the interface, never a decision; capabilities arrive in M7.
+    my_capabilities: list[str] = Field(default_factory=list)
+
+
+class CatalogueObjects(BaseModel):
+    items: list[CatalogueObject]
+    next_cursor: str | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
+class ObjectChange(BaseModel):
+    """`PATCH /objects/{id}`; `folder_id` null moves to the workspace root."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: ObjectName | None = None
+    description: ObjectDescription | None = None
+    tags: Annotated[list[Tag], Field(max_length=50)] | None = None
+    folder_id: uuid.UUID | None = None
+    owner_id: uuid.UUID | None = None
+
+
+class DuplicateRequest(BaseModel):
+    """`POST /objects/{id}/duplicate`: into a folder of the same workspace, or the root of
+    another one the caller may edit."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    workspace_id: uuid.UUID | None = None
+    folder_id: uuid.UUID | None = None

@@ -87,6 +87,55 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/folders": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Folders
+     * @description The sub-folders of `parent_id` (the root when absent) the caller may view.
+     */
+    get: operations["list_folders_api_v1_folders_get"];
+    put?: never;
+    /**
+     * Create Folder
+     * @description A folder at the root or in a folder the caller may edit (FR-NAV-002).
+     */
+    post: operations["create_folder_api_v1_folders_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/folders/{folder_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Folder */
+    get: operations["read_folder_api_v1_folders__folder_id__get"];
+    put?: never;
+    post?: never;
+    /**
+     * Delete Folder
+     * @description Delete an empty folder for good (#63, decision 4).
+     */
+    delete: operations["delete_folder_api_v1_folders__folder_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Change Folder
+     * @description Rename or move a folder; its content moves with it, and so does what it inherits.
+     */
+    patch: operations["change_folder_api_v1_folders__folder_id__patch"];
+    trace?: never;
+  };
   "/api/v1/groups": {
     parameters: {
       query?: never;
@@ -263,6 +312,74 @@ export interface paths {
      * @description Revoke one of the user's tokens now (FR-WS-007).
      */
     delete: operations["revoke_token_api_v1_me_tokens__token_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/objects": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Objects
+     * @description The objects the caller may view, in creation order (FR-NAV-004).
+     */
+    get: operations["list_objects_api_v1_objects_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/objects/{object_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Object
+     * @description One object's envelope, if the caller may view it (FR-NAV-005).
+     */
+    get: operations["read_object_api_v1_objects__object_id__get"];
+    put?: never;
+    post?: never;
+    /**
+     * Delete Object
+     * @description Put an object in the recycle bin (FR-VER-004).
+     */
+    delete: operations["delete_object_api_v1_objects__object_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Change Object
+     * @description Name, description and tags (edit); folder and owner (manage) (FR-NAV-004).
+     */
+    patch: operations["change_object_api_v1_objects__object_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/objects/{object_id}/duplicate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Duplicate Object
+     * @description A copy, owned by the caller, for a type that can be duplicated (#63, decision 8).
+     */
+    post: operations["duplicate_object_api_v1_objects__object_id__duplicate_post"];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -537,6 +654,65 @@ export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
     /**
+     * CatalogueObject
+     * @description The common envelope of every object (conventions.md, "Resource shape").
+     */
+    CatalogueObject: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Description */
+      description: string;
+      /** Etag */
+      etag: string;
+      /** Folder Id */
+      folder_id: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Link */
+      link: string;
+      /** My Capabilities */
+      my_capabilities?: string[];
+      /**
+       * My Permission
+       * @enum {string}
+       */
+      my_permission: "view" | "edit" | "manage";
+      /** Name */
+      name: string;
+      /**
+       * Owner Id
+       * Format: uuid
+       */
+      owner_id: string;
+      /** Tags */
+      tags: string[];
+      /** Type */
+      type: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /**
+       * Workspace Id
+       * Format: uuid
+       */
+      workspace_id: string;
+    };
+    /** CatalogueObjects */
+    CatalogueObjects: {
+      /** Items */
+      items: components["schemas"]["CatalogueObject"][];
+      /** Next Cursor */
+      next_cursor?: string | null;
+    };
+    /**
      * DirectoryUser
      * @description A person of the directory: what others may know of them (privacy.md).
      */
@@ -562,6 +738,75 @@ export interface components {
     DirectoryUsers: {
       /** Items */
       items: components["schemas"]["DirectoryUser"][];
+      /** Next Cursor */
+      next_cursor?: string | null;
+    };
+    /**
+     * DuplicateRequest
+     * @description `POST /objects/{id}/duplicate`: into a folder of the same workspace, or the root of
+     *     another one the caller may edit.
+     */
+    DuplicateRequest: {
+      /** Folder Id */
+      folder_id?: string | null;
+      /** Workspace Id */
+      workspace_id?: string | null;
+    };
+    /** Folder */
+    Folder: {
+      /** Etag */
+      etag: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Link */
+      link: string;
+      /**
+       * My Permission
+       * @enum {string}
+       */
+      my_permission: "view" | "edit" | "manage";
+      /** Name */
+      name: string;
+      /** Parent Id */
+      parent_id: string | null;
+      /**
+       * Workspace Id
+       * Format: uuid
+       */
+      workspace_id: string;
+    };
+    /**
+     * FolderChange
+     * @description `PATCH /folders/{id}`: a new name, a new parent (null: the root), or both.
+     */
+    FolderChange: {
+      /** Name */
+      name?: string | null;
+      /** Parent Id */
+      parent_id?: string | null;
+    };
+    /**
+     * FolderRequest
+     * @description `POST /folders`: a folder at the workspace root, or in `parent_id`.
+     */
+    FolderRequest: {
+      /** Name */
+      name: string;
+      /** Parent Id */
+      parent_id?: string | null;
+      /**
+       * Workspace Id
+       * Format: uuid
+       */
+      workspace_id: string;
+    };
+    /** Folders */
+    Folders: {
+      /** Items */
+      items: components["schemas"]["Folder"][];
       /** Next Cursor */
       next_cursor?: string | null;
     };
@@ -664,6 +909,22 @@ export interface components {
       items: components["schemas"]["Member"][];
       /** Next Cursor */
       next_cursor?: string | null;
+    };
+    /**
+     * ObjectChange
+     * @description `PATCH /objects/{id}`; `folder_id` null moves to the workspace root.
+     */
+    ObjectChange: {
+      /** Description */
+      description?: string | null;
+      /** Folder Id */
+      folder_id?: string | null;
+      /** Name */
+      name?: string | null;
+      /** Owner Id */
+      owner_id?: string | null;
+      /** Tags */
+      tags?: string[] | null;
     };
     /**
      * Preferences
@@ -1110,6 +1371,172 @@ export interface operations {
       };
     };
   };
+  list_folders_api_v1_folders_get: {
+    parameters: {
+      query: {
+        workspace_id: string;
+        parent_id?: string | null;
+        limit?: number;
+        cursor?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Folders"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_folder_api_v1_folders_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FolderRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Folder"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  read_folder_api_v1_folders__folder_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        folder_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Folder"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  delete_folder_api_v1_folders__folder_id__delete: {
+    parameters: {
+      query?: never;
+      header?: {
+        "If-Match"?: string | null;
+      };
+      path: {
+        folder_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  change_folder_api_v1_folders__folder_id__patch: {
+    parameters: {
+      query?: never;
+      header?: {
+        "If-Match"?: string | null;
+      };
+      path: {
+        folder_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FolderChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Folder"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   list_groups_api_v1_groups_get: {
     parameters: {
       query?: {
@@ -1471,6 +1898,177 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_objects_api_v1_objects_get: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+        folder_id?: string | null;
+        type?: string | null;
+        tag?: string | null;
+        owner_id?: string | null;
+        limit?: number;
+        cursor?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogueObjects"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  read_object_api_v1_objects__object_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        object_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogueObject"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  delete_object_api_v1_objects__object_id__delete: {
+    parameters: {
+      query?: never;
+      header?: {
+        "If-Match"?: string | null;
+      };
+      path: {
+        object_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  change_object_api_v1_objects__object_id__patch: {
+    parameters: {
+      query?: never;
+      header?: {
+        "If-Match"?: string | null;
+      };
+      path: {
+        object_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ObjectChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogueObject"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  duplicate_object_api_v1_objects__object_id__duplicate_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        object_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DuplicateRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogueObject"];
+        };
       };
       /** @description Validation Error */
       422: {

@@ -25,6 +25,7 @@ from datalab_api.authz.context import (
     Decision,
     Level,
     Role,
+    Scope,
     SecurityContext,
     Target,
     build,
@@ -45,6 +46,7 @@ __all__ = [
     "Decision",
     "Level",
     "Membership",
+    "Scope",
     "SecurityContext",
     "Target",
     "UndeclaredRouteError",
@@ -54,11 +56,13 @@ __all__ = [
     "create_personal_workspace",
     "decide",
     "declared",
+    "level_of",
     "memberships",
     "requires",
     "scope",
     "scope_owner",
     "visible",
+    "visible_folders",
 ]
 
 # The transaction settings of the row-level security policies (migration 0007).
@@ -257,6 +261,20 @@ async def check(
             ),
         )
     raise NotFoundError() if decision.reason == "not_found" else PermissionDeniedError()
+
+
+async def level_of(
+    connection: AsyncConnection, context: SecurityContext, target: Target
+) -> Level | None:
+    """The caller's effective level on `target` (`my_permission`, conventions.md, "Resource
+    shape"); None when it is not found for them. It scopes the transaction first."""
+    await scope(connection, context)
+    return await core.level_of(connection, context, target)
+
+
+def visible_folders(context: SecurityContext, level: Level) -> ColumnElement[bool]:
+    """A condition on the `folder` table: the folders the caller has `level` on (#63)."""
+    return core.visible_folders(context, level)
 
 
 def visible(context: SecurityContext, level: Level) -> ColumnElement[bool]:

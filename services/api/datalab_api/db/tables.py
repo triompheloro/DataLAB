@@ -277,6 +277,9 @@ folder = Table(
     Column("parent_id", UUID(as_uuid=True)),
     Column("name", Text, nullable=False),
     timestamp("deleted_at"),
+    # Grows with every change to the folder or its grants; the ETag is W/"<version>" (#63).
+    Column("version", Integer, nullable=False, server_default="1"),
+    CheckConstraint("version > 0", name="version"),
     # The target of the composite keys below: a parent or a folder in the same workspace.
     UniqueConstraint("workspace_id", "id", name="uq_folder_workspace_id_id"),
     ForeignKeyConstraint(
@@ -308,6 +311,11 @@ object_ = Table(
     Column("tags", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
     timestamp("deleted_at"),
     Column("search", TSVECTOR),
+    # Grows with every change to the object's metadata or grants (#63).
+    Column("version", Integer, nullable=False, server_default="1"),
+    timestamp("created_at", nullable=False, now=True),
+    timestamp("updated_at", nullable=False, now=True),
+    CheckConstraint("version > 0", name="version"),
     CheckConstraint(one_of("type", OBJECT_TYPES), name="type"),
     ForeignKeyConstraint(
         ["workspace_id", "folder_id"],
@@ -319,6 +327,26 @@ object_ = Table(
     Index("ix_object_folder_id", "folder_id"),
     Index("ix_object_owner_id", "owner_id"),
     Index("ix_object_search", "search", postgresql_using="gin"),
+)
+
+# The last visit of each user to an object: `/me/recent` (#63, decision 12).
+object_visit = Table(
+    "object_visit",
+    metadata,
+    fk("user_id", "user.id"),
+    fk("object_id", "object.id"),
+    timestamp("visited_at", nullable=False),
+    PrimaryKeyConstraint("user_id", "object_id"),
+    Index("ix_object_visit_user_id_visited_at", "user_id", "visited_at"),
+)
+
+favourite = Table(
+    "favourite",
+    metadata,
+    fk("user_id", "user.id"),
+    fk("object_id", "object.id"),
+    timestamp("created_at", nullable=False),
+    PrimaryKeyConstraint("user_id", "object_id"),
 )
 
 permission = Table(
