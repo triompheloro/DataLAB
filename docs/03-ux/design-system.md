@@ -210,7 +210,7 @@ active, disabled; inputs also have invalid and read-only.
 | Input | Text, number, password, search; with prefix/suffix; inline validation message below |
 | Select / combobox | Single, multiple, searchable; column pickers show the column type icon |
 | Expression input | Single-line and expanding editor for `FR-EXPR` with completion, signature help, language picker (Excel-like / Python / SQL) |
-| Code editor | Syntax highlighting, completion, inline errors, read-only mode (`FR-CODE-009`) |
+| Code editor | Syntax highlighting, completion, inline errors, read-only mode (`FR-CODE-009`). Highlighting uses only contrast-checked text tokens: `accent` keywords, `success` strings, `info` numbers and booleans, `warning` function names, `text-muted` comments; it carries no meaning the text does not. Errors are underlined and also listed under the editor with their line and column. Tab leaves the editor |
 | Form / code switch | Three positions; see information architecture |
 | Checkbox, radio, toggle | Toggle only for settings that apply immediately |
 | Segmented control | 2 to 4 exclusive options |

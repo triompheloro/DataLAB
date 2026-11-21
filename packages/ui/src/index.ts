@@ -12,6 +12,8 @@ export {
 } from "./Button.js";
 export { Card, type CardProps } from "./Card.js";
 export { Checkbox, type CheckboxProps } from "./Checkbox.js";
+export { type CodeLanguage, type CodeName, type CodeProblem } from "./code.js";
+export { CodeEditor, type CodeEditorProps } from "./CodeEditor.js";
 export {
   type Comment,
   CommentMarker,
@@ -25,6 +27,11 @@ export {
 export { measure, PAIRS, ratio } from "./contrast.js";
 export { Dialog, type DialogProps } from "./Dialog.js";
 export { EmptyState, type EmptyStateProps } from "./EmptyState.js";
+export {
+  ExpressionInput,
+  type ExpressionInputLabels,
+  type ExpressionInputProps,
+} from "./ExpressionInput.js";
 export { FieldPill, type FieldPillProps } from "./FieldPill.js";
 export {
   type FormCodePosition,

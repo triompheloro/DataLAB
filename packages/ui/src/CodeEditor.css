@@ -1,0 +1,75 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.dl-code,
+.dl-expression {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.dl-code__editor {
+  min-width: 0;
+}
+
+.dl-code__editor .cm-editor {
+  min-height: 6rem;
+}
+
+.dl-code__problems {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: var(--weight-regular) var(--text-sm) var(--font-ui);
+}
+
+.dl-code__problem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.dl-code__problem--error {
+  color: var(--danger);
+}
+
+.dl-code__problem--warning {
+  color: var(--warning);
+}
+
+.dl-expression__line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.dl-expression__language {
+  flex: none;
+  width: 9rem;
+}
+
+.dl-expression__editor {
+  flex: 1;
+}
+
+.dl-expression__editor .cm-editor {
+  min-height: var(--control-height);
+}
+
+.dl-expression__editor--expanded .cm-editor {
+  min-height: 6rem;
+}
+
+.dl-expression__signature {
+  min-height: 1.25rem;
+  margin: 0;
+  color: var(--text-muted);
+  font: var(--weight-regular) var(--text-sm) var(--font-ui);
+}
+
+.dl-expression__signature code {
+  color: var(--text);
+  font-family: var(--font-mono);
+}
