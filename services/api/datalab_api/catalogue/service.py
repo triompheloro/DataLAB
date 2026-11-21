@@ -8,6 +8,7 @@ from datalab_api.catalogue.bin import workspace_router as bin_workspace_router
 from datalab_api.catalogue.folders import router as folder_router
 from datalab_api.catalogue.grants import folder_router as folder_grant_router
 from datalab_api.catalogue.grants import object_router as object_grant_router
+from datalab_api.catalogue.home import router as home_router
 from datalab_api.catalogue.members import router as member_router
 from datalab_api.catalogue.objects import create_object
 from datalab_api.catalogue.objects import router as object_router
@@ -44,6 +45,7 @@ __all__ = [
     "encode_cursor",
     "folder_grant_router",
     "folder_router",
+    "home_router",
     "member_router",
     "object_grant_router",
     "object_router",

@@ -210,6 +210,22 @@ MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
     ("DELETE", "/api/v1/folders/{folder_id}"): {**MANAGERS, "wadmin": 409},
     ("GET", "/api/v1/objects"): row(anonymous=401, session=200, deactivated=401, token_read=200),
     ("GET", "/api/v1/search"): row(anonymous=401, session=200, deactivated=401, token_read=200),
+    # The home page: the caller's own recent objects and favourites (#63, decision 12).
+    ("GET", "/api/v1/me/recent"): row(anonymous=401, session=200, deactivated=401, token_read=200),
+    ("GET", "/api/v1/me/favourites"): row(
+        anonymous=401, session=200, deactivated=401, token_read=200
+    ),
+    # Only an object the caller may view; a token without `read` sees none.
+    ("PUT", "/api/v1/me/favourites/{object_id}"): {
+        **row(anonymous=401, session=404, deactivated=401, token_write=404),
+        "wadmin": 204,
+        "editor": 204,
+        "viewer": 204,
+        "grantee": 204,
+    },
+    ("DELETE", "/api/v1/me/favourites/{object_id}"): row(
+        anonymous=401, session=204, deactivated=401, token_write=204
+    ),
     ("GET", "/api/v1/objects/{object_id}"): CAN_VIEW,
     ("PATCH", "/api/v1/objects/{object_id}"): {
         **row(anonymous=401, session=404, deactivated=401, token_write=200),

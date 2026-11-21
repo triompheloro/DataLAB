@@ -2468,6 +2468,163 @@
         "x-datalab-scope": "write"
       }
     },
+    "/api/v1/me/favourites": {
+      "get": {
+        "description": "The caller's favourites that they may still view.",
+        "operationId": "favourites_api_v1_me_favourites_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueObjects"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Favourites",
+        "tags": ["me"],
+        "x-datalab-requires": "signed in",
+        "x-datalab-scope": "read"
+      }
+    },
+    "/api/v1/me/favourites/{object_id}": {
+      "delete": {
+        "description": "Remove a favourite of the caller's; removing one that is not there changes nothing.",
+        "operationId": "remove_favourite_api_v1_me_favourites__object_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Object Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Favourite",
+        "tags": ["me"],
+        "x-datalab-requires": "signed in",
+        "x-datalab-scope": "write"
+      },
+      "put": {
+        "description": "Mark an object the caller may view as a favourite; marking it again changes nothing.",
+        "operationId": "add_favourite_api_v1_me_favourites__object_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Object Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Favourite",
+        "tags": ["me"],
+        "x-datalab-requires": "signed in",
+        "x-datalab-scope": "write"
+      }
+    },
+    "/api/v1/me/recent": {
+      "get": {
+        "description": "The last objects the caller opened, most recent first: at most 50.",
+        "operationId": "recent_api_v1_me_recent_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueObjects"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Recent",
+        "tags": ["me"],
+        "x-datalab-requires": "signed in",
+        "x-datalab-scope": "read"
+      }
+    },
     "/api/v1/me/sessions": {
       "get": {
         "description": "The user's live sessions (FR-WS-005).",
