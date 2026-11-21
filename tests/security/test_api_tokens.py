@@ -180,6 +180,8 @@ def refusal(answer: httpx.Response) -> tuple[int, str, str]:
 # --- Criterion 1: shown once, stored as a hash ----------------------------------------------
 
 
+@pytest.mark.req("FR-WS-007")
+@pytest.mark.req("NFR-SEC-003")
 async def test_the_value_is_returned_once_and_only_its_hash_is_kept(ada: Browser) -> None:
     answer = await ada.create(name="nightly export", scopes=["write", "read"])
     assert answer.status_code == 201, answer.text
@@ -207,6 +209,7 @@ async def test_two_tokens_never_share_a_value(ada: Browser) -> None:
 # --- Criterion 2: the owner, or one refusal for everything else ----------------------------
 
 
+@pytest.mark.req("FR-WS-007")
 async def test_a_token_authenticates_as_its_owner_without_forgery_checks(ada: Browser) -> None:
     value = await ada.value(scopes=["read", "write"])
     async with ada.site.script(value) as script:
@@ -241,6 +244,7 @@ async def refused_alike(site: Site, values: list[str]) -> set[tuple[int, str, st
     return found
 
 
+@pytest.mark.req("FR-WS-007")
 async def test_revoked_expired_malformed_or_unknown_tokens_get_the_same_refusal(
     ada: Browser,
 ) -> None:
@@ -311,6 +315,7 @@ async def test_a_token_bound_to_an_address_range_is_refused_when_the_address_is_
 # --- Criterion 3: the scope limits what a token may call -----------------------------------
 
 
+@pytest.mark.req("FR-WS-007")
 async def test_a_read_token_is_refused_on_a_state_changing_operation(ada: Browser) -> None:
     value = await ada.value(scopes=["read"])
     async with ada.site.script(value) as script:
@@ -354,6 +359,7 @@ async def test_tokens_and_sessions_are_managed_only_from_a_session(
 
 
 @pytest.mark.req("FR-WS-021")
+@pytest.mark.req("FR-WS-007")
 async def test_deactivating_the_owner_makes_every_token_fail_at_once(ada: Browser) -> None:
     first, second = await ada.value(), await ada.value(scopes=["read", "write"])
     async with ada.site.script(first) as script:
@@ -370,6 +376,7 @@ async def test_deactivating_the_owner_makes_every_token_fail_at_once(ada: Browse
 # --- Criterion 6: constant-time comparison --------------------------------------------------
 
 
+@pytest.mark.req("NFR-SEC-003")
 async def test_the_token_is_compared_to_the_stored_hash_in_constant_time(
     ada: Browser, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -391,6 +398,7 @@ async def test_the_token_is_compared_to_the_stored_hash_in_constant_time(
 # --- Criterion 7: recent authentication to create ------------------------------------------
 
 
+@pytest.mark.req("FR-WS-007")
 async def test_creating_a_token_needs_a_recent_authentication(site: Site) -> None:
     stale = await site.browser(await site.user(), minutes_ago=11)
     answer = await stale.create()
@@ -453,6 +461,7 @@ def later(site: Site, **delta: float) -> str:
         "no time zone",
     ],
 )
+@pytest.mark.req("FR-WS-007")
 async def test_a_token_request_outside_the_rules_is_refused(
     ada: Browser, change: Callable[[Site], dict[str, Any]]
 ) -> None:
@@ -501,6 +510,7 @@ async def test_a_token_bound_to_a_workspace_needs_a_membership(site: Site) -> No
 # --- Listing and revocation ------------------------------------------------------------------
 
 
+@pytest.mark.req("FR-WS-007")
 async def test_a_user_lists_and_revokes_only_their_own_tokens(site: Site) -> None:
     ada = await site.browser(await site.user())
     eve = await site.browser(await site.user())
