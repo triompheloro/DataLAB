@@ -16,3 +16,8 @@ All notable changes to DataLab are recorded here, in the
   password shown once. A generated OpenAPI description and TypeScript client (WP-M1-12).
 - Operators: the identity server's folder and the API's folder hold a new secret,
   `admin_client_secret`, of the API's administration client `datalab-admin` (WP-M1-12).
+- The catalogue API: folders, the common part of every object, direct grants on objects and
+  folders, the recycle bin with restore and purge, global search, and the home page's recent
+  objects and favourites (WP-M1-13).
+- Operators: `DL_RECYCLE_BIN_DAYS` sets how long a deleted object stays in its recycle bin
+  (30 days by default) (WP-M1-13).

@@ -101,6 +101,7 @@ async def test_a_purge_removes_the_row_its_grants_and_the_types_rows(api_site: A
         )
     async with await api_site.session("ada") as ada:
         await ada.get(f"/api/v1/objects/{report}")
+        await ada.put(f"/api/v1/me/favourites/{report}")
         # Only what is in the bin is purged.
         assert (await ada.delete(f"/api/v1/objects/{report}/purge")).status_code == 404
         await ada.delete(f"/api/v1/objects/{report}")
@@ -109,6 +110,7 @@ async def test_a_purge_removes_the_row_its_grants_and_the_types_rows(api_site: A
     assert await rows(api_site, tables.object_, id=report) == []
     assert await rows(api_site, tables.permission, target_id=report) == []
     assert await rows(api_site, tables.object_visit, object_id=report) == []
+    assert await rows(api_site, tables.favourite, object_id=report) == []
     [event] = await rows(api_site, tables.audit_event, event="object.purged", outcome="success")
     assert event.object_id == report
 

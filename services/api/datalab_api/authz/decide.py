@@ -184,11 +184,14 @@ async def decide(
     return ALLOW
 
 
-def visible(context: SecurityContext, level: Level) -> ColumnElement[bool]:
+def visible(
+    context: SecurityContext, level: Level, *, by_scope: bool = True
+) -> ColumnElement[bool]:
     """The objects of the `object` table on which the caller has `level`, as a condition for the
-    listing query itself; the same sources as `decide`."""
+    listing query itself; the same sources as `decide`. With `by_scope` False, a token's scopes
+    are ignored, as `level_of` ignores them: the caller's level, not what the token may do."""
     needed = LEVEL_RANK[level]
-    if context.token_scopes is not None:
+    if by_scope and context.token_scopes is not None:
         scope = "read" if level == "view" else "write"
         if scope not in context.token_scopes:
             return false()

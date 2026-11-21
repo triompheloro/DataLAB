@@ -56,10 +56,11 @@ def search_of(name: str, description: str, tags: Sequence[str]) -> ColumnElement
 
 def level_column(who: authz.SecurityContext) -> ColumnElement[str]:
     """The caller's level on each row of a listing of objects they may view, in the query itself:
-    the same conditions as `authz.visible`, from the highest level down."""
+    the same conditions as `authz.visible`, from the highest level down. A token's scopes do not
+    lower it, as for `GET /objects/{id}` (`level_of`)."""
     return case(
-        (authz.visible(who, "manage"), literal("manage")),
-        (authz.visible(who, "edit"), literal("edit")),
+        (authz.visible(who, "manage", by_scope=False), literal("manage")),
+        (authz.visible(who, "edit", by_scope=False), literal("edit")),
         else_=literal("view"),
     ).label("my_permission")
 

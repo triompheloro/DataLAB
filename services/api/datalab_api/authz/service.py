@@ -284,7 +284,10 @@ def visible_folders(context: SecurityContext, level: Level) -> ColumnElement[boo
     return core.visible_folders(context, level)
 
 
-def visible(context: SecurityContext, level: Level) -> ColumnElement[bool]:
+def visible(
+    context: SecurityContext, level: Level, *, by_scope: bool = True
+) -> ColumnElement[bool]:
     """A condition on the `object` table: the objects the caller has `level` on. The listing's
-    transaction is scoped first (`scope`)."""
-    return core.visible(context, level)
+    transaction is scoped first (`scope`). `by_scope=False` gives the level regardless of a
+    token's scopes, for `my_permission`, as `level_of` does."""
+    return core.visible(context, level, by_scope=by_scope)

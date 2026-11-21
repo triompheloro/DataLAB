@@ -151,7 +151,7 @@ async def restore(
 
 
 async def purge(
-    connection: AsyncConnection, types: registry.Registry, row: Any, entry_of: Entry
+    connection: AsyncConnection, types: registry.Registry, row: Any, entry_of: Entry, clock: Clock
 ) -> None:
     """Remove a deleted object for good: the type's rows and files, then the common row."""
     behaviour = types.behaviour(row.type).purge
@@ -164,7 +164,7 @@ async def purge(
     )
     # Visits and favourites go with it (foreign keys).
     await connection.execute(delete(object_).where(object_.c.id == row.id))
-    await audit.record(connection, entry_of)
+    await audit.record(connection, entry_of, clock=clock)
 
 
 @object_router.delete(
@@ -195,36 +195,32 @@ async def purge_now(
             row.id,
             folder_id=row.folder_id,
         )
-        await purge(connection, object_types(request), row, event)
+        await purge(connection, object_types(request), row, event, context.clock)
     return Response(status_code=204)
 
 
 async def purge_expired(
     database: Database, types: registry.Registry, clock: Clock, retention: timedelta
 ) -> int:
-    """Purge every object deleted before the retention; one transaction per object."""
+    """Purge every object deleted before the retention, one transaction per object. Each round
+    takes one due object, skipping one another task holds, so a restore or a second purge running
+    at the same time is never undone."""
     cutoff: datetime = clock.now() - retention
-    async with database.transaction() as connection:
-        await authz.scope_system(connection)
-        due = list(
-            (
-                await connection.execute(
-                    select(object_.c.id).where(object_.c.deleted_at < cutoff).order_by(object_.c.id)
-                )
-            ).scalars()
-        )
-    for object_id in due:
+    count = 0
+    while True:
         async with database.transaction() as connection:
             await authz.scope_system(connection)
             row = (
                 await connection.execute(
                     select(object_)
-                    .where(object_.c.id == object_id, object_.c.deleted_at < cutoff)
-                    .with_for_update()
+                    .where(object_.c.deleted_at < cutoff)
+                    .order_by(object_.c.id)
+                    .limit(1)
+                    .with_for_update(skip_locked=True)
                 )
             ).first()
             if row is None:
-                continue
+                return count
             details = {"folder_id": row.folder_id} if row.folder_id is not None else {}
             await purge(
                 connection,
@@ -239,8 +235,9 @@ async def purge_expired(
                     object_id=row.id,
                     details=details,
                 ),
+                clock,
             )
-    return len(due)
+            count += 1
 
 
 async def purge_periodically(
