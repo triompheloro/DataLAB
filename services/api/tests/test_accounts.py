@@ -94,3 +94,22 @@ def test_a_temporary_password_is_long_and_random() -> None:
     drawn = {temporary_password() for _ in range(50)}
     assert len(drawn) == 50
     assert all(len(value) == 24 for value in drawn)
+
+
+@pytest.mark.parametrize(
+    "token",
+    [httpx.Response(401), httpx.Response(200, json={"token_type": "Bearer"})],
+    ids=["refused", "no token"],
+)
+async def test_a_client_the_identity_server_refuses_is_unavailable(token: httpx.Response) -> None:
+    found = accounts(httpx.MockTransport(lambda request: token))
+    with pytest.raises(AccountsUnavailableError):
+        await found.create("ann@example.org", "Ann", "x" * 24)
+
+
+async def test_a_creation_without_its_location_is_unavailable() -> None:
+    seen: list[httpx.Request] = []
+    path = "/auth/admin/realms/datalab/users"
+    found = accounts(server({("POST", path): httpx.Response(500)}, seen))
+    with pytest.raises(AccountsUnavailableError):
+        await found.create("ann@example.org", "Ann", "x" * 24)
