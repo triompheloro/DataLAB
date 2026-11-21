@@ -1,1 +1,99 @@
-{}
+{
+  "shell": {
+    "skip": "Skip to content",
+    "product": "DataLab",
+    "home": "Home",
+    "favourites": "Favourites",
+    "jobs": "Jobs",
+    "administration": "Platform administration",
+    "navigation": "Main navigation",
+    "workspaces": "Workspaces",
+    "personal": "Personal workspace",
+    "expandSideBar": "Expand the side bar",
+    "collapseSideBar": "Collapse the side bar",
+    "openNavigation": "Open navigation",
+    "closeNavigation": "Close navigation",
+    "search": {
+      "label": "Search everything",
+      "placeholder": "Search everything…"
+    },
+    "help": "Keyboard shortcuts",
+    "notifications": {
+      "label": "Notifications",
+      "empty": "No notifications yet."
+    },
+    "user": {
+      "settings": "Settings",
+      "preferences": "Language, theme and density…",
+      "signOut": "Sign out"
+    },
+    "preferences": {
+      "title": "Language, theme and density",
+      "language": "Language",
+      "region": "Regional format",
+      "regionExample": "Example: {number} · {date}",
+      "theme": "Theme",
+      "themeSystem": "As the system",
+      "themeLight": "Light",
+      "themeDark": "Dark",
+      "density": "Density",
+      "densityCompact": "Compact",
+      "densityComfortable": "Comfortable",
+      "close": "Close",
+      "saveFailed": "The change was not saved."
+    },
+    "languages": {
+      "en": "English",
+      "fr": "Français"
+    }
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "close": "Close",
+    "key": "Keys",
+    "action": "Action",
+    "help": "Show the keyboard shortcuts",
+    "search": "Go to search",
+    "home": "Go to Home",
+    "sideBar": "Expand or collapse the side bar",
+    "then": "{first} then {second}",
+    "keys": {
+      "ctrl": "Ctrl",
+      "command": "⌘",
+      "question": "?"
+    }
+  },
+  "states": {
+    "loading": "Loading…",
+    "stillLoading": "Still loading…",
+    "cancel": "Cancel",
+    "notFound": {
+      "title": "Page not found",
+      "message": "This page does not exist, or you do not have access to it. Check the address, or ask the owner to share it with you.",
+      "home": "Go to Home"
+    },
+    "error": {
+      "title": "Something went wrong",
+      "unknown": "The server could not complete the request. Try again; if it keeps failing, give the reference to your administrator.",
+      "reference": "Reference: {reference}",
+      "copy": "Copy the reference",
+      "copied": "Reference copied",
+      "retry": "Try again"
+    },
+    "offline": "The server cannot be reached. DataLab keeps trying and recovers by itself when the connection returns.",
+    "sessionEnded": {
+      "title": "Your session has ended",
+      "message": "Sign in again to continue. You come back to this page.",
+      "signIn": "Sign in again"
+    },
+    "reauthenticate": {
+      "title": "Confirm it is you",
+      "message": "This action needs a recent sign-in. Sign in again, then repeat the action.",
+      "signIn": "Sign in again",
+      "cancel": "Cancel"
+    }
+  },
+  "titles": {
+    "page": "{page} · DataLab"
+  }
+}

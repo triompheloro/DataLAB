@@ -1,0 +1,234 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The shell's layout (information-architecture.md, "Application shell"): sizes and colours come
+   from the tokens of packages/ui only (conventions.md, "Styling"). */
+html,
+body,
+#root {
+  height: 100%;
+}
+
+.dl-shell {
+  --side-width: var(--side-bar-expanded);
+  display: grid;
+  grid-template-columns: var(--side-width) minmax(0, 1fr);
+  grid-template-rows: var(--top-bar-height) minmax(0, 1fr);
+  grid-template-areas:
+    "top top"
+    "side body";
+  height: 100%;
+}
+
+.dl-shell--collapsed {
+  --side-width: var(--side-bar-collapsed);
+}
+
+.dl-shell--narrow {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "top"
+    "body";
+}
+
+.dl-skip {
+  position: absolute;
+  inset-inline-start: var(--space-2);
+  inset-block-start: var(--space-2);
+  z-index: var(--z-toast);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--accent);
+  box-shadow: var(--shadow-float);
+  transform: translateY(-200%);
+}
+
+.dl-skip:focus {
+  transform: none;
+}
+
+.dl-top {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-inline: var(--space-2);
+  border-block-end: var(--line-width) solid var(--border);
+  background: var(--bg-surface);
+}
+
+.dl-top__logo {
+  flex: none;
+  min-inline-size: calc(var(--side-width) - var(--space-4));
+  color: var(--text);
+  font: var(--weight-semibold) var(--text-lg) var(--font-ui);
+  text-decoration: none;
+}
+
+.dl-shell--narrow .dl-top__logo {
+  min-inline-size: auto;
+}
+
+.dl-top__search {
+  flex: 1 1 auto;
+  max-inline-size: calc(var(--side-bar-expanded) * 2.5);
+}
+
+/* The field's label stays for assistive technology; the placeholder says it on screen. */
+.dl-top__search .dl-field__label {
+  position: absolute;
+  inline-size: calc(var(--space-1) / 4);
+  block-size: calc(var(--space-1) / 4);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.dl-top__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+
+.dl-side {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  overflow-y: auto;
+  border-inline-end: var(--line-width) solid var(--border);
+  background: var(--bg-surface);
+}
+
+.dl-shell--narrow .dl-side {
+  position: fixed;
+  inset-block: var(--top-bar-height) 0;
+  inset-inline-start: 0;
+  z-index: var(--z-dialog);
+  inline-size: var(--side-bar-expanded);
+  box-shadow: var(--shadow-float);
+}
+
+.dl-side--collapsed {
+  align-items: center;
+  padding-inline: var(--space-1);
+}
+
+.dl-side__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dl-side__list--grow {
+  flex: 1 1 auto;
+}
+
+.dl-side__heading {
+  margin: var(--space-2) 0 0;
+  padding-inline: var(--space-2);
+  color: var(--text-muted);
+  font: var(--weight-medium) var(--text-sm) var(--font-ui);
+}
+
+.dl-side__link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--control-height);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.dl-side__link:hover {
+  background: var(--bg-subtle);
+}
+
+.dl-side__link[aria-current="page"] {
+  background: var(--bg-selected);
+  color: var(--accent);
+}
+
+.dl-side__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dl-body {
+  grid-area: body;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow: auto;
+}
+
+.dl-main {
+  flex: 1 1 auto;
+  padding: var(--space-5);
+}
+
+.dl-main:focus {
+  outline: none;
+}
+
+.dl-start {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6);
+}
+
+.dl-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  max-inline-size: calc(var(--side-bar-expanded) * 3);
+}
+
+.dl-state__title {
+  margin: 0;
+  font: var(--weight-semibold) var(--text-xl) var(--font-ui);
+}
+
+.dl-state__message {
+  margin: 0;
+}
+
+.dl-state__reference {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.dl-preferences {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.dl-shortcuts {
+  border-spacing: 0;
+  inline-size: 100%;
+}
+
+.dl-shortcuts th,
+.dl-shortcuts td {
+  padding: var(--space-1) var(--space-2);
+  border-block-end: var(--line-width) solid var(--border);
+  text-align: start;
+}
+
+.dl-shortcuts kbd {
+  font-family: var(--font-mono);
+}

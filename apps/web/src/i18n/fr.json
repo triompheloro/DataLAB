@@ -1,1 +1,99 @@
-{}
+{
+  "shell": {
+    "skip": "Aller au contenu",
+    "product": "DataLab",
+    "home": "Accueil",
+    "favourites": "Favoris",
+    "jobs": "Tâches",
+    "administration": "Administration de la plateforme",
+    "navigation": "Navigation principale",
+    "workspaces": "Espaces de travail",
+    "personal": "Espace personnel",
+    "expandSideBar": "Déplier la barre latérale",
+    "collapseSideBar": "Replier la barre latérale",
+    "openNavigation": "Ouvrir la navigation",
+    "closeNavigation": "Fermer la navigation",
+    "search": {
+      "label": "Tout rechercher",
+      "placeholder": "Tout rechercher…"
+    },
+    "help": "Raccourcis clavier",
+    "notifications": {
+      "label": "Notifications",
+      "empty": "Aucune notification pour l’instant."
+    },
+    "user": {
+      "settings": "Paramètres",
+      "preferences": "Langue, thème et densité…",
+      "signOut": "Se déconnecter"
+    },
+    "preferences": {
+      "title": "Langue, thème et densité",
+      "language": "Langue",
+      "region": "Format régional",
+      "regionExample": "Exemple : {number} · {date}",
+      "theme": "Thème",
+      "themeSystem": "Comme le système",
+      "themeLight": "Clair",
+      "themeDark": "Sombre",
+      "density": "Densité",
+      "densityCompact": "Compacte",
+      "densityComfortable": "Confortable",
+      "close": "Fermer",
+      "saveFailed": "La modification n’a pas été enregistrée."
+    },
+    "languages": {
+      "en": "English",
+      "fr": "Français"
+    }
+  },
+  "shortcuts": {
+    "title": "Raccourcis clavier",
+    "close": "Fermer",
+    "key": "Touches",
+    "action": "Action",
+    "help": "Afficher les raccourcis clavier",
+    "search": "Aller à la recherche",
+    "home": "Aller à l’accueil",
+    "sideBar": "Déplier ou replier la barre latérale",
+    "then": "{first} puis {second}",
+    "keys": {
+      "ctrl": "Ctrl",
+      "command": "⌘",
+      "question": "?"
+    }
+  },
+  "states": {
+    "loading": "Chargement…",
+    "stillLoading": "Chargement en cours…",
+    "cancel": "Annuler",
+    "notFound": {
+      "title": "Page introuvable",
+      "message": "Cette page n’existe pas, ou vous n’y avez pas accès. Vérifiez l’adresse, ou demandez à son propriétaire de la partager avec vous.",
+      "home": "Aller à l’accueil"
+    },
+    "error": {
+      "title": "Une erreur s’est produite",
+      "unknown": "Le serveur n’a pas pu traiter la demande. Réessayez ; si l’erreur persiste, transmettez la référence à votre administrateur.",
+      "reference": "Référence : {reference}",
+      "copy": "Copier la référence",
+      "copied": "Référence copiée",
+      "retry": "Réessayer"
+    },
+    "offline": "Le serveur est injoignable. DataLab continue d’essayer et reprend de lui-même au retour de la connexion.",
+    "sessionEnded": {
+      "title": "Votre session a pris fin",
+      "message": "Reconnectez-vous pour continuer. Vous reviendrez sur cette page.",
+      "signIn": "Se reconnecter"
+    },
+    "reauthenticate": {
+      "title": "Confirmez votre identité",
+      "message": "Cette action demande une connexion récente. Reconnectez-vous, puis refaites l’action.",
+      "signIn": "Se reconnecter",
+      "cancel": "Annuler"
+    }
+  },
+  "titles": {
+    "page": "{page} · DataLab"
+  }
+}
