@@ -111,6 +111,23 @@ decide(context, action, object) -> allow | deny(reason)
 - The "who can access this" panel (`FR-WS-036`) shows, for each principal, the level and the
   source that gives it, computed by the same function.
 
+### Decision details
+
+Decided in issue #49:
+
+| Rule | Behaviour |
+|---|---|
+| Security context | User id, group ids, platform flag, user attributes, the authentication (session or token id), a token's scopes and workspace binding, and the highest role per workspace (direct or through a group). Built only by `authz.service.context_for`; a deactivated or unknown user gets none |
+| Platform flag with a token | Effective only if the user is a platform administrator now **and** the token has the `admin` scope; the scope alone gives nothing |
+| Sources in R1 so far | Role default, grants on the target and its ancestor folders (to the user or their groups), ownership. Outside shares (WP-M7-02), restricted objects (WP-M7-03) and capabilities (WP-M7-01) are added by their work packages |
+| Drafts | Reading or changing a draft is an `edit` action, so a viewer never sees one |
+| Not found | No level at all, a deleted target or a target in a deleted folder, or a target outside a token's workspace: answered as "not found" (404) |
+| Forbidden | Some level but too low, or a token without the action's scope: 403 |
+| Token scope | A `view` action needs `read`, `edit` and `manage` actions need `write`, unless the action names `run` or `admin` |
+| Refusals | An action whose event is in the audit catalogue records its refusal with outcome `denied` and the target's identifier and type only |
+| Listing | `authz.service.visible(context, level)` is a condition of the listing query itself; tests check it agrees with the decision on every object |
+| Cache | Decisions are cached within one request only. The 30-second Valkey cache above is added when a measured need appears, with its invalidation |
+
 ## Access to data
 
 Having `view` on a document is not having access to its data. For each dataset scanned by a query,
