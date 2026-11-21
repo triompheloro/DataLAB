@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.dl-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  height: var(--control-height);
+  padding-left: var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text);
+  cursor: grab;
+}
+
+.dl-pill > .dl-icon {
+  color: var(--text-muted);
+}
+
+.dl-pill__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dl-pill__aggregation {
+  color: var(--text-muted);
+  font: var(--weight-medium) var(--text-sm) var(--font-ui);
+}
+
+.dl-pill .dl-button--icon-only {
+  width: var(--target-min);
+  min-width: var(--target-min);
+  height: var(--target-min);
+}

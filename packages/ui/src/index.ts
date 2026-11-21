@@ -12,14 +12,31 @@ export {
 } from "./Button.js";
 export { Card, type CardProps } from "./Card.js";
 export { Checkbox, type CheckboxProps } from "./Checkbox.js";
+export {
+  type Comment,
+  CommentMarker,
+  type CommentMarkerProps,
+  CommentThread,
+  type CommentThreadLabels,
+  type CommentThreadProps,
+  mentionAt,
+  type Person,
+} from "./CommentThread.js";
 export { measure, PAIRS, ratio } from "./contrast.js";
 export { Dialog, type DialogProps } from "./Dialog.js";
 export { EmptyState, type EmptyStateProps } from "./EmptyState.js";
+export { FieldPill, type FieldPillProps } from "./FieldPill.js";
+export {
+  type FormCodePosition,
+  FormCodeSwitch,
+  type FormCodeSwitchProps,
+} from "./FormCodeSwitch.js";
 export { Icon, type IconProps } from "./Icon.js";
 export { type IconName, ICONS } from "./icons.js";
 export { Input, type InputProps } from "./Input.js";
 export { Menu, type MenuAction, type MenuEntry, type MenuProps } from "./Menu.js";
 export { MenuButton, type MenuButtonProps } from "./MenuButton.js";
+export { MenuButtonIcon, type MenuButtonIconProps } from "./MenuButtonIcon.js";
 export { Popover, type PopoverProps } from "./Popover.js";
 export { Progress, type ProgressProps } from "./Progress.js";
 export { RadioGroup, type RadioGroupProps, type RadioOption } from "./RadioGroup.js";
@@ -36,8 +53,10 @@ export {
   StatusChip,
   type StatusChipProps,
 } from "./StatusChip.js";
+export { StepItem, type StepItemProps, type StepState } from "./StepItem.js";
 export { type Tab, Tabs, type TabsProps } from "./Tabs.js";
 export { type ToastMessage, ToastRegion, type ToastRegionProps } from "./Toast.js";
 export { Toggle, type ToggleProps } from "./Toggle.js";
 export { type ColourToken, type Density, type Theme, TOKENS } from "./tokens.js";
+export { Tree, type TreeItem, type TreeProps } from "./Tree.js";
 export { Tooltip, type TooltipProps } from "./Tooltip.js";

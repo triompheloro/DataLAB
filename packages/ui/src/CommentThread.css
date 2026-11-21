@@ -1,0 +1,128 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.dl-comment-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: var(--target-min);
+  height: var(--target-min);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--accent);
+  font: var(--weight-medium) var(--text-xs) var(--font-ui);
+  cursor: pointer;
+}
+
+.dl-comment-marker:hover {
+  background: var(--bg-selected);
+}
+
+.dl-thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  color: var(--text);
+}
+
+.dl-thread__comments {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dl-thread__comment {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.dl-thread__content {
+  min-width: 0;
+}
+
+.dl-thread__meta {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-muted);
+  font: var(--weight-regular) var(--text-sm) var(--font-ui);
+}
+
+.dl-thread__author {
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+
+.dl-thread__body {
+  margin: var(--space-1) 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.dl-thread__resolved {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--success);
+}
+
+.dl-thread__reply {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dl-thread__box {
+  width: 100%;
+  min-height: 3rem;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text);
+  font: var(--weight-regular) var(--text-md) var(--font-ui);
+  resize: vertical;
+}
+
+.dl-thread__people {
+  position: absolute;
+  top: 3.25rem;
+  left: 0;
+  z-index: var(--z-dropdown);
+  min-width: 12rem;
+  padding: var(--space-1) 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-float);
+}
+
+.dl-thread__people[hidden] {
+  display: none;
+}
+
+.dl-thread__person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--row-height);
+  padding: 0 var(--space-3);
+  cursor: pointer;
+}
+
+.dl-thread__person[aria-selected="true"] {
+  background: var(--bg-selected);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.dl-thread__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
