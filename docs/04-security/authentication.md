@@ -133,6 +133,7 @@ is unavailable, the sign-in limits fall back to PostgreSQL and the others are re
 
 | Rule | Behaviour |
 |---|---|
+| Settings | `DL_RATE_LIMIT_SIGN_IN`, `DL_RATE_LIMIT_TOKEN`, `DL_RATE_LIMIT_SESSION` change the three defaults above |
 | Window | Fixed windows of one minute, read from the service's clock; counter `<limit>:<key>:<minute>` kept 2 minutes in Valkey (`datalab:rate_limit:`) |
 | Sign-in | `/api/v1/auth/start` and `/api/v1/auth/callback`, per client address. The identity server's own pages: issue #25 |
 | Session and token | Counted once the credential is accepted: per user for a session, per token for a personal token. A refused credential is not counted |

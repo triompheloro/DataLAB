@@ -5,6 +5,8 @@ Integration tests against the API with a controlled clock. Valkey is stood for b
 memory, or by one that does not answer; PostgreSQL is a real scratch database.
 """
 
+import dataclasses
+import ssl
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -16,6 +18,7 @@ import httpx
 import pytest
 from datalab_api.app import build
 from datalab_api.auth import limits, sessions
+from datalab_api.auth import service as auth_setup
 from datalab_api.auth.oidc import Provider
 from datalab_api.auth.routes import Authentication
 from datalab_api.db import migrate, tables
@@ -23,8 +26,9 @@ from datalab_api.settings import ApiSettings
 from datalab_common import config
 from datalab_common.clock import ManualClock
 from datalab_common.config import SecretValue
-from datalab_common.ratelimit import Limit, RateLimiter
+from datalab_common.ratelimit import RateLimiter
 from datalab_common.testing_postgres import ScratchDatabase
+from datalab_common.testing_stack import STACK_SIGN_IN_LIMIT, Stack
 from sqlalchemy import insert, select
 from valkey.exceptions import ConnectionError as ValkeyConnectionError
 
@@ -143,18 +147,50 @@ async def site(
 
 
 @pytest.fixture
-def small(monkeypatch: pytest.MonkeyPatch) -> None:
+def small(site: Site) -> None:
     """Limits of a few requests, so that a test reaches them quickly."""
-    monkeypatch.setattr(limits, "API_TOKEN", Limit("api_token", 3))
-    monkeypatch.setattr(limits, "SESSION", Limit("session", 4))
-
-
-def test_the_limits_are_those_of_the_specification() -> None:
-    assert (limits.SIGN_IN.per_minute, limits.API_TOKEN.per_minute, limits.SESSION.per_minute) == (
-        10,
-        600,
-        1200,
+    app: Any = site.transport.app
+    app.state.authentication = dataclasses.replace(
+        app.state.authentication,
+        rates=limits.Rates.per_minute(sign_in=10, api_token=3, session=4),
     )
+
+
+def test_the_default_limits_are_those_of_the_specification(tmp_path: Path) -> None:
+    rates = limits.Rates.per_minute(sign_in=10, api_token=600, session=1200)
+    assert limits.Rates() == rates
+    settings = config.load(ApiSettings, {"DL_STORAGE_PATH": str(tmp_path)})
+    assert (
+        settings.rate_limit_sign_in,
+        settings.rate_limit_token,
+        settings.rate_limit_session,
+    ) == (10, 600, 1200)
+
+
+async def test_the_settings_change_the_limits(
+    database: ScratchDatabase, clock: ManualClock, tmp_path: Path
+) -> None:
+    settings = config.load(
+        ApiSettings,
+        {
+            "DL_STORAGE_PATH": str(tmp_path),
+            "DL_HOSTNAME": "datalab.example",
+            "DL_RATE_LIMIT_SIGN_IN": "20",
+            "DL_RATE_LIMIT_TOKEN": "5",
+            "DL_RATE_LIMIT_SESSION": "7",
+        },
+    )
+    async with httpx.AsyncClient() as http:
+        built = auth_setup.authentication(
+            settings, database.runtime(), clock, SecretValue("s"), http
+        )
+    assert built.rates == limits.Rates.per_minute(sign_in=20, api_token=5, session=7)
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "ten", "1000001"])
+def test_a_limit_out_of_bounds_is_refused(tmp_path: Path, value: str) -> None:
+    with pytest.raises(config.ConfigurationError, match="DL_RATE_LIMIT_TOKEN"):
+        config.load(ApiSettings, {"DL_STORAGE_PATH": str(tmp_path), "DL_RATE_LIMIT_TOKEN": value})
 
 
 def headers(answer: httpx.Response) -> tuple[str | None, ...]:
@@ -264,3 +300,27 @@ async def test_the_headers_middleware_lets_other_scopes_through() -> None:
 
     await limits.RateLimitHeaders(inner)({"type": "lifespan"}, nothing, ignore)
     assert seen == ["lifespan"]
+
+
+# --- On the installed stack ----------------------------------------------------------------
+
+
+def valkey_keys(stack: Stack, pattern: str) -> list[str]:
+    command = (
+        'REDISCLI_AUTH="$(cat /run/secrets/datalab/password)" valkey-cli --tls'
+        " --cacert /run/secrets/datalab/tls/ca.pem --cert /run/secrets/datalab/tls/cert.pem"
+        " --key /run/secrets/datalab/tls/key.pem --sni valkey -h 127.0.0.1"
+        f" --scan --pattern '{pattern}'"
+    )
+    found = stack.compose("exec", "-T", "valkey", "sh", "-c", command).stdout
+    return [line for line in found.splitlines() if line]
+
+
+def test_on_the_stack_the_api_counts_in_valkey_over_tls(stack: Stack) -> None:
+    """The API reaches Valkey with its certificate and password: a sign-in is counted there."""
+    context = ssl.create_default_context(cafile=str(stack.authority))
+    with httpx.Client(base_url="https://localhost", verify=context, timeout=10) as client:
+        answer = client.get("/api/v1/auth/start")
+    assert answer.status_code == 302, answer.text
+    assert answer.headers["RateLimit-Limit"] == str(STACK_SIGN_IN_LIMIT)
+    assert valkey_keys(stack, "datalab:rate_limit:sign_in:*")

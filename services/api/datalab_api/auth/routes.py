@@ -22,7 +22,7 @@ import ipaddress
 import secrets
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Annotated, Final
 from urllib.parse import urlsplit
@@ -69,6 +69,7 @@ class Authentication:
     method: str  # "local" with the bundled identity server, "federated" with another issuer
     # Counters in Valkey; None counts the sign-in limits in PostgreSQL and relaxes the others.
     limiter: RateLimiter | None = None
+    rates: limits.Rates = field(default_factory=limits.Rates)
 
     def rate_limiter(self) -> RateLimiter:
         return self.limiter or RateLimiter(None, self.clock)
@@ -78,7 +79,7 @@ class Authentication:
         await limits.enforce(
             self.rate_limiter(),
             request,
-            limits.SIGN_IN,
+            self.rates.sign_in,
             client_address(request) or "unknown",
             fallback=limits.PostgresCounter(self.database, self.clock),
         )
@@ -380,7 +381,7 @@ async def signed_in(context: Context, request: Request) -> SignedIn:
         )
     if found is None:
         raise NotAuthenticatedError()
-    await limits.enforce(context.rate_limiter(), request, limits.SESSION, str(found.user_id))
+    await limits.enforce(context.rate_limiter(), request, context.rates.session, str(found.user_id))
     if request.method not in SAFE_METHODS:
         same_origin = request.headers.get("origin") == context.origin
         if not same_origin or not sessions.csrf_matches(
@@ -437,7 +438,9 @@ async def _token_caller(
         )
     if not isinstance(found, tokens.Use):
         raise NotAuthenticatedError()
-    await limits.enforce(context.rate_limiter(), request, limits.API_TOKEN, str(found.token_id))
+    await limits.enforce(
+        context.rate_limiter(), request, context.rates.api_token, str(found.token_id)
+    )
     needed = scope or ("read" if request.method in SAFE_METHODS else "write")
     if needed not in found.scopes:
         raise PermissionDeniedError()

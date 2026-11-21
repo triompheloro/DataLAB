@@ -15,6 +15,7 @@ from datalab_common.keyvalue import KeyValueStore
 from datalab_common.ratelimit import RateLimiter
 from valkey.asyncio import Valkey
 
+from datalab_api.auth.limits import Rates
 from datalab_api.auth.oidc import DISCOVERY_PATH, Provider
 from datalab_api.auth.routes import Authentication
 from datalab_api.auth.sessions import Lifetimes
@@ -105,4 +106,9 @@ def authentication(
         origin=origin,
         method="local" if bundled else "federated",
         limiter=limiter,
+        rates=Rates.per_minute(
+            sign_in=settings.rate_limit_sign_in,
+            api_token=settings.rate_limit_token,
+            session=settings.rate_limit_session,
+        ),
     )
