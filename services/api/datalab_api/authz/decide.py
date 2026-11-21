@@ -87,7 +87,8 @@ def _ancestors(start: ColumnElement[uuid.UUID]) -> object:
         .cte("ancestors", recursive=True, nesting=True)
     )
     parent = folder.alias("parent")
-    return chain.union_all(
+    # UNION, not UNION ALL: a cycle in the folder graph ends the recursion instead of looping.
+    return chain.union(
         select(parent.c.id, parent.c.parent_id, parent.c.deleted_at).join(
             chain, parent.c.id == chain.c.parent_id
         )
@@ -129,7 +130,9 @@ async def _facts(connection: AsyncConnection, target: Target) -> Facts | None:
     grants = (
         await connection.execute(
             select(permission.c.principal_id, permission.c.level).where(
-                permission.c.target_id.in_([target.id, *folders])
+                permission.c.target_id.in_([target.id, *folders]),
+                # A grant counts only in its target's workspace.
+                permission.c.workspace_id == workspace_id,
             )
         )
     ).all()
@@ -181,6 +184,7 @@ def visible(context: SecurityContext, level: Level) -> ColumnElement[bool]:
     in_chain = select(chain.c.id).scalar_subquery()  # type: ignore[attr-defined]
     granted = exists().where(
         permission.c.principal_id.in_(context.principals),
+        permission.c.workspace_id == object_.c.workspace_id,
         permission.c.level.in_(enough),
         or_(permission.c.target_id == object_.c.id, permission.c.target_id.in_(in_chain)),
     )

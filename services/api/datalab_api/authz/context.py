@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The security context and the vocabulary of decisions (authorization.md, "Vocabulary"; #49).
 
-Only `authz` builds a context: its constructor needs a key private to this module, so any other
-construction fails, and the module boundary lint keeps other modules from importing this file
+Only `authz` builds a context: its constructor needs a key private to this module, which is not
+kept in the context, so neither another construction nor `dataclasses.replace` can make one; its
+mappings are read-only. The module boundary lint keeps other modules from importing this file
 (they reach it through `authz.service`).
 """
 
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
+from types import MappingProxyType
 from typing import Final, Literal
 
 from datalab_api.audit.schemas import Auth
@@ -30,7 +32,7 @@ _KEY: Final = object()
 class SecurityContext:
     """Who is acting, by which authentication, with which groups, attributes and roles."""
 
-    key: object = field(repr=False, compare=False)
+    key: InitVar[object]
     user_id: uuid.UUID
     group_ids: frozenset[uuid.UUID]
     is_platform_admin: bool
@@ -43,8 +45,8 @@ class SecurityContext:
     token_workspace_id: uuid.UUID | None = None
     on_behalf_of: uuid.UUID | None = None
 
-    def __post_init__(self) -> None:
-        if self.key is not _KEY:
+    def __post_init__(self, key: object) -> None:
+        if key is not _KEY:
             raise TypeError("a security context is built by authz only")
 
     @property
@@ -52,8 +54,28 @@ class SecurityContext:
         return self.group_ids | {self.user_id}
 
 
-def build(**values: object) -> SecurityContext:
-    return SecurityContext(key=_KEY, **values)  # type: ignore[arg-type]
+def build(
+    *,
+    user_id: uuid.UUID,
+    group_ids: frozenset[uuid.UUID],
+    is_platform_admin: bool,
+    roles: Mapping[uuid.UUID, Role],
+    auth: Auth,
+    attributes: Mapping[str, str],
+    token_scopes: frozenset[str] | None,
+    token_workspace_id: uuid.UUID | None,
+) -> SecurityContext:
+    return SecurityContext(
+        key=_KEY,
+        user_id=user_id,
+        group_ids=group_ids,
+        is_platform_admin=is_platform_admin,
+        roles=MappingProxyType(dict(roles)),
+        auth=auth,
+        attributes=MappingProxyType(dict(attributes)),
+        token_scopes=token_scopes,
+        token_workspace_id=token_workspace_id,
+    )
 
 
 @dataclass(frozen=True)

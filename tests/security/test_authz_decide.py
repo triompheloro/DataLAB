@@ -6,6 +6,7 @@ answer authorization.md gives. The listing filter must agree with the decision o
 and grants only ever add access.
 """
 
+import dataclasses
 import importlib.util
 import random
 import uuid
@@ -404,6 +405,66 @@ def test_a_security_context_needs_the_key_of_authz() -> None:
             roles={},
             auth=Auth.session(),
         )
+
+
+async def test_a_context_cannot_be_copied_with_changes_or_changed(world: World) -> None:
+    who = await context(world, "viewer")
+    assert who is not None
+    with pytest.raises(TypeError, match="key"):
+        dataclasses.replace(who, is_platform_admin=True)  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        who.roles[world["shared"]] = "administrator"  # type: ignore[index]
+    with pytest.raises(TypeError):
+        who.attributes["region"] = "all"  # type: ignore[index]
+    assert not hasattr(who, "key")
+
+
+async def test_a_cycle_of_folders_ends_the_search(world: World) -> None:
+    """No endpoint makes one yet; a cycle must still never hang a decision or a listing."""
+    await world.run(
+        update(tables.folder)
+        .where(tables.folder.c.id == world["folder_top"])
+        .values(parent_id=world["folder_sub"])
+    )
+    who = await context(world, "grantee")
+    assert who is not None
+    assert await answer(world, who, "edit", "in_sub") == ALLOW
+    async with world.database.transaction() as connection:
+        listed = set(
+            (
+                await connection.execute(
+                    select(tables.object_.c.id).where(authz.visible(who, "edit"))
+                )
+            ).scalars()
+        )
+    assert listed == {world["in_top"], world["in_sub"]}
+
+
+async def test_a_grant_counts_only_in_its_targets_workspace(world: World) -> None:
+    await world.user("stray")
+    await world.run(
+        insert(tables.permission).values(
+            id=uuid.uuid7(),
+            workspace_id=world["other"],
+            target_id=world["loose"],
+            target_type="object",
+            principal_id=world["stray"],
+            principal_type="user",
+            level="manage",
+        )
+    )
+    who = await context(world, "stray")
+    assert who is not None
+    assert await answer(world, who, "view", "loose") == NOT_FOUND
+    async with world.database.transaction() as connection:
+        listed = list(
+            (
+                await connection.execute(
+                    select(tables.object_.c.id).where(authz.visible(who, "view"))
+                )
+            ).scalars()
+        )
+    assert listed == []
 
 
 def test_a_module_importing_the_context_directly_breaks_the_boundary_lint() -> None:
