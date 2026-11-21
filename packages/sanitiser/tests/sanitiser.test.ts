@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The browser's sanitiser against the same corpus and formatting cases as the API's
 // (tests/security/test_sanitiser.py; WP-M1-14 part c; NFR-SEC-010, T-API-10).
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { JSDOM } from "jsdom";
@@ -16,11 +16,17 @@ const sanitiser = createSanitiser(window);
 const tags = new Set<string>(RULES.tags);
 
 function payloads(): string[] {
-  const folder = join(fixtures, "xss");
-  return readdirSync(folder)
-    .filter((name) => name.endsWith(".txt"))
-    .sort()
-    .flatMap((name) => readFileSync(join(folder, name), "utf8").split("\n"))
+  // The files of the corpus, named one by one (tests/security/fixtures/xss).
+  return [
+    readFileSync(join(fixtures, "xss", "BRUTELOGIC-XSS-STRINGS.txt"), "utf8"),
+    readFileSync(join(fixtures, "xss", "IntrudersXSS.txt"), "utf8"),
+    readFileSync(join(fixtures, "xss", "JHADDIX_XSS.txt"), "utf8"),
+    readFileSync(join(fixtures, "xss", "MarioXSSVectors.txt"), "utf8"),
+    readFileSync(join(fixtures, "xss", "RSNAKE_XSS.txt"), "utf8"),
+    readFileSync(join(fixtures, "xss", "XSS_Polyglots.txt"), "utf8"),
+    readFileSync(join(fixtures, "xss", "xss_payloads_quick.txt"), "utf8"),
+  ]
+    .flatMap((text) => text.split("\n"))
     .filter((line) => line.trim() !== "");
 }
 

@@ -2,7 +2,8 @@
 """Compile the sanitiser's allow-list for the browser (WP-M1-14 part c; #70, decision 9).
 
 `services/common/datalab_common/sanitiser/rules.json` is the one source of the rules; the API
-reads it directly, and the browser package `packages/sanitiser` gets it as a TypeScript module.
+reads it directly, and the browser package `packages/sanitiser` gets it as a TypeScript module,
+with each value pattern written as a regular-expression literal (case-insensitive, as in Python).
 """
 
 import json
@@ -16,11 +17,30 @@ HEADER = (
 )
 
 
+def literal(pattern: str) -> str:
+    """`pattern` as a JavaScript literal: every `/` not already escaped gets a backslash."""
+    out: list[str] = []
+    escaped = False
+    for char in pattern:
+        if char == "/" and not escaped:
+            out.append("\\/")
+        else:
+            out.append(char)
+        escaped = char == "\\" and not escaped
+    return "/" + "".join(out) + "/i"
+
+
 def module() -> str:
     rules = json.loads(RULES.read_text(encoding="utf-8"))
     rules.pop("comment", None)
     body = json.dumps(rules, indent=2, ensure_ascii=False)
-    return f"{HEADER}\nexport const RULES = {body} as const;\n"
+    patterns = ",\n".join(
+        f"  {json.dumps(name)}: {literal(pattern)}" for name, pattern in rules["values"].items()
+    )
+    return (
+        f"{HEADER}\nexport const RULES = {body} as const;\n\n"
+        f"export const PATTERNS: Readonly<Record<string, RegExp>> = {{\n{patterns},\n}};\n"
+    )
 
 
 def main(arguments: list[str]) -> int:

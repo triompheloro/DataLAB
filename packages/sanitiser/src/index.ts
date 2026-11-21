@@ -7,16 +7,14 @@
 import createDOMPurify, { type WindowLike } from "dompurify";
 import MarkdownIt from "markdown-it";
 
-import { RULES } from "./rules.js";
+import { PATTERNS, RULES } from "./rules.js";
 
 export interface Sanitiser {
   html: (text: string) => string;
   markdown: (text: string) => string;
 }
 
-const patterns = new Map<string, RegExp>(
-  Object.entries(RULES.values).map(([name, pattern]) => [name, new RegExp(pattern, "i")]),
-);
+const patterns = new Map<string, RegExp>(Object.entries(PATTERNS));
 const allowed = new Map<string, ReadonlySet<string>>(
   Object.entries(RULES.attributes).map(([tag, names]) => [tag, new Set<string>(names)]),
 );
