@@ -271,3 +271,33 @@ def test_no_connection_is_kept_for_another_name_at_the_same_address() -> None:
     assert isinstance(transport, egress._GuardedTransport)
     pool = transport.inner._pool  # type: ignore[attr-defined]
     assert pool._max_keepalive_connections == 0
+
+
+@pytest.mark.req("NFR-SEC-022")
+async def test_a_bad_port_host_or_scheme_is_refused() -> None:
+    checker = guard(Resolver(["10.20.1.5"]))
+    with pytest.raises(egress.RefusedError, match="port"):
+        await checker.check("data_source", "db.example.org", 0)
+    with pytest.raises(egress.RefusedError, match="host name"):
+        await checker.check("data_source", "db_example!.org", 5432)
+    seen, inner = recording(httpx.Response(200))
+    async with checker.http_client("data_source", inner=inner) as client:
+        with pytest.raises(egress.RefusedError, match="http and https"):
+            await client.get("ftp://db.example.org:5432/")
+    assert seen == []
+
+
+@pytest.mark.req("NFR-SEC-022")
+def test_an_unknown_purpose_is_refused() -> None:
+    with pytest.raises(ValueError, match="purpose"):
+        egress.Destination("printer", "db.example.org", frozenset({1}))  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="purpose"):
+        egress._purpose("printer")
+    merged = egress.merged([ALLOWED.entries[0]], [ALLOWED.entries[1]])
+    assert merged.entries == ALLOWED.entries[:2]
+
+
+@pytest.mark.req("NFR-SEC-022")
+async def test_the_system_resolver_answers_addresses() -> None:
+    found = await egress.system_resolver("localhost", 80)
+    assert found and all(address.is_loopback for address in found)

@@ -142,3 +142,66 @@ def test_bounds_are_enforced() -> None:
     too_many = client().post("/things", json={"name": "a", "parts": ["b"] * 6})
     assert (too_long.status_code, too_many.status_code) == (400, 400)
     assert reached == []
+
+
+@pytest.mark.req("NFR-SEC-008")
+def test_escaped_quotes_and_brackets_inside_strings_are_text() -> None:
+    assert not web.too_deep(json.dumps({"name": '\\"' + "[" * 40}).encode())
+    assert web.too_deep(b'{"a":"\\\\"' + b",[" * 33 + b"]" * 33 + b"}")
+
+
+@pytest.mark.req("NFR-SEC-008")
+def test_a_malformed_content_length_is_refused() -> None:
+    answer = client().post(
+        "/things",
+        content=b'{"name":"a"}',
+        headers={"content-type": "application/json", "content-length": "1e3"},
+    )
+    assert answer.status_code == 400
+    assert reached == []
+
+
+async def _called(messages: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[str]]:
+    """Run the middleware alone with these incoming messages; what reached the app and what it
+    read after the body."""
+    seen: list[str] = []
+    sent: list[dict[str, Any]] = []
+    queue = list(messages)
+
+    async def receive() -> dict[str, Any]:
+        return queue.pop(0)
+
+    async def send(message: dict[str, Any]) -> None:
+        sent.append(message)
+
+    async def app(scope: Any, receive_: Any, send_: Any) -> None:
+        seen.append((await receive_())["type"])
+        seen.append((await receive_())["type"])
+
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/x",
+        "headers": [(b"content-type", b"application/json")],
+    }
+    await web.LimitsMiddleware(app)(scope, receive, send)  # type: ignore[arg-type]
+    return sent, seen
+
+
+@pytest.mark.anyio
+@pytest.mark.req("NFR-SEC-008")
+async def test_the_body_is_given_once_then_the_client_is_heard_again() -> None:
+    sent, seen = await _called(
+        [{"type": "http.request", "body": b"{}", "more_body": False}, {"type": "http.disconnect"}]
+    )
+    assert seen == ["http.request", "http.disconnect"]
+    assert sent == []
+
+
+@pytest.mark.anyio
+@pytest.mark.req("NFR-SEC-008")
+async def test_a_client_that_leaves_during_the_body_reaches_nothing() -> None:
+    sent, seen = await _called(
+        [{"type": "http.request", "body": b"{", "more_body": True}, {"type": "http.disconnect"}]
+    )
+    assert (sent, seen) == ([], [])
