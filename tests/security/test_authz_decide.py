@@ -279,6 +279,8 @@ TABLE: Final[dict[str, dict[str, tuple[str, str, str]]]] = {
 }
 
 
+@pytest.mark.req("FR-WS-031")
+@pytest.mark.req("FR-WS-032")
 @pytest.mark.req("NFR-SEC-004")
 @pytest.mark.req("NFR-SEC-041")
 @pytest.mark.parametrize(
@@ -536,6 +538,7 @@ async def test_a_refusal_answers_404_when_hidden_and_403_when_visible_and_is_aud
 
 @pytest.mark.parametrize("persona", list(TABLE))
 @pytest.mark.parametrize("level", LEVELS)
+@pytest.mark.req("FR-WS-030")
 async def test_the_listing_filter_agrees_with_the_decision(
     world: World, persona: str, level: authz.Level
 ) -> None:
@@ -589,6 +592,7 @@ async def test_a_bound_token_lists_only_its_workspace(world: World) -> None:
 # --- Property: grants only add --------------------------------------------------------------
 
 
+@pytest.mark.req("FR-WS-032")
 def test_adding_a_grant_never_removes_access_and_removing_one_never_adds() -> None:
     """Over random facts (fixed seed), the effective level is monotonic in the grants."""
     generator = random.Random(20261121)  # noqa: S311 - a test's fixed seed, not a secret
