@@ -414,6 +414,9 @@ async def test_the_endpoint_streams_and_limits_watched_identifiers(api_site: Api
             ("object_id", str(uuid.uuid7())) for _ in range(51)
         ]
         assert (await ada.get("/api/v1/events", params=many)).status_code == 400
+        # Fifty-one across two lists: the total is bounded too.
+        spread = [("workspace_id", str(uuid.uuid7())) for _ in range(26)] + many[:25]
+        assert (await ada.get("/api/v1/events", params=spread)).status_code == 400
         answer = await ada.get("/api/v1/events", params=many[:50])
     assert answer.status_code == 200
     assert answer.headers["content-type"].startswith("text/event-stream")

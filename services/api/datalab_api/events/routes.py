@@ -17,7 +17,8 @@ from datalab_api.events.stream import Tab, Timing, stream
 
 router = APIRouter(prefix="/api/v1", tags=["events"])
 MAX_WATCHED: Final = 50
-Watched = Annotated[list[uuid.UUID] | None, Query()]
+# Each list is bounded, and so is their total (realtime.md, "Limits").
+Watched = Annotated[list[uuid.UUID] | None, Query(max_length=MAX_WATCHED)]
 
 
 @router.get(
