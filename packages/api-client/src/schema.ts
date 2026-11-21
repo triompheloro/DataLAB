@@ -5,6 +5,30 @@
  */
 
 export interface paths {
+  "/api/v1/admin/network": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Network
+     * @description The allowed outgoing destinations (NFR-SEC-022).
+     */
+    get: operations["read_network_api_v1_admin_network_get"];
+    /**
+     * Replace Network
+     * @description Replace the administrators' destinations; the operator's stay (NFR-SEC-022).
+     */
+    put: operations["replace_network_api_v1_admin_network_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/auth/callback": {
     parameters: {
       query?: never;
@@ -1175,6 +1199,51 @@ export interface components {
       next_cursor?: string | null;
     };
     /**
+     * NetworkDestination
+     * @description An allowed outgoing destination: a host name or an address range, with its ports, for
+     *     one purpose (NFR-SEC-022; #70, decision 10).
+     */
+    NetworkDestination: {
+      /** Host */
+      host: string;
+      /** Ports */
+      ports: number[];
+      /**
+       * Purpose
+       * @enum {string}
+       */
+      purpose: "data_source" | "webhook" | "mail" | "package_index" | "single_sign_on";
+    };
+    /** NetworkDestinationOut */
+    NetworkDestinationOut: {
+      /** Host */
+      host: string;
+      /** Ports */
+      ports: number[];
+      /**
+       * Purpose
+       * @enum {string}
+       */
+      purpose: "data_source" | "webhook" | "mail" | "package_index" | "single_sign_on";
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: "operator" | "administrator";
+    };
+    /** NetworkDestinations */
+    NetworkDestinations: {
+      /** Etag */
+      etag: string;
+      /** Items */
+      items: components["schemas"]["NetworkDestinationOut"][];
+    };
+    /** NetworkRequest */
+    NetworkRequest: {
+      /** Items */
+      items: components["schemas"]["NetworkDestination"][];
+    };
+    /**
      * ObjectChange
      * @description `PATCH /objects/{id}`; `folder_id` null moves to the workspace root.
      */
@@ -1525,6 +1594,61 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  read_network_api_v1_admin_network_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NetworkDestinations"];
+        };
+      };
+    };
+  };
+  replace_network_api_v1_admin_network_put: {
+    parameters: {
+      query?: never;
+      header?: {
+        "if-match"?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NetworkRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NetworkDestinations"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   callback_api_v1_auth_callback_get: {
     parameters: {
       query?: {

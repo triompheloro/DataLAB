@@ -176,6 +176,9 @@ MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
         "grantee": 404,
     },
     ("PATCH", "/api/v1/users/{user_id}"): PLATFORM_ONLY,
+    # Allowed outgoing destinations (NFR-SEC-022; #70, decision 11).
+    ("GET", "/api/v1/admin/network"): PLATFORM_ONLY,
+    ("PUT", "/api/v1/admin/network"): PLATFORM_ONLY,
     # The matrix's application has no administration client of an identity server (#57, 15).
     ("POST", "/api/v1/users/invitations"): {**PLATFORM_ONLY, "platform": 503, "token_admin": 503},
     ("POST", "/api/v1/users/{user_id}/deactivate"): PLATFORM_ONLY,
@@ -282,6 +285,9 @@ def bodies(clock: ManualClock) -> dict[tuple[str, str], Any]:
         ("PATCH", "/api/v1/me"): {"theme": "dark"},
         ("POST", "/api/v1/workspaces"): {"name": "Matrix"},
         ("PATCH", "/api/v1/users/{user_id}"): {"attributes": {"region": "emea"}},
+        ("PUT", "/api/v1/admin/network"): {
+            "items": [{"purpose": "webhook", "host": "hooks.example.org", "ports": [443]}]
+        },
         ("POST", "/api/v1/users/{user_id}/reassign"): {"owner_id": str(OUTSIDER)},
         ("POST", "/api/v1/groups"): {"name": "Matrix"},
         ("POST", "/api/v1/folders"): {

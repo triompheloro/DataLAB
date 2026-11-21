@@ -71,6 +71,9 @@ def build(
     app.include_router(admin.invitation_router)
     app.include_router(admin.user_router)
     app.include_router(admin.group_router)
+    app.include_router(admin.network_router)
+    # The operator's allowed outgoing destinations (DL_EGRESS_ALLOW; NFR-SEC-022).
+    app.state.egress_operator = settings.egress_allow
     app.add_middleware(auth.RateLimitHeaders)
     # Every API route declares what it requires, or the application does not start (#49).
     authz.check_declared(app)

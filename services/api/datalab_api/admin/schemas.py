@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Request and response types of users and groups (resources.md, "Users and groups"; #57)."""
+"""Request and response types of users and groups (resources.md, "Users and groups"; #57) and of
+the allowed outgoing destinations (#70)."""
 
 import uuid
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from datalab_common import egress
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 AttributeName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,62}$")]
 AttributeValue = Annotated[str, StringConstraints(max_length=500)]
@@ -89,3 +91,51 @@ class Invitation(BaseModel):
 
     user: DirectoryUser
     temporary_password: str
+
+
+Host = Annotated[str, StringConstraints(min_length=1, max_length=255)]
+Port = Annotated[int, Field(ge=1, le=65535)]
+
+
+class NetworkDestination(BaseModel):
+    """An allowed outgoing destination: a host name or an address range, with its ports, for
+    one purpose (NFR-SEC-022; #70, decision 10)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    purpose: egress.Purpose
+    host: Host
+    ports: Annotated[list[Port], Field(min_length=1, max_length=20)]
+
+    @field_validator("host")
+    @classmethod
+    def _host(cls, value: str) -> str:
+        if egress.network_of(value) is None and not egress.is_host_name(value):
+            raise ValueError("a host name or an address range")
+        return value
+
+
+class NetworkRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: Annotated[list[NetworkDestination], Field(max_length=200)]
+
+    @field_validator("items")
+    @classmethod
+    def _once(cls, value: list[NetworkDestination]) -> list[NetworkDestination]:
+        keys = [(item.purpose, egress.normal(item.host)) for item in value]
+        if len(set(keys)) != len(keys):
+            raise ValueError("each purpose and host once")
+        return value
+
+
+class NetworkDestinationOut(BaseModel):
+    purpose: egress.Purpose
+    host: str
+    ports: list[int]
+    source: Literal["operator", "administrator"]
+
+
+class NetworkDestinations(BaseModel):
+    items: list[NetworkDestinationOut]
+    etag: str
