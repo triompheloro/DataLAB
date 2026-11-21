@@ -2,6 +2,7 @@
 """The API service application. Modules add their routers here as they are built."""
 
 import asyncio
+from datetime import timedelta
 
 from datalab_common import envelope
 from datalab_common.clock import Clock
@@ -59,6 +60,10 @@ def build(
     app.include_router(catalogue.object_router)
     app.include_router(catalogue.folder_grant_router)
     app.include_router(catalogue.object_grant_router)
+    app.include_router(catalogue.bin_workspace_router)
+    app.include_router(catalogue.bin_object_router)
+    # How long a deleted object stays in its recycle bin (FR-VER-004).
+    app.state.recycle_bin = timedelta(days=settings.recycle_bin_days)
     # The object types of the modules (#63, decision 8); none is registered yet.
     app.state.object_types = catalogue.Registry()
     app.include_router(admin.invitation_router)

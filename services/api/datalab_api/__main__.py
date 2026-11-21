@@ -17,6 +17,7 @@ from datalab_api.app import SERVICE, build
 from datalab_api.audit import service as audit
 from datalab_api.audit.schemas import AuditError
 from datalab_api.auth import service as auth_setup
+from datalab_api.catalogue import service as catalogue
 from datalab_api.db import migrate
 from datalab_api.settings import ApiSettings
 
@@ -91,9 +92,16 @@ async def _run(
             return 1
         anchor = audit.Anchor(settings.audit_anchor_path)
         checkpoints = asyncio.create_task(audit.daily_checkpoints(database, audit_key, anchor))
+        # The recycle bin's purge, until the job queue takes it over (WP-M2-18; #63).
+        purges = asyncio.create_task(
+            catalogue.purge_periodically(
+                database, app.state.object_types, clock, app.state.recycle_bin
+            )
+        )
         try:
             await server.serve(app, settings)
         finally:
+            purges.cancel()
             await audit.stop(checkpoints)
         return 0
     finally:

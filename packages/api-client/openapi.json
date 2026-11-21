@@ -1,6 +1,79 @@
 {
   "components": {
     "schemas": {
+      "BinItem": {
+        "description": "A deleted object in its workspace's recycle bin (FR-VER-004).",
+        "properties": {
+          "deleted_at": {
+            "format": "date-time",
+            "title": "Deleted At",
+            "type": "string"
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_id": {
+            "format": "uuid",
+            "title": "Owner Id",
+            "type": "string"
+          },
+          "purge_at": {
+            "format": "date-time",
+            "title": "Purge At",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": ["id", "type", "name", "folder_id", "owner_id", "deleted_at", "purge_at"],
+        "title": "BinItem",
+        "type": "object"
+      },
+      "BinItems": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BinItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": ["items"],
+        "title": "BinItems",
+        "type": "object"
+      },
       "CatalogueObject": {
         "description": "The common envelope of every object (conventions.md, \"Resource shape\").",
         "properties": {
@@ -46,9 +119,16 @@
             "type": "array"
           },
           "my_permission": {
-            "enum": ["view", "edit", "manage"],
-            "title": "My Permission",
-            "type": "string"
+            "anyOf": [
+              {
+                "enum": ["view", "edit", "manage"],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Permission"
           },
           "name": {
             "title": "Name",
@@ -3028,6 +3108,87 @@
         "x-datalab-scope": "write"
       }
     },
+    "/api/v1/objects/{object_id}/purge": {
+      "delete": {
+        "description": "Remove a deleted object now, before its retention ends.",
+        "operationId": "purge_now_api_v1_objects__object_id__purge_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Object Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purge Now",
+        "tags": ["recycle bin"],
+        "x-datalab-requires": "editor (own) or workspace admin",
+        "x-datalab-scope": "write"
+      }
+    },
+    "/api/v1/objects/{object_id}/restore": {
+      "post": {
+        "description": "Put a deleted object back where it was, or at the root if its folder is gone.",
+        "operationId": "restore_api_v1_objects__object_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Object Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BinItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore",
+        "tags": ["recycle bin"],
+        "x-datalab-requires": "editor (own) or workspace admin",
+        "x-datalab-scope": "write"
+      }
+    },
     "/api/v1/users": {
       "get": {
         "description": "The people the caller may know of (FR-WS-020).",
@@ -3840,6 +4001,79 @@
         "tags": ["workspaces"],
         "x-datalab-requires": "workspace admin to change",
         "x-datalab-scope": "write"
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/recycle-bin": {
+      "get": {
+        "description": "What the caller may restore from a workspace's bin, in deletion order.",
+        "operationId": "recycle_bin_api_v1_workspaces__workspace_id__recycle_bin_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BinItems"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recycle Bin",
+        "tags": ["recycle bin"],
+        "x-datalab-requires": "editor (own) or workspace admin",
+        "x-datalab-scope": "read"
       }
     },
     "/api/v1/workspaces/{workspace_id}/secrets": {

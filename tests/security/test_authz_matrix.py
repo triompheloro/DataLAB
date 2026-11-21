@@ -52,6 +52,8 @@ GROUP: Final = uuid.UUID("01900000-0000-7000-8000-000000000004")
 # A folder of the shared workspace, where the grantee has `edit`, and an object in it.
 TOP: Final = uuid.UUID("01900000-0000-7000-8000-000000000005")
 OBJECT: Final = uuid.UUID("01900000-0000-7000-8000-000000000006")
+# The editor's object in the recycle bin: what restore and purge name.
+BINNED: Final = uuid.UUID("01900000-0000-7000-8000-000000000007")
 # The query an operation needs, beside its path.
 QUERIES: Final = {("GET", "/api/v1/folders"): {"workspace_id": str(SHARED)}}
 
@@ -213,6 +215,25 @@ MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
         "grantee": 200,
     },
     ("DELETE", "/api/v1/objects/{object_id}"): {**MANAGERS, "wadmin": 204},
+    # The recycle bin: an editor their own objects, an administrator all (#63, decision 10).
+    ("GET", "/api/v1/workspaces/{workspace_id}/recycle-bin"): {
+        **row(anonymous=401, session=404, deactivated=401, token_read=200),
+        "wadmin": 200,
+        "editor": 200,
+        "viewer": 403,
+    },
+    ("POST", "/api/v1/objects/{object_id}/restore"): {
+        **row(anonymous=401, session=404, deactivated=401, token_write=200),
+        "wadmin": 200,
+        "editor": 200,
+        "viewer": 403,
+    },
+    ("DELETE", "/api/v1/objects/{object_id}/purge"): {
+        **row(anonymous=401, session=404, deactivated=401, token_write=204),
+        "wadmin": 204,
+        "editor": 204,
+        "viewer": 403,
+    },
     # Direct grants: `manage` on the target (#63, decision 9).
     ("GET", "/api/v1/objects/{object_id}/permissions"): {**MANAGERS, "wadmin": 200},
     ("PUT", "/api/v1/objects/{object_id}/permissions"): {**MANAGERS, "wadmin": 200},
@@ -343,6 +364,16 @@ async def _people(
             )
         )
         await connection.execute(
+            insert(tables.object_).values(
+                id=BINNED,
+                workspace_id=shared,
+                type="sheet",
+                name="old",
+                owner_id=ids["editor"],
+                deleted_at=clock.now(),
+            )
+        )
+        await connection.execute(
             insert(tables.permission).values(
                 id=uuid.uuid7(),
                 workspace_id=shared,
@@ -444,6 +475,7 @@ def unconnected(tmp_path: Path) -> tuple[ApiSettings, Database]:
 
 def path_of(method: str, template: str) -> str:
     principal = OUTSIDER if method == "PUT" else VIEWER
+    binned = template.endswith(("/restore", "/purge"))
     return (
         template.replace("{principal_id}", str(principal))
         .replace("{user_id}", str(VIEWER))
@@ -453,7 +485,7 @@ def path_of(method: str, template: str) -> str:
         .replace("{token_id}", SOMETHING)
         .replace("{workspace_id}", str(SHARED))
         .replace("{folder_id}", str(TOP))
-        .replace("{object_id}", str(OBJECT))
+        .replace("{object_id}", str(BINNED if binned else OBJECT))
     )
 
 

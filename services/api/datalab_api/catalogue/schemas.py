@@ -171,7 +171,8 @@ class CatalogueObject(BaseModel):
     updated_at: datetime
     link: str
     etag: str
-    my_permission: Permission
+    # None only in the answer to a change after which the caller keeps no access.
+    my_permission: Permission | None
     # Information for the interface, never a decision; capabilities arrive in M7.
     my_capabilities: list[str] = Field(default_factory=list)
 
@@ -224,3 +225,20 @@ class GrantsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     items: Annotated[list[GrantItem], Field(max_length=200)]
+
+
+class BinItem(BaseModel):
+    """A deleted object in its workspace's recycle bin (FR-VER-004)."""
+
+    id: uuid.UUID
+    type: str
+    name: str
+    folder_id: uuid.UUID | None
+    owner_id: uuid.UUID
+    deleted_at: datetime
+    purge_at: datetime
+
+
+class BinItems(BaseModel):
+    items: list[BinItem]
+    next_cursor: str | None = Field(default=None, exclude_if=lambda value: value is None)

@@ -148,6 +148,7 @@ async def create_folder(
         context.database.transaction() as connection,
     ):
         await access.require_place(connection, who, wanted.workspace_id, wanted.parent_id)
+        await access.lock_tree(connection, wanted.workspace_id)
         if await access.depth(connection, wanted.parent_id) >= access.MAX_DEPTH:
             raise ConflictError()
         row = await _named(
@@ -222,6 +223,7 @@ async def change_folder(
         if "parent_id" in change.model_fields_set and change.parent_id != row.parent_id:
             target = change.parent_id
             await access.require_place(connection, who, row.workspace_id, target)
+            await access.lock_tree(connection, row.workspace_id)
             if target is not None and target in await access.subtree(connection, folder_id):
                 raise ConflictError()
             spans = await access.height(connection, folder_id)

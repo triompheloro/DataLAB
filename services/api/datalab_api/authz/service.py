@@ -61,6 +61,7 @@ __all__ = [
     "requires",
     "scope",
     "scope_owner",
+    "scope_system",
     "visible",
     "visible_folders",
 ]
@@ -89,6 +90,12 @@ async def scope_owner(connection: AsyncConnection, owner_id: uuid.UUID) -> None:
     )
     await _set(connection, ALL_SETTING, "off")
     await _set(connection, WORKSPACES_SETTING, ",".join(owned))
+
+
+async def scope_system(connection: AsyncConnection) -> None:
+    """Open every workspace to this transaction: for the recycle bin's purge only, a task of the
+    platform with no caller (#63, decision 10)."""
+    await _set(connection, ALL_SETTING, "on")
 
 
 async def scope(connection: AsyncConnection, context: SecurityContext) -> None:

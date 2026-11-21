@@ -53,6 +53,12 @@ def hours(raw: str) -> int:
     return int(raw)
 
 
+def days(raw: str) -> int:
+    if not (raw.isascii() and raw.isdigit()) or not 1 <= int(raw) <= 3650:
+        raise InvalidValueError("must be a number of days from 1 to 3650")
+    return int(raw)
+
+
 def per_minute(raw: str) -> int:
     if not (raw.isascii() and raw.isdigit()) or not 1 <= int(raw) <= 1_000_000:
         raise InvalidValueError("must be a number of requests from 1 to 1000000")
@@ -133,6 +139,14 @@ class ApiSettings(ServiceSettings):
             parse=hours,
             default="168",
             doc="Hours after sign-in after which a session ends, however active",
+        )
+    )
+    recycle_bin_days: int = field(
+        metadata=env(
+            "DL_RECYCLE_BIN_DAYS",
+            parse=days,
+            default="30",
+            doc="Days a deleted object stays in its workspace's recycle bin before it is purged",
         )
     )
     rate_limit_sign_in: int = field(

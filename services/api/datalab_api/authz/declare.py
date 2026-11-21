@@ -38,6 +38,7 @@ REQUIREMENTS: Final = frozenset(
         "manage",
         "edit; manage for move, owner and restricted",
         "view on source, editor on target",
+        "editor (own) or workspace admin",
     }
 )
 SCOPES: Final = frozenset({"read", "write", "run", "admin"})

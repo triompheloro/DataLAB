@@ -54,7 +54,7 @@ def search_of(name: str, description: str, tags: Sequence[str]) -> ColumnElement
     return func.to_tsvector(cast(literal("simple"), REGCONFIG), literal(words))
 
 
-def envelope(row: Any, level: authz.Level) -> schemas.CatalogueObject:
+def envelope(row: Any, level: authz.Level | None) -> schemas.CatalogueObject:
     return schemas.CatalogueObject(
         id=row.id,
         type=row.type,
@@ -147,7 +147,7 @@ def _filters(
     if types:
         found.append(object_.c.type.in_(types.split(",")))
     if tag:
-        found.append(object_.c.tags.any(tag))
+        found.append(literal(tag) == func.any(object_.c.tags))
     if owner_id is not None:
         found.append(object_.c.owner_id == owner_id)
     return found
@@ -281,6 +281,17 @@ async def is_member(
     return found is not None
 
 
+def _refused_event(fields: set[str]) -> str:
+    """The event a refused change is recorded as: the most demanding change asked for."""
+    if "folder_id" in fields:
+        return "object.moved"
+    if "owner_id" in fields:
+        return "object.owner_changed"
+    if "name" in fields:
+        return "object.renamed"
+    return "object.details_changed"
+
+
 @router.patch(
     "/{object_id}",
     openapi_extra=authz.requires("edit; manage for move, owner and restricted", scope="write"),
@@ -299,7 +310,7 @@ async def change_object(
     moving = "folder_id" in fields
     owning = change.owner_id is not None
     async with (
-        audited(context, who, "object.moved" if moving else "object.renamed", None, caller.address),
+        audited(context, who, _refused_event(fields), None, caller.address),
         context.database.transaction() as connection,
     ):
         needed: authz.Level = "manage" if moving or owning else "edit"
@@ -355,7 +366,8 @@ async def change_object(
             ).one()
             for found in events:
                 await audit.record(connection, found, clock=context.clock)
-        level = await access.level(connection, who, authz.Target.object(object_id))
+        # An owner who gives the object away may keep no access to it.
+        level = await authz.level_of(connection, who, authz.Target.object(object_id))
     response.headers["ETag"] = paging.etag(row.version)
     return envelope(row, level)
 

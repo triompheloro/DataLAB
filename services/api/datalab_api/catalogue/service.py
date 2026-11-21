@@ -2,6 +2,9 @@
 """The catalogue module's surface for the rest of the API service (repository.md, "Module
 boundaries")."""
 
+from datalab_api.catalogue.bin import object_router as bin_object_router
+from datalab_api.catalogue.bin import purge_expired, purge_periodically
+from datalab_api.catalogue.bin import workspace_router as bin_workspace_router
 from datalab_api.catalogue.folders import router as folder_router
 from datalab_api.catalogue.grants import folder_router as folder_grant_router
 from datalab_api.catalogue.grants import object_router as object_grant_router
@@ -33,6 +36,8 @@ __all__ = [
     "Registry",
     "TypeBehaviour",
     "UnknownError",
+    "bin_object_router",
+    "bin_workspace_router",
     "create_object",
     "decode_cursor",
     "encode_cursor",
@@ -41,6 +46,8 @@ __all__ = [
     "member_router",
     "object_grant_router",
     "object_router",
+    "purge_expired",
+    "purge_periodically",
     "refusals_audited",
     "secret_router",
     "security",

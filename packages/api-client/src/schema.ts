@@ -433,6 +433,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/objects/{object_id}/purge": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Purge Now
+     * @description Remove a deleted object now, before its retention ends.
+     */
+    delete: operations["purge_now_api_v1_objects__object_id__purge_delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/objects/{object_id}/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Restore
+     * @description Put a deleted object back where it was, or at the root if its folder is gone.
+     */
+    post: operations["restore_api_v1_objects__object_id__restore_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/users": {
     parameters: {
       query?: never;
@@ -653,6 +693,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/workspaces/{workspace_id}/recycle-bin": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Recycle Bin
+     * @description What the caller may restore from a workspace's bin, in deletion order.
+     */
+    get: operations["recycle_bin_api_v1_workspaces__workspace_id__recycle_bin_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/workspaces/{workspace_id}/secrets": {
     parameters: {
       query?: never;
@@ -702,6 +762,45 @@ export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
     /**
+     * BinItem
+     * @description A deleted object in its workspace's recycle bin (FR-VER-004).
+     */
+    BinItem: {
+      /**
+       * Deleted At
+       * Format: date-time
+       */
+      deleted_at: string;
+      /** Folder Id */
+      folder_id: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /**
+       * Owner Id
+       * Format: uuid
+       */
+      owner_id: string;
+      /**
+       * Purge At
+       * Format: date-time
+       */
+      purge_at: string;
+      /** Type */
+      type: string;
+    };
+    /** BinItems */
+    BinItems: {
+      /** Items */
+      items: components["schemas"]["BinItem"][];
+      /** Next Cursor */
+      next_cursor?: string | null;
+    };
+    /**
      * CatalogueObject
      * @description The common envelope of every object (conventions.md, "Resource shape").
      */
@@ -726,11 +825,8 @@ export interface components {
       link: string;
       /** My Capabilities */
       my_capabilities?: string[];
-      /**
-       * My Permission
-       * @enum {string}
-       */
-      my_permission: "view" | "edit" | "manage";
+      /** My Permission */
+      my_permission: ("view" | "edit" | "manage") | null;
       /** Name */
       name: string;
       /**
@@ -2301,6 +2397,66 @@ export interface operations {
       };
     };
   };
+  purge_now_api_v1_objects__object_id__purge_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        object_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  restore_api_v1_objects__object_id__restore_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        object_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BinItem"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   directory_api_v1_users_get: {
     parameters: {
       query?: {
@@ -2783,6 +2939,40 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  recycle_bin_api_v1_workspaces__workspace_id__recycle_bin_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        cursor?: string | null;
+      };
+      header?: never;
+      path: {
+        workspace_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BinItems"];
+        };
       };
       /** @description Validation Error */
       422: {
