@@ -1,18 +1,50 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The authz module's functions for other modules (repository.md, "Module boundaries").
 
-Only what exists so far: the personal workspace of a new account (FR-WS-024), created with the
-account by the auth module, and the workspaces a user belongs to, for their profile. The
-authorisation core comes with WP-M1-11.
+- The authorisation core (authorization.md, "Decision algorithm"; #49): `context_for` builds the
+  security context of a request, `decide` answers one action on one target, `check` turns a
+  refusal into the API's answer (404 when the target may not be known, 403 otherwise) and audits
+  it, `visible` filters a listing query with the same rules.
+- The personal workspace of a new account (FR-WS-024), and the workspaces a user belongs to.
 """
 
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import insert, or_, select
+from datalab_common.clock import Clock
+from datalab_common.database import Database
+from datalab_common.errors import NotFoundError, PermissionDeniedError
+from sqlalchemy import ColumnElement, insert, or_, select
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from datalab_api.db.tables import group_member, workspace, workspace_member
+from datalab_api.audit import service as audit
+from datalab_api.audit.schemas import Actor, Auth, Entry
+from datalab_api.authz import decide as core
+from datalab_api.authz.context import (
+    Action,
+    Decision,
+    Level,
+    Role,
+    SecurityContext,
+    Target,
+    build,
+)
+from datalab_api.db.tables import group_member, user, user_attribute, workspace, workspace_member
+
+__all__ = [
+    "Action",
+    "Decision",
+    "Level",
+    "Membership",
+    "SecurityContext",
+    "Target",
+    "check",
+    "context_for",
+    "create_personal_workspace",
+    "decide",
+    "memberships",
+    "visible",
+]
 
 
 async def create_personal_workspace(
@@ -71,3 +103,96 @@ async def memberships(connection: AsyncConnection, user_id: uuid.UUID) -> list[M
     return sorted(
         best.values(), key=lambda item: (not item.is_personal, item.name.lower(), item.workspace_id)
     )
+
+
+async def context_for(
+    connection: AsyncConnection,
+    *,
+    user_id: uuid.UUID,
+    auth: Auth,
+    token_scopes: frozenset[str] | None = None,
+    token_workspace_id: uuid.UUID | None = None,
+) -> SecurityContext | None:
+    """The security context of an authenticated caller; None for a user who is not active.
+
+    A token caller is a platform administrator only if the user is one and the token has the
+    `admin` scope (#39, #49)."""
+    found = (
+        await connection.execute(
+            select(user.c.status, user.c.is_platform_admin).where(user.c.id == user_id)
+        )
+    ).first()
+    if found is None or found.status != "active":
+        return None
+    groups = frozenset(
+        (
+            await connection.execute(
+                select(group_member.c.group_id).where(group_member.c.user_id == user_id)
+            )
+        ).scalars()
+    )
+    attributes = {
+        row.name: row.value
+        for row in await connection.execute(
+            select(user_attribute.c.name, user_attribute.c.value).where(
+                user_attribute.c.user_id == user_id
+            )
+        )
+    }
+    roles: dict[uuid.UUID, Role] = {
+        item.workspace_id: item.role  # type: ignore[misc]
+        for item in await memberships(connection, user_id)
+    }
+    admin = found.is_platform_admin and (token_scopes is None or "admin" in token_scopes)
+    return build(
+        user_id=user_id,
+        group_ids=groups,
+        is_platform_admin=admin,
+        roles=roles,
+        auth=auth,
+        attributes=attributes,
+        token_scopes=token_scopes,
+        token_workspace_id=token_workspace_id,
+    )
+
+
+async def decide(
+    connection: AsyncConnection, context: SecurityContext, action: Action, target: Target
+) -> Decision:
+    """Whether the caller may do `action` on `target` (authorization.md, "Decision algorithm")."""
+    return await core.decide(connection, context, action, target)
+
+
+async def check(
+    database: Database,
+    context: SecurityContext,
+    action: Action,
+    target: Target,
+    *,
+    clock: Clock,
+    source_addr: str | None = None,
+) -> None:
+    """Decide in a transaction of its own; on a refusal, record it when the action is in the
+    audit catalogue, and raise 404 (the target may not be known) or 403."""
+    async with database.transaction() as connection:
+        decision = await core.decide(connection, context, action, target)
+    if decision.allowed:
+        return
+    if action.event is not None:
+        await audit.record_refused(
+            database,
+            Entry(
+                event=action.event,
+                actor=Actor.user(context.user_id),
+                auth=context.auth,
+                outcome="denied",
+                details={"target_id": target.id, "target_type": target.kind},
+                source_addr=source_addr,
+            ),
+        )
+    raise NotFoundError() if decision.reason == "not_found" else PermissionDeniedError()
+
+
+def visible(context: SecurityContext, level: Level) -> ColumnElement[bool]:
+    """A condition on the `object` table: the objects the caller has `level` on."""
+    return core.visible(context, level)
