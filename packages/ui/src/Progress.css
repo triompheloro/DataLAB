@@ -1,0 +1,62 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.dl-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.dl-progress__line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dl-progress__label {
+  font: var(--weight-medium) var(--text-sm) var(--font-ui);
+}
+
+.dl-progress__text {
+  color: var(--text-muted);
+  font: var(--weight-regular) var(--text-sm) var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.dl-progress__track {
+  position: relative;
+  flex: 1;
+  height: 0.375rem;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.1875rem;
+  background: var(--bg-subtle);
+}
+
+.dl-progress__bar {
+  height: 100%;
+  background: var(--accent);
+  transition: width var(--motion-panel);
+}
+
+.dl-progress__track--indeterminate .dl-progress__bar {
+  width: 30%;
+  animation: dl-progress 1.2s ease-in-out infinite;
+}
+
+@keyframes dl-progress {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(340%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dl-progress__track--indeterminate .dl-progress__bar {
+    width: 100%;
+    animation: none;
+    opacity: 0.4;
+  }
+}

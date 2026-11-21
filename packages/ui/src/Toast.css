@@ -1,0 +1,61 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.dl-toast-region {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: min(28rem, calc(100vw - 2rem));
+}
+
+.dl-toast-region__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dl-toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-float);
+  color: var(--text);
+}
+
+.dl-toast__text {
+  flex: 1;
+}
+
+.dl-toast--info {
+  border-left-color: var(--info);
+}
+
+.dl-toast--info > .dl-icon {
+  color: var(--info);
+}
+
+.dl-toast--success {
+  border-left-color: var(--success);
+}
+
+.dl-toast--success > .dl-icon {
+  color: var(--success);
+}
+
+.dl-toast--error {
+  border-left-color: var(--danger);
+}
+
+.dl-toast--error > .dl-icon {
+  color: var(--danger);
+}

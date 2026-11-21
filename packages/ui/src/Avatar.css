@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.dl-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--target-min);
+  height: var(--target-min);
+  border: 2px solid var(--bg-surface);
+  border-radius: 50%;
+  font: var(--weight-semibold) var(--text-xs) var(--font-ui);
+  cursor: default;
+}
+
+.dl-avatar--more {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.dl-presence {
+  display: inline-flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dl-presence > li + li {
+  margin-left: calc(-1 * var(--space-1));
+}
