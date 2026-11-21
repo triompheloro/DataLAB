@@ -115,6 +115,15 @@ def _detail_value(value: object) -> object:
     raise AuditError(REFUSED)
 
 
+def is_detail_value(value: object) -> bool:
+    """Whether `value` may be written as an audit detail."""
+    try:
+        _detail_value(value)
+    except AuditError:
+        return False
+    return True
+
+
 def _name(value: str) -> bool:
     return (
         bool(IDENTIFIER.fullmatch(value))

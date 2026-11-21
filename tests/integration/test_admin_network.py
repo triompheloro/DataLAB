@@ -61,6 +61,7 @@ async def test_a_platform_administrator_replaces_the_list_beside_the_operators(
             "entry_count": 2,
             "added": ["data_source:10.20.0.0_16", "webhook:hooks.example.org"],
             "removed": [],
+            "omitted_count": 0,
         },
     )
     # The guard's list holds both sources.
@@ -70,6 +71,32 @@ async def test_a_platform_administrator_replaces_the_list_beside_the_operators(
     assert (await guard.check("data_source", "10.20.9.9", 5433)).port == 5433
     with pytest.raises(egress.RefusedError):
         await guard.check("data_source", "10.21.0.1", 5432)
+
+
+@pytest.mark.req("NFR-SEC-022")
+async def test_a_long_or_hexadecimal_host_is_counted_not_named_in_the_audit(
+    api_site: ApiSite,
+) -> None:
+    long = "internal-my-load-balancer-1234567890.us-west-2.elb.amazonaws.com"
+    hexadecimal = "deadbeefdeadbeefdeadbeefdeadbeef.example.org"
+    await api_site.person("root", platform_admin=True)
+    async with await api_site.session("root") as root:
+        added = {"items": [HOOKS, {**HOOKS, "host": long}, {**HOOKS, "host": hexadecimal}]}
+        assert (await root.put(PATH, json=added)).status_code == 200
+        assert (await root.put(PATH, json={"items": []})).status_code == 200
+    first, second = await events(api_site)
+    assert first.details == {
+        "entry_count": 3,
+        "added": ["webhook:hooks.example.org"],
+        "removed": [],
+        "omitted_count": 2,
+    }
+    assert second.details == {
+        "entry_count": 0,
+        "added": [],
+        "removed": ["webhook:hooks.example.org"],
+        "omitted_count": 2,
+    }
 
 
 @pytest.mark.req("NFR-SEC-022")

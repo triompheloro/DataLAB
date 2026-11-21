@@ -51,8 +51,15 @@ def _names(entries: list[Any]) -> set[str]:
     return {f"{item['purpose']}:{item['host'].replace('/', '_')}" for item in entries}
 
 
-# Audit details hold at most 50 items per list; `entry_count` gives the size of the new list.
+# Audit details hold at most 50 items per list, each a short name that cannot be read as a
+# secret; a name the audit rules refuse (a long or hexadecimal host) is counted in
+# `omitted_count` instead, so that the change is always audited (#70, decision 11).
 AUDITED: Final = 50
+
+
+def _audited(names: set[str]) -> tuple[list[str], int]:
+    kept = sorted(name for name in names if audit.is_detail_value(name))[:AUDITED]
+    return kept, len(names) - len(kept)
 
 
 def operator_entries(request: Request) -> tuple[egress.Destination, ...]:
@@ -128,6 +135,8 @@ async def replace_network(
                 index_elements=["name"], set_={"value": value, "updated_at": context.clock.now()}
             )
         )
+        added, added_omitted = _audited(_names(entries) - _names(before))
+        removed, removed_omitted = _audited(_names(before) - _names(entries))
         await audit.record(
             connection,
             _entry(
@@ -135,8 +144,9 @@ async def replace_network(
                 caller,
                 "egress.allow_list_changed",
                 entry_count=len(entries),
-                added=sorted(_names(entries) - _names(before))[:AUDITED],
-                removed=sorted(_names(before) - _names(entries))[:AUDITED],
+                added=added,
+                removed=removed,
+                omitted_count=added_omitted + removed_omitted,
             ),
             clock=context.clock,
         )
