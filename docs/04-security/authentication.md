@@ -91,8 +91,8 @@ token never exceeds the user's own rights and stops working when the user is dea
 |---|---|
 | Format | `dlp_` followed by 43 base64url characters without padding (256 random bits). Any other shape is malformed |
 | Scope per endpoint | Each endpoint that accepts a token declares its scope; by default a safe method (`GET`, `HEAD`) needs `read` and any other method needs `write`. `run` and `admin` are declared by the endpoints that need them. `GET /me` needs `read`, `PATCH /me` needs `write` |
-| Session only | `/auth/*`, `/me/sessions` and `/me/tokens` refuse a token with 403 `permission_denied`: a stolen token cannot create tokens or end sessions |
-| Token and cookie | A request carrying both `Authorization: Bearer` and the session cookie is refused with 401; neither credential is used |
+| Session only | `POST /auth/logout`, `POST /auth/reauthenticate`, `/me/sessions` and `/me/tokens` refuse any `Authorization` header with 403 `permission_denied`, before the session is read: a stolen token cannot create tokens or end sessions. `/auth/start` and `/auth/callback` take no credential and ignore the header |
+| Token and cookie | On an endpoint that accepts a token, a request carrying both `Authorization: Bearer` and the session cookie is refused with 401; neither credential is used |
 | One refusal | An unknown, malformed, revoked or expired token, a token of a deactivated user and a token used from outside its address range all get the same 401 `not_authenticated`. A refusal of a token that exists is audited as `auth.token_rejected` with a reason (`revoked`, `expired`, `deactivated`, `address`); unknown and malformed tokens are not audited |
 | Comparison | The token is found by its SHA-256 through the unique index, then compared with the stored hash with a constant-time comparison |
 | Last use | Written at most once a minute |
