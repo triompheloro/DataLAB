@@ -136,6 +136,30 @@ export interface paths {
     patch: operations["change_folder_api_v1_folders__folder_id__patch"];
     trace?: never;
   };
+  "/api/v1/folders/{folder_id}/permissions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Folder Grants
+     * @description The direct grants of a folder, inherited by its content (FR-WS-032).
+     */
+    get: operations["folder_grants_api_v1_folders__folder_id__permissions_get"];
+    /**
+     * Replace Folder Grants
+     * @description Replace the direct grants of a folder (FR-WS-032).
+     */
+    put: operations["replace_folder_grants_api_v1_folders__folder_id__permissions_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/groups": {
     parameters: {
       query?: never;
@@ -379,6 +403,30 @@ export interface paths {
      * @description A copy, owned by the caller, for a type that can be duplicated (#63, decision 8).
      */
     post: operations["duplicate_object_api_v1_objects__object_id__duplicate_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/objects/{object_id}/permissions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Object Grants
+     * @description The direct grants of an object (FR-WS-032).
+     */
+    get: operations["object_grants_api_v1_objects__object_id__permissions_get"];
+    /**
+     * Replace Object Grants
+     * @description Replace the direct grants of an object (FR-WS-032).
+     */
+    put: operations["replace_object_grants_api_v1_objects__object_id__permissions_put"];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -809,6 +857,42 @@ export interface components {
       items: components["schemas"]["Folder"][];
       /** Next Cursor */
       next_cursor?: string | null;
+    };
+    /**
+     * GrantItem
+     * @description One direct grant on an object or a folder (FR-WS-032).
+     */
+    GrantItem: {
+      /**
+       * Level
+       * @enum {string}
+       */
+      level: "view" | "edit" | "manage";
+      /**
+       * Principal Id
+       * Format: uuid
+       */
+      principal_id: string;
+      /**
+       * Principal Type
+       * @enum {string}
+       */
+      principal_type: "user" | "group";
+    };
+    /** Grants */
+    Grants: {
+      /** Etag */
+      etag: string;
+      /** Items */
+      items: components["schemas"]["GrantItem"][];
+    };
+    /**
+     * GrantsRequest
+     * @description `PUT …/permissions`: the whole list, which replaces the current one.
+     */
+    GrantsRequest: {
+      /** Items */
+      items: components["schemas"]["GrantItem"][];
     };
     /** Group */
     Group: {
@@ -1537,6 +1621,74 @@ export interface operations {
       };
     };
   };
+  folder_grants_api_v1_folders__folder_id__permissions_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        folder_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Grants"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  replace_folder_grants_api_v1_folders__folder_id__permissions_put: {
+    parameters: {
+      query?: never;
+      header?: {
+        "If-Match"?: string | null;
+      };
+      path: {
+        folder_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GrantsRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Grants"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   list_groups_api_v1_groups_get: {
     parameters: {
       query?: {
@@ -2068,6 +2220,74 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CatalogueObject"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  object_grants_api_v1_objects__object_id__permissions_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        object_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Grants"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  replace_object_grants_api_v1_objects__object_id__permissions_put: {
+    parameters: {
+      query?: never;
+      header?: {
+        "If-Match"?: string | null;
+      };
+      path: {
+        object_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GrantsRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Grants"];
         };
       };
       /** @description Validation Error */

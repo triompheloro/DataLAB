@@ -213,6 +213,11 @@ MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
         "grantee": 200,
     },
     ("DELETE", "/api/v1/objects/{object_id}"): {**MANAGERS, "wadmin": 204},
+    # Direct grants: `manage` on the target (#63, decision 9).
+    ("GET", "/api/v1/objects/{object_id}/permissions"): {**MANAGERS, "wadmin": 200},
+    ("PUT", "/api/v1/objects/{object_id}/permissions"): {**MANAGERS, "wadmin": 200},
+    ("GET", "/api/v1/folders/{folder_id}/permissions"): {**MANAGERS, "wadmin": 200},
+    ("PUT", "/api/v1/folders/{folder_id}/permissions"): {**MANAGERS, "wadmin": 200},
     # No type can be duplicated yet: whoever may view the object learns it (#63, decision 8).
     ("POST", "/api/v1/objects/{object_id}/duplicate"): {
         **row(anonymous=401, session=404, deactivated=401, token_write=409),
@@ -245,6 +250,8 @@ def bodies(clock: ManualClock) -> dict[tuple[str, str], Any]:
         },
         ("PATCH", "/api/v1/folders/{folder_id}"): {"name": "Renamed"},
         ("PATCH", "/api/v1/objects/{object_id}"): {"description": "Matrix"},
+        ("PUT", "/api/v1/objects/{object_id}/permissions"): {"items": []},
+        ("PUT", "/api/v1/folders/{folder_id}/permissions"): {"items": []},
         ("POST", "/api/v1/objects/{object_id}/duplicate"): {},
         ("POST", "/api/v1/users/invitations"): {"email": "m@example.org", "display_name": "M"},
         ("PATCH", "/api/v1/groups/{group_id}"): {"name": "Renamed"},

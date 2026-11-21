@@ -201,3 +201,26 @@ class DuplicateRequest(BaseModel):
 
     workspace_id: uuid.UUID | None = None
     folder_id: uuid.UUID | None = None
+
+
+class GrantItem(BaseModel):
+    """One direct grant on an object or a folder (FR-WS-032)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    principal_id: uuid.UUID
+    principal_type: Literal["user", "group"]
+    level: Permission
+
+
+class Grants(BaseModel):
+    items: list[GrantItem]
+    etag: str
+
+
+class GrantsRequest(BaseModel):
+    """`PUT …/permissions`: the whole list, which replaces the current one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: Annotated[list[GrantItem], Field(max_length=200)]

@@ -73,6 +73,7 @@ Columns:
 | `DELETE /objects/{id}` | To the recycle bin; refused with the list of dependents unless `force` after display (`FR-LIN-003`) | manage | `object.deleted` |
 | `POST /objects/{id}/duplicate` | Copy, optionally to another folder or workspace | view on source, editor on target | `object.created` |
 | `GET /objects/{id}/permissions`, `PUT /objects/{id}/permissions` | Direct grants (`FR-WS-032`, `-034`) | manage | `permission.granted`, `permission.revoked`, `object.shared_outside` |
+| `GET /folders/{id}/permissions`, `PUT /folders/{id}/permissions` | Direct grants on a folder, inherited by its content (`FR-WS-032`, #63); `PUT` replaces the list, to members of the workspace | manage | `permission.granted`, `permission.revoked` |
 | `GET /objects/{id}/access` | "Who can access this", with reasons (`FR-WS-036`) | manage | — |
 | `GET /objects/{id}/lineage` | Upstream and downstream graph, limited to visible nodes (`FR-LIN-001`, `-002`) | view | — |
 | `GET /objects/{id}/dependents` | Documents that would break (`FR-LIN-003`) | view | — |

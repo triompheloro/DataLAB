@@ -349,6 +349,65 @@
         "title": "Folders",
         "type": "object"
       },
+      "GrantItem": {
+        "additionalProperties": false,
+        "description": "One direct grant on an object or a folder (FR-WS-032).",
+        "properties": {
+          "level": {
+            "enum": ["view", "edit", "manage"],
+            "title": "Level",
+            "type": "string"
+          },
+          "principal_id": {
+            "format": "uuid",
+            "title": "Principal Id",
+            "type": "string"
+          },
+          "principal_type": {
+            "enum": ["user", "group"],
+            "title": "Principal Type",
+            "type": "string"
+          }
+        },
+        "required": ["principal_id", "principal_type", "level"],
+        "title": "GrantItem",
+        "type": "object"
+      },
+      "Grants": {
+        "properties": {
+          "etag": {
+            "title": "Etag",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GrantItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": ["items", "etag"],
+        "title": "Grants",
+        "type": "object"
+      },
+      "GrantsRequest": {
+        "additionalProperties": false,
+        "description": "`PUT …/permissions`: the whole list, which replaces the current one.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GrantItem"
+            },
+            "maxItems": 200,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": ["items"],
+        "title": "GrantsRequest",
+        "type": "object"
+      },
       "Group": {
         "properties": {
           "id": {
@@ -1870,6 +1929,119 @@
         "x-datalab-scope": "write"
       }
     },
+    "/api/v1/folders/{folder_id}/permissions": {
+      "get": {
+        "description": "The direct grants of a folder, inherited by its content (FR-WS-032).",
+        "operationId": "folder_grants_api_v1_folders__folder_id__permissions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Folder Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Grants"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Folder Grants",
+        "tags": ["folders"],
+        "x-datalab-requires": "manage",
+        "x-datalab-scope": "read"
+      },
+      "put": {
+        "description": "Replace the direct grants of a folder (FR-WS-032).",
+        "operationId": "replace_folder_grants_api_v1_folders__folder_id__permissions_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Folder Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Grants"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replace Folder Grants",
+        "tags": ["folders"],
+        "x-datalab-requires": "manage",
+        "x-datalab-scope": "write"
+      }
+    },
     "/api/v1/groups": {
       "get": {
         "description": "Every group to a platform administrator; one's own groups to anyone else.",
@@ -2740,6 +2912,119 @@
         "summary": "Duplicate Object",
         "tags": ["objects"],
         "x-datalab-requires": "view on source, editor on target",
+        "x-datalab-scope": "write"
+      }
+    },
+    "/api/v1/objects/{object_id}/permissions": {
+      "get": {
+        "description": "The direct grants of an object (FR-WS-032).",
+        "operationId": "object_grants_api_v1_objects__object_id__permissions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Object Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Grants"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Object Grants",
+        "tags": ["objects"],
+        "x-datalab-requires": "manage",
+        "x-datalab-scope": "read"
+      },
+      "put": {
+        "description": "Replace the direct grants of an object (FR-WS-032).",
+        "operationId": "replace_object_grants_api_v1_objects__object_id__permissions_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Object Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Grants"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replace Object Grants",
+        "tags": ["objects"],
+        "x-datalab-requires": "manage",
         "x-datalab-scope": "write"
       }
     },
