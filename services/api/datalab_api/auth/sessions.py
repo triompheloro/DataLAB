@@ -18,7 +18,7 @@ import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Final
+from typing import Final, Literal
 
 from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -183,3 +183,30 @@ async def revoke(connection: AsyncConnection, session_id: uuid.UUID, *, now: dat
         .values(revoked_at=now)
     )
     return ended.rowcount == 1
+
+
+async def ended(
+    connection: AsyncConnection, session_id: uuid.UUID, *, now: datetime, lifetimes: Lifetimes
+) -> Literal["revoked", "deactivated", "expired"] | None:
+    """Why a session is no longer live, or None while it is: for a server event stream, which
+    checks it by identifier, so that a re-authentication's new token keeps it open, and without
+    touching its activity, so that an open tab does not keep an idle session alive."""
+    found = (
+        await connection.execute(
+            select(
+                session_table.c.revoked_at,
+                session_table.c.expires_at,
+                session_table.c.last_activity_at,
+                user_table.c.status,
+            )
+            .join(user_table, user_table.c.id == session_table.c.user_id)
+            .where(session_table.c.id == session_id)
+        )
+    ).first()
+    if found is None or found.revoked_at is not None:
+        return "revoked"
+    if found.status != "active":
+        return "deactivated"
+    if found.expires_at <= now or found.last_activity_at <= now - lifetimes.idle:
+        return "expired"
+    return None

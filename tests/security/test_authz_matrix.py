@@ -22,6 +22,7 @@ from datalab_api.auth.oidc import Provider
 from datalab_api.auth.routes import Authentication
 from datalab_api.authz import service as authz
 from datalab_api.db import migrate, tables
+from datalab_api.events import service as event_stream
 from datalab_api.settings import ApiSettings
 from datalab_common import config, envelope
 from datalab_common.clock import ManualClock
@@ -99,6 +100,8 @@ MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
     ("GET", "/api/v1/auth/start"): PUBLIC_START,
     ("GET", "/api/v1/auth/callback"): PUBLIC_CALLBACK,
     ("POST", "/api/v1/auth/logout"): row(anonymous=401, session=204, deactivated=401),
+    # Session only (#86): every token is refused.
+    ("GET", "/api/v1/events"): row(anonymous=401, session=200, deactivated=401),
     ("POST", "/api/v1/auth/reauthenticate"): row(anonymous=401, session=503, deactivated=401),
     ("GET", "/api/v1/me"): row(anonymous=401, session=200, deactivated=401, token_read=200),
     ("PATCH", "/api/v1/me"): row(anonymous=401, session=200, deactivated=401, token_write=200),
@@ -486,6 +489,8 @@ async def site(
         clock=clock,
         authentication=authentication,
         masters=masters,
+        # The event stream ends at once, so that its row reads a whole answer.
+        event_timing=event_stream.Timing(keep_alive=0.01, lifetime=0.01, retry=0.01, block_ms=1),
     )
     transport = httpx.ASGITransport(app=app, client=("203.0.113.7", 50000))
     cookies, headers = await _people(database, clock)

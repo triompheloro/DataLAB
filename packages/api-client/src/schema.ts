@@ -60,7 +60,7 @@ export interface paths {
     put?: never;
     /**
      * Logout
-     * @description End the session (FR-WS-005).
+     * @description End the session (FR-WS-005); its open tabs hear it at once (realtime.md, "Session").
      */
     post: operations["logout_api_v1_auth_logout_post"];
     delete?: never;
@@ -103,6 +103,26 @@ export interface paths {
      * @description Send the browser to the identity server (FR-WS-001).
      */
     get: operations["start_api_v1_auth_start_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Event Stream
+     * @description The events for this tab, from `Last-Event-ID` when it resumes.
+     */
+    get: operations["event_stream_api_v1_events_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1747,6 +1767,41 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  event_stream_api_v1_events_get: {
+    parameters: {
+      query?: {
+        workspace_id?: string[] | null;
+        object_id?: string[] | null;
+        job_id?: string[] | null;
+      };
+      header?: {
+        "last-event-id"?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The events of this tab, as server-sent events */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/event-stream": string;
+        };
       };
       /** @description Validation Error */
       422: {

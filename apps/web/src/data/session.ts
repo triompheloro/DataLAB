@@ -11,8 +11,10 @@ let state: SessionState = "active";
 const listeners = new Set<() => void>();
 
 export function setSession(next: SessionState): void {
-  // An ended session stays ended: only a new sign-in, which reloads the page, leaves it.
-  if (state !== next && state !== "ended" && state !== "signedOut") {
+  // An ended session stays ended: only a new sign-in, which reloads the page, leaves it. A sign-out
+  // still removes the shell when its own `session.ended` event came first (#86).
+  const leaves = state !== "ended" || next === "signedOut";
+  if (state !== next && state !== "signedOut" && leaves) {
     state = next;
     for (const listener of listeners) {
       listener();

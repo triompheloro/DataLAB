@@ -86,6 +86,7 @@ async def _run(
                 authentication=authentication,
                 masters=masters,
                 accounts=accounts,
+                valkey=valkey,
             )
         except OSError as error:
             log.error("service.start_failed", "The storage volume cannot be prepared", error=error)

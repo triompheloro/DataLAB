@@ -4,8 +4,8 @@
 import asyncio
 from datetime import timedelta
 
-from datalab_common import envelope
-from datalab_common.clock import Clock
+from datalab_common import envelope, events
+from datalab_common.clock import Clock, SystemClock
 from datalab_common.database import Database
 from datalab_common.storage import LocalStorage
 from datalab_common.web import create_app
@@ -16,6 +16,7 @@ from datalab_api.auth import service as auth
 from datalab_api.authz import service as authz
 from datalab_api.catalogue import service as catalogue
 from datalab_api.db import migrate
+from datalab_api.events import service as event_stream
 from datalab_api.settings import ApiSettings
 
 SERVICE = "api"
@@ -29,6 +30,8 @@ def build(
     authentication: auth.Authentication | None = None,
     masters: envelope.MasterKeys | None = None,
     accounts: auth.Accounts | None = None,
+    valkey: events.Client | None = None,
+    event_timing: event_stream.Timing | None = None,
 ) -> FastAPI:
     storage = LocalStorage(settings.storage_path)
 
@@ -74,6 +77,10 @@ def build(
     app.include_router(admin.network_router)
     # The operator's allowed outgoing destinations (DL_EGRESS_ALLOW; NFR-SEC-022).
     app.state.egress_operator = settings.egress_allow
+    # Server events (realtime.md; #86): without Valkey, they behave as when it does not answer.
+    app.state.events = events.Channel(valkey, clock or SystemClock())
+    app.state.event_timing = event_timing or event_stream.Timing()
+    app.include_router(event_stream.router)
     app.add_middleware(auth.RateLimitHeaders)
     # Every API route declares what it requires, or the application does not start (#49).
     authz.check_declared(app)
