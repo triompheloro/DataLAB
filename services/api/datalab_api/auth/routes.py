@@ -47,6 +47,7 @@ from datalab_api.auth import limits, sessions, tokens
 from datalab_api.auth.oidc import LEEWAY_SECONDS, Identity, Provider, SignInError
 from datalab_api.auth.provisioning import provision
 from datalab_api.auth.schemas import Reauthentication, ReauthenticationRequest
+from datalab_api.authz import service as authz
 from datalab_api.db.tables import sign_in_request
 
 SIGN_IN_COOKIE: Final = "__Host-dl_sign_in"
@@ -155,7 +156,12 @@ async def start_sign_in(
     return address, state
 
 
-@router.get("/start", status_code=302, response_class=RedirectResponse)
+@router.get(
+    "/start",
+    status_code=302,
+    response_class=RedirectResponse,
+    openapi_extra=authz.requires("—", scope=None),
+)
 async def start(
     context: Context,
     request: Request,
@@ -234,7 +240,12 @@ async def _refuse(context: Authentication, request: Request, reason: str) -> Not
     return NotAuthenticatedError()
 
 
-@router.get("/callback", status_code=302, response_class=RedirectResponse)
+@router.get(
+    "/callback",
+    status_code=302,
+    response_class=RedirectResponse,
+    openapi_extra=authz.requires("—", scope=None),
+)
 async def callback(
     context: Context,
     request: Request,
@@ -468,7 +479,12 @@ def caller(scope: tokens.Scope | None = None) -> Callable[..., Awaitable[Caller]
 AnyCaller = Annotated[Caller, Depends(caller())]
 
 
-@router.post("/logout", status_code=204, response_class=Response)
+@router.post(
+    "/logout",
+    status_code=204,
+    response_class=Response,
+    openapi_extra=authz.requires("signed in", scope=None),
+)
 async def logout(context: Context, user: User) -> Response:
     """End the session (FR-WS-005)."""
     async with context.database.transaction() as connection:
@@ -489,7 +505,7 @@ async def logout(context: Context, user: User) -> Response:
     return response
 
 
-@router.post("/reauthenticate")
+@router.post("/reauthenticate", openapi_extra=authz.requires("signed in", scope=None))
 async def reauthenticate(
     context: Context, user: User, wanted: ReauthenticationRequest
 ) -> Reauthentication:

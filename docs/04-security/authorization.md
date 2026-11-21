@@ -195,7 +195,10 @@ in the audit log.
   outside user, viewer, editor, workspace administrator of another workspace, workspace
   administrator, platform administrator; with a session and with tokens of each scope. Expected
   results come from a table kept beside the endpoint definitions; an endpoint missing from the
-  table fails the build.
+  table fails the build. The table is `tests/security/test_authz_matrix.py`; each operation
+  declares its requirement and token scope (`x-datalab-requires`, `x-datalab-scope` in the
+  OpenAPI), and the application does not start while an `/api/` route declares nothing (#49,
+  decisions 10 and 11).
 - **Row-level security suite:** for each access path (dashboard, sheet formula, dataset view, SQL
   cell, client library, export, API, batch prediction, cache hit, live dataset), two users with
   different rules must receive different, correct rows.

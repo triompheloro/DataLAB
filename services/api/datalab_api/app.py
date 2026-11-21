@@ -10,6 +10,7 @@ from datalab_common.web import create_app
 from fastapi import FastAPI
 
 from datalab_api.auth import service as auth
+from datalab_api.authz import service as authz
 from datalab_api.db import migrate
 from datalab_api.settings import ApiSettings
 
@@ -42,4 +43,6 @@ def build(
     app.include_router(auth.profile_router)
     app.include_router(auth.token_router)
     app.add_middleware(auth.RateLimitHeaders)
+    # Every API route declares what it requires, or the application does not start (#49).
+    authz.check_declared(app)
     return app

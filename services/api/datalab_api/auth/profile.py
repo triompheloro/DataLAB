@@ -64,14 +64,14 @@ async def _profile(connection: AsyncConnection, user_id: uuid.UUID) -> schemas.P
     )
 
 
-@router.get("")
+@router.get("", openapi_extra=authz.requires("signed in", scope="read"))
 async def me(context: Context, user: AnyCaller) -> schemas.Profile:
     """The signed-in user's profile; a personal token needs `read`."""
     async with context.database.transaction() as connection:
         return await _profile(connection, user.user_id)
 
 
-@router.patch("")
+@router.patch("", openapi_extra=authz.requires("signed in", scope="write"))
 async def change_me(
     context: Context, user: AnyCaller, change: schemas.ProfileChange
 ) -> schemas.Profile:
@@ -102,7 +102,7 @@ async def change_me(
         return await _profile(connection, user.user_id)
 
 
-@router.get("/sessions")
+@router.get("/sessions", openapi_extra=authz.requires("signed in", scope=None))
 async def my_sessions(context: Context, user: User) -> schemas.Sessions:
     """The user's live sessions (FR-WS-005)."""
     now = context.clock.now()
@@ -136,7 +136,12 @@ async def my_sessions(context: Context, user: User) -> schemas.Sessions:
     )
 
 
-@router.delete("/sessions/{session_id}", status_code=204, response_class=Response)
+@router.delete(
+    "/sessions/{session_id}",
+    status_code=204,
+    response_class=Response,
+    openapi_extra=authz.requires("signed in", scope=None),
+)
 async def revoke_my_session(context: Context, user: User, session_id: uuid.UUID) -> Response:
     """End one of the user's sessions now (FR-WS-005)."""
     async with context.database.transaction() as connection:

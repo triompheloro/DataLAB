@@ -1,0 +1,319 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The authorisation matrix (WP-M1-11 part 2; authorization.md, "Verification"; #49).
+
+Every declared operation of the API, called as every persona, gives the status of its row. An
+operation without rows, a row without every persona, or any other status fails the suite; so does
+a route that declares nothing, which also keeps the application from starting.
+"""
+
+import uuid
+from collections.abc import AsyncIterator, Callable
+from dataclasses import dataclass
+from datetime import timedelta
+from pathlib import Path
+from typing import Any, Final
+
+import httpx
+import pytest
+from datalab_api.app import build
+from datalab_api.auth import limits, sessions, tokens
+from datalab_api.auth import service as auth
+from datalab_api.auth.oidc import Provider
+from datalab_api.auth.routes import Authentication
+from datalab_api.authz import service as authz
+from datalab_api.db import migrate, tables
+from datalab_api.settings import ApiSettings
+from datalab_common import config
+from datalab_common.clock import ManualClock
+from datalab_common.config import SecretValue
+from datalab_common.database import Database
+from datalab_common.testing_postgres import ScratchDatabase
+from fastapi import APIRouter, FastAPI, WebSocket
+from fastapi.routing import APIWebSocketRoute
+from sqlalchemy import insert
+from sqlalchemy.ext.asyncio import create_async_engine
+
+pytestmark = pytest.mark.anyio
+
+ORIGIN: Final = "https://datalab.example"
+LIFETIMES: Final = sessions.Lifetimes(idle=timedelta(hours=8), maximum=timedelta(days=7))
+SESSIONS: Final = ("platform", "wadmin", "editor", "viewer", "outsider", "grantee")
+TOKENS: Final = ("token_read", "token_write", "token_run", "token_admin")
+PERSONAS: Final = ("anonymous", *SESSIONS, "deactivated", *TOKENS)
+SOMETHING: Final = str(uuid.UUID(int=7))
+
+
+def row(*, anonymous: int, session: int, deactivated: int, **token: int) -> dict[str, int]:
+    """One operation's statuses; tokens not named get 403."""
+    found = {"anonymous": anonymous, "deactivated": deactivated}
+    found.update(dict.fromkeys(SESSIONS, session))
+    found.update({name: token.get(name, 403) for name in TOKENS})
+    return found
+
+
+# The issuer does not answer in this suite: what needs it answers 503.
+PUBLIC_START = dict.fromkeys(PERSONAS, 503)
+PUBLIC_CALLBACK = dict.fromkeys(PERSONAS, 401)  # no sign-in state in this browser
+
+MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
+    ("GET", "/api/v1/auth/start"): PUBLIC_START,
+    ("GET", "/api/v1/auth/callback"): PUBLIC_CALLBACK,
+    ("POST", "/api/v1/auth/logout"): row(anonymous=401, session=204, deactivated=401),
+    ("POST", "/api/v1/auth/reauthenticate"): row(anonymous=401, session=503, deactivated=401),
+    ("GET", "/api/v1/me"): row(anonymous=401, session=200, deactivated=401, token_read=200),
+    ("PATCH", "/api/v1/me"): row(anonymous=401, session=200, deactivated=401, token_write=200),
+    ("GET", "/api/v1/me/sessions"): row(anonymous=401, session=200, deactivated=401),
+    ("DELETE", "/api/v1/me/sessions/{session_id}"): row(
+        anonymous=401, session=404, deactivated=401
+    ),
+    ("GET", "/api/v1/me/tokens"): row(anonymous=401, session=200, deactivated=401),
+    ("POST", "/api/v1/me/tokens"): row(anonymous=401, session=201, deactivated=401),
+    ("DELETE", "/api/v1/me/tokens/{token_id}"): row(anonymous=401, session=404, deactivated=401),
+}
+
+
+def bodies(clock: ManualClock) -> dict[tuple[str, str], Any]:
+    """A valid body for each operation that takes one."""
+    return {
+        ("POST", "/api/v1/auth/reauthenticate"): {},
+        ("PATCH", "/api/v1/me"): {"theme": "dark"},
+        ("POST", "/api/v1/me/tokens"): {
+            "name": "matrix",
+            "scopes": ["read"],
+            "expires_at": (clock.now() + timedelta(days=1)).isoformat(),
+        },
+    }
+
+
+@dataclass
+class Site:
+    database: ScratchDatabase
+    clock: ManualClock
+    transport: httpx.ASGITransport
+    app: FastAPI
+    credentials: dict[str, dict[str, str]]
+    cookies: dict[str, str]
+
+    def client(self, persona: str) -> httpx.AsyncClient:
+        client = httpx.AsyncClient(
+            transport=self.transport, base_url=ORIGIN, headers=self.credentials.get(persona, {})
+        )
+        if persona in self.cookies:
+            client.cookies.set(sessions.COOKIE, self.cookies[persona], domain="datalab.example")
+        return client
+
+
+async def _people(
+    database: ScratchDatabase, clock: ManualClock
+) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
+    """The personas of authorization.md, "Verification", with their credentials."""
+    ids = {name: uuid.uuid7() for name in (*SESSIONS, "deactivated")}
+    shared, other, top = uuid.uuid7(), uuid.uuid7(), uuid.uuid7()
+    cookies: dict[str, str] = {}
+    headers: dict[str, dict[str, str]] = {}
+    async with database.transaction() as connection:
+        for name, user_id in ids.items():
+            await connection.execute(
+                insert(tables.user).values(
+                    id=user_id,
+                    email=f"{name}@example.org",
+                    display_name=name,
+                    subject=name,
+                    origin="federated",
+                    is_platform_admin=name == "platform",
+                    status="deactivated" if name == "deactivated" else "active",
+                )
+            )
+        await connection.execute(
+            insert(tables.workspace), [{"id": shared, "name": "shared"}, {"id": other, "name": "o"}]
+        )
+        for name, role, workspace in (
+            ("wadmin", "administrator", shared),
+            ("editor", "editor", shared),
+            ("viewer", "viewer", shared),
+            ("deactivated", "editor", shared),
+            ("outsider", "administrator", other),
+        ):
+            await connection.execute(
+                insert(tables.workspace_member).values(
+                    workspace_id=workspace,
+                    principal_id=ids[name],
+                    principal_type="user",
+                    role=role,
+                )
+            )
+        await connection.execute(
+            insert(tables.folder).values(id=top, workspace_id=shared, name="t")
+        )
+        await connection.execute(
+            insert(tables.permission).values(
+                id=uuid.uuid7(),
+                workspace_id=shared,
+                target_id=top,
+                target_type="folder",
+                principal_id=ids["grantee"],
+                principal_type="user",
+                level="edit",
+            )
+        )
+        for name in (*SESSIONS, "deactivated"):
+            opened = await sessions.open_session(
+                connection,
+                user_id=ids[name],
+                method="federated",
+                two_factor=False,
+                idp_session_id=None,
+                address=None,
+                user_agent=None,
+                now=clock.now(),
+                lifetimes=LIFETIMES,
+            )
+            cookies[name] = opened.token
+            headers[name] = {
+                "Origin": ORIGIN,
+                sessions.CSRF_HEADER: sessions.csrf_token(opened.token),
+            }
+        for name in TOKENS:
+            value = tokens.new_value()
+            scope = name.removeprefix("token_")
+            await connection.execute(
+                insert(tables.api_token).values(
+                    id=uuid.uuid7(),
+                    user_id=ids["platform" if scope == "admin" else "editor"],
+                    name=name,
+                    token_hash=sessions.digest(value),
+                    scopes=[scope],
+                    created_at=clock.now(),
+                    expires_at=clock.now() + timedelta(days=1),
+                )
+            )
+            headers[name] = {"Authorization": f"Bearer {value}"}
+    return cookies, headers
+
+
+@pytest.fixture
+async def site(
+    database: ScratchDatabase, clock: ManualClock, tmp_path: Path
+) -> AsyncIterator[Site]:
+    await migrate.upgrade(database.engine)
+
+    def unreachable(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("no issuer in this suite")
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(unreachable))
+    authentication = Authentication(
+        database=database.runtime(),
+        provider=Provider(
+            issuer="https://sso.example",
+            discovery="https://sso.example/.well-known/openid-configuration",
+            client_id="datalab",
+            client_secret=SecretValue("s"),
+            redirect_uri=f"{ORIGIN}/api/v1/auth/callback",
+            groups_claim="groups",
+            http=http,
+            now=lambda: clock.now().timestamp(),
+        ),
+        clock=clock,
+        lifetimes=LIFETIMES,
+        origin=ORIGIN,
+        method="federated",
+        # The suite signs in far more often than a person; the limits are tested elsewhere.
+        rates=limits.Rates.per_minute(sign_in=10_000, api_token=10_000, session=10_000),
+    )
+    settings = config.load(
+        ApiSettings,
+        {"DL_STORAGE_PATH": str(tmp_path / "storage"), "DL_HOSTNAME": "datalab.example"},
+    )
+    app = build(settings, database.runtime(), clock=clock, authentication=authentication)
+    transport = httpx.ASGITransport(app=app, client=("203.0.113.7", 50000))
+    cookies, headers = await _people(database, clock)
+    yield Site(database, clock, transport, app, headers, cookies)
+    await http.aclose()
+
+
+def unconnected(tmp_path: Path) -> tuple[ApiSettings, Database]:
+    """Settings and a database that is never reached: enough to build the application."""
+    settings = config.load(ApiSettings, {"DL_STORAGE_PATH": str(tmp_path / "storage")})
+    return settings, Database(create_async_engine("postgresql+asyncpg://datalab@127.0.0.1:1/x"))
+
+
+def path_of(template: str) -> str:
+    return template.replace("{session_id}", SOMETHING).replace("{token_id}", SOMETHING)
+
+
+@pytest.mark.req("FR-WS-030")
+def test_every_declared_operation_has_a_row_for_every_persona(tmp_path: Path) -> None:
+    app = build(*unconnected(tmp_path))
+    declared = authz.declared(app)
+    assert set(declared) == set(MATRIX), "an operation without rows, or rows without operation"
+    for operation, statuses in MATRIX.items():
+        assert set(statuses) == set(PERSONAS), operation
+
+
+@pytest.mark.req("FR-WS-030")
+@pytest.mark.parametrize("persona", PERSONAS)
+@pytest.mark.parametrize(("method", "template"), list(MATRIX))
+async def test_each_persona_gets_the_status_of_its_row(
+    site: Site, method: str, template: str, persona: str
+) -> None:
+    body = bodies(site.clock).get((method, template))
+    async with site.client(persona) as client:
+        answer = await client.request(
+            method, path_of(template), **({"json": body} if body is not None else {})
+        )
+    assert answer.status_code == MATRIX[(method, template)][persona], answer.text
+
+
+# --- Criterion 6: a route that declares nothing stops the application ---------------------
+
+
+@pytest.mark.req("FR-WS-030")
+def test_the_declarations_name_a_requirement_and_a_token_scope(tmp_path: Path) -> None:
+    app = build(*unconnected(tmp_path))
+    declared = authz.declared(app)
+    assert declared[("GET", "/api/v1/me")] == ("signed in", "read")
+    assert declared[("PATCH", "/api/v1/me")] == ("signed in", "write")
+    assert declared[("POST", "/api/v1/me/tokens")] == (
+        "signed in, recent authentication to create",
+        None,
+    )
+    assert declared[("GET", "/api/v1/auth/start")] == ("—", None)
+    assert app.openapi()["paths"]["/api/v1/me"]["get"]["x-datalab-scope"] == "read"
+
+
+@pytest.mark.req("FR-WS-030")
+def test_an_undeclared_route_keeps_the_application_from_starting(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    extra = APIRouter(prefix="/api/v1/extra")
+
+    @extra.get("")
+    async def undeclared() -> dict[str, str]:
+        return {}
+
+    original: Callable[..., Any] = auth.profile_router.routes.copy  # keep the real routes
+    monkeypatch.setattr(auth.profile_router, "routes", [*original(), *extra.routes])
+    with pytest.raises(authz.UndeclaredRouteError, match="GET /api/v1/extra"):
+        build(*unconnected(tmp_path))
+
+
+@pytest.mark.req("FR-WS-030")
+def test_an_api_route_that_cannot_declare_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    async def talk(websocket: WebSocket) -> None:
+        await websocket.close()
+
+    original = list(auth.profile_router.routes)
+    socket = APIWebSocketRoute("/api/v1/me/socket", talk)
+    monkeypatch.setattr(auth.profile_router, "routes", [*original, socket])
+    with pytest.raises(authz.UndeclaredRouteError, match="APIWebSocketRoute /api/v1/me/socket"):
+        build(*unconnected(tmp_path))
+
+
+@pytest.mark.req("FR-WS-030")
+def test_an_unknown_requirement_or_scope_is_refused() -> None:
+    with pytest.raises(ValueError, match="requirement"):
+        authz.requires("anyone at all", scope=None)
+    with pytest.raises(ValueError, match="scope"):
+        authz.requires("signed in", scope="everything")  # type: ignore[arg-type]

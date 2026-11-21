@@ -393,6 +393,7 @@ def test_a_security_context_cannot_be_built_outside_authz() -> None:
             group_ids=frozenset(),
             is_platform_admin=True,
             roles={},
+            workspaces=frozenset(),
             auth=Auth.session(),
         )
 
@@ -405,6 +406,7 @@ def test_a_security_context_needs_the_key_of_authz() -> None:
             group_ids=frozenset(),
             is_platform_admin=True,
             roles={},
+            workspaces=frozenset(),
             auth=Auth.session(),
         )
 
