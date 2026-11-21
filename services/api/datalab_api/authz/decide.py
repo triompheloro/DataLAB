@@ -19,7 +19,7 @@ import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, and_, exists, false, literal, or_, select, true
+from sqlalchemy import ColumnElement, and_, case, exists, false, literal, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from datalab_api.authz.context import (
@@ -141,6 +141,24 @@ async def _facts(connection: AsyncConnection, target: Target) -> Facts | None:
     )
 
 
+async def level_of(
+    connection: AsyncConnection, context: SecurityContext, target: Target
+) -> Level | None:
+    """The caller's effective level on `target`, within a token's workspace; None when the
+    target is not found for them. A token's scopes do not lower it: they narrow actions only."""
+    if context.token_workspace_id is not None and target.kind == "workspace":
+        if target.id != context.token_workspace_id:
+            return None
+    facts = await _facts(connection, target)
+    if facts is None or context.token_workspace_id not in (None, facts.workspace_id):
+        return None
+    role = context.roles.get(facts.workspace_id)
+    grants = facts.grants if target.kind != "workspace" else ()
+    return effective_level(
+        context.user_id, context.group_ids, role, Facts(facts.workspace_id, facts.owner_id, grants)
+    )
+
+
 async def decide(
     connection: AsyncConnection, context: SecurityContext, action: Action, target: Target
 ) -> Decision:
@@ -166,11 +184,14 @@ async def decide(
     return ALLOW
 
 
-def visible(context: SecurityContext, level: Level) -> ColumnElement[bool]:
+def visible(
+    context: SecurityContext, level: Level, *, by_scope: bool = True
+) -> ColumnElement[bool]:
     """The objects of the `object` table on which the caller has `level`, as a condition for the
-    listing query itself; the same sources as `decide`."""
+    listing query itself; the same sources as `decide`. With `by_scope` False, a token's scopes
+    are ignored, as `level_of` ignores them: the caller's level, not what the token may do."""
     needed = LEVEL_RANK[level]
-    if context.token_scopes is not None:
+    if by_scope and context.token_scopes is not None:
         scope = "read" if level == "view" else "write"
         if scope not in context.token_scopes:
             return false()
@@ -196,9 +217,45 @@ def visible(context: SecurityContext, level: Level) -> ColumnElement[bool]:
         if context.token_workspace_id is not None
         else true()
     )
-    return and_(
-        object_.c.deleted_at.is_(None),
-        bound,
-        ~deleted_folder,
-        or_(object_.c.workspace_id.in_(by_role), object_.c.owner_id == context.user_id, granted),
+    # CASE, so that the folder chain is walked only for an object in a folder, and grants are
+    # looked up only when the role and ownership give nothing: the condition is evaluated for
+    # every candidate row of a listing or a search.
+    in_live_folder = case((object_.c.folder_id.is_(None), true()), else_=~deleted_folder)
+    reached = case(
+        (or_(object_.c.workspace_id.in_(by_role), object_.c.owner_id == context.user_id), true()),
+        else_=granted,
     )
+    return and_(object_.c.deleted_at.is_(None), bound, in_live_folder, reached)
+
+
+def visible_folders(context: SecurityContext, level: Level) -> ColumnElement[bool]:
+    """The folders of the `folder` table on which the caller has `level`: the role's default in
+    their workspace, or a grant on them or an ancestor (#63, decision 3)."""
+    needed = LEVEL_RANK[level]
+    if context.token_scopes is not None:
+        scope = "read" if level == "view" else "write"
+        if scope not in context.token_scopes:
+            return false()
+    by_role = [
+        workspace_id
+        for workspace_id, role in context.roles.items()
+        if LEVEL_RANK[ROLE_LEVEL[role]] >= needed
+    ]
+    enough = [name for name in LEVELS if LEVEL_RANK[name] >= needed]
+    chain = _ancestors(folder.c.id)
+    in_chain = select(chain.c.id).scalar_subquery()  # type: ignore[attr-defined]
+    granted = exists().where(
+        permission.c.principal_id.in_(context.principals),
+        permission.c.workspace_id == folder.c.workspace_id,
+        permission.c.level.in_(enough),
+        permission.c.target_id.in_(in_chain),
+    )
+    deleted = exists(
+        select(chain.c.id).where(chain.c.deleted_at.is_not(None))  # type: ignore[attr-defined]
+    )
+    bound = (
+        folder.c.workspace_id == context.token_workspace_id
+        if context.token_workspace_id is not None
+        else true()
+    )
+    return and_(bound, ~deleted, or_(folder.c.workspace_id.in_(by_role), granted))

@@ -1,0 +1,18 @@
+{
+  "object": {
+    "version": "int4",
+    "created_at": "timestamptz",
+    "updated_at": "timestamptz"
+  },
+  "folder": { "version": "int4" },
+  "object_visit": {
+    "user_id": "uuid",
+    "object_id": "uuid",
+    "visited_at": "timestamptz"
+  },
+  "favourite": {
+    "user_id": "uuid",
+    "object_id": "uuid",
+    "created_at": "timestamptz"
+  }
+}

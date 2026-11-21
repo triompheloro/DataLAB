@@ -35,7 +35,7 @@ duration, not by its SQL.
 | Users and groups | `user.invited`, `user.created`, `user.deactivated`, `user.reactivated`, `user.deleted`, `user.attribute_changed`, `group.created`, `group.deleted`, `group.member_added`, `group.member_removed`, `user.platform_admin_changed` |
 | Workspaces | `workspace.created`, `workspace.deleted`, `workspace.member_added`, `workspace.member_removed`, `workspace.role_changed`, `workspace.capability_changed`, `workspace.quota_changed`, `workspace.admin_taken`, `workspace.exported`, `workspace.imported` |
 | Permissions | `permission.granted`, `permission.revoked`, `object.restricted_changed`, `object.shared_outside`, `object.owner_changed`, `admin.view_as_started`, `admin.view_as_ended` |
-| Objects | `object.created`, `object.renamed`, `object.moved`, `object.published`, `object.version_restored`, `object.deleted`, `object.restored`, `object.purged` |
+| Objects | `object.created`, `object.renamed`, `object.details_changed` (names of the changed fields), `object.moved`, `object.published`, `object.version_restored`, `object.deleted`, `object.restored`, `object.purged` |
 | Data rules | `rls.rule_created`, `rls.rule_changed`, `rls.rule_deleted`, `dataset.sensitive_changed`, `dataset.access_through_documents_changed`, `dataset.derived_released` |
 | Data access | `data.read` (one entry per user, dataset and 5-minute window, with query count and rows returned), `data.exported`, `data.denied`, `data.written` |
 | Connections and secrets | `connection.created`, `connection.changed`, `connection.used` (per user and window), `connection.tls_verification_disabled`, `secret.created`, `secret.replaced`, `secret.deleted`, `secret.read` |

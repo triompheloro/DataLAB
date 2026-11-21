@@ -25,6 +25,7 @@ from datalab_api.authz.context import (
     Decision,
     Level,
     Role,
+    Scope,
     SecurityContext,
     Target,
     build,
@@ -45,6 +46,7 @@ __all__ = [
     "Decision",
     "Level",
     "Membership",
+    "Scope",
     "SecurityContext",
     "Target",
     "UndeclaredRouteError",
@@ -54,11 +56,14 @@ __all__ = [
     "create_personal_workspace",
     "decide",
     "declared",
+    "level_of",
     "memberships",
     "requires",
     "scope",
     "scope_owner",
+    "scope_system",
     "visible",
+    "visible_folders",
 ]
 
 # The transaction settings of the row-level security policies (migration 0007).
@@ -85,6 +90,12 @@ async def scope_owner(connection: AsyncConnection, owner_id: uuid.UUID) -> None:
     )
     await _set(connection, ALL_SETTING, "off")
     await _set(connection, WORKSPACES_SETTING, ",".join(owned))
+
+
+async def scope_system(connection: AsyncConnection) -> None:
+    """Open every workspace to this transaction: for the recycle bin's purge only, a task of the
+    platform with no caller (#63, decision 10)."""
+    await _set(connection, ALL_SETTING, "on")
 
 
 async def scope(connection: AsyncConnection, context: SecurityContext) -> None:
@@ -259,7 +270,24 @@ async def check(
     raise NotFoundError() if decision.reason == "not_found" else PermissionDeniedError()
 
 
-def visible(context: SecurityContext, level: Level) -> ColumnElement[bool]:
+async def level_of(
+    connection: AsyncConnection, context: SecurityContext, target: Target
+) -> Level | None:
+    """The caller's effective level on `target` (`my_permission`, conventions.md, "Resource
+    shape"); None when it is not found for them. It scopes the transaction first."""
+    await scope(connection, context)
+    return await core.level_of(connection, context, target)
+
+
+def visible_folders(context: SecurityContext, level: Level) -> ColumnElement[bool]:
+    """A condition on the `folder` table: the folders the caller has `level` on (#63)."""
+    return core.visible_folders(context, level)
+
+
+def visible(
+    context: SecurityContext, level: Level, *, by_scope: bool = True
+) -> ColumnElement[bool]:
     """A condition on the `object` table: the objects the caller has `level` on. The listing's
-    transaction is scoped first (`scope`)."""
-    return core.visible(context, level)
+    transaction is scoped first (`scope`). `by_scope=False` gives the level regardless of a
+    token's scopes, for `my_permission`, as `level_of` does."""
+    return core.visible(context, level, by_scope=by_scope)

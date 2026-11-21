@@ -49,6 +49,16 @@ OUTSIDER: Final = uuid.UUID("01900000-0000-7000-8000-000000000002")
 VIEWER: Final = uuid.UUID("01900000-0000-7000-8000-000000000003")
 # A local group, with the viewer in it.
 GROUP: Final = uuid.UUID("01900000-0000-7000-8000-000000000004")
+# A folder of the shared workspace, where the grantee has `edit`, and an object in it.
+TOP: Final = uuid.UUID("01900000-0000-7000-8000-000000000005")
+OBJECT: Final = uuid.UUID("01900000-0000-7000-8000-000000000006")
+# The editor's object in the recycle bin: what restore and purge name.
+BINNED: Final = uuid.UUID("01900000-0000-7000-8000-000000000007")
+# The query an operation needs, beside its path.
+QUERIES: Final = {
+    ("GET", "/api/v1/folders"): {"workspace_id": str(SHARED)},
+    ("GET", "/api/v1/search"): {"q": "d"},
+}
 
 
 def row(*, anonymous: int, session: int, deactivated: int, **token: int) -> dict[str, int]:
@@ -67,6 +77,22 @@ PUBLIC_CALLBACK = dict.fromkeys(PERSONAS, 401)  # no sign-in state in this brows
 PLATFORM_ONLY = {
     **row(anonymous=401, session=403, deactivated=401, token_admin=200),
     "platform": 200,
+}
+
+# What the members of the shared workspace and the grantee of its folder may view.
+CAN_VIEW = {
+    **row(anonymous=401, session=404, deactivated=401, token_read=200),
+    "wadmin": 200,
+    "editor": 200,
+    "viewer": 200,
+    "grantee": 200,
+}
+# What only `manage` allows: the members and the grantee are refused; others do not know it.
+MANAGERS = {
+    **row(anonymous=401, session=404, deactivated=401),
+    "editor": 403,
+    "viewer": 403,
+    "grantee": 403,
 }
 
 MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
@@ -169,6 +195,78 @@ MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
         "platform": 204,
         "token_admin": 204,
     },
+    # The catalogue (#63): the object is the administrator's, in the grantee's folder.
+    ("GET", "/api/v1/folders"): row(anonymous=401, session=200, deactivated=401, token_read=200),
+    ("GET", "/api/v1/folders/{folder_id}"): CAN_VIEW,
+    ("POST", "/api/v1/folders"): {
+        **row(anonymous=401, session=404, deactivated=401, token_write=201),
+        "wadmin": 201,
+        "editor": 201,
+        "viewer": 403,
+        "grantee": 201,
+    },
+    ("PATCH", "/api/v1/folders/{folder_id}"): {**MANAGERS, "wadmin": 200},
+    # The folder holds the object: only an empty folder is deleted (#63, decision 4).
+    ("DELETE", "/api/v1/folders/{folder_id}"): {**MANAGERS, "wadmin": 409},
+    ("GET", "/api/v1/objects"): row(anonymous=401, session=200, deactivated=401, token_read=200),
+    ("GET", "/api/v1/search"): row(anonymous=401, session=200, deactivated=401, token_read=200),
+    # The home page: the caller's own recent objects and favourites (#63, decision 12).
+    ("GET", "/api/v1/me/recent"): row(anonymous=401, session=200, deactivated=401, token_read=200),
+    ("GET", "/api/v1/me/favourites"): row(
+        anonymous=401, session=200, deactivated=401, token_read=200
+    ),
+    # Only an object the caller may view; a token without `read` sees none.
+    ("PUT", "/api/v1/me/favourites/{object_id}"): {
+        **row(anonymous=401, session=404, deactivated=401, token_write=404),
+        "wadmin": 204,
+        "editor": 204,
+        "viewer": 204,
+        "grantee": 204,
+    },
+    ("DELETE", "/api/v1/me/favourites/{object_id}"): row(
+        anonymous=401, session=204, deactivated=401, token_write=204
+    ),
+    ("GET", "/api/v1/objects/{object_id}"): CAN_VIEW,
+    ("PATCH", "/api/v1/objects/{object_id}"): {
+        **row(anonymous=401, session=404, deactivated=401, token_write=200),
+        "wadmin": 200,
+        "editor": 200,
+        "viewer": 403,
+        "grantee": 200,
+    },
+    ("DELETE", "/api/v1/objects/{object_id}"): {**MANAGERS, "wadmin": 204},
+    # The recycle bin: an editor their own objects, an administrator all (#63, decision 10).
+    ("GET", "/api/v1/workspaces/{workspace_id}/recycle-bin"): {
+        **row(anonymous=401, session=404, deactivated=401, token_read=200),
+        "wadmin": 200,
+        "editor": 200,
+        "viewer": 403,
+    },
+    ("POST", "/api/v1/objects/{object_id}/restore"): {
+        **row(anonymous=401, session=404, deactivated=401, token_write=200),
+        "wadmin": 200,
+        "editor": 200,
+        "viewer": 403,
+    },
+    ("DELETE", "/api/v1/objects/{object_id}/purge"): {
+        **row(anonymous=401, session=404, deactivated=401, token_write=204),
+        "wadmin": 204,
+        "editor": 204,
+        "viewer": 403,
+    },
+    # Direct grants: `manage` on the target (#63, decision 9).
+    ("GET", "/api/v1/objects/{object_id}/permissions"): {**MANAGERS, "wadmin": 200},
+    ("PUT", "/api/v1/objects/{object_id}/permissions"): {**MANAGERS, "wadmin": 200},
+    ("GET", "/api/v1/folders/{folder_id}/permissions"): {**MANAGERS, "wadmin": 200},
+    ("PUT", "/api/v1/folders/{folder_id}/permissions"): {**MANAGERS, "wadmin": 200},
+    # No type can be duplicated yet: whoever may view the object learns it (#63, decision 8).
+    ("POST", "/api/v1/objects/{object_id}/duplicate"): {
+        **row(anonymous=401, session=404, deactivated=401, token_write=409),
+        "wadmin": 409,
+        "editor": 409,
+        "viewer": 409,
+        "grantee": 409,
+    },
     # By default only platform administrators create workspaces (#57, decision 3).
     ("POST", "/api/v1/workspaces"): {
         **row(anonymous=401, session=403, deactivated=401),
@@ -186,6 +284,16 @@ def bodies(clock: ManualClock) -> dict[tuple[str, str], Any]:
         ("PATCH", "/api/v1/users/{user_id}"): {"attributes": {"region": "emea"}},
         ("POST", "/api/v1/users/{user_id}/reassign"): {"owner_id": str(OUTSIDER)},
         ("POST", "/api/v1/groups"): {"name": "Matrix"},
+        ("POST", "/api/v1/folders"): {
+            "workspace_id": str(SHARED),
+            "parent_id": str(TOP),
+            "name": "New",
+        },
+        ("PATCH", "/api/v1/folders/{folder_id}"): {"name": "Renamed"},
+        ("PATCH", "/api/v1/objects/{object_id}"): {"description": "Matrix"},
+        ("PUT", "/api/v1/objects/{object_id}/permissions"): {"items": []},
+        ("PUT", "/api/v1/folders/{folder_id}/permissions"): {"items": []},
+        ("POST", "/api/v1/objects/{object_id}/duplicate"): {},
         ("POST", "/api/v1/users/invitations"): {"email": "m@example.org", "display_name": "M"},
         ("PATCH", "/api/v1/groups/{group_id}"): {"name": "Renamed"},
         ("PATCH", "/api/v1/workspaces/{workspace_id}"): {"description": "Matrix"},
@@ -226,7 +334,7 @@ async def _people(
     """The personas of authorization.md, "Verification", with their credentials."""
     ids = {name: uuid.uuid7() for name in (*SESSIONS, "deactivated")}
     ids.update(outsider=OUTSIDER, viewer=VIEWER)
-    shared, other, top = SHARED, uuid.uuid7(), uuid.uuid7()
+    shared, other, top = SHARED, uuid.uuid7(), TOP
     cookies: dict[str, str] = {}
     headers: dict[str, dict[str, str]] = {}
     async with database.transaction() as connection:
@@ -264,6 +372,26 @@ async def _people(
         await connection.execute(insert(tables.group_member).values(group_id=GROUP, user_id=VIEWER))
         await connection.execute(
             insert(tables.folder).values(id=top, workspace_id=shared, name="t")
+        )
+        await connection.execute(
+            insert(tables.object_).values(
+                id=OBJECT,
+                workspace_id=shared,
+                folder_id=top,
+                type="dashboard",
+                name="d",
+                owner_id=ids["wadmin"],
+            )
+        )
+        await connection.execute(
+            insert(tables.object_).values(
+                id=BINNED,
+                workspace_id=shared,
+                type="sheet",
+                name="old",
+                owner_id=ids["editor"],
+                deleted_at=clock.now(),
+            )
         )
         await connection.execute(
             insert(tables.permission).values(
@@ -367,6 +495,7 @@ def unconnected(tmp_path: Path) -> tuple[ApiSettings, Database]:
 
 def path_of(method: str, template: str) -> str:
     principal = OUTSIDER if method == "PUT" else VIEWER
+    binned = template.endswith(("/restore", "/purge"))
     return (
         template.replace("{principal_id}", str(principal))
         .replace("{user_id}", str(VIEWER))
@@ -375,6 +504,8 @@ def path_of(method: str, template: str) -> str:
         .replace("{session_id}", SOMETHING)
         .replace("{token_id}", SOMETHING)
         .replace("{workspace_id}", str(SHARED))
+        .replace("{folder_id}", str(TOP))
+        .replace("{object_id}", str(BINNED if binned else OBJECT))
     )
 
 
@@ -396,7 +527,10 @@ async def test_each_persona_gets_the_status_of_its_row(
     body = bodies(site.clock).get((method, template))
     async with site.client(persona) as client:
         answer = await client.request(
-            method, path_of(method, template), **({"json": body} if body is not None else {})
+            method,
+            path_of(method, template),
+            params=QUERIES.get((method, template)),
+            **({"json": body} if body is not None else {}),
         )
     assert answer.status_code == MATRIX[(method, template)][persona], answer.text
 

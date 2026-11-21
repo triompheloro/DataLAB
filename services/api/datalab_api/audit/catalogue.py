@@ -75,6 +75,8 @@ EVENTS: Final[dict[str, frozenset[str]]] = {
         fields=frozenset({"folder_id"}),
     ),
     **_events("object.moved", fields=frozenset({"folder_id", "previous_folder_id"})),
+    # The names of the changed fields, never their values (#63, decision 13).
+    **_events("object.details_changed", fields=frozenset({"fields"})),
     **_events("object.published", "object.version_restored", fields=frozenset({"version"})),
     **_events("object.opened", fields=frozenset({"day"})),
     # Data rules

@@ -71,6 +71,7 @@ URLs are stable and shareable (`FR-NAV-005`). Identifiers are opaque; names neve
 | Home | `/` |
 | Search | `/search?q=…` |
 | Workspace browser | `/w/{workspace}` and `/w/{workspace}/f/{folder}` |
+| Connection | `/w/{workspace}/connections/{id}`: the workspace browser with the connection dialog open (#63) |
 | Workspace settings | `/w/{workspace}/settings/{members\|quotas\|secrets\|bin}` |
 | Dataset page | `/w/{workspace}/datasets/{id}/{overview\|columns\|refreshes\|lineage\|security}` |
 | Recipe editor | `/w/{workspace}/datasets/{id}/recipe` |

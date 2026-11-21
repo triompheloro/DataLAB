@@ -87,6 +87,79 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/folders": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Folders
+     * @description The sub-folders of `parent_id` (the root when absent) the caller may view.
+     */
+    get: operations["list_folders_api_v1_folders_get"];
+    put?: never;
+    /**
+     * Create Folder
+     * @description A folder at the root or in a folder the caller may edit (FR-NAV-002).
+     */
+    post: operations["create_folder_api_v1_folders_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/folders/{folder_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Folder */
+    get: operations["read_folder_api_v1_folders__folder_id__get"];
+    put?: never;
+    post?: never;
+    /**
+     * Delete Folder
+     * @description Delete an empty folder for good (#63, decision 4).
+     */
+    delete: operations["delete_folder_api_v1_folders__folder_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Change Folder
+     * @description Rename or move a folder; its content moves with it, and so does what it inherits.
+     */
+    patch: operations["change_folder_api_v1_folders__folder_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/folders/{folder_id}/permissions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Folder Grants
+     * @description The direct grants of a folder, inherited by its content (FR-WS-032).
+     */
+    get: operations["folder_grants_api_v1_folders__folder_id__permissions_get"];
+    /**
+     * Replace Folder Grants
+     * @description Replace the direct grants of a folder (FR-WS-032).
+     */
+    put: operations["replace_folder_grants_api_v1_folders__folder_id__permissions_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/groups": {
     parameters: {
       query?: never;
@@ -184,6 +257,70 @@ export interface paths {
     patch: operations["change_me_api_v1_me_patch"];
     trace?: never;
   };
+  "/api/v1/me/favourites": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Favourites
+     * @description The caller's favourites that they may still view.
+     */
+    get: operations["favourites_api_v1_me_favourites_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/me/favourites/{object_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Add Favourite
+     * @description Mark an object the caller may view as a favourite; marking it again changes nothing.
+     */
+    put: operations["add_favourite_api_v1_me_favourites__object_id__put"];
+    post?: never;
+    /**
+     * Remove Favourite
+     * @description Remove a favourite of the caller's; removing one that is not there changes nothing.
+     */
+    delete: operations["remove_favourite_api_v1_me_favourites__object_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/me/recent": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Recent
+     * @description The last objects the caller opened, most recent first: at most 50.
+     */
+    get: operations["recent_api_v1_me_recent_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/me/sessions": {
     parameters: {
       query?: never;
@@ -263,6 +400,158 @@ export interface paths {
      * @description Revoke one of the user's tokens now (FR-WS-007).
      */
     delete: operations["revoke_token_api_v1_me_tokens__token_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/objects": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Objects
+     * @description The objects the caller may view, in creation order (FR-NAV-004).
+     */
+    get: operations["list_objects_api_v1_objects_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/objects/{object_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Object
+     * @description One object's envelope, if the caller may view it (FR-NAV-005).
+     */
+    get: operations["read_object_api_v1_objects__object_id__get"];
+    put?: never;
+    post?: never;
+    /**
+     * Delete Object
+     * @description Put an object in the recycle bin (FR-VER-004).
+     */
+    delete: operations["delete_object_api_v1_objects__object_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Change Object
+     * @description Name, description and tags (edit); folder and owner (manage) (FR-NAV-004).
+     */
+    patch: operations["change_object_api_v1_objects__object_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/objects/{object_id}/duplicate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Duplicate Object
+     * @description A copy, owned by the caller, for a type that can be duplicated (#63, decision 8).
+     */
+    post: operations["duplicate_object_api_v1_objects__object_id__duplicate_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/objects/{object_id}/permissions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Object Grants
+     * @description The direct grants of an object (FR-WS-032).
+     */
+    get: operations["object_grants_api_v1_objects__object_id__permissions_get"];
+    /**
+     * Replace Object Grants
+     * @description Replace the direct grants of an object (FR-WS-032).
+     */
+    put: operations["replace_object_grants_api_v1_objects__object_id__permissions_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/objects/{object_id}/purge": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Purge Now
+     * @description Remove a deleted object now, before its retention ends.
+     */
+    delete: operations["purge_now_api_v1_objects__object_id__purge_delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/objects/{object_id}/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Restore
+     * @description Put a deleted object back where it was, or at the root if its folder is gone.
+     */
+    post: operations["restore_api_v1_objects__object_id__restore_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/search": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Search
+     * @description The objects the caller may view that match every word of `q`, best first (FR-NAV-003).
+     */
+    get: operations["search_api_v1_search_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -488,6 +777,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/workspaces/{workspace_id}/recycle-bin": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Recycle Bin
+     * @description What the caller may restore from a workspace's bin, in deletion order.
+     */
+    get: operations["recycle_bin_api_v1_workspaces__workspace_id__recycle_bin_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/workspaces/{workspace_id}/secrets": {
     parameters: {
       query?: never;
@@ -537,6 +846,101 @@ export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
     /**
+     * BinItem
+     * @description A deleted object in its workspace's recycle bin (FR-VER-004).
+     */
+    BinItem: {
+      /**
+       * Deleted At
+       * Format: date-time
+       */
+      deleted_at: string;
+      /** Folder Id */
+      folder_id: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /**
+       * Owner Id
+       * Format: uuid
+       */
+      owner_id: string;
+      /**
+       * Purge At
+       * Format: date-time
+       */
+      purge_at: string;
+      /** Type */
+      type: string;
+    };
+    /** BinItems */
+    BinItems: {
+      /** Items */
+      items: components["schemas"]["BinItem"][];
+      /** Next Cursor */
+      next_cursor?: string | null;
+    };
+    /**
+     * CatalogueObject
+     * @description The common envelope of every object (conventions.md, "Resource shape").
+     */
+    CatalogueObject: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Description */
+      description: string;
+      /** Etag */
+      etag: string;
+      /** Folder Id */
+      folder_id: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Link */
+      link: string;
+      /** My Capabilities */
+      my_capabilities?: string[];
+      /** My Permission */
+      my_permission: ("view" | "edit" | "manage") | null;
+      /** Name */
+      name: string;
+      /**
+       * Owner Id
+       * Format: uuid
+       */
+      owner_id: string;
+      /** Tags */
+      tags: string[];
+      /** Type */
+      type: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /**
+       * Workspace Id
+       * Format: uuid
+       */
+      workspace_id: string;
+    };
+    /** CatalogueObjects */
+    CatalogueObjects: {
+      /** Items */
+      items: components["schemas"]["CatalogueObject"][];
+      /** Next Cursor */
+      next_cursor?: string | null;
+    };
+    /**
      * DirectoryUser
      * @description A person of the directory: what others may know of them (privacy.md).
      */
@@ -564,6 +968,111 @@ export interface components {
       items: components["schemas"]["DirectoryUser"][];
       /** Next Cursor */
       next_cursor?: string | null;
+    };
+    /**
+     * DuplicateRequest
+     * @description `POST /objects/{id}/duplicate`: into a folder of the same workspace, or the root of
+     *     another one the caller may edit.
+     */
+    DuplicateRequest: {
+      /** Folder Id */
+      folder_id?: string | null;
+      /** Workspace Id */
+      workspace_id?: string | null;
+    };
+    /** Folder */
+    Folder: {
+      /** Etag */
+      etag: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Link */
+      link: string;
+      /**
+       * My Permission
+       * @enum {string}
+       */
+      my_permission: "view" | "edit" | "manage";
+      /** Name */
+      name: string;
+      /** Parent Id */
+      parent_id: string | null;
+      /**
+       * Workspace Id
+       * Format: uuid
+       */
+      workspace_id: string;
+    };
+    /**
+     * FolderChange
+     * @description `PATCH /folders/{id}`: a new name, a new parent (null: the root), or both.
+     */
+    FolderChange: {
+      /** Name */
+      name?: string | null;
+      /** Parent Id */
+      parent_id?: string | null;
+    };
+    /**
+     * FolderRequest
+     * @description `POST /folders`: a folder at the workspace root, or in `parent_id`.
+     */
+    FolderRequest: {
+      /** Name */
+      name: string;
+      /** Parent Id */
+      parent_id?: string | null;
+      /**
+       * Workspace Id
+       * Format: uuid
+       */
+      workspace_id: string;
+    };
+    /** Folders */
+    Folders: {
+      /** Items */
+      items: components["schemas"]["Folder"][];
+      /** Next Cursor */
+      next_cursor?: string | null;
+    };
+    /**
+     * GrantItem
+     * @description One direct grant on an object or a folder (FR-WS-032).
+     */
+    GrantItem: {
+      /**
+       * Level
+       * @enum {string}
+       */
+      level: "view" | "edit" | "manage";
+      /**
+       * Principal Id
+       * Format: uuid
+       */
+      principal_id: string;
+      /**
+       * Principal Type
+       * @enum {string}
+       */
+      principal_type: "user" | "group";
+    };
+    /** Grants */
+    Grants: {
+      /** Etag */
+      etag: string;
+      /** Items */
+      items: components["schemas"]["GrantItem"][];
+    };
+    /**
+     * GrantsRequest
+     * @description `PUT …/permissions`: the whole list, which replaces the current one.
+     */
+    GrantsRequest: {
+      /** Items */
+      items: components["schemas"]["GrantItem"][];
     };
     /** Group */
     Group: {
@@ -664,6 +1173,22 @@ export interface components {
       items: components["schemas"]["Member"][];
       /** Next Cursor */
       next_cursor?: string | null;
+    };
+    /**
+     * ObjectChange
+     * @description `PATCH /objects/{id}`; `folder_id` null moves to the workspace root.
+     */
+    ObjectChange: {
+      /** Description */
+      description?: string | null;
+      /** Folder Id */
+      folder_id?: string | null;
+      /** Name */
+      name?: string | null;
+      /** Owner Id */
+      owner_id?: string | null;
+      /** Tags */
+      tags?: string[] | null;
     };
     /**
      * Preferences
@@ -1110,6 +1635,240 @@ export interface operations {
       };
     };
   };
+  list_folders_api_v1_folders_get: {
+    parameters: {
+      query: {
+        workspace_id: string;
+        parent_id?: string | null;
+        limit?: number;
+        cursor?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Folders"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_folder_api_v1_folders_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FolderRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Folder"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  read_folder_api_v1_folders__folder_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        folder_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Folder"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  delete_folder_api_v1_folders__folder_id__delete: {
+    parameters: {
+      query?: never;
+      header?: {
+        "If-Match"?: string | null;
+      };
+      path: {
+        folder_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  change_folder_api_v1_folders__folder_id__patch: {
+    parameters: {
+      query?: never;
+      header?: {
+        "If-Match"?: string | null;
+      };
+      path: {
+        folder_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FolderChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Folder"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  folder_grants_api_v1_folders__folder_id__permissions_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        folder_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Grants"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  replace_folder_grants_api_v1_folders__folder_id__permissions_put: {
+    parameters: {
+      query?: never;
+      header?: {
+        "If-Match"?: string | null;
+      };
+      path: {
+        folder_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GrantsRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Grants"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   list_groups_api_v1_groups_get: {
     parameters: {
       query?: {
@@ -1352,6 +2111,116 @@ export interface operations {
       };
     };
   };
+  favourites_api_v1_me_favourites_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        cursor?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogueObjects"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  add_favourite_api_v1_me_favourites__object_id__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        object_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  remove_favourite_api_v1_me_favourites__object_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        object_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  recent_api_v1_me_recent_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogueObjects"];
+        };
+      };
+    };
+  };
   my_sessions_api_v1_me_sessions_get: {
     parameters: {
       query?: never;
@@ -1471,6 +2340,339 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_objects_api_v1_objects_get: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+        folder_id?: string | null;
+        type?: string | null;
+        tag?: string | null;
+        owner_id?: string | null;
+        limit?: number;
+        cursor?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogueObjects"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  read_object_api_v1_objects__object_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        object_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogueObject"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  delete_object_api_v1_objects__object_id__delete: {
+    parameters: {
+      query?: never;
+      header?: {
+        "If-Match"?: string | null;
+      };
+      path: {
+        object_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  change_object_api_v1_objects__object_id__patch: {
+    parameters: {
+      query?: never;
+      header?: {
+        "If-Match"?: string | null;
+      };
+      path: {
+        object_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ObjectChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogueObject"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  duplicate_object_api_v1_objects__object_id__duplicate_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        object_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DuplicateRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogueObject"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  object_grants_api_v1_objects__object_id__permissions_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        object_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Grants"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  replace_object_grants_api_v1_objects__object_id__permissions_put: {
+    parameters: {
+      query?: never;
+      header?: {
+        "If-Match"?: string | null;
+      };
+      path: {
+        object_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GrantsRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Grants"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  purge_now_api_v1_objects__object_id__purge_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        object_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  restore_api_v1_objects__object_id__restore_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        object_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BinItem"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  search_api_v1_search_get: {
+    parameters: {
+      query: {
+        q: string;
+        workspace_id?: string | null;
+        limit?: number;
+        cursor?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogueObjects"];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -1965,6 +3167,40 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  recycle_bin_api_v1_workspaces__workspace_id__recycle_bin_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        cursor?: string | null;
+      };
+      header?: never;
+      path: {
+        workspace_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BinItems"];
+        };
       };
       /** @description Validation Error */
       422: {

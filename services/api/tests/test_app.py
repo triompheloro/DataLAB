@@ -253,3 +253,21 @@ def test_with_a_public_host_name_the_api_signs_in_with_its_client_secret(
     assert configured.origin == "https://datalab.example"  # type: ignore[attr-defined]
     assert PLANTED not in repr(configured)
     assert PLANTED not in repr(accounts)
+
+
+@pytest.mark.req("FR-VER-004")
+@pytest.mark.parametrize(("raw", "days"), [(None, 30), ("1", 1), ("3650", 3650)])
+def test_the_recycle_bin_keeps_objects_the_configured_days(
+    tmp_path: Path, raw: str | None, days: int
+) -> None:
+    values = {"DL_STORAGE_PATH": str(tmp_path)}
+    if raw is not None:
+        values["DL_RECYCLE_BIN_DAYS"] = raw
+    assert config.load(ApiSettings, values).recycle_bin_days == days
+
+
+@pytest.mark.req("FR-VER-004")
+@pytest.mark.parametrize("raw", ["0", "3651", "-1", "ten", "٣"])
+def test_a_recycle_bin_retention_out_of_range_is_refused(tmp_path: Path, raw: str) -> None:
+    with pytest.raises(config.ConfigurationError, match="DL_RECYCLE_BIN_DAYS"):
+        config.load(ApiSettings, {"DL_STORAGE_PATH": str(tmp_path), "DL_RECYCLE_BIN_DAYS": raw})
