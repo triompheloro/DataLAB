@@ -99,6 +99,10 @@ class PayloadTooLargeError(DataLabError):
     code, status = "payload_too_large", 413
 
 
+class UnsupportedMediaTypeError(DataLabError):
+    code, status = "unsupported_media_type", 415
+
+
 class ValidationFailedError(DataLabError):
     code, status = "validation_failed", 422
 

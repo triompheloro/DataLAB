@@ -50,6 +50,7 @@ lint-python:
     uv run --locked mypy
     uv run --locked python tools/lint/python_boundaries.py
     uv run --locked python tools/lint/sql_strings.py
+    uv run --locked python tools/lint/network_clients.py
 
 lint-typescript:
     pnpm exec eslint --max-warnings 0 .
@@ -112,10 +113,12 @@ generate:
     uv run --locked python tools/generate_openapi.py packages/api-client/openapi.json
     pnpm --filter @datalab/api-client exec openapi-typescript openapi.json --default-non-nullable false --output src/schema.ts
     uv run --locked python tools/generate_openapi.py --licence-header packages/api-client/src/schema.ts
-    pnpm exec prettier --log-level warn --write {{ generated }}
+    uv run --locked python tools/generate_sanitiser_rules.py packages/sanitiser/src/rules.ts
+    pnpm exec prettier --log-level warn --write packages/api-client/openapi.json packages/api-client/src/schema.ts packages/sanitiser/src/rules.ts
+    uv run --locked python tools/generate_gateway_problems.py images/gateway/problems.caddy
 
 # Derived files that `just generate` writes; each generator adds its outputs here.
-generated := "packages/api-client/openapi.json packages/api-client/src/schema.ts"
+generated := "packages/api-client/openapi.json packages/api-client/src/schema.ts images/gateway/problems.caddy packages/sanitiser/src/rules.ts"
 
 # Fail when a derived file differs from a fresh generation
 generate-check: generate

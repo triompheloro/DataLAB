@@ -43,6 +43,7 @@ STATUS_ERRORS: Final[Mapping[int, type[errors.DataLabError]]] = {
     409: errors.ConflictError,
     412: errors.PreconditionFailedError,
     413: errors.PayloadTooLargeError,
+    415: errors.UnsupportedMediaTypeError,
     422: errors.ValidationFailedError,
     429: errors.RateLimitedError,
     503: errors.ServiceUnavailableError,
@@ -132,6 +133,110 @@ async def _http_error(request: Request, raised: Exception) -> JSONResponse:
         if name.lower() in PASSED_HEADERS
     }
     return await _datalab_error(request, kind(headers=passed))
+
+
+# Request limits (application-security.md, "API"; #70, decision 7).
+MAX_BODY_BYTES: Final = 1024 * 1024
+MAX_DEPTH: Final = 32
+BODY_METHODS: Final = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+JSON_TYPE: Final = "application/json"
+
+
+def too_deep(body: bytes, limit: int = MAX_DEPTH) -> bool:
+    """Whether JSON text nests arrays and objects deeper than `limit`; brackets inside strings
+    are text. Malformed JSON is left to the parser, which names it."""
+    depth = 0
+    in_string = escaped = False
+    for byte in body:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif byte == 0x5C:  # backslash
+                escaped = True
+            elif byte == 0x22:  # quote
+                in_string = False
+        elif byte == 0x22:
+            in_string = True
+        elif byte in (0x5B, 0x7B):  # [ {
+            depth += 1
+            if depth > limit:
+                return True
+        elif byte in (0x5D, 0x7D):  # ] }
+            depth -= 1
+    return False
+
+
+class LimitsMiddleware:
+    """Refuses, before any handler, a body over 1 MB, of another type than JSON, or nested
+    deeper than 32 levels (NFR-SEC-008, T-NET-06). The body read is passed on unchanged."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] not in BODY_METHODS:
+            await self.app(scope, receive, send)
+            return
+        body = await self._body(scope, receive)
+        fault = body if isinstance(body, errors.DataLabError) else self._fault(scope, body)
+        if fault is not None:
+            await self._refuse(scope, receive, send, fault)
+            return
+        if body is None:
+            return  # the client went away
+        replayed = False
+
+        async def replay() -> Message:
+            nonlocal replayed
+            if replayed:
+                return await receive()
+            replayed = True
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        await self.app(scope, replay, send)
+
+    @staticmethod
+    async def _body(scope: Scope, receive: Receive) -> bytes | errors.DataLabError | None:
+        """The whole body, or the refusal of one over the limit; None if the client left."""
+        declared = dict(scope["headers"]).get(b"content-length")
+        if declared is not None and not declared.isdigit():
+            return errors.MalformedRequestError()
+        if declared is not None and int(declared) > MAX_BODY_BYTES:
+            return errors.PayloadTooLargeError()
+        chunks: list[bytes] = []
+        size = 0
+        more = True
+        while more:
+            message = await receive()
+            if message["type"] != "http.request":
+                return None
+            chunk = message.get("body", b"")
+            size += len(chunk)
+            if size > MAX_BODY_BYTES:
+                return errors.PayloadTooLargeError()
+            chunks.append(chunk)
+            more = message.get("more_body", False)
+        return b"".join(chunks)
+
+    @staticmethod
+    def _fault(scope: Scope, body: bytes | None) -> errors.DataLabError | None:
+        """Why a body read in full is refused: its type, or its nesting."""
+        if not body:
+            return None
+        kind = dict(scope["headers"]).get(b"content-type", b"")
+        if kind.split(b";")[0].strip().lower() != JSON_TYPE.encode():
+            return errors.UnsupportedMediaTypeError()
+        if too_deep(body):
+            problem = errors.FieldProblem(path="/body", code="too_deep", message_key="too_deep")
+            return errors.MalformedRequestError(problems=(problem,))
+        return None
+
+    @staticmethod
+    async def _refuse(
+        scope: Scope, receive: Receive, send: Send, error: errors.DataLabError
+    ) -> None:
+        log.info("http.refused", "Request refused before its handler", code=error.code)
+        await problem_response(Request(scope, receive), error)(scope, receive, send)
 
 
 class RequestMiddleware:
@@ -236,6 +341,7 @@ def create_app(
     app.add_exception_handler(errors.DataLabError, _datalab_error)
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(HTTPException, _http_error)
+    app.add_middleware(LimitsMiddleware)
     app.add_middleware(RequestMiddleware, state=state)
 
     @app.get("/healthz", include_in_schema=False)

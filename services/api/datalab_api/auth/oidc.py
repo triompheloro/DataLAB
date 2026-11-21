@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 from urllib.parse import urlencode
 
+# datalab: internal-network — the OpenID Connect issuer the operator sets in DL_OIDC_ISSUER
 import httpx
 import jwt
 from datalab_common.config import SecretValue

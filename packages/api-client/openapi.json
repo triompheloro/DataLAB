@@ -669,6 +669,99 @@
         "title": "Members",
         "type": "object"
       },
+      "NetworkDestination": {
+        "additionalProperties": false,
+        "description": "An allowed outgoing destination: a host name or an address range, with its ports, for\none purpose (NFR-SEC-022; #70, decision 10).",
+        "properties": {
+          "host": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Host",
+            "type": "string"
+          },
+          "ports": {
+            "items": {
+              "maximum": 65535.0,
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Ports",
+            "type": "array"
+          },
+          "purpose": {
+            "enum": ["data_source", "webhook", "mail", "package_index", "single_sign_on"],
+            "title": "Purpose",
+            "type": "string"
+          }
+        },
+        "required": ["purpose", "host", "ports"],
+        "title": "NetworkDestination",
+        "type": "object"
+      },
+      "NetworkDestinationOut": {
+        "properties": {
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "ports": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Ports",
+            "type": "array"
+          },
+          "purpose": {
+            "enum": ["data_source", "webhook", "mail", "package_index", "single_sign_on"],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "source": {
+            "enum": ["operator", "administrator"],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": ["purpose", "host", "ports", "source"],
+        "title": "NetworkDestinationOut",
+        "type": "object"
+      },
+      "NetworkDestinations": {
+        "properties": {
+          "etag": {
+            "title": "Etag",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkDestinationOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": ["items", "etag"],
+        "title": "NetworkDestinations",
+        "type": "object"
+      },
+      "NetworkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkDestination"
+            },
+            "maxItems": 200,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": ["items"],
+        "title": "NetworkRequest",
+        "type": "object"
+      },
       "ObjectChange": {
         "additionalProperties": false,
         "description": "`PATCH /objects/{id}`; `folder_id` null moves to the workspace root.",
@@ -1553,6 +1646,87 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/network": {
+      "get": {
+        "description": "The allowed outgoing destinations (NFR-SEC-022).",
+        "operationId": "read_network_api_v1_admin_network_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkDestinations"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Network",
+        "tags": ["platform administration"],
+        "x-datalab-requires": "platform admin",
+        "x-datalab-scope": "admin"
+      },
+      "put": {
+        "description": "Replace the administrators' destinations; the operator's stay (NFR-SEC-022).",
+        "operationId": "replace_network_api_v1_admin_network_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "if-match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetworkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkDestinations"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replace Network",
+        "tags": ["platform administration"],
+        "x-datalab-requires": "platform admin",
+        "x-datalab-scope": "admin"
+      }
+    },
     "/api/v1/auth/callback": {
       "get": {
         "description": "Complete the sign-in and open the session (FR-WS-001, FR-WS-006).",

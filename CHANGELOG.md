@@ -21,3 +21,14 @@ All notable changes to DataLab are recorded here, in the
   objects and favourites (WP-M1-13).
 - Operators: `DL_RECYCLE_BIN_DAYS` sets how long a deleted object stays in its recycle bin
   (30 days by default) (WP-M1-13).
+- The browser policy at the gateway: the content security policy and security headers on every
+  answer, and a body over 1 MB answered as problem JSON (WP-M1-14).
+- Request limits in every service: 1 MB bodies, JSON only (415), at most 32 levels of nesting,
+  and a check that every request string and list is bounded (WP-M1-14).
+- A sanitiser of user-produced HTML and Markdown, with one allow-list for the API and the
+  browser (`packages/sanitiser`) (WP-M1-14).
+- The outgoing-connection guard, a lint that keeps network clients behind it, and
+  `GET`/`PUT /admin/network` for the allowed destinations (WP-M1-14).
+- Operators: `DL_EGRESS_ALLOW` lists allowed outgoing destinations; `DL_CSP_REPORT_ONLY`, for
+  development only, reports the content security policy instead of enforcing it. The
+  `Referrer-Policy` is now `same-origin` (WP-M1-14).

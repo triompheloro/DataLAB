@@ -10,6 +10,48 @@
 	import /config/generated/servers.caddy
 }
 
+# The browser policy (application-security.md, "Browser"; NFR-SEC-006; #70, decisions 3 to 6),
+# on every answer, the gateway's own errors included. The entry point sets DATALAB_CSP_HEADER to
+# Content-Security-Policy, or to its report-only form when DL_CSP_REPORT_ONLY is on, and
+# DATALAB_CSP_OTHER to the other one, which is removed.
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		# Nothing names the software that answers; applied after the proxy has answered.
+		-Server
+		-Via
+		defer
+	}
+}
+
+# No inline script, no eval, no origin but the deployment's own. `frame-src` opens to the output
+# origin when code outputs are served there (WP-M5-06).
+(application_policy) {
+	header {args[0]} {
+		-{$DATALAB_CSP_OTHER}
+		{$DATALAB_CSP_HEADER} "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+		defer
+	}
+}
+
+# The identity server's pages use inline scripts in Keycloak's templates: the realm's own policy,
+# which names no other origin either (#70, decision 6).
+(identity_policy) {
+	header {args[0]} {
+		-{$DATALAB_CSP_OTHER}
+		{$DATALAB_CSP_HEADER} "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"
+		defer
+	}
+}
+
+# The answers the gateway gives itself, as problem JSON (generated from the message files).
+import /etc/datalab/problems.caddy
+
 # Health of the gateway itself, for the container health check; not published.
 http://127.0.0.1:8081 {
 	bind 127.0.0.1
@@ -20,7 +62,8 @@ http://127.0.0.1:8081 {
 # Port 80 only redirects (NFR-SEC-036), after the same address check as 443.
 http://:8080 {
 	@outside not client_ip {$DATALAB_ALLOWED_RANGES}
-	header -Server
+	import security_headers
+	import application_policy *
 	# In this order: Caddy would otherwise run the redirect before the refusal.
 	route {
 		abort @outside
@@ -35,18 +78,16 @@ https://{$DL_HOSTNAME}:8443 {
 	# keeps the refusal first, whatever Caddy's default order of directives.
 	@outside not client_ip {$DATALAB_ALLOWED_RANGES}
 
-	header {
-		Strict-Transport-Security "max-age=31536000"
-		X-Content-Type-Options "nosniff"
-		Referrer-Policy "no-referrer"
-		# Nothing names the software that answers; applied after the proxy has answered.
-		-Server
-		-Via
-		defer
-	}
+	import security_headers
+	@identity_pages path /auth /auth/*
+	@application not path /auth /auth/*
+	import application_policy @application
+	import identity_policy @identity_pages
+	# 1 MB for JSON (application-security.md, "API"): a larger body is answered here.
 	request_body {
-		max_size 1MB
+		max_size 1MiB
 	}
+	import problems
 
 	# The gateway creates the correlation id of each request, replacing any a client sent.
 	request_header X-DL-Request-Id {http.request.uuid}

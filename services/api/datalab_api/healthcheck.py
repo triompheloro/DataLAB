@@ -5,6 +5,7 @@ It calls the service inside its own container as any DataLab client would: over 
 service's certificate when internal TLS is on.
 """
 
+# datalab: internal-network — the service's own /readyz, inside its container
 import http.client
 import sys
 

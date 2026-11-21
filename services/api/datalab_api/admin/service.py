@@ -4,6 +4,8 @@ boundaries")."""
 
 from datalab_api.admin.groups import router as group_router
 from datalab_api.admin.invitations import router as invitation_router
+from datalab_api.admin.network import allow_list
+from datalab_api.admin.network import router as network_router
 from datalab_api.admin.users import router as user_router
 
-__all__ = ["group_router", "invitation_router", "user_router"]
+__all__ = ["allow_list", "group_router", "invitation_router", "network_router", "user_router"]

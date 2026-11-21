@@ -13,6 +13,7 @@ import asyncio
 from dataclasses import dataclass
 from typing import Final, Protocol
 
+# datalab: internal-network — the deployment's Valkey (its errors only)
 from valkey.exceptions import ValkeyError
 
 from datalab_common import logs

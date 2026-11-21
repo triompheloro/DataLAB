@@ -19,6 +19,8 @@ DataLab is deployed on an internal network (decision in [README.md](README.md)).
 | Control | Setting | Threat |
 |---|---|---|
 | Content security policy (`NFR-SEC-006`) | `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; frame-src <output origin>; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`. No inline script, no `eval`, no external origin | `T-NET-02`, `T-API-10` |
+| Identity server pages | Responses under `/auth/` (the bundled identity server) carry the realm's policy: `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'`. Keycloak's templates need inline scripts; no external origin is allowed (#70, decision 6) | `T-NET-02` |
+| Report-only | `DL_CSP_REPORT_ONLY=on` sends the policy as `Content-Security-Policy-Report-Only`, for development only (#70, decision 5) | — |
 | Other headers | `Strict-Transport-Security` (1 year), `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`, `Permissions-Policy` denying camera, microphone, geolocation | `T-NET-04`, `T-NET-08` |
 | Rendering | The framework's escaping by default; raw HTML insertion forbidden by a lint rule except in the one sanitiser component | `T-API-10` |
 | Markdown and HTML from users | Sanitised with an allow-list of tags and attributes; links limited to `https`, `http`, `mailto` and internal routes; external links open with `rel="noopener noreferrer"` and no referrer | `T-API-10` |

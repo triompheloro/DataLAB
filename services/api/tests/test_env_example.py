@@ -13,6 +13,7 @@ GATEWAY = {
     "DL_ACME_CA",
     "DL_ALLOWED_CLIENT_RANGES",
     "DL_TRUSTED_PROXIES",
+    "DL_CSP_REPORT_ONLY",
 }
 # Read by the operator tool and the identity server's entry point (images/keycloak) only.
 IDENTITY = {"DL_SMTP_URL"}

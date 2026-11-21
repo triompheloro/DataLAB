@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from datalab_common import egress
 from datalab_common.config import InvalidValueError, ServiceSettings, absolute_path, env
 
 HOST_NAME = re.compile(
@@ -57,6 +58,16 @@ def days(raw: str) -> int:
     if not (raw.isascii() and raw.isdigit()) or not 1 <= int(raw) <= 3650:
         raise InvalidValueError("must be a number of days from 1 to 3650")
     return int(raw)
+
+
+def egress_allow(raw: str) -> tuple[egress.Destination, ...]:
+    try:
+        return egress.parse_operator_list(raw)
+    except ValueError:
+        raise InvalidValueError(
+            "must be purpose=host:port entries separated by commas (purpose: data_source, "
+            "webhook, mail, package_index or single_sign_on)"
+        ) from None
 
 
 def per_minute(raw: str) -> int:
@@ -139,6 +150,15 @@ class ApiSettings(ServiceSettings):
             parse=hours,
             default="168",
             doc="Hours after sign-in after which a session ends, however active",
+        )
+    )
+    egress_allow: tuple[egress.Destination, ...] = field(
+        metadata=env(
+            "DL_EGRESS_ALLOW",
+            parse=egress_allow,
+            default="",
+            doc="Outgoing destinations the operator allows, as purpose=host:port entries separated "
+            "by commas; platform administrators add others (NFR-SEC-022)",
         )
     )
     recycle_bin_days: int = field(

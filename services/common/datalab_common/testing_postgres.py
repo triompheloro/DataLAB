@@ -13,6 +13,8 @@ The binaries are taken from `DL_TEST_POSTGRES_BIN`, else from PATH, else from th
 import os
 import secrets
 import shutil
+
+# datalab: internal-network — a throwaway test database on 127.0.0.1
 import socket
 import subprocess
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator

@@ -271,3 +271,22 @@ def test_the_recycle_bin_keeps_objects_the_configured_days(
 def test_a_recycle_bin_retention_out_of_range_is_refused(tmp_path: Path, raw: str) -> None:
     with pytest.raises(config.ConfigurationError, match="DL_RECYCLE_BIN_DAYS"):
         config.load(ApiSettings, {"DL_STORAGE_PATH": str(tmp_path), "DL_RECYCLE_BIN_DAYS": raw})
+
+
+@pytest.mark.req("NFR-SEC-022")
+def test_the_operators_outgoing_destinations_are_read(tmp_path: Path) -> None:
+    values = {"DL_STORAGE_PATH": str(tmp_path), "DL_EGRESS_ALLOW": "mail=smtp.example.org:587"}
+    [entry] = config.load(ApiSettings, values).egress_allow
+    assert (entry.purpose, entry.host, entry.ports) == (
+        "mail",
+        "smtp.example.org",
+        frozenset({587}),
+    )
+    assert config.load(ApiSettings, {"DL_STORAGE_PATH": str(tmp_path)}).egress_allow == ()
+
+
+@pytest.mark.req("NFR-SEC-022")
+def test_a_malformed_list_of_outgoing_destinations_stops_the_api(tmp_path: Path) -> None:
+    values = {"DL_STORAGE_PATH": str(tmp_path), "DL_EGRESS_ALLOW": "smtp.example.org:587"}
+    with pytest.raises(config.ConfigurationError, match="DL_EGRESS_ALLOW"):
+        config.load(ApiSettings, values)

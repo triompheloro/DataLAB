@@ -11,6 +11,7 @@ RUN cp /usr/bin/caddy /usr/bin/caddy.plain && mv -f /usr/bin/caddy.plain /usr/bi
     && chown datalab:datalab /run/secrets/datalab /data /config \
     && chmod 0700 /run/secrets/datalab
 COPY images/gateway/Caddyfile /etc/datalab/Caddyfile
+COPY images/gateway/problems.caddy /etc/datalab/problems.caddy
 COPY images/gateway/entrypoint.sh /usr/local/bin/datalab-gateway
 ENV XDG_DATA_HOME=/data XDG_CONFIG_HOME=/config
 USER 10001:10001

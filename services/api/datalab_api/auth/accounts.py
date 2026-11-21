@@ -11,6 +11,7 @@ import secrets
 from dataclasses import dataclass, field
 from typing import Final, Protocol
 
+# datalab: internal-network — the bundled identity server, inside the deployment
 import httpx
 from datalab_common.config import SecretValue
 
