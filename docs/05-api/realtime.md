@@ -216,7 +216,8 @@ recipient's permissions at send time.
   work package revisits the deletion's check.
 - **Limits.** At most 5 open streams per user (a 6th answers 429 `too_many_streams`). At most 50
   watched identifiers per stream (more answers 400). A comment line is sent every 20 seconds to
-  keep the connection open. The open streams are counted in Valkey, each entry expiring
+  keep the connection open. A stream closes after 30 minutes, and the browser reconnects with
+  `Last-Event-ID`, so that no proxy timeout cuts it unseen. The open streams are counted in Valkey, each entry expiring
   60 seconds after its last keep-alive; while Valkey does not answer, the limit is relaxed.
 - **Session.** The session is checked at each keep-alive. A session that has ended receives
   `session.ended` and its stream closes. Sign-out, revocation and deactivation also publish
