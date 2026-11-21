@@ -32,3 +32,9 @@ All notable changes to DataLab are recorded here, in the
 - Operators: `DL_EGRESS_ALLOW` lists allowed outgoing destinations; `DL_CSP_REPORT_ONLY`, for
   development only, reports the content security policy instead of enforcing it. The
   `Referrer-Policy` is now `same-origin` (WP-M1-14).
+- The design system package `packages/ui`: colour, type, spacing and density tokens in a light
+  and a dark theme meeting WCAG 2.2 AA contrast, bundled Inter and JetBrains Mono fonts, the
+  icon table, and the components of design-system.md (except the data grid and charts), each
+  operable by keyboard. A gallery shows them in every state; `just test-visual` checks it in
+  Chromium (accessibility, focus, themes, screenshots). A literal colour or size in `apps/web`
+  styles fails the lint (WP-M1-15).
