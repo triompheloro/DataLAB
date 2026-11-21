@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.dl-tooltip-anchor {
+  display: inline-flex;
+}
+
+.dl-tooltip {
+  z-index: var(--z-toast);
+  max-width: 20rem;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-float);
+  color: var(--text);
+  font: var(--weight-regular) var(--text-xs) var(--font-ui);
+  pointer-events: none;
+}

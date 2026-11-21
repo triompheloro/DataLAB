@@ -1,0 +1,97 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.dl-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--target-min);
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font: var(--weight-medium) var(--text-md) var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast);
+}
+
+.dl-button__content {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dl-button--icon-only {
+  width: var(--control-height);
+  padding: 0;
+}
+
+.dl-button--primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.dl-button--primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.dl-button--secondary {
+  border-color: var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text);
+}
+
+.dl-button--ghost {
+  background: transparent;
+  color: var(--text);
+}
+
+.dl-button--secondary:hover:not(:disabled),
+.dl-button--ghost:hover:not(:disabled) {
+  background: var(--bg-subtle);
+}
+
+.dl-button--danger {
+  border-color: var(--danger);
+  background: var(--bg-surface);
+  color: var(--danger);
+}
+
+.dl-button--danger:hover:not(:disabled) {
+  background: var(--bg-subtle);
+}
+
+.dl-button:active:not(:disabled) {
+  background: var(--bg-selected);
+}
+
+.dl-button--primary:active:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.dl-button:disabled {
+  border-color: var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+/* Loading keeps the width: the label stays in place, unseen, under the spinner. */
+.dl-button--loading .dl-button__content {
+  visibility: hidden;
+}
+
+.dl-button--loading:disabled {
+  color: var(--text-muted);
+  cursor: progress;
+}
+
+.dl-button__busy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

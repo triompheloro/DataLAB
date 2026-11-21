@@ -1,0 +1,53 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.dl-menu {
+  z-index: var(--z-dropdown);
+  min-width: 10rem;
+  padding: var(--space-1) 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-float);
+  color: var(--text);
+  font: var(--weight-regular) var(--text-md) var(--font-ui);
+}
+
+.dl-menu__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--row-height);
+  padding: 0 var(--space-3);
+  cursor: pointer;
+}
+
+.dl-menu__item:hover,
+.dl-menu__item:focus-visible {
+  background: var(--bg-subtle);
+}
+
+.dl-menu__item:focus-visible {
+  outline-offset: -2px;
+}
+
+.dl-menu__item--danger {
+  color: var(--danger);
+}
+
+.dl-menu__item[aria-disabled="true"] {
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+.dl-menu__label {
+  flex: 1;
+}
+
+.dl-menu__shortcut {
+  color: var(--text-muted);
+  font: var(--weight-regular) var(--text-xs) var(--font-ui);
+}
+
+.dl-menu__separator {
+  margin: var(--space-1) 0;
+  border-top: 1px solid var(--border);
+}

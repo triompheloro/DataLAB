@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
+import jsxA11y from "eslint-plugin-jsx-a11y-x";
+import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 import datalab from "./tools/lint/eslint-plugin-datalab.js";
@@ -26,6 +28,11 @@ export default defineConfig([
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
     },
+  },
+  {
+    // Accessibility and hook rules for components (conventions.md, "TypeScript and React").
+    files: ["**/*.tsx"],
+    extends: [jsxA11y.configs.strict, reactHooks.configs["recommended-latest"]],
   },
   {
     // Repository tools run under Node.js.
