@@ -186,21 +186,43 @@ recipient's permissions at send time.
 ### Delivery (#86)
 
 - **Publishing.** A module that changes something publishes its event after its transaction
-  commits, through `datalab_common.events`. The event names its recipients: a user, the watchers
-  of a workspace, folder, object or job, or everyone. A failure to publish is logged and does not
-  undo the change; the next read shows the truth.
-- **Fan-out and replay.** Events go through Valkey: one stream per user, holding 5 minutes of
-  events. The event id is the stream entry id, so `Last-Event-ID` resumes after the last event
-  the browser received. An id older than the retention starts the stream afresh with a
-  `system` event `{kind: "resync"}`, and the interface reloads what it shows. Losing Valkey loses
-  only live updates.
-- **Filtering.** The API's `events` module keeps the stream of a tab open. Before it sends an
-  event about an object, workspace or job, it checks with `authz` that the user may still view
-  it, so a permission removed after publishing is respected.
-- **Limits.** At most 5 open streams per user (a 6th answers 429 `too_many_streams`) and 50
+  commits, through `datalab_common.events`. A failure to publish is logged and does not undo the
+  change; the next read shows the truth. Each event names its **audiences**, each with the
+  identifiers it is delivered to and the check made before sending:
+
+  | Audience | Delivered to | Checked at send time |
+  |---|---|---|
+  | Users | The listed users | Nothing more |
+  | Watchers | Tabs watching one of the listed identifiers | `view` on the audience's check target, through `authz` |
+  | Everyone | Every tab | Nothing more |
+
+- **One stream for the deployment.** Events go to one Valkey stream holding 5 minutes of
+  events. Each tab reads it from its own position and keeps what is for it. The event id is the
+  stream entry id, so `Last-Event-ID` resumes after the last event the browser received, once
+  each and in order. An id older than the retention, malformed, or given after Valkey lost the
+  stream starts afresh with a `system` event `{kind: "resync"}`, and the interface reloads what
+  it shows. Losing Valkey loses only live updates.
+- **Watching.** `workspace_id` watches the workspace and its root folder; `object_id` watches an
+  object or a folder; `job_id` a job.
+- **The check follows the place of the change.** A change visible where it happened is checked
+  there:
+  - a renamed or restored object or folder: `view` on that object or folder;
+  - a deletion: `view` on the folder or workspace it was in;
+  - a move: `view` on the old place for the watchers of the old place, and `view` on the moved
+    object or folder for the watchers of the new one.
+
+  Watchers of the old place receive a move or a deletion: they could view the object just
+  before, and nothing else is told. When a restriction below the role (`FR-WS-038`) exists, its
+  work package revisits the deletion's check.
+- **Limits.** At most 5 open streams per user (a 6th answers 429 `too_many_streams`). At most 50
   watched identifiers per stream (more answers 400). A comment line is sent every 20 seconds to
-  keep the connection open. The stream closes when the session ends, after a `session.ended`
-  event.
+  keep the connection open. The open streams are counted in Valkey, each entry expiring
+  60 seconds after its last keep-alive; while Valkey does not answer, the limit is relaxed.
+- **Session.** The session is checked at each keep-alive. A session that has ended receives
+  `session.ended` and its stream closes. Sign-out, revocation and deactivation also publish
+  `session.ended` to the user, so that it arrives at once.
+- **Valkey not answering.** The stream is opened and kept alive. The server tries Valkey again
+  every 5 seconds, and when it answers sends `resync`, as events published meanwhile are lost.
 - **Refusals.** Without a session: 401. With a personal token: 403 `permission_denied`, as the
   other session-only endpoints. Watching an identifier the user may not view is not an error;
   that identifier simply sends nothing.
