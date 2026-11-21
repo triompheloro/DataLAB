@@ -1,0 +1,4 @@
+# file: /home/triomphe/Documents/DataLab/DataLAB/services/common/datalab_common/sql.py
+# hypothesis_version: 6.140.0
+
+['"', '""', '[\\x00-\\x1f\\x7f]', 'utf-8']

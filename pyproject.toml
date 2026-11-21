@@ -9,6 +9,7 @@ members = ["services/*", "packages/client-python"]
 [dependency-groups]
 dev = [
     "coverage==7.17.3",
+    "hypothesis==6.140.0",
     "jsonschema==4.25.1",
     "mypy==2.4.1",
     "pytest==9.2.0",

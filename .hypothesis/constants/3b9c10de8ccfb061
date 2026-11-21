@@ -1,0 +1,4 @@
+# file: /home/triomphe/Documents/DataLab/DataLAB/services/common/datalab_common/config.py
+# hypothesis_version: 6.140.0
+
+[65535, '"\'', '#', '/run/secrets/datalab', '8000', '9100', 'DL_CONFIG_FILE', 'DL_HTTP_PORT', 'DL_INTERNAL_TLS', 'DL_LOG_LEVEL', 'DL_METRICS_PORT', 'DL_SECRETS_PATH', '[redacted]', '_value', 'a secret is text', 'debug', 'error', 'info', 'must be on or off', 'off', 'on', 'utf-8', 'variable', 'warning']

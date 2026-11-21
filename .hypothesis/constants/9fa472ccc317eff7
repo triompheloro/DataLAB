@@ -1,0 +1,4 @@
+# file: /home/triomphe/Documents/DataLab/DataLAB/services/common/datalab_common/database.py
+# hypothesis_version: 6.140.0
+
+['10', '5432', 'DL_DATABASE_HOST', 'DL_DATABASE_MIGRATE', 'DL_DATABASE_NAME', 'DL_DATABASE_PORT', 'DL_DATABASE_USER', 'SELECT 1', 'auto', 'database_password', 'datalab', 'datalab_owner', 'must be auto or off', 'off', 'postgres', 'postgresql+asyncpg', 'ssl']
