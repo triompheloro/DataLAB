@@ -18,7 +18,7 @@ from pathlib import Path
 from datalab_common import config, envelope, tls
 from datalab_common.database import CREDENTIAL_FILE, Database, DatabaseSettings
 from datalab_api.db import encryption, tables
-from sqlalchemy import insert, select
+from sqlalchemy import func, insert, select
 
 async def main(action, *arguments):
     service = config.load(config.ServiceSettings)
@@ -35,6 +35,9 @@ async def main(action, *arguments):
             if action == "store":
                 workspace, record = uuid.uuid7(), uuid.uuid7()
                 await connection.execute(insert(tables.workspace).values(id=workspace, name="w"))
+                # Secrets are reached in the scope of their workspace (row-level security).
+                await connection.execute(
+                    select(func.set_config("datalab.workspaces", str(workspace), True)))
                 blob = await sealer.encrypt(envelope.Scope(workspace), "value_enc", record,
                                             config.SecretValue(arguments[0]))
                 await connection.execute(insert(tables.secret).values(
@@ -42,6 +45,8 @@ async def main(action, *arguments):
                 print(workspace, record)
             elif action == "read":
                 workspace, record = uuid.UUID(arguments[0]), uuid.UUID(arguments[1])
+                await connection.execute(
+                    select(func.set_config("datalab.workspaces", str(workspace), True)))
                 blob = (await connection.execute(select(tables.secret.c.value_enc).where(
                     tables.secret.c.id == record))).scalar_one()
                 try:

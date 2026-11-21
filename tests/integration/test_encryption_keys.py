@@ -11,10 +11,17 @@ from datalab_common import envelope
 from datalab_common.config import SecretValue
 from datalab_common.envelope import DecryptionError, Envelope, MasterKeys, Scope
 from datalab_common.testing_postgres import ScratchDatabase
-from sqlalchemy import delete, insert, select
+from sqlalchemy import delete, func, insert, select
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 pytestmark = [pytest.mark.anyio, pytest.mark.req("NFR-SEC-002")]
 PLANTED = "Planted-Workspace-Secret-6620"
+
+
+async def in_scope(connection: AsyncConnection, workspace: uuid.UUID) -> None:
+    """Secrets are reached in the scope of their workspace, as authz sets it (row-level
+    security, migration 0007)."""
+    await connection.execute(select(func.set_config("datalab.workspaces", str(workspace), True)))
 
 
 def master_folder(folder: Path, *keys: str, current: str) -> Path:
@@ -34,6 +41,7 @@ async def store_secret(
     workspace, record = uuid.uuid7(), uuid.uuid7()
     async with database.runtime().transaction() as connection:
         await connection.execute(insert(tables.workspace).values(id=workspace, name="Sales"))
+        await in_scope(connection, workspace)
         sealed = await Envelope(masters, encryption.DatabaseKeys(connection)).encrypt(
             Scope(workspace), "value_enc", record, SecretValue(PLANTED)
         )
@@ -49,6 +57,7 @@ async def read_secret(
     database: ScratchDatabase, masters: MasterKeys, workspace: uuid.UUID, record: uuid.UUID
 ) -> str:
     async with database.runtime().transaction() as connection:
+        await in_scope(connection, workspace)
         sealed = (
             await connection.execute(
                 select(tables.secret.c.value_enc).where(tables.secret.c.id == record)
@@ -92,6 +101,7 @@ async def test_a_ciphertext_copied_to_another_workspace_row_fails(
     _, _, sealed = await store_secret(migrated, masters)
     other_workspace, other_record, _ = await store_secret(migrated, masters)
     async with migrated.runtime().transaction() as connection:
+        await in_scope(connection, other_workspace)
         await connection.execute(
             tables.secret.update()
             .where(tables.secret.c.id == other_record)
