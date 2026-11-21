@@ -3,15 +3,16 @@
 import { useSyncExternalStore } from "react";
 
 /** `active`: requests are answered. `ended`: the session expired or was ended elsewhere, shown as
- * a notice. `reauthenticate`: an action needs a recent sign-in, shown as a dialog. */
-export type SessionState = "active" | "ended" | "reauthenticate";
+ * a notice. `reauthenticate`: an action needs a recent sign-in, shown as a dialog. `signedOut`:
+ * the user signed out; nothing of their data stays on the page. */
+export type SessionState = "active" | "ended" | "reauthenticate" | "signedOut";
 
 let state: SessionState = "active";
 const listeners = new Set<() => void>();
 
 export function setSession(next: SessionState): void {
   // An ended session stays ended: only a new sign-in, which reloads the page, leaves it.
-  if (state !== next && state !== "ended") {
+  if (state !== next && state !== "ended" && state !== "signedOut") {
     state = next;
     for (const listener of listeners) {
       listener();

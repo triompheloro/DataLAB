@@ -15,11 +15,19 @@ export interface TopBarProps {
   searchRef: Ref<HTMLInputElement>;
   onHelp: () => void;
   onPreferences: () => void;
+  onError: (error: unknown) => void;
   /** Under 768 px: the drawer's button. */
   drawer?: { open: boolean; controls: string; onOpen: () => void; ref: Ref<HTMLButtonElement> };
 }
 
-export function TopBar({ profile, searchRef, onHelp, onPreferences, drawer }: TopBarProps) {
+export function TopBar({
+  profile,
+  searchRef,
+  onHelp,
+  onPreferences,
+  onError,
+  drawer,
+}: TopBarProps) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
@@ -62,7 +70,7 @@ export function TopBar({ profile, searchRef, onHelp, onPreferences, drawer }: To
       <div className="dl-top__actions">
         <IconButton variant="ghost" icon="help" label={t("shell.help")} onClick={onHelp} />
         <NotificationEntry />
-        <UserMenu profile={profile} onPreferences={onPreferences} />
+        <UserMenu profile={profile} onPreferences={onPreferences} onError={onError} />
       </div>
     </header>
   );

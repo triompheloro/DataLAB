@@ -7,6 +7,9 @@ export function Bad({ count }: { count: number }) {
         Delete dataset
       </button>
       <span title={`Items: ${String(count)}`}>{count}</span>
+      <p>{"Literal child"}</p>
+      <p>{count > 1 ? "Many" : "One"}</p>
+      <button type="button" aria-label={count > 1 ? "Open" : "Close"} />
     </div>
   );
 }

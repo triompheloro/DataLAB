@@ -6,11 +6,13 @@ import { useState } from "react";
 import { reauthenticate } from "../../data/profile.js";
 import { currentPath, goTo, setSession, signInAddress, useSession } from "../../data/session.js";
 import { useI18n } from "../../i18n/context.js";
+import { ErrorState } from "./ErrorState.js";
 
 export function SessionDialogs() {
   const { t } = useI18n();
   const session = useSession();
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<unknown>(null);
   if (session === "ended") {
     const signIn = () => {
       goTo(signInAddress(currentPath()));
@@ -46,8 +48,10 @@ export function SessionDialogs() {
               loading={busy}
               onClick={() => {
                 setBusy(true);
-                reauthenticate(currentPath()).catch(() => {
+                setFailure(null);
+                reauthenticate(currentPath()).catch((error: unknown) => {
                   setBusy(false);
+                  setFailure(error);
                 });
               }}
             >
@@ -57,6 +61,9 @@ export function SessionDialogs() {
         }
       >
         <p>{t("states.reauthenticate.message")}</p>
+        {failure !== null && (
+          <ErrorState inline error={failure} fallbackTitle={t("states.reauthenticate.failed")} />
+        )}
       </Dialog>
     );
   }

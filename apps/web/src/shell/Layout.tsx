@@ -12,6 +12,8 @@ import { HelpPanel } from "./HelpPanel.js";
 import { CONTENT_ID, Main } from "./Main.js";
 import { PreferencesDialog } from "./PreferencesDialog.js";
 import { SideBar } from "./SideBar.js";
+import { NetworkError } from "../data/problem.js";
+import { ErrorState } from "./states/ErrorState.js";
 import { OfflineBanner } from "./states/OfflineBanner.js";
 import { SessionDialogs } from "./states/SessionDialogs.js";
 import { TopBar } from "./TopBar.js";
@@ -48,6 +50,7 @@ export function Layout({ profile }: LayoutProps) {
   const [collapsed, setCollapsed] = useState(remembered);
   const [drawer, setDrawer] = useState(false);
   const [dialog, setDialog] = useState<"help" | "preferences" | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
   const search = useRef<HTMLInputElement>(null);
   const drawerButton = useRef<HTMLButtonElement>(null);
   const side = useRef<HTMLElement>(null);
@@ -130,6 +133,10 @@ export function Layout({ profile }: LayoutProps) {
         onPreferences={() => {
           setDialog("preferences");
         }}
+        onError={(error: unknown) => {
+          // Without an answer, the offline banner already says why.
+          setFailure(error instanceof NetworkError ? null : error);
+        }}
         {...(narrow
           ? {
               drawer: {
@@ -161,6 +168,9 @@ export function Layout({ profile }: LayoutProps) {
       )}
       <div className="dl-body">
         <OfflineBanner />
+        {failure !== null && (
+          <ErrorState inline error={failure} fallbackTitle={t("shell.user.signOutFailed")} />
+        )}
         <Main />
       </div>
       {dialog === "help" && (

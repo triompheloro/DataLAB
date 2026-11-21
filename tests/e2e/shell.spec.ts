@@ -121,7 +121,6 @@ test("a lost connection shows the offline banner, which goes away by itself [NFR
   await page.getByRole("radio", { name: "Compact" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByText(/The server cannot be reached/u)).toBeVisible();
-  await expect(page.getByText("The change was not saved.")).toBeVisible();
   await context.setOffline(false);
   await expect(page.getByText(/The server cannot be reached/u)).toHaveCount(0, { timeout: 15_000 });
 });

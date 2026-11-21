@@ -169,8 +169,9 @@ const literalStyle = {
 };
 
 // Visible text comes from the translation files (repository.md, "Frontend" rule 4; NFR-USE-004;
-// #85, decision 4): in apps/web, no letter in JSX text, nor in a literal string given to an
-// attribute that is read or shown.
+// #85, decision 4): in apps/web, no letter in JSX text or in a literal child, nor in a literal
+// string given to an attribute that is read or shown, a branch of a condition included. Text
+// passed in other props (`message`, `label:` of an option) is found by the pseudo-locale test.
 const VISIBLE_ATTRIBUTES = new Set(["aria-label", "title", "placeholder", "alt", "label"]);
 const LETTER = /\p{L}/u;
 
@@ -183,6 +184,8 @@ const visibleText = {
       text: "Visible text: '{{text}}' is written in apps/web; take it from the translation files.",
       attribute:
         "Visible text: the {{name}} attribute is written in apps/web; take it from the translation files.",
+      expression:
+        "Visible text: a literal child is written in apps/web; take it from the translation files.",
     },
   },
   create(context) {
@@ -190,10 +193,22 @@ const visibleText = {
     if (from === null || from.kind !== "web") {
       return {};
     }
-    const literal = (node) =>
-      (node.type === "Literal" && typeof node.value === "string" && LETTER.test(node.value)) ||
-      (node.type === "TemplateLiteral" &&
-        node.quasis.some((part) => LETTER.test(part.value.cooked ?? "")));
+    // A literal with a letter, also as a branch of `a ? "x" : "y"` or `a && "x"`.
+    const literal = (node) => {
+      if (node.type === "Literal") {
+        return typeof node.value === "string" && LETTER.test(node.value);
+      }
+      if (node.type === "TemplateLiteral") {
+        return node.quasis.some((part) => LETTER.test(part.value.cooked ?? ""));
+      }
+      if (node.type === "ConditionalExpression") {
+        return literal(node.consequent) || literal(node.alternate);
+      }
+      if (node.type === "LogicalExpression") {
+        return literal(node.left) || literal(node.right);
+      }
+      return false;
+    };
     return {
       JSXText(node) {
         if (LETTER.test(node.value)) {
@@ -202,6 +217,13 @@ const visibleText = {
             messageId: "text",
             data: { text: node.value.trim().slice(0, 40) },
           });
+        }
+      },
+      // A literal written as a child: `<p>{"Delete"}</p>`.
+      JSXExpressionContainer(node) {
+        const parent = node.parent?.type;
+        if ((parent === "JSXElement" || parent === "JSXFragment") && literal(node.expression)) {
+          context.report({ node, messageId: "expression" });
         }
       },
       JSXAttribute(node) {

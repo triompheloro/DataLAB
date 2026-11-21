@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Language, regional format, theme and density, saved to the profile with `PATCH /me` and applied
 // at once, without reloading (FR-NAV-006, FR-NAV-007; #85, decision 3).
-import { Banner, Button, Dialog, SegmentedControl, Select } from "@datalab/ui";
+import { Button, Dialog, SegmentedControl, Select } from "@datalab/ui";
+
+import { NetworkError } from "../data/problem.js";
 
 import { type Profile, type ProfileChange, useChangeProfile } from "../data/profile.js";
 import { LANGUAGES } from "../i18n/catalogue.js";
 import { useI18n } from "../i18n/context.js";
 import { defaultRegion, regionName, REGIONS } from "../i18n/regions.js";
+import { ErrorState } from "./states/ErrorState.js";
 
 export interface PreferencesDialogProps {
   profile: Profile;
@@ -30,7 +33,13 @@ export function PreferencesDialog({ profile, onClose }: PreferencesDialogProps) 
       actions={<Button onClick={onClose}>{t("shell.preferences.close")}</Button>}
     >
       <div className="dl-preferences">
-        {change.isError && <Banner kind="danger">{t("shell.preferences.saveFailed")}</Banner>}
+        {change.isError && !(change.error instanceof NetworkError) && (
+          <ErrorState
+            inline
+            error={change.error}
+            fallbackTitle={t("shell.preferences.saveFailed")}
+          />
+        )}
         <Select
           label={t("shell.preferences.language")}
           value={language}

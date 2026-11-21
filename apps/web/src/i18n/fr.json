@@ -25,7 +25,8 @@
     "user": {
       "settings": "Paramètres",
       "preferences": "Langue, thème et densité…",
-      "signOut": "Se déconnecter"
+      "signOut": "Se déconnecter",
+      "signOutFailed": "La déconnexion n’a pas abouti."
     },
     "preferences": {
       "title": "Langue, thème et densité",
@@ -90,7 +91,13 @@
       "title": "Confirmez votre identité",
       "message": "Cette action demande une connexion récente. Reconnectez-vous, puis refaites l’action.",
       "signIn": "Se reconnecter",
-      "cancel": "Annuler"
+      "cancel": "Annuler",
+      "failed": "La connexion n’a pas pu démarrer."
+    },
+    "signedOut": {
+      "title": "Vous êtes déconnecté",
+      "message": "Votre session DataLab a pris fin. Sur un ordinateur partagé, fermez aussi le navigateur.",
+      "signIn": "Se connecter"
     }
   },
   "titles": {

@@ -25,7 +25,8 @@
     "user": {
       "settings": "Settings",
       "preferences": "Language, theme and density…",
-      "signOut": "Sign out"
+      "signOut": "Sign out",
+      "signOutFailed": "Sign-out did not complete."
     },
     "preferences": {
       "title": "Language, theme and density",
@@ -90,7 +91,13 @@
       "title": "Confirm it is you",
       "message": "This action needs a recent sign-in. Sign in again, then repeat the action.",
       "signIn": "Sign in again",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "failed": "The sign-in could not start."
+    },
+    "signedOut": {
+      "title": "You are signed out",
+      "message": "Your DataLab session has ended. On a shared computer, also close the browser.",
+      "signIn": "Sign in"
     }
   },
   "titles": {

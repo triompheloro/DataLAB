@@ -4,7 +4,7 @@ import type { components } from "@datalab/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, call } from "./api.js";
-import { goTo, signInAddress } from "./session.js";
+import { goTo, setSession } from "./session.js";
 
 export type Profile = components["schemas"]["Profile"];
 export type ProfileChange = components["schemas"]["ProfileChange"];
@@ -31,10 +31,11 @@ export function useChangeProfile() {
   });
 }
 
-/** End the session, then go to sign-in. */
+/** End the session. The page then says so and offers to sign in again: going on to sign-in at
+ * once would let the identity server's own session sign the same person straight back in. */
 export async function signOut(): Promise<void> {
   await call(() => api.POST("/api/v1/auth/logout"));
-  goTo(signInAddress("/"));
+  setSession("signedOut");
 }
 
 /** Sign in again and come back to `returnTo` (authentication.md, "Re-authentication"). */

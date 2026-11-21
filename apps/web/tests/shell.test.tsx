@@ -58,22 +58,40 @@ describe("session", () => {
     stub.set("GET /api/v1/me", () => problem(401, "not_authenticated"));
     await act(() => client.refetchQueries());
     const notice = await screen.findByRole("dialog", { name: "Your session has ended" });
+    // The shell had loaded: no redirection until the user asks for it.
+    expect(goTo).not.toHaveBeenCalled();
+    expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeTruthy();
     await userEvent.click(within(notice).getByRole("button", { name: "Sign in again" }));
     expect(goTo).toHaveBeenCalledWith(
       `/api/v1/auth/start?return_to=${encodeURIComponent(`/w/${SALES}`)}`,
     );
   });
 
-  it("signs out through the API, then goes to sign-in", async () => {
+  it("signs out through the API, then removes the shell and offers to sign in again", async () => {
     const { stub } = await signedIn();
     stub.set("POST /api/v1/auth/logout", () => new Response(null, { status: 204 }));
     await userEvent.click(screen.getByRole("button", { name: "Amina Moreau" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
-    await waitFor(() => {
-      expect(goTo).toHaveBeenCalledWith("/api/v1/auth/start?return_to=%2F");
-    });
+    await screen.findByRole("heading", { level: 1, name: "You are signed out" });
+    // Not straight back to sign-in: the identity server's session would sign the user in again.
+    expect(goTo).not.toHaveBeenCalled();
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(screen.queryByText("Sales team")).toBeNull();
     const logout = stub.requests.find((request) => request.method === "POST");
     expect(logout?.headers.get("X-DL-CSRF")).toBe("forgery-token");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(goTo).toHaveBeenCalledWith("/api/v1/auth/start?return_to=%2F");
+  });
+
+  it("says why a sign-out failed, with its reference [NFR-REL-007]", async () => {
+    const { stub } = await signedIn();
+    stub.set("POST /api/v1/auth/logout", () => problem(500, "internal_error"));
+    await userEvent.click(screen.getByRole("button", { name: "Amina Moreau" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Sign-out did not complete.");
+    expect(alert.textContent).toContain(`Reference: ${REFERENCE}`);
+    expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeTruthy();
   });
 });
 
@@ -196,6 +214,19 @@ describe("states", () => {
     const request = stub.requests.find((found) => found.url.endsWith("/reauthenticate"));
     expect(await request?.json()).toEqual({ return_to: "/" });
   });
+
+  it("says why a re-authentication could not start [NFR-REL-007]", async () => {
+    const { stub, client } = await signedIn();
+    stub.set("GET /api/v1/me", () => problem(403, "reauthentication_required"));
+    stub.set("POST /api/v1/auth/reauthenticate", () => problem(503, "unavailable"));
+    await act(() => client.refetchQueries());
+    const dialog = await screen.findByRole("dialog", { name: "Confirm it is you" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Sign in again" }));
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toContain("The sign-in could not start.");
+    expect(alert.textContent).toContain(`Reference: ${REFERENCE}`);
+    expect(goTo).not.toHaveBeenCalled();
+  });
 });
 
 describe("language, regional format and theme", () => {
@@ -212,6 +243,25 @@ describe("language, regional format and theme", () => {
     expect(document.documentElement.lang).toBe("fr");
     const change = stub.requests.find((request) => request.method === "PATCH");
     expect(await change?.json()).toEqual({ language: "fr" });
+  });
+
+  it("shows a refused change where it was made, with the reason and the reference [NFR-REL-007]", async () => {
+    const { stub } = await signedIn();
+    stub.set("PATCH /api/v1/me", () =>
+      problem(422, "validation_failed", {
+        title: "The value is not valid",
+        detail: "Choose a listed format.",
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Amina Moreau" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Language, theme and density…" }));
+    const dialog = screen.getByRole("dialog", { name: "Language, theme and density" });
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Dark" }));
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toContain("The value is not valid");
+    expect(alert.textContent).toContain("Choose a listed format.");
+    expect(alert.textContent).toContain(`Reference: ${REFERENCE}`);
+    expect(document.documentElement.dataset.theme).toBeUndefined();
   });
 
   it("changes how numbers and dates are written with the regional format [FR-NAV-006]", async () => {

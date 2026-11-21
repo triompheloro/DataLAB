@@ -8,7 +8,7 @@ import { setRequestLanguage } from "../data/api.js";
 import { connectEvents } from "../data/events.js";
 import { ApiError } from "../data/problem.js";
 import { useProfile } from "../data/profile.js";
-import { currentPath, goTo, signInAddress } from "../data/session.js";
+import { currentPath, goTo, signInAddress, useSession } from "../data/session.js";
 import { watchConnection } from "../data/watch.js";
 import type { Language } from "../i18n/catalogue.js";
 import { I18nProvider } from "../i18n/I18nProvider.js";
@@ -18,6 +18,7 @@ import { Layout } from "./Layout.js";
 import { ErrorState } from "./states/ErrorState.js";
 import { LoadingState } from "./states/LoadingState.js";
 import { OfflineBanner } from "./states/OfflineBanner.js";
+import { SignedOut } from "./states/SignedOut.js";
 
 /** Before the profile is read: the browser's language when it is French, otherwise English. */
 function browserLanguage(): Language {
@@ -32,11 +33,18 @@ export interface ShellProps {
 export function Shell({ pseudoLocale = false }: ShellProps) {
   const client = useQueryClient();
   const profile = useProfile();
+  const session = useSession();
+  const signedOut = session === "signedOut";
   const signedIn = profile.data !== undefined;
   const preferences = profile.data?.preferences;
   const language = preferences?.language ?? browserLanguage();
   const region = preferences?.regional_format ?? defaultRegion(language);
-  const noSession = profile.error instanceof ApiError && profile.error.problem.status === 401;
+  // Sign-in only before the shell has shown: later, a 401 shows the notice of SessionDialogs, so
+  // that the user sees where they were (#85, decision 6).
+  const noSession =
+    profile.data === undefined &&
+    profile.error instanceof ApiError &&
+    profile.error.problem.status === 401;
 
   useEffect(() => {
     setRequestLanguage(language);
@@ -59,7 +67,7 @@ export function Shell({ pseudoLocale = false }: ShellProps) {
     [client],
   );
   useEffect(() => {
-    if (!signedIn) {
+    if (!signedIn || signedOut) {
       return undefined;
     }
     return connectEvents(
@@ -70,10 +78,18 @@ export function Shell({ pseudoLocale = false }: ShellProps) {
         },
       },
     );
-  }, [signedIn, client]);
+  }, [signedIn, signedOut, client]);
+
+  useEffect(() => {
+    if (signedOut) {
+      client.clear();
+    }
+  }, [signedOut, client]);
 
   let content;
-  if (profile.data !== undefined) {
+  if (signedOut) {
+    content = <SignedOut />;
+  } else if (profile.data !== undefined) {
     content = <Layout profile={profile.data} />;
   } else if (profile.error !== null && !noSession) {
     content = (

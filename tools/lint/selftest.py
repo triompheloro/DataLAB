@@ -74,6 +74,7 @@ CASES: list[tuple[str, list[str], list[str]]] = [
             "Visible text: 'Delete dataset' is written in apps/web",
             "Visible text: the aria-label attribute is written in apps/web",
             "Visible text: the title attribute is written in apps/web",
+            "Visible text: a literal child is written in apps/web",
         ],
     ),
     (

@@ -9,9 +9,11 @@ import { useI18n } from "../i18n/context.js";
 export interface UserMenuProps {
   profile: Profile;
   onPreferences: () => void;
+  /** A sign-out that failed, to show with its reference. */
+  onError: (error: unknown) => void;
 }
 
-export function UserMenu({ profile, onPreferences }: UserMenuProps) {
+export function UserMenu({ profile, onPreferences, onError }: UserMenuProps) {
   const { t } = useI18n();
   const navigate = useNavigate();
   return (
@@ -30,7 +32,7 @@ export function UserMenu({ profile, onPreferences }: UserMenuProps) {
         } else if (id === "preferences") {
           onPreferences();
         } else if (id === "sign-out") {
-          signOut().catch(() => undefined);
+          signOut().catch(onError);
         }
       }}
     />
