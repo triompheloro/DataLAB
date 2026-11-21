@@ -104,6 +104,14 @@ describe("requests", () => {
     stop();
   });
 
+  it("goes offline when the browser says so [NFR-REL-007]", () => {
+    serve({});
+    const stop = watchConnection(vi.fn());
+    window.dispatchEvent(new Event("offline"));
+    expect(isOnline()).toBe(false);
+    stop();
+  });
+
   it("tries again at once when the browser says it is online [NFR-REL-007]", async () => {
     const stub = serve({ "GET /api/v1/me": () => json(profile()) });
     stub.fetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));

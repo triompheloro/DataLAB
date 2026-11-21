@@ -71,13 +71,14 @@ def test_a_client_outside_the_allowed_ranges_is_refused_before_the_api(
     gateway_with("DL_ALLOWED_CLIENT_RANGES=192.0.2.0/24")
     before = api_request_lines(stack)
     with pytest.raises(httpx.HTTPError):
-        https(stack, "/no-such-page")
+        https(stack, "/api/v1/no-such-page")
     with pytest.raises(httpx.HTTPError):
-        httpx.get("http://127.0.0.1/no-such-page", headers={"host": "localhost"}, timeout=10)
+        httpx.get("http://127.0.0.1/api/v1/no-such-page", headers={"host": "localhost"}, timeout=10)
     assert api_request_lines(stack) == before
-    # The control: the same request from an allowed address reaches the API and is logged.
+    # The control: the same request from an allowed address reaches the API and is logged (an
+    # address outside /api is the web application's, served by the gateway itself).
     gateway_with("DL_ALLOWED_CLIENT_RANGES=0.0.0.0/0")
-    assert https(stack, "/no-such-page").status_code == 404
+    assert https(stack, "/api/v1/no-such-page").status_code == 404
     assert api_request_lines(stack) == before + 1
 
 

@@ -6,3 +6,4 @@
 .toolchains
 .git
 deploy/compose/datalab.env
+**/dist

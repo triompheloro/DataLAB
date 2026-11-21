@@ -77,6 +77,10 @@ https://{$DL_HOSTNAME}:8443 {
 	# Addresses outside the allowed client ranges are dropped before any processing: the route
 	# keeps the refusal first, whatever Caddy's default order of directives.
 	@outside not client_ip {$DATALAB_ALLOWED_RANGES}
+	# What the API answers, and the identity server's namespace (its realm's paths are routed
+	# below; the rest is answered "not found" by the API); every other address is the web
+	# application's.
+	@web not path /api /api/* /healthz /auth /auth/*
 
 	import security_headers
 	@identity_pages path /auth /auth/*
@@ -96,6 +100,20 @@ https://{$DL_HOSTNAME}:8443 {
 		abort @outside
 		# The identity server's sign-in pages and its realm's console, when it is bundled.
 		import /config/generated/identity.caddy
+		# The web application's files (#85, decision 12). Hashed files are kept a year; the page
+		# itself is asked for again each time, so that a new version is used at once. Any other
+		# address is one of the application's: its page answers, and its router shows the screen.
+		handle /assets/* {
+			root * /srv/web
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+		handle @web {
+			root * /srv/web
+			header Cache-Control "no-cache"
+			try_files {path} /index.html
+			file_server
+		}
 		reverse_proxy https://api:8000 {
 			# The address the gateway resolved, alone: behind trusted proxies Caddy would
 			# otherwise pass the list on with the last proxy at its end, and the API keys rate

@@ -57,6 +57,7 @@ lint-python:
 lint-typescript:
     pnpm exec eslint --max-warnings 0 .
     pnpm --recursive run typecheck
+    pnpm exec tsc --project tests/e2e/tsconfig.json
     uv run --locked python tools/lint/style_literals.py
 
 lint-rust:
@@ -94,9 +95,18 @@ test-integration:
     mkdir -p {{ results }}
     uv run --locked python tools/ci/run_suite.py {{ results }}/python-integration.xml tests/integration tests/security tests/operations
 
-# End-to-end tests, all or one user story (US-001 …)
+# End-to-end tests, all or one user story (US-001 …), on a stack installed for them and removed
+# afterwards (DL_E2E_KEEP=1 keeps it for the next run); tests/e2e/README.md
 test-e2e story="":
-    @if compgen -G "tests/e2e/*.spec.ts" > /dev/null; then pnpm exec playwright test {{ story }}; else echo "No end-to-end test yet: tests/e2e is empty."; fi
+    #!/usr/bin/env bash
+    set -uo pipefail
+    uv run --locked python tests/e2e/stack.py up || exit 1
+    docker run --rm --network host --ipc host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI \
+        -v "$PWD":/work -w /work {{ playwright_image }} \
+        node node_modules/@playwright/test/cli.js test --config tests/e2e/playwright.config.ts {{ story }}
+    status=$?
+    if [ -z "${DL_E2E_KEEP:-}" ]; then uv run --locked python tests/e2e/stack.py down; fi
+    exit $status
 
 # The components gallery in Chromium: accessibility with contrast, keyboard, themes and screenshots
 # (WP-M1-15), in the pinned Playwright image so that every machine renders the same pixels.
