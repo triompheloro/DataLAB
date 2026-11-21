@@ -1,0 +1,145 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.gallery {
+  display: grid;
+  grid-template-columns: 12rem 1fr;
+  min-height: 100vh;
+}
+
+.gallery__nav {
+  padding: var(--space-4) var(--space-3);
+  border-right: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.gallery__nav ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gallery__nav a {
+  display: block;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.gallery__nav a[aria-current="page"] {
+  background: var(--bg-selected);
+  font-weight: var(--weight-semibold);
+}
+
+.gallery__nav a:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.gallery__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+  padding: var(--space-5) var(--space-6);
+}
+
+.gallery__main h1 {
+  margin: 0;
+  font: var(--weight-semibold) var(--text-xl) var(--font-ui);
+}
+
+.gallery__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.gallery__section h2 {
+  margin: 0;
+  font: var(--weight-semibold) var(--text-lg) var(--font-ui);
+}
+
+.gallery__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.gallery__column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 22rem;
+  max-width: 100%;
+}
+
+.gallery__wide {
+  width: 40rem;
+  max-width: 100%;
+}
+
+.gallery__swatch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 8rem;
+  font: var(--weight-regular) var(--text-sm) var(--font-ui);
+}
+
+.gallery__chip {
+  height: 2.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.gallery__table {
+  border-collapse: collapse;
+  font: var(--weight-regular) var(--text-sm) var(--font-ui);
+}
+
+.gallery__table th,
+.gallery__table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.gallery__table td.gallery__number {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.gallery__icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gallery__icons li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--weight-regular) var(--text-sm) var(--font-mono);
+}
+
+.gallery__stage {
+  position: relative;
+  display: flex;
+  height: 18rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-app);
+}
+
+.gallery__stage-main {
+  flex: 1;
+  padding: var(--space-3);
+}

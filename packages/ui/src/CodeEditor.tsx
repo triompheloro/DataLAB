@@ -4,6 +4,7 @@ import "./CodeEditor.css";
 import { closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { bracketMatching, indentOnInput } from "@codemirror/language";
+import { lintGutter } from "@codemirror/lint";
 import { lineNumbers } from "@codemirror/view";
 
 import { type CodeLanguage, type CodeName, type CodeProblem } from "./code.js";
@@ -25,7 +26,14 @@ export interface CodeEditorProps {
   placeLabel: (line: number, column: number) => string;
 }
 
-const EXTRAS = [lineNumbers(), history(), indentOnInput(), bracketMatching(), closeBrackets()];
+const EXTRAS = [
+  lineNumbers(),
+  lintGutter(),
+  history(),
+  indentOnInput(),
+  bracketMatching(),
+  closeBrackets(),
+];
 // Completion takes Enter first, when its list is open.
 const KEYS = [...completionKeymap, ...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap];
 

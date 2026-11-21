@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The CodeMirror view behind the code editor and the expression input (ADR-0006).
 import { autocompletion } from "@codemirror/autocomplete";
-import { lintGutter, setDiagnostics } from "@codemirror/lint";
+import { setDiagnostics } from "@codemirror/lint";
 import { Compartment, EditorState, type Extension, type TransactionSpec } from "@codemirror/state";
 import { EditorView, type KeyBinding, keymap } from "@codemirror/view";
 import { type RefObject, useEffect, useId, useRef } from "react";
@@ -103,7 +103,6 @@ export function useCode(options: CodeOptions): {
         extensions: [
           ...start.extensions,
           autocompletion({ override: [completeFrom(() => latest.current.names)] }),
-          lintGutter(),
           keymap.of(start.keys),
           LOOK,
           compartments.language.of(language(start.language)),

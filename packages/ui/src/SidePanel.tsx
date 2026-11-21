@@ -21,7 +21,8 @@ export interface SidePanelProps {
   children: ReactNode;
 }
 
-export const PANEL_WIDTH = { min: 200, initial: 280, max: 560, step: 16 } as const;
+// The width moves in steps of 16 px from the minimum; the maximum is on that grid.
+export const PANEL_WIDTH = { min: 200, initial: 280, max: 552, step: 16 } as const;
 
 function remembered(key: string | undefined): number {
   if (key === undefined) {
@@ -29,14 +30,21 @@ function remembered(key: string | undefined): number {
   }
   try {
     const value = Number(window.localStorage.getItem(key));
-    return value >= PANEL_WIDTH.min && value <= PANEL_WIDTH.max ? value : PANEL_WIDTH.initial;
+    return value >= PANEL_WIDTH.min && value <= PANEL_WIDTH.max
+      ? clamp(value)
+      : PANEL_WIDTH.initial;
   } catch {
     return PANEL_WIDTH.initial;
   }
 }
 
+/** The nearest width on the grid of steps, within the bounds. */
 function clamp(width: number): number {
-  return Math.round(Math.min(PANEL_WIDTH.max, Math.max(PANEL_WIDTH.min, width)));
+  const steps = Math.round((width - PANEL_WIDTH.min) / PANEL_WIDTH.step);
+  return Math.min(
+    PANEL_WIDTH.max,
+    Math.max(PANEL_WIDTH.min, PANEL_WIDTH.min + steps * PANEL_WIDTH.step),
+  );
 }
 
 /** A collapsible panel at the side of an editor, resized by dragging its edge or with the arrows

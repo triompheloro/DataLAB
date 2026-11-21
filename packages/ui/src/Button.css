@@ -78,9 +78,10 @@
   cursor: not-allowed;
 }
 
-/* Loading keeps the width: the label stays in place, unseen, under the spinner. */
+/* Loading keeps the width: the label stays in place, unseen, under the spinner, and still
+ * names the button. */
 .dl-button--loading .dl-button__content {
-  visibility: hidden;
+  opacity: 0;
 }
 
 .dl-button--loading:disabled {

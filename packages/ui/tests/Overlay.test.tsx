@@ -250,10 +250,13 @@ describe("SidePanel", () => {
     edge.setPointerCapture = vi.fn();
     fireEvent.pointerDown(edge, { clientX: 500, pointerId: 1 });
     // A right panel widens when its edge moves left, and never past its maximum.
-    fireEvent.pointerMove(edge, { clientX: 460 });
+    fireEvent.pointerMove(edge, { clientX: 452 });
     expect(screen.getByRole<HTMLInputElement>("slider").value).toBe(
-      String(PANEL_WIDTH.initial + 40),
+      String(PANEL_WIDTH.initial + 48),
     );
+    // Between two steps, the nearest.
+    fireEvent.pointerMove(edge, { clientX: 495 });
+    expect(screen.getByRole<HTMLInputElement>("slider").value).toBe(String(PANEL_WIDTH.initial));
     fireEvent.pointerMove(edge, { clientX: -2000 });
     expect(screen.getByRole<HTMLInputElement>("slider").value).toBe(String(PANEL_WIDTH.max));
     fireEvent.pointerUp(edge);
