@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-
 import { expect, type Page } from "@playwright/test";
+import axeCore from "axe-core";
 
 import { type Account, savedAdministrator } from "./state.js";
 
-const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 export const ORIGIN = "https://localhost";
 
 declare global {
@@ -89,7 +86,7 @@ export async function violations(page: Page): Promise<string[]> {
   // Evaluated through the browser's debugging protocol: a script tag would be refused by the
   // application's content security policy, which this suite checks is enforced.
   if (!(await page.evaluate(() => "axe" in window))) {
-    await page.evaluate(readFileSync(AXE, "utf-8"));
+    await page.evaluate(axeCore.source);
   }
   const result = await page.evaluate(() =>
     window.axe.run(document, {
