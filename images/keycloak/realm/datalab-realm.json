@@ -127,6 +127,32 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "datalab-admin",
+      "name": "DataLab administration",
+      "description": "The API service's account management: invitations (#57, decision 15)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${DL_ADMIN_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "consentRequired": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "attributes": {
+        "use.refresh.tokens": "false",
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false"
+      },
+      "defaultClientScopes": [],
+      "optionalClientScopes": []
     }
   ],
   "browserFlow": "browser",
@@ -859,5 +885,23 @@
       "client": "${DL_OIDC_CLIENT_ID:datalab}",
       "roles": ["platform-admin"]
     }
-  ]
+  ],
+  "users": [
+    {
+      "username": "service-account-datalab-admin",
+      "enabled": true,
+      "serviceAccountClientId": "datalab-admin",
+      "clientRoles": {
+        "realm-management": ["manage-users", "view-users"]
+      }
+    }
+  ],
+  "clientScopeMappings": {
+    "realm-management": [
+      {
+        "client": "datalab-admin",
+        "roles": ["manage-users", "view-users"]
+      }
+    ]
+  }
 }

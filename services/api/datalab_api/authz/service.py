@@ -57,6 +57,7 @@ __all__ = [
     "memberships",
     "requires",
     "scope",
+    "scope_owner",
     "visible",
 ]
 
@@ -68,6 +69,22 @@ ALL_SETTING = "datalab.all_workspaces"
 async def _set(connection: AsyncConnection, name: str, value: str) -> None:
     # Transaction-local: the setting ends with the transaction.
     await connection.execute(select(func.set_config(name, value, True)))
+
+
+async def scope_owner(connection: AsyncConnection, owner_id: uuid.UUID) -> None:
+    """Scope this transaction to the workspaces where `owner_id` owns objects. For a platform
+    administrator's reassignment of that user's objects only (#57, decisions 14 and 16)."""
+    await _set(connection, ALL_SETTING, "on")
+    owned = sorted(
+        str(found)
+        for found in (
+            await connection.execute(
+                select(object_.c.workspace_id).where(object_.c.owner_id == owner_id).distinct()
+            )
+        ).scalars()
+    )
+    await _set(connection, ALL_SETTING, "off")
+    await _set(connection, WORKSPACES_SETTING, ",".join(owned))
 
 
 async def scope(connection: AsyncConnection, context: SecurityContext) -> None:

@@ -109,10 +109,13 @@ coverage-requirements wp="":
 
 # Regenerate derived files (OpenAPI, TypeScript client, schema-derived files)
 generate:
-    @echo "Nothing to generate yet: no generator exists."
+    uv run --locked python tools/generate_openapi.py packages/api-client/openapi.json
+    pnpm --filter @datalab/api-client exec openapi-typescript openapi.json --default-non-nullable false --output src/schema.ts
+    uv run --locked python tools/generate_openapi.py --licence-header packages/api-client/src/schema.ts
+    pnpm exec prettier --log-level warn --write {{ generated }}
 
 # Derived files that `just generate` writes; each generator adds its outputs here.
-generated := ""
+generated := "packages/api-client/openapi.json packages/api-client/src/schema.ts"
 
 # Fail when a derived file differs from a fresh generation
 generate-check: generate

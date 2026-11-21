@@ -51,6 +51,8 @@ async def _run(
     audit_key: audit.CheckpointKey,
     client_secret: config.SecretValue | None,
     valkey_password: config.SecretValue,
+    masters: envelope.MasterKeys,
+    admin_secret: config.SecretValue | None,
 ) -> int:
     http = auth_setup.http_client(settings) if client_secret is not None else None
     valkey = auth_setup.valkey_client(settings, valkey_password)
@@ -71,7 +73,19 @@ async def _run(
             else None
         )
         try:
-            app = build(settings, database, clock=clock, authentication=authentication)
+            accounts = (
+                auth_setup.BundledAccounts(http, admin_secret)
+                if admin_secret is not None and http is not None
+                else None
+            )
+            app = build(
+                settings,
+                database,
+                clock=clock,
+                authentication=authentication,
+                masters=masters,
+                accounts=accounts,
+            )
         except OSError as error:
             log.error("service.start_failed", "The storage volume cannot be prepared", error=error)
             return 1
@@ -109,7 +123,7 @@ def main() -> int:
         passwords = [config.read_secret(settings.secrets_path, name) for name in names]
         # Only this service holds the master key; it does not start without a usable one
         # (secrets-and-crypto.md, "Key hierarchy"; T-STO-06).
-        envelope.MasterKeys.load(settings.secrets_path / envelope.MASTER_FOLDER)
+        masters = envelope.MasterKeys.load(settings.secrets_path / envelope.MASTER_FOLDER)
         audit_key = audit.CheckpointKey.load(settings.secrets_path / AUDIT_KEY)
         # The rate limits' counters (authentication.md, "Rate limits").
         valkey_password = config.read_secret(
@@ -119,6 +133,12 @@ def main() -> int:
         client_secret = (
             config.read_secret(settings.secrets_path, auth_setup.CLIENT_CREDENTIAL_FILE)
             if settings.hostname
+            else None
+        )
+        # The bundled identity server's administration client: invitations (#57, decision 15).
+        admin_secret = (
+            config.read_secret(settings.secrets_path, auth_setup.ADMIN_CREDENTIAL_FILE)
+            if settings.hostname and auth_setup.bundled_issuer(settings)
             else None
         )
     except (config.SecretError, envelope.MasterKeyError, AuditError) as error:
@@ -132,7 +152,16 @@ def main() -> int:
         else None
     )
     return asyncio.run(
-        _run(settings, database, migrator, audit_key, client_secret, valkey_password)
+        _run(
+            settings,
+            database,
+            migrator,
+            audit_key,
+            client_secret,
+            valkey_password,
+            masters,
+            admin_secret,
+        )
     )
 
 

@@ -410,13 +410,16 @@ def generate(
     shutil.copy(root, folder / "gateway" / "tls" / "ca.pem")
 
     owner, services, superuser, valkey = password(), password(), password(), password()
-    identity, client = password(), password()
+    identity, client, administration = password(), password(), password()
     files = {
         "postgres/keycloak_password": identity,
         "keycloak/database_password": identity,
         "keycloak/admin_password": password(),
         "keycloak/oidc_client_secret": client,
         "api/oidc_client_secret": client,
+        # The API's administration client of the realm: invitations (#57, decision 15).
+        "keycloak/admin_client_secret": administration,
+        "api/admin_client_secret": administration,
         "postgres/superuser_password": superuser,
         "postgres/owner_password": owner,
         "postgres/services_password": services,

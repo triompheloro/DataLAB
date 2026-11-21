@@ -404,6 +404,8 @@ EXPECTED_PRIVILEGES = {
     **{name: {"SELECT", "INSERT"} for name in APPEND_ONLY},
     # Written once at the start of a sign-in, deleted at its callback, never changed.
     "sign_in_request": {"SELECT", "INSERT", "DELETE"},
+    # A setting is set and changed, never removed: absent means its default (#57).
+    "platform_setting": {"SELECT", "INSERT", "UPDATE"},
     "alembic_version": {"SELECT"},
 }
 

@@ -25,6 +25,14 @@ REQUIREMENTS: Final = frozenset(
         "—",
         "signed in",
         "signed in, recent authentication to create",
+        "member",
+        "allowed to create",
+        "workspace admin",
+        "workspace admin, recent authentication",
+        "workspace admin to change",
+        "secret.manage",
+        "platform admin",
+        "platform admin to change",
     }
 )
 SCOPES: Final = frozenset({"read", "write", "run", "admin"})

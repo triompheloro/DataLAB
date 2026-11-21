@@ -109,6 +109,22 @@ erDiagram
         text name
         bool is_personal
         jsonb quotas
+        text description
+        int version "grows with every change; the ETag"
+    }
+    IDEMPOTENCY_KEY {
+        uuid user_id PK,FK
+        text key PK "the Idempotency-Key header"
+        text request_digest "method, path and body of the first use"
+        int status "null while the first request runs"
+        jsonb body "the first answer; never a secret"
+        jsonb headers
+        timestamptz expires_at "24 hours"
+    }
+    PLATFORM_SETTING {
+        text name PK "workspace_creation, …"
+        jsonb value
+        timestamptz updated_at
     }
     WORKSPACE_MEMBER {
         uuid workspace_id PK,FK
@@ -159,6 +175,8 @@ erDiagram
         uuid workspace_id FK
         text name
         bytea value_enc
+        timestamptz created_at
+        timestamptz updated_at
     }
     ENCRYPTION_KEY {
         uuid key_id PK "one per scope"

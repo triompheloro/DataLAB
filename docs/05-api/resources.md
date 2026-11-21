@@ -36,8 +36,9 @@ Columns:
 |---|---|---|---|
 | `GET /users`, `GET /users/{id}` | Directory: id, name, email, status. Non-administrators see only people who share a workspace with them | signed in | — |
 | `POST /users/invitations` | Invite a user (`FR-WS-020`) | platform admin | `user.invited` |
-| `PATCH /users/{id}` | Attributes, platform flag | platform admin | `user.attribute_changed`, `user.platform_admin_changed` |
+| `PATCH /users/{id}` | Attributes. The platform flag follows the realm role `platform-admin` and is changed at the identity server (authentication.md, "User"; #57, decision 17) | platform admin | `user.attribute_changed` |
 | `POST /users/{id}/deactivate`, `/reactivate` | (`FR-WS-021`) | platform admin | `user.deactivated`, `user.reactivated` |
+| `POST /users/{id}/reassign` | Give every object of the user to another active user; body names the new owner (`FR-WS-021`, #57) | platform admin | `object.owner_changed` |
 | `DELETE /users/{id}` | Delete with reassignment of objects; body names the new owner ([privacy.md](../04-security/privacy.md)) | platform admin | `user.deleted`, `privacy.deletion_completed` |
 | `GET /groups`, `POST /groups`, `PATCH /groups/{id}`, `DELETE /groups/{id}` | Groups (`FR-WS-020`) | platform admin to change | `group.created`, `group.deleted` |
 | `PUT /groups/{id}/members/{user_id}`, `DELETE …` | Membership | platform admin | `group.member_added`, `group.member_removed` |
@@ -48,7 +49,7 @@ Columns:
 |---|---|---|---|
 | `GET /workspaces`, `GET /workspaces/{id}` | Workspaces the caller belongs to | member | — |
 | `POST /workspaces` | Create (`FR-WS-022`) | allowed to create | `workspace.created` |
-| `PATCH /workspaces/{id}` | Name, description, default theme | workspace admin | `settings.changed` |
+| `PATCH /workspaces/{id}` | Name, description; the default theme comes with dashboard themes (#57) | workspace admin | `settings.changed` |
 | `DELETE /workspaces/{id}` | Delete | workspace admin, recent authentication | `workspace.deleted` |
 | `GET /workspaces/{id}/members`, `PUT /workspaces/{id}/members/{principal_id}`, `DELETE …` | Members and roles (`FR-WS-023`) | workspace admin to change | `workspace.member_added`, `workspace.role_changed`, `workspace.member_removed` |
 | `GET /workspaces/{id}/capabilities`, `PUT /workspaces/{id}/capabilities` | Capability defaults per role and grants (`FR-WS-033`) | workspace admin | `workspace.capability_changed` |

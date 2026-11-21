@@ -202,6 +202,35 @@ workspace = Table(
     Column("name", Text, nullable=False),
     Column("is_personal", Boolean, nullable=False, server_default="false"),
     Column("quotas", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("description", Text, nullable=False, server_default=""),
+    # Grows with every change; the ETag is W/"<version>" (#57).
+    Column("version", Integer, nullable=False, server_default="1"),
+    CheckConstraint("version > 0", name="version"),
+)
+
+idempotency_key = Table(
+    "idempotency_key",
+    metadata,
+    Column(
+        "user_id", UUID(as_uuid=True), ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    ),
+    Column("key", Text, primary_key=True),
+    # The method, path and body the key was first used with.
+    Column("request_digest", Text, nullable=False),
+    # The first answer; empty while that request runs.
+    Column("status", Integer),
+    Column("body", JSONB),
+    Column("headers", JSONB),
+    timestamp("expires_at", nullable=False),
+    Index("ix_idempotency_key_expires_at", "expires_at"),
+)
+
+platform_setting = Table(
+    "platform_setting",
+    metadata,
+    Column("name", Text, primary_key=True),
+    Column("value", JSONB, nullable=False),
+    timestamp("updated_at", nullable=False),
 )
 
 api_token = Table(
@@ -348,6 +377,8 @@ secret = Table(
     fk("workspace_id", "workspace.id"),
     Column("name", Text, nullable=False),
     Column("value_enc", LargeBinary, nullable=False),
+    timestamp("created_at", nullable=False, now=True),
+    timestamp("updated_at", nullable=False, now=True),
     UniqueConstraint("workspace_id", "name", name="uq_secret_workspace_id_name"),
 )
 
