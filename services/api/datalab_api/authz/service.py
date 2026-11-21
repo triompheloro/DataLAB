@@ -72,8 +72,8 @@ async def _set(connection: AsyncConnection, name: str, value: str) -> None:
 
 
 async def scope_owner(connection: AsyncConnection, owner_id: uuid.UUID) -> None:
-    """Scope this transaction to the workspaces where `owner_id` owns objects: a platform
-    administrator's reassignment of that user's objects (#57, decision 14)."""
+    """Scope this transaction to the workspaces where `owner_id` owns objects. For a platform
+    administrator's reassignment of that user's objects only (#57, decisions 14 and 16)."""
     await _set(connection, ALL_SETTING, "on")
     owned = sorted(
         str(found)

@@ -59,8 +59,20 @@ def _platform_only(who: authz.SecurityContext) -> None:
         raise catalogue.RefusedError()
 
 
-def _shared_with(user_id: uuid.UUID) -> Any:
-    """The users who share a workspace with `user_id`, directly or through a group."""
+def _member_of(user_id: uuid.UUID) -> Any:
+    """The workspaces where `user_id` is a member, directly or through a group."""
+    groups_of = select(group_member.c.group_id).where(group_member.c.user_id == user_id)
+    return select(workspace_member.c.workspace_id).where(
+        or_(
+            workspace_member.c.principal_id == user_id,
+            workspace_member.c.principal_id.in_(groups_of),
+        )
+    )
+
+
+def _shared_with(user_id: uuid.UUID, bound_to: uuid.UUID | None) -> Any:
+    """The users who share a workspace with `user_id`, directly or through a group; with a
+    token bound to a workspace, that workspace only (#57, decision 16)."""
     groups_of = select(group_member.c.group_id).where(group_member.c.user_id == user_id)
     mine = (
         select(workspace_member.c.workspace_id)
@@ -73,6 +85,8 @@ def _shared_with(user_id: uuid.UUID) -> Any:
             ),
         )
     )
+    if bound_to is not None:
+        mine = mine.where(workspace_member.c.workspace_id == bound_to)
     members = select(workspace_member.c.principal_id, workspace_member.c.principal_type).where(
         workspace_member.c.workspace_id.in_(mine)
     )
@@ -90,7 +104,11 @@ def _shared_with(user_id: uuid.UUID) -> Any:
 
 
 def _visible(who: authz.SecurityContext, query: Select[Any]) -> Select[Any]:
-    return query if who.is_platform_admin else query.where(_shared_with(who.user_id))
+    return (
+        query
+        if who.is_platform_admin
+        else query.where(_shared_with(who.user_id, who.token_workspace_id))
+    )
 
 
 def _person(row: Any) -> schemas.DirectoryUser:
@@ -207,7 +225,10 @@ async def change_user(
                     insert(user_attribute)
                     .values(user_id=user_id, name=name, value=value, source="administrator")
                     .on_conflict_do_update(
-                        index_elements=["user_id", "name"], set_={"value": value}
+                        index_elements=["user_id", "name"],
+                        set_={"value": value},
+                        # A value the identity provider set meanwhile stays its own.
+                        where=user_attribute.c.source == "administrator",
                     )
                 )
             events.append(
@@ -317,6 +338,20 @@ async def reassign(
             raise ConflictError()
         # The workspaces of that user's objects only (row-level security).
         await authz.scope_owner(connection, user_id)
+        # The new owner must already belong to each of them: a reassignment opens no workspace
+        # to anyone (NFR-SEC-041; #57, decision 16).
+        outside = (
+            await connection.execute(
+                select(object_.c.id)
+                .where(
+                    object_.c.owner_id == user_id,
+                    object_.c.workspace_id.not_in(_member_of(wanted.owner_id)),
+                )
+                .limit(1)
+            )
+        ).first()
+        if outside is not None:
+            raise ConflictError()
         moved = (
             await connection.execute(
                 update(object_)

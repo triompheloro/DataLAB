@@ -171,7 +171,18 @@ async def test_a_deactivated_users_objects_are_reassigned(api_site: ApiSite) -> 
     await api_site.person("ada", platform_admin=True)
     bob_id = await api_site.person("bob")
     carol_id = await api_site.person("carol")
+    dan_id = await api_site.person("dan")
     workspace_id = uuid.UUID(await share(api_site, "ada", "bob"))
+    async with await api_site.session("ada") as ada:
+        # ada created the workspace; she leaves it to dan so that she is not a member.
+        await ada.put(
+            f"/api/v1/workspaces/{workspace_id}/members/{dan_id}",
+            json={"principal_type": "user", "role": "administrator"},
+        )
+        left = await ada.delete(
+            f"/api/v1/workspaces/{workspace_id}/members/{api_site.users['ada']}"
+        )
+        assert left.status_code == 204
     objects = [uuid.uuid7(), uuid.uuid7()]
     async with api_site.database.transaction() as connection:
         for object_id in objects:
@@ -186,6 +197,17 @@ async def test_a_deactivated_users_objects_are_reassigned(api_site: ApiSite) -> 
             )
     async with await api_site.session("ada") as ada:
         await ada.post(f"/api/v1/users/{bob_id}/deactivate")
+        # Neither carol nor ada belongs to the workspace yet: nothing moves (decision 16).
+        for owner in (carol_id, api_site.users["ada"]):
+            refused = await ada.post(
+                f"/api/v1/users/{bob_id}/reassign", json={"owner_id": str(owner)}
+            )
+            assert refused.status_code == 409
+        async with await api_site.session("dan") as dan:
+            await dan.put(
+                f"/api/v1/workspaces/{workspace_id}/members/{carol_id}",
+                json={"principal_type": "user", "role": "editor"},
+            )
         moved = await ada.post(f"/api/v1/users/{bob_id}/reassign", json={"owner_id": str(carol_id)})
         assert moved.json() == {"count": 2}
         to_inactive = await ada.post(
@@ -258,6 +280,24 @@ async def test_a_refused_change_by_someone_else_is_audited(api_site: ApiSite) ->
     assert (deactivation.outcome, creation.outcome) == ("denied", "denied")
 
 
+@pytest.mark.req("FR-WS-020")
+async def test_a_token_bound_to_a_workspace_sees_only_its_people(api_site: ApiSite) -> None:
+    await api_site.person("ada", platform_admin=True)
+    await api_site.person("bob")
+    await api_site.person("carol")
+    first = uuid.UUID(await share(api_site, "ada", "bob"))
+    await share(api_site, "ada", "carol")
+    async with (
+        await api_site.token("ada", ["read"], workspace_id=first) as bound,
+        await api_site.token("ada", ["read"]) as unbound,
+    ):
+        seen = {item["display_name"] for item in (await bound.get("/api/v1/users")).json()["items"]}
+        everyone = (await unbound.get("/api/v1/users")).json()["items"]
+    assert seen == {"ada", "bob"}
+    assert {item["display_name"] for item in everyone} == {"ada", "bob", "carol"}
+
+
+@pytest.mark.req("FR-WS-020")
 async def test_a_platform_token_needs_the_admin_scope(api_site: ApiSite) -> None:
     await api_site.person("ada", platform_admin=True)
     bob_id = await api_site.person("bob")
