@@ -19,7 +19,7 @@ import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, and_, exists, false, literal, or_, select, true
+from sqlalchemy import ColumnElement, and_, case, exists, false, literal, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from datalab_api.authz.context import (
@@ -214,12 +214,15 @@ def visible(context: SecurityContext, level: Level) -> ColumnElement[bool]:
         if context.token_workspace_id is not None
         else true()
     )
-    return and_(
-        object_.c.deleted_at.is_(None),
-        bound,
-        ~deleted_folder,
-        or_(object_.c.workspace_id.in_(by_role), object_.c.owner_id == context.user_id, granted),
+    # CASE, so that the folder chain is walked only for an object in a folder, and grants are
+    # looked up only when the role and ownership give nothing: the condition is evaluated for
+    # every candidate row of a listing or a search.
+    in_live_folder = case((object_.c.folder_id.is_(None), true()), else_=~deleted_folder)
+    reached = case(
+        (or_(object_.c.workspace_id.in_(by_role), object_.c.owner_id == context.user_id), true()),
+        else_=granted,
     )
+    return and_(object_.c.deleted_at.is_(None), bound, in_live_folder, reached)
 
 
 def visible_folders(context: SecurityContext, level: Level) -> ColumnElement[bool]:

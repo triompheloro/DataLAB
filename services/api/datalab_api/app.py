@@ -62,6 +62,7 @@ def build(
     app.include_router(catalogue.object_grant_router)
     app.include_router(catalogue.bin_workspace_router)
     app.include_router(catalogue.bin_object_router)
+    app.include_router(catalogue.search_router)
     # How long a deleted object stays in its recycle bin (FR-VER-004).
     app.state.recycle_bin = timedelta(days=settings.recycle_bin_days)
     # The object types of the modules (#63, decision 8); none is registered yet.

@@ -20,7 +20,7 @@ from typing import Annotated, Any
 from datalab_common.clock import Clock
 from datalab_common.errors import ConflictError
 from fastapi import APIRouter, Query, Request, Response
-from sqlalchemy import ColumnElement, and_, cast, func, insert, literal, or_, select, update
+from sqlalchemy import ColumnElement, and_, case, cast, func, insert, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import REGCONFIG
 from sqlalchemy.dialects.postgresql import insert as upsert
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -52,6 +52,35 @@ def search_of(name: str, description: str, tags: Sequence[str]) -> ColumnElement
     words are matched in any language."""
     words = " ".join([name, description, *tags])
     return func.to_tsvector(cast(literal("simple"), REGCONFIG), literal(words))
+
+
+def level_column(who: authz.SecurityContext) -> ColumnElement[str]:
+    """The caller's level on each row of a listing of objects they may view, in the query itself:
+    the same conditions as `authz.visible`, from the highest level down."""
+    return case(
+        (authz.visible(who, "manage"), literal("manage")),
+        (authz.visible(who, "edit"), literal("edit")),
+        else_=literal("view"),
+    ).label("my_permission")
+
+
+async def levels(
+    connection: AsyncConnection, who: authz.SecurityContext, rows: Sequence[Any]
+) -> list[schemas.CatalogueObject]:
+    """The envelopes of a page of visible objects, with the caller's level on each, in one query
+    over the page only."""
+    if not rows:
+        return []
+    found: dict[uuid.UUID, authz.Level] = dict(
+        (
+            await connection.execute(
+                select(object_.c.id, level_column(who)).where(
+                    object_.c.id.in_([row.id for row in rows])
+                )
+            )
+        ).all()
+    )
+    return [envelope(row, found.get(row.id, "view")) for row in rows]
 
 
 def envelope(row: Any, level: authz.Level | None) -> schemas.CatalogueObject:
@@ -178,10 +207,7 @@ async def list_objects(
         await authz.scope(connection, who)
         rows = (await connection.execute(query.limit(limit + 1))).all()
         page = rows[:limit]
-        items = [
-            envelope(row, await access.level(connection, who, authz.Target.object(row.id)))
-            for row in page
-        ]
+        items = await levels(connection, who, page)
     return schemas.CatalogueObjects(
         items=items,
         next_cursor=paging.encode_cursor(page[-1].id) if len(rows) > limit else None,

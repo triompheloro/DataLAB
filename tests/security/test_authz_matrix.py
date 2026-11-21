@@ -55,7 +55,10 @@ OBJECT: Final = uuid.UUID("01900000-0000-7000-8000-000000000006")
 # The editor's object in the recycle bin: what restore and purge name.
 BINNED: Final = uuid.UUID("01900000-0000-7000-8000-000000000007")
 # The query an operation needs, beside its path.
-QUERIES: Final = {("GET", "/api/v1/folders"): {"workspace_id": str(SHARED)}}
+QUERIES: Final = {
+    ("GET", "/api/v1/folders"): {"workspace_id": str(SHARED)},
+    ("GET", "/api/v1/search"): {"q": "d"},
+}
 
 
 def row(*, anonymous: int, session: int, deactivated: int, **token: int) -> dict[str, int]:
@@ -206,6 +209,7 @@ MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
     # The folder holds the object: only an empty folder is deleted (#63, decision 4).
     ("DELETE", "/api/v1/folders/{folder_id}"): {**MANAGERS, "wadmin": 409},
     ("GET", "/api/v1/objects"): row(anonymous=401, session=200, deactivated=401, token_read=200),
+    ("GET", "/api/v1/search"): row(anonymous=401, session=200, deactivated=401, token_read=200),
     ("GET", "/api/v1/objects/{object_id}"): CAN_VIEW,
     ("PATCH", "/api/v1/objects/{object_id}"): {
         **row(anonymous=401, session=404, deactivated=401, token_write=200),

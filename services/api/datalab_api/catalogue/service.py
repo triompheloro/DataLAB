@@ -19,6 +19,7 @@ from datalab_api.catalogue.paging import (
     encode_cursor,
 )
 from datalab_api.catalogue.registry import Registry, TypeBehaviour
+from datalab_api.catalogue.search import router as search_router
 from datalab_api.catalogue.secrets import router as secret_router
 from datalab_api.catalogue.workspaces import (
     RefusedError,
@@ -49,6 +50,7 @@ __all__ = [
     "purge_expired",
     "purge_periodically",
     "refusals_audited",
+    "search_router",
     "secret_router",
     "security",
     "workspace_router",
