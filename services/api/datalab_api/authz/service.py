@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datalab_common.clock import Clock
 from datalab_common.database import Database
 from datalab_common.errors import NotFoundError, PermissionDeniedError
-from sqlalchemy import ColumnElement, insert, or_, select
+from sqlalchemy import ColumnElement, func, insert, or_, select
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from datalab_api.audit import service as audit
@@ -29,7 +29,15 @@ from datalab_api.authz.context import (
     Target,
     build,
 )
-from datalab_api.db.tables import group_member, user, user_attribute, workspace, workspace_member
+from datalab_api.authz.declare import UndeclaredRouteError, check_declared, declared, requires
+from datalab_api.db.tables import (
+    group_member,
+    permission,
+    user,
+    user_attribute,
+    workspace,
+    workspace_member,
+)
 
 __all__ = [
     "Action",
@@ -38,13 +46,33 @@ __all__ = [
     "Membership",
     "SecurityContext",
     "Target",
+    "UndeclaredRouteError",
     "check",
+    "check_declared",
     "context_for",
     "create_personal_workspace",
     "decide",
+    "declared",
     "memberships",
+    "requires",
+    "scope",
     "visible",
 ]
+
+# The transaction settings of the row-level security policies (migration 0007).
+WORKSPACES_SETTING = "datalab.workspaces"
+ALL_SETTING = "datalab.all_workspaces"
+
+
+async def _set(connection: AsyncConnection, name: str, value: str) -> None:
+    # Transaction-local: the setting ends with the transaction.
+    await connection.execute(select(func.set_config(name, value, True)))
+
+
+async def scope(connection: AsyncConnection, context: SecurityContext) -> None:
+    """Scope this transaction's rows to the workspaces the caller can reach (#49, decision 13)."""
+    await _set(connection, ALL_SETTING, "off")
+    await _set(connection, WORKSPACES_SETTING, ",".join(sorted(map(str, context.workspaces))))
 
 
 async def create_personal_workspace(
@@ -143,12 +171,29 @@ async def context_for(
         item.workspace_id: item.role  # type: ignore[misc]
         for item in await memberships(connection, user_id)
     }
+    # The workspaces of grants to the user or their groups: authz reads them across workspaces,
+    # and closes that view before anything else runs in the transaction.
+    await _set(connection, ALL_SETTING, "on")
+    granted = set(
+        (
+            await connection.execute(
+                select(permission.c.workspace_id)
+                .where(permission.c.principal_id.in_(groups | {user_id}))
+                .distinct()
+            )
+        ).scalars()
+    )
+    await _set(connection, ALL_SETTING, "off")
+    reachable = frozenset(roles) | granted
+    if token_workspace_id is not None:
+        reachable &= {token_workspace_id}
     admin = found.is_platform_admin and (token_scopes is None or "admin" in token_scopes)
     return build(
         user_id=user_id,
         group_ids=groups,
         is_platform_admin=admin,
         roles=roles,
+        workspaces=reachable,
         auth=auth,
         attributes=attributes,
         token_scopes=token_scopes,
@@ -159,7 +204,9 @@ async def context_for(
 async def decide(
     connection: AsyncConnection, context: SecurityContext, action: Action, target: Target
 ) -> Decision:
-    """Whether the caller may do `action` on `target` (authorization.md, "Decision algorithm")."""
+    """Whether the caller may do `action` on `target` (authorization.md, "Decision algorithm");
+    it scopes the transaction to the caller's workspaces."""
+    await scope(connection, context)
     return await core.decide(connection, context, action, target)
 
 
@@ -175,7 +222,7 @@ async def check(
     """Decide in a transaction of its own; on a refusal, record it when the action is in the
     audit catalogue, and raise 404 (the target may not be known) or 403."""
     async with database.transaction() as connection:
-        decision = await core.decide(connection, context, action, target)
+        decision = await decide(connection, context, action, target)
     if decision.allowed:
         return
     if action.event is not None:
@@ -194,5 +241,6 @@ async def check(
 
 
 def visible(context: SecurityContext, level: Level) -> ColumnElement[bool]:
-    """A condition on the `object` table: the objects the caller has `level` on."""
+    """A condition on the `object` table: the objects the caller has `level` on. The listing's
+    transaction is scoped first (`scope`)."""
     return core.visible(context, level)

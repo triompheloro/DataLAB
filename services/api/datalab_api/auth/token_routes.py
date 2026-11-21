@@ -31,6 +31,8 @@ from datalab_api.authz import service as authz
 from datalab_api.db.tables import api_token
 
 router = APIRouter(prefix="/api/v1/me/tokens", tags=["me"])
+# resources.md gives the three operations one row; a token never manages tokens.
+CREATE_RECENT = authz.requires("signed in, recent authentication to create", scope=None)
 
 
 def _token(row: Any) -> schemas.Token:
@@ -46,7 +48,7 @@ def _token(row: Any) -> schemas.Token:
     )
 
 
-@router.get("")
+@router.get("", openapi_extra=CREATE_RECENT)
 async def my_tokens(context: Context, user: User) -> schemas.Tokens:
     """The user's tokens that are not revoked (FR-WS-007)."""
     async with context.database.transaction() as connection:
@@ -63,7 +65,7 @@ async def my_tokens(context: Context, user: User) -> schemas.Tokens:
     return schemas.Tokens(items=[_token(row) for row in rows])
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, openapi_extra=CREATE_RECENT)
 async def create_token(
     context: Context, user: RecentUser, wanted: schemas.TokenRequest
 ) -> schemas.TokenCreated:
@@ -119,7 +121,7 @@ async def create_token(
     return schemas.TokenCreated(**_token(row).model_dump(), value=value)
 
 
-@router.delete("/{token_id}", status_code=204, response_class=Response)
+@router.delete("/{token_id}", status_code=204, response_class=Response, openapi_extra=CREATE_RECENT)
 async def revoke_token(context: Context, user: User, token_id: uuid.UUID) -> Response:
     """Revoke one of the user's tokens now (FR-WS-007)."""
     async with context.database.transaction() as connection:

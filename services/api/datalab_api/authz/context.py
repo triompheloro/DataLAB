@@ -38,6 +38,9 @@ class SecurityContext:
     is_platform_admin: bool
     # The highest role per workspace, direct or through a group.
     roles: Mapping[uuid.UUID, Role]
+    # The workspaces the caller can reach at all: roles and grants, within a token's binding. The
+    # transactions of the request are scoped to them (row-level security, #49 decision 13).
+    workspaces: frozenset[uuid.UUID]
     auth: Auth
     attributes: Mapping[str, str] = field(default_factory=dict)
     # A personal token's scopes and workspace binding; None with a session.
@@ -60,6 +63,7 @@ def build(
     group_ids: frozenset[uuid.UUID],
     is_platform_admin: bool,
     roles: Mapping[uuid.UUID, Role],
+    workspaces: frozenset[uuid.UUID],
     auth: Auth,
     attributes: Mapping[str, str],
     token_scopes: frozenset[str] | None,
@@ -71,6 +75,7 @@ def build(
         group_ids=group_ids,
         is_platform_admin=is_platform_admin,
         roles=MappingProxyType(dict(roles)),
+        workspaces=workspaces,
         auth=auth,
         attributes=MappingProxyType(dict(attributes)),
         token_scopes=token_scopes,

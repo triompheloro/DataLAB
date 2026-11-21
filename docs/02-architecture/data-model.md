@@ -427,7 +427,14 @@ erDiagram
 - All timestamps are `timestamptz` in UTC.
 - Every table that belongs to a workspace carries `workspace_id`, and PostgreSQL row-level security
   policies restrict the application role to the workspaces of the current request as a second
-  line of defence behind the authorisation component.
+  line of defence behind the authorisation component. The policy `workspace_scope` (migration
+  `0007`) covers `FOLDER`, `OBJECT`, `PERMISSION`, `WORKSPACE_PERMISSION` and `SECRET`, for reads
+  and writes: a row is reached when its `workspace_id` is in the transaction setting
+  `datalab.workspaces`, set by `authz` from the security context (the workspaces of the caller's
+  roles and grants, narrowed to a token's workspace), or when `authz` reads across workspaces for
+  itself (`datalab.all_workspaces = on`, while it builds a context). With neither, no row.
+  `WORKSPACE` and `WORKSPACE_MEMBER` define the scope and are not covered; `API_TOKEN` belongs to a
+  user. Both settings are transaction-local (#49, decisions 12 and 13).
 - Encrypted columns end in `_enc` and use envelope encryption (see the security phase).
 - Two database roles ([application-security.md](../04-security/application-security.md), `T-API-05`):
   the migration role owns the schema and is used only to apply migrations; the services connect as a
