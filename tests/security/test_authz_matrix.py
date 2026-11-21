@@ -41,6 +41,8 @@ SESSIONS: Final = ("platform", "wadmin", "editor", "viewer", "outsider", "grante
 TOKENS: Final = ("token_read", "token_write", "token_run", "token_admin")
 PERSONAS: Final = ("anonymous", *SESSIONS, "deactivated", *TOKENS)
 SOMETHING: Final = str(uuid.UUID(int=7))
+# The workspace of the role personas; paths naming a workspace name this one.
+SHARED: Final = uuid.UUID("01900000-0000-7000-8000-000000000001")
 
 
 def row(*, anonymous: int, session: int, deactivated: int, **token: int) -> dict[str, int]:
@@ -69,6 +71,19 @@ MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
     ("GET", "/api/v1/me/tokens"): row(anonymous=401, session=200, deactivated=401),
     ("POST", "/api/v1/me/tokens"): row(anonymous=401, session=201, deactivated=401),
     ("DELETE", "/api/v1/me/tokens/{token_id}"): row(anonymous=401, session=404, deactivated=401),
+    ("GET", "/api/v1/workspaces"): row(anonymous=401, session=200, deactivated=401, token_read=200),
+    # Members only: a grant inside is not membership, and the platform flag gives none.
+    ("GET", "/api/v1/workspaces/{workspace_id}"): {
+        **row(anonymous=401, session=404, deactivated=401, token_read=200),
+        "wadmin": 200,
+        "editor": 200,
+        "viewer": 200,
+    },
+    # By default only platform administrators create workspaces (#57, decision 3).
+    ("POST", "/api/v1/workspaces"): {
+        **row(anonymous=401, session=403, deactivated=401),
+        "platform": 201,
+    },
 }
 
 
@@ -77,6 +92,7 @@ def bodies(clock: ManualClock) -> dict[tuple[str, str], Any]:
     return {
         ("POST", "/api/v1/auth/reauthenticate"): {},
         ("PATCH", "/api/v1/me"): {"theme": "dark"},
+        ("POST", "/api/v1/workspaces"): {"name": "Matrix"},
         ("POST", "/api/v1/me/tokens"): {
             "name": "matrix",
             "scopes": ["read"],
@@ -108,7 +124,7 @@ async def _people(
 ) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
     """The personas of authorization.md, "Verification", with their credentials."""
     ids = {name: uuid.uuid7() for name in (*SESSIONS, "deactivated")}
-    shared, other, top = uuid.uuid7(), uuid.uuid7(), uuid.uuid7()
+    shared, other, top = SHARED, uuid.uuid7(), uuid.uuid7()
     cookies: dict[str, str] = {}
     headers: dict[str, dict[str, str]] = {}
     async with database.transaction() as connection:
@@ -238,7 +254,11 @@ def unconnected(tmp_path: Path) -> tuple[ApiSettings, Database]:
 
 
 def path_of(template: str) -> str:
-    return template.replace("{session_id}", SOMETHING).replace("{token_id}", SOMETHING)
+    return (
+        template.replace("{session_id}", SOMETHING)
+        .replace("{token_id}", SOMETHING)
+        .replace("{workspace_id}", str(SHARED))
+    )
 
 
 @pytest.mark.req("FR-WS-030")

@@ -109,6 +109,14 @@ erDiagram
         text name
         bool is_personal
         jsonb quotas
+        text description
+        text default_theme "null: the platform default"
+        int version "grows with every change; the ETag"
+    }
+    PLATFORM_SETTING {
+        text name PK "workspace_creation, …"
+        jsonb value
+        timestamptz updated_at
     }
     WORKSPACE_MEMBER {
         uuid workspace_id PK,FK

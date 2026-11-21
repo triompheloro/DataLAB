@@ -1,0 +1,12 @@
+{
+  "workspace": {
+    "description": "text",
+    "default_theme": "text null",
+    "version": "int4"
+  },
+  "platform_setting": {
+    "name": "text",
+    "value": "jsonb",
+    "updated_at": "timestamptz"
+  }
+}

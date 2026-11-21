@@ -25,6 +25,8 @@ REQUIREMENTS: Final = frozenset(
         "—",
         "signed in",
         "signed in, recent authentication to create",
+        "member",
+        "allowed to create",
     }
 )
 SCOPES: Final = frozenset({"read", "write", "run", "admin"})

@@ -202,6 +202,19 @@ workspace = Table(
     Column("name", Text, nullable=False),
     Column("is_personal", Boolean, nullable=False, server_default="false"),
     Column("quotas", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("description", Text, nullable=False, server_default=""),
+    Column("default_theme", Text),
+    # Grows with every change; the ETag is W/"<version>" (#57).
+    Column("version", Integer, nullable=False, server_default="1"),
+    CheckConstraint("version > 0", name="version"),
+)
+
+platform_setting = Table(
+    "platform_setting",
+    metadata,
+    Column("name", Text, primary_key=True),
+    Column("value", JSONB, nullable=False),
+    timestamp("updated_at", nullable=False),
 )
 
 api_token = Table(
