@@ -50,6 +50,7 @@ lint-python:
     uv run --locked mypy
     uv run --locked python tools/lint/python_boundaries.py
     uv run --locked python tools/lint/sql_strings.py
+    uv run --locked python tools/lint/network_clients.py
 
 lint-typescript:
     pnpm exec eslint --max-warnings 0 .

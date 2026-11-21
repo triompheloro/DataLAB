@@ -6,6 +6,7 @@ import ssl
 from datetime import timedelta
 from typing import Final
 
+# datalab: internal-network — the identity server and Valkey of the deployment
 import httpx
 from datalab_common import tls
 from datalab_common.clock import Clock

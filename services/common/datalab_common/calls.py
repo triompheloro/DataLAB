@@ -5,6 +5,7 @@ It carries the correlation identifier of the current request (NFR-OPS-005). It i
 user-supplied destinations: those go through the outgoing guard.
 """
 
+# datalab: internal-network — calls between DataLab services
 import httpx
 
 from datalab_common import correlation
