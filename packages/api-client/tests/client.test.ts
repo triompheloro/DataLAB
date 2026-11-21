@@ -15,7 +15,7 @@ function recording() {
     );
   };
   const at = (index: number): Request => {
-    const request = seen[index];
+    const request = seen.at(index);
     if (request === undefined) throw new Error(`no request ${String(index)}`);
     return request;
   };
