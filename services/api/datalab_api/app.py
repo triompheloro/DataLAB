@@ -40,4 +40,5 @@ def build(
     app.state.authentication = authentication
     app.include_router(auth.router)
     app.include_router(auth.profile_router)
+    app.include_router(auth.token_router)
     return app

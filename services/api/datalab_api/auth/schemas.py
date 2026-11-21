@@ -6,7 +6,14 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    IPvAnyNetwork,
+    StringConstraints,
+)
 
 Language = Literal["en", "fr"]
 Theme = Literal["light", "dark", "system"]
@@ -79,3 +86,40 @@ class Reauthentication(BaseModel):
     """Where the browser goes for a fresh authentication; it comes back to `return_to`."""
 
     location: str
+
+
+TokenName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+TokenScope = Literal["read", "write", "run", "admin"]
+
+
+class TokenRequest(BaseModel):
+    """`POST /me/tokens` (#37): the expiry is required, at most a year away."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: TokenName
+    scopes: Annotated[list[TokenScope], Field(min_length=1, max_length=4)]
+    expires_at: AwareDatetime
+    workspace_id: uuid.UUID | None = None
+    allowed_range: IPvAnyNetwork | None = None
+
+
+class Token(BaseModel):
+    id: uuid.UUID
+    name: str
+    scopes: list[TokenScope]
+    workspace_id: uuid.UUID | None
+    allowed_range: str | None
+    created_at: datetime
+    expires_at: datetime
+    last_used_at: datetime | None
+
+
+class TokenCreated(Token):
+    """The only answer that holds the token's value."""
+
+    value: str
+
+
+class Tokens(BaseModel):
+    items: list[Token]
