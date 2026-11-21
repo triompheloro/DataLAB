@@ -44,6 +44,7 @@ def changed(
     folder; for a deletion, where it was), following "The check follows the place of the
     change"."""
     here, place_kind, place_id = _place(workspace_id, folder_id)
+    audiences: tuple[Audience, ...]
     if change == "deleted":
         audiences = (Audience.watchers(here | {item_id}, place_kind, place_id),)
     elif change == "moved":
