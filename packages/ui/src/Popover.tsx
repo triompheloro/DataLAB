@@ -5,7 +5,7 @@ import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
 import { useFloating } from "./floating.js";
-import { focusable } from "./focus.js";
+import { tabbable } from "./focus.js";
 
 export interface PopoverProps {
   /** The popover's accessible name. */
@@ -17,15 +17,15 @@ export interface PopoverProps {
   onClose: (restore: boolean) => void;
 }
 
-/** Content shown next to an element, mounted while open; not modal: a click elsewhere closes it,
- * Escape inside it closes it and focus goes back to the anchor. */
+/** Content shown next to an element, mounted while open; not modal: a click elsewhere closes it;
+ * Escape, or Tab past its ends, closes it and focus goes back to the anchor. */
 export function Popover({ label, anchor, children, onClose }: PopoverProps) {
   const floating = useRef<HTMLDivElement>(null);
   const style = useFloating(anchor, floating, true);
   useEffect(() => {
     const root = floating.current;
     if (root !== null) {
-      (focusable(root)[0] ?? root).focus();
+      (tabbable(root)[0] ?? root).focus();
     }
   }, []);
   useEffect(() => {
@@ -35,17 +35,37 @@ export function Popover({ label, anchor, children, onClose }: PopoverProps) {
         onClose(false);
       }
     };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && floating.current?.contains(document.activeElement) === true) {
+    // Listened to before the page's own handlers, so that a dialog around the popover does not
+    // also take the key.
+    const keys = (event: KeyboardEvent) => {
+      const root = floating.current;
+      if (root === null || !root.contains(document.activeElement)) {
+        return;
+      }
+      if (event.key === "Escape") {
         event.preventDefault();
+        onClose(true);
+        return;
+      }
+      if (event.key !== "Tab") {
+        return;
+      }
+      // Tab past either end leaves the popover the way it came: back to the anchor, or on to
+      // what follows the anchor.
+      const inside = tabbable(root);
+      const at = inside.findIndex((element) => element === document.activeElement);
+      if (event.shiftKey && at <= 0) {
+        event.preventDefault();
+        onClose(true);
+      } else if (!event.shiftKey && at === inside.length - 1) {
         onClose(true);
       }
     };
     document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", escape);
+    document.addEventListener("keydown", keys, true);
     return () => {
       document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", escape);
+      document.removeEventListener("keydown", keys, true);
     };
   }, [anchor, onClose]);
   return createPortal(

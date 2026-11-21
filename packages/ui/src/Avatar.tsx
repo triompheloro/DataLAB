@@ -50,19 +50,20 @@ export function textOn(index: number): string {
   return ratio(background, "#000000") >= ratio(background, "#FFFFFF") ? "#000000" : "#FFFFFF";
 }
 
-/** A person's initials on their colour, with their name as tooltip. */
+/** A person's initials on their colour, with their name as tooltip. It is a button, as a
+ * toggletip: Tab reaches it and its focus shows the name, for keyboard users too. */
 export function Avatar({ name, id }: AvatarProps) {
   const index = colourOf(id);
   return (
     <Tooltip label={name} describes={false}>
-      <span
-        role="img"
-        aria-label={name}
+      <button
+        type="button"
         className="dl-avatar"
         style={{ background: `var(--data-${String(index)})`, color: textOn(index) }}
       >
         <span aria-hidden="true">{initials(name)}</span>
-      </span>
+        <span className="dl-visually-hidden">{name}</span>
+      </button>
     </Tooltip>
   );
 }
@@ -96,9 +97,10 @@ export function Presence({ people, label, moreLabel }: PresenceProps) {
       {rest.length > 0 && (
         <li>
           <Tooltip label={more} describes={false}>
-            <span role="img" aria-label={more} className="dl-avatar dl-avatar--more">
+            <button type="button" className="dl-avatar dl-avatar--more">
               <span aria-hidden="true">+{rest.length}</span>
-            </span>
+              <span className="dl-visually-hidden">{more}</span>
+            </button>
           </Tooltip>
         </li>
       )}

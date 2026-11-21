@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import "./SidePanel.css";
 
-import { type PointerEvent, type ReactNode, useId, useState } from "react";
+import { type PointerEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { IconButton } from "./Button.js";
 import { classes } from "./classes.js";
@@ -90,6 +90,20 @@ export function SidePanel({
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", stop);
   };
+  // The button pressed goes away with the state it changed: focus moves to the one that replaces
+  // it, so that keyboard users do not lose their place.
+  const toggle = useRef<HTMLButtonElement>(null);
+  const handOver = useRef(false);
+  const change = (next: boolean) => {
+    handOver.current = true;
+    onOpenChange(next);
+  };
+  useEffect(() => {
+    if (handOver.current) {
+      handOver.current = false;
+      toggle.current?.focus();
+    }
+  }, [open]);
   const icon = side === "left" ? "side-bar" : "right-panel";
   if (!open) {
     return (
@@ -100,8 +114,9 @@ export function SidePanel({
           icon={icon}
           label={expandLabel}
           aria-expanded={false}
+          ref={toggle}
           onClick={() => {
-            onOpenChange(true);
+            change(true);
           }}
         />
       </div>
@@ -122,8 +137,9 @@ export function SidePanel({
           label={collapseLabel}
           aria-expanded={true}
           aria-controls={`${id}-content`}
+          ref={toggle}
           onClick={() => {
-            onOpenChange(false);
+            change(false);
           }}
         />
       </header>

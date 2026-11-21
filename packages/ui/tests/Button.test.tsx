@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -87,6 +87,9 @@ describe("IconButton", () => {
     await user.hover(button);
     expect(screen.getByRole("tooltip")).toBeTruthy();
     await user.unhover(button);
-    expect(screen.queryByRole("tooltip")).toBeNull();
+    // It waits a moment for the pointer to reach it, then goes.
+    await waitFor(() => {
+      expect(screen.queryByRole("tooltip")).toBeNull();
+    });
   });
 });

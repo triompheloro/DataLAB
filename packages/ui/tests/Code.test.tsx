@@ -62,7 +62,7 @@ function view(element: HTMLElement): EditorView {
 }
 
 describe("code helpers", () => {
-  it("finds the call and argument at the cursor, skipping strings and references [FR-EXPR-010]", () => {
+  it("finds the call and argument at the cursor, skipping strings and references", () => {
     expect(callAt("SUM(1, 2", 8)).toEqual({ name: "SUM", argument: 1 });
     expect(callAt('IF([a,b] > 1, "x,y", SUM(', 25)).toEqual({ name: "SUM", argument: 0 });
     expect(callAt('IF(1, "x,', 9)).toBeNull();
@@ -73,7 +73,7 @@ describe("code helpers", () => {
     expect(callAt("1, 2)", 5)).toBeNull();
   });
 
-  it("reads the Excel-like language: strings, numbers, booleans, references, functions [FR-EXPR-003]", () => {
+  it("reads the Excel-like language: strings, numbers, booleans, references, functions", () => {
     const excel = language("excel");
     if (!(excel instanceof StreamLanguage)) {
       throw new Error("not a stream language");
@@ -88,7 +88,7 @@ describe("code helpers", () => {
       },
     });
     expect(found).toEqual([
-      "keyword:IF",
+      "function:IF",
       "variableName:[Amount]",
       "operator:>=",
       "number:1.5e2%",
@@ -107,7 +107,7 @@ describe("code helpers", () => {
     expect(language("python")).not.toBe(excel);
   });
 
-  it("places problems by line and column, kept inside the text [FR-EXPR-009]", () => {
+  it("places problems by line and column, kept inside the text", () => {
     expect(position("a\nbc", 3)).toEqual({ line: 2, column: 2 });
     expect(position("abc", 99)).toEqual({ line: 1, column: 4 });
     const problems: CodeProblem[] = [{ from: 5, to: 50, severity: "error", message: "x" }];
@@ -146,7 +146,7 @@ function Editor({
 }
 
 describe("CodeEditor", () => {
-  it("is a named multi-line text box with highlighting and no violation [FR-CODE-009] [NFR-USE-002]", async () => {
+  it("is a named multi-line text box with highlighting and no violation [NFR-USE-002]", async () => {
     const { container } = render(<Editor />);
     const box = content("Code");
     expect(box.getAttribute("aria-multiline")).toBe("true");
@@ -170,7 +170,7 @@ describe("CodeEditor", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "After" }));
   });
 
-  it("lists its problems with their place and links them to the text box [FR-CODE-009] [FR-EXPR-009]", async () => {
+  it("lists its problems with their place and links them to the text box", async () => {
     const { container } = render(
       <Editor problems={[{ from: 5, to: 10, severity: "error", message: "Unknown name sales" }]} />,
     );
@@ -182,7 +182,7 @@ describe("CodeEditor", () => {
     expect(container.querySelector(".cm-lintRange-error")).toBeTruthy();
   });
 
-  it("read-only: selectable, not editable, and said so [FR-CODE-009]", async () => {
+  it("read-only: selectable, not editable, and said so", async () => {
     const user = userEvent.setup();
     render(<Editor readOnly language="sql" />);
     const box = content("Code");
@@ -192,7 +192,7 @@ describe("CodeEditor", () => {
     expect(screen.getByTestId("value").textContent).toBe("df = sales\n");
   });
 
-  it("takes a value given from outside [FR-CODE-009]", () => {
+  it("takes a value given from outside", () => {
     const { rerender, container } = render(
       <CodeEditor label="Code" value="a" onChange={vi.fn()} language="python" placeLabel={PLACE} />,
     );
@@ -239,7 +239,7 @@ function Expression({ onSubmit, fixed }: { onSubmit?: () => void; fixed?: boolea
 }
 
 describe("ExpressionInput", () => {
-  it("is one line: Enter submits, a pasted line break becomes a space [FR-EXPR-010] [FR-NAV-008]", async () => {
+  it("is one line: Enter submits, a pasted line break becomes a space [FR-NAV-008]", async () => {
     const user = userEvent.setup();
     const submitted = vi.fn();
     const { container } = render(<Expression onSubmit={submitted} />);
@@ -254,7 +254,38 @@ describe("ExpressionInput", () => {
     expect(await axe(container)).toEqual([]);
   });
 
-  it("expands to several lines; Ctrl+Enter submits there [FR-EXPR-010] [FR-NAV-008]", async () => {
+  it("one line keeps the line breaks already in the value, inside strings too", () => {
+    const changed = vi.fn();
+    render(
+      <ExpressionInput
+        value={'CONCAT("a\nb", 1)'}
+        onChange={changed}
+        language="excel"
+        names={[]}
+        placeLabel={PLACE}
+        labels={{
+          input: "Formula",
+          language: "L",
+          excel: "E",
+          python: "P",
+          sql: "S",
+          expand: "Expand",
+          collapse: "Collapse",
+        }}
+      />,
+    );
+    const editor = view(content("Formula"));
+    act(() => {
+      editor.dispatch({ changes: { from: editor.state.doc.length, insert: " " } });
+    });
+    expect(changed).toHaveBeenLastCalledWith('CONCAT("a\nb", 1) ');
+    act(() => {
+      editor.dispatch({ changes: { from: 0, insert: "x\ny" } });
+    });
+    expect(changed).toHaveBeenLastCalledWith('x yCONCAT("a\nb", 1) ');
+  });
+
+  it("expands to several lines; Ctrl+Enter submits there [FR-NAV-008]", async () => {
     const user = userEvent.setup();
     const submitted = vi.fn();
     render(<Expression onSubmit={submitted} />);
@@ -272,7 +303,7 @@ describe("ExpressionInput", () => {
     expect(submitted).toHaveBeenCalledOnce();
   });
 
-  it("shows the signature of the function being typed, the current argument marked [FR-EXPR-010]", () => {
+  it("shows the signature of the function being typed, the current argument marked", () => {
     const { container } = render(<Expression />);
     const editor = view(content("Formula"));
     act(() => {
@@ -294,7 +325,7 @@ describe("ExpressionInput", () => {
     expect(signature?.textContent).toBe("");
   });
 
-  it("completes columns, datasets and functions; inside [ only columns [FR-EXPR-010] [FR-CODE-009]", async () => {
+  it("completes columns, datasets and functions; inside [ only columns", async () => {
     render(<Expression />);
     const editor = view(content("Formula"));
     act(() => {
@@ -318,7 +349,7 @@ describe("ExpressionInput", () => {
     });
   });
 
-  it("picks its language; without a picker the language is fixed [FR-EXPR-007]", async () => {
+  it("picks its language; without a picker the language is fixed", async () => {
     const user = userEvent.setup();
     const first = render(<Expression />);
     await user.click(screen.getByRole("combobox", { name: "Language" }));

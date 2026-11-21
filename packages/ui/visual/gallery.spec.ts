@@ -83,6 +83,8 @@ for (const name of PAGES) {
     page,
   }) => {
     await open(page, name, "light");
+    // A tooltip shown on focus is not a focus indicator: hidden here, so that only the ring counts.
+    await page.addStyleTag({ content: ".dl-tooltip { display: none !important; }" });
     const seen = new Set<string>();
     const unseen: string[] = [];
     for (let step = 0; step < 200; step += 1) {

@@ -136,7 +136,7 @@ export const TOKENS = {
     "z-base": "0",
     "z-sticky": "100",
     "z-dropdown": "1000",
-    "z-dialog": "1100",
+    "z-dialog": "900",
     "z-toast": "1200",
   },
   motion: {

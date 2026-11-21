@@ -35,15 +35,21 @@ export interface CodeOptions {
   onCursor?: (text: string, cursor: number) => void;
 }
 
-/** A single line never holds a line break: one typed or pasted becomes a space. */
+/** In one line, a line break typed or pasted becomes a space. Breaks already in the value, for
+ * example inside a string, are kept as they are. */
 const SINGLE_LINE = EditorState.transactionFilter.of((transaction) => {
-  if (!transaction.docChanged || transaction.newDoc.lines === 1) {
+  if (!transaction.docChanged) {
     return transaction;
   }
-  const text = transaction.newDoc.toString();
   const breaks: { from: number; to: number; insert: string }[] = [];
-  for (let index = text.indexOf("\n"); index !== -1; index = text.indexOf("\n", index + 1)) {
-    breaks.push({ from: index, to: index + 1, insert: " " });
+  transaction.changes.iterChanges((_fromA, _toA, fromB, _toB, inserted) => {
+    const text = inserted.toString();
+    for (let index = text.indexOf("\n"); index !== -1; index = text.indexOf("\n", index + 1)) {
+      breaks.push({ from: fromB + index, to: fromB + index + 1, insert: " " });
+    }
+  });
+  if (breaks.length === 0) {
+    return transaction;
   }
   const spaces: TransactionSpec = { changes: breaks, sequential: true };
   return [transaction, spaces];

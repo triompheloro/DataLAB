@@ -175,7 +175,10 @@ describe("Avatar and Presence", () => {
       new Set(["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"].map(colourOf)).size,
     ).toBeGreaterThan(3);
     const { container } = render(<Avatar id="u1" name="Ada Lovelace" />);
-    expect(screen.getByRole("img", { name: "Ada Lovelace" }).textContent).toBe("AL");
+    expect(
+      screen.getByRole("button", { name: "Ada Lovelace" }).querySelector("[aria-hidden]")
+        ?.textContent,
+    ).toBe("AL");
     expect(await axe(container)).toEqual([]);
   });
 
@@ -190,7 +193,7 @@ describe("Avatar and Presence", () => {
     },
   );
 
-  it("shows up to 4 people then +n, all named [NFR-USE-002]", async () => {
+  it("shows up to 4 people then +n, all named and reached by keyboard [NFR-USE-002] [FR-NAV-008]", async () => {
     const user = userEvent.setup();
     const people = ["Ada", "Bo", "Cy", "Di", "Ed", "Flo"].map((name) => ({ id: name, name }));
     const { container } = render(
@@ -200,10 +203,18 @@ describe("Avatar and Presence", () => {
         moreLabel={(count, names) => `${String(count)} more: ${names.join(", ")}`}
       />,
     );
-    expect(screen.getAllByRole("img")).toHaveLength(5);
-    expect(screen.getByRole("img", { name: "2 more: Ed, Flo" }).textContent).toBe("+2");
-    await user.hover(screen.getByRole("img", { name: "Ada" }));
+    expect(screen.getAllByRole("button")).toHaveLength(5);
+    expect(
+      screen.getByRole("button", { name: "2 more: Ed, Flo" }).querySelector("[aria-hidden]")
+        ?.textContent,
+    ).toBe("+2");
+    await user.hover(screen.getByRole("button", { name: "Ada" }));
     expect(screen.getByRole("tooltip").textContent).toBe("Ada");
+    // Keyboard users reach every name too.
+    await user.unhover(screen.getByRole("button", { name: "Ada" }));
+    await user.tab();
+    await user.tab();
+    expect(screen.getByRole("tooltip").textContent).toBe("Bo");
     expect(await axe(container)).toEqual([]);
   });
 });

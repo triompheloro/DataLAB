@@ -4,7 +4,7 @@ import "./Dialog.css";
 import { type ReactNode, useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 
-import { focusable } from "./focus.js";
+import { tabbable } from "./focus.js";
 
 export interface DialogProps {
   title: string;
@@ -24,7 +24,7 @@ export function Dialog({ title, children, actions, onClose }: DialogProps) {
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const root = panel.current;
     if (root !== null) {
-      (focusable(root)[0] ?? root).focus();
+      (tabbable(root)[0] ?? root).focus();
     }
     return () => {
       before?.focus();
@@ -33,6 +33,10 @@ export function Dialog({ title, children, actions, onClose }: DialogProps) {
   // A modal dialog owns the keyboard while it is open.
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
+      // A layer inside the dialog (a list, a menu, a tooltip) handled the key first.
+      if (event.defaultPrevented) {
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
@@ -42,17 +46,27 @@ export function Dialog({ title, children, actions, onClose }: DialogProps) {
       if (event.key !== "Tab" || root === null) {
         return;
       }
-      const inside = focusable(root);
+      const active = document.activeElement;
+      // Focus in a layer opened from the dialog (a popover) is that layer's to move.
+      if (active !== null && active !== document.body && !root.contains(active)) {
+        return;
+      }
+      const inside = tabbable(root);
       const first = inside[0];
       const last = inside.at(-1);
       if (first === undefined || last === undefined) {
         event.preventDefault();
         return;
       }
-      if (event.shiftKey && document.activeElement === first) {
+      const at = inside.findIndex((element) => element === active);
+      // On the dialog itself (after a click on its text), or on nothing: into the first or last.
+      if (at === -1) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && at === 0) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
+      } else if (!event.shiftKey && at === inside.length - 1) {
         event.preventDefault();
         first.focus();
       }

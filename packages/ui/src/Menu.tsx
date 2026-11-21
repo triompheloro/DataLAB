@@ -94,7 +94,8 @@ export function Menu({
       event.preventDefault();
       onClose(true);
     } else if (event.key === "Tab") {
-      onClose(false);
+      // Focus goes back to the button first, so that Tab moves on from there.
+      onClose(true);
     }
   };
   return createPortal(

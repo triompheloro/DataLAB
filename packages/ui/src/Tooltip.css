@@ -13,5 +13,4 @@
   box-shadow: var(--shadow-float);
   color: var(--text);
   font: var(--weight-regular) var(--text-xs) var(--font-ui);
-  pointer-events: none;
 }

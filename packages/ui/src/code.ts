@@ -63,7 +63,7 @@ function excelToken(stream: StringStream): string | null {
     return "atom";
   }
   if (stream.match(/^[A-Za-z_][\w.]*(?=\s*\()/u)) {
-    return "keyword";
+    return "function";
   }
   if (stream.match(/^(?:'[^']+'|[A-Za-z_][\w]*)!/u)) {
     return "variableName";
@@ -81,7 +81,12 @@ function excelToken(stream: StringStream): string | null {
   return null;
 }
 
-const EXCEL = StreamLanguage.define({ name: "excel", token: excelToken, languageData: {} });
+const EXCEL = StreamLanguage.define({
+  name: "excel",
+  token: excelToken,
+  languageData: {},
+  tokenTable: { function: tags.function(tags.variableName) },
+});
 
 export function language(name: CodeLanguage): Extension | LanguageSupport {
   if (name === "python") {

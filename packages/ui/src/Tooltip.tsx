@@ -32,36 +32,68 @@ export interface TooltipProps {
   describes?: boolean;
 }
 
-/** A label shown on hover and on keyboard focus; Escape hides it. */
+/** How long a tooltip stays after the pointer leaves, to let it reach the tooltip. */
+export const TOOLTIP_LEAVE_MS = 100;
+
+/** A label shown on hover and on keyboard focus; it can be hovered; Escape hides it. */
 export function Tooltip({ label, children, describes = true }: TooltipProps) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const anchor = useRef<HTMLSpanElement>(null);
   const floating = useRef<HTMLDivElement>(null);
   const style = useFloating(anchor, floating, open);
+  const leaving = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const stay = () => {
+    clearTimeout(leaving.current);
+  };
+  // Leaving the trigger, the pointer may cross to the tooltip: it closes only once the pointer is
+  // on neither (WCAG 1.4.13).
+  const leave = () => {
+    stay();
+    leaving.current = setTimeout(() => {
+      setOpen(false);
+    }, TOOLTIP_LEAVE_MS);
+  };
+  useEffect(() => stay, []);
+  // The tooltip is not a control: its pointer is followed natively, not by a React handler.
+  useEffect(() => {
+    const element = floating.current;
+    if (!open || element === null) {
+      return undefined;
+    }
+    element.addEventListener("mouseenter", stay);
+    element.addEventListener("mouseleave", leave);
+    return () => {
+      element.removeEventListener("mouseenter", stay);
+      element.removeEventListener("mouseleave", leave);
+    };
+  });
   useEffect(() => {
     if (!open) {
       return undefined;
     }
+    // Before the page's own handlers: Escape hides the tooltip and nothing else.
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         setOpen(false);
       }
     };
-    document.addEventListener("keydown", escape);
+    document.addEventListener("keydown", escape, true);
     return () => {
-      document.removeEventListener("keydown", escape);
+      document.removeEventListener("keydown", escape, true);
     };
   }, [open]);
   const own = children.props;
   const trigger = cloneElement(children, {
     "aria-describedby": describes ? id : own["aria-describedby"],
     onMouseEnter: (event: MouseEvent<HTMLElement>) => {
+      stay();
       setOpen(true);
       own.onMouseEnter?.(event);
     },
     onMouseLeave: (event: MouseEvent<HTMLElement>) => {
-      setOpen(false);
+      leave();
       own.onMouseLeave?.(event);
     },
     onFocus: (event: FocusEvent<HTMLElement>) => {

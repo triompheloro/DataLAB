@@ -85,6 +85,7 @@ export function Select(props: SelectProps) {
       const target = event.target as Node;
       if (!floating.current?.contains(target) && !anchor.current?.contains(target)) {
         setOpen(false);
+        setQuery("");
       }
     };
     document.addEventListener("pointerdown", outside);

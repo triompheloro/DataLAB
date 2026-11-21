@@ -82,7 +82,7 @@ so that the browser's text-size setting applies.
 | `--space-1` … `--space-6` | 4, 8, 12, 16, 24, 32 px |
 | `--radius-sm`, `--radius-md` | 3 px (inputs, buttons), 6 px (cards, dialogs) |
 | `--shadow-float` | Menus, popovers, dialogs, dragged items only |
-| `--z-…` | Fixed scale: base, sticky, dropdown, dialog, toast |
+| `--z-…` | Fixed scale, lowest first: base, sticky, dialog, dropdown, toast. A list, menu or popover opened in a dialog sits above it |
 
 ### Density
 

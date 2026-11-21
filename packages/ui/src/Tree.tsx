@@ -52,6 +52,18 @@ function rows(
   ]);
 }
 
+/** Whether the item `ancestor` holds `id`, at any depth. */
+function holds(items: readonly TreeItem[], ancestor: string, id: string): boolean {
+  const find = (list: readonly TreeItem[]): TreeItem | undefined =>
+    list.reduce<TreeItem | undefined>(
+      (found, item) => found ?? (item.id === ancestor ? item : find(item.children ?? [])),
+      undefined,
+    );
+  const inside = (list: readonly TreeItem[]): boolean =>
+    list.some((item) => item.id === id || inside(item.children ?? []));
+  return inside(find(items)?.children ?? []);
+}
+
 /** Folders and their items (WAI-ARIA tree pattern). Click selects, Ctrl or Cmd adds, Shift
  * extends, Escape clears (design-system.md, "Interaction rules"). */
 export function Tree({
@@ -106,8 +118,11 @@ export function Tree({
     }
   };
   const isContainer = (row: Row | undefined) => row?.item.children !== undefined;
+  /** Whether the cut items may go into `into`: never into one of them or what they hold. */
+  const accepts = (into: string | null) =>
+    cut.length > 0 && (into === null || !cut.some((id) => id === into || holds(items, id, into)));
   const paste = (into: string | null) => {
-    if (onMove !== undefined && cut.length > 0 && !cut.includes(into ?? "")) {
+    if (onMove !== undefined && accepts(into)) {
       onMove(cut, into);
       setCut([]);
     }
@@ -183,7 +198,7 @@ export function Tree({
     },
     over: (event: DragEvent<HTMLElement>, row: Row) => {
       const into = isContainer(row) ? row.item.id : row.parent;
-      if (cut.length > 0 && !cut.includes(into ?? "")) {
+      if (accepts(into)) {
         event.preventDefault();
         event.stopPropagation();
         setTarget(into);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import "./CommentThread.css";
 
-import { type KeyboardEvent, useId, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { Avatar } from "./Avatar.js";
 import { Button } from "./Button.js";
@@ -86,6 +86,15 @@ export function CommentThread({
   const [mentioned, setMentioned] = useState<Person[]>([]);
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
   const [active, setActive] = useState(0);
+  // Resolve removes the reply area and its own button: focus goes to the line that says so.
+  const resolvedLine = useRef<HTMLParagraphElement>(null);
+  const resolving = useRef(false);
+  useEffect(() => {
+    if (resolved && resolving.current) {
+      resolving.current = false;
+      resolvedLine.current?.focus();
+    }
+  }, [resolved]);
   const cursorAfter = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (cursorAfter.current !== null) {
@@ -182,7 +191,7 @@ export function CommentThread({
         ))}
       </ol>
       {resolved ? (
-        <p className="dl-thread__resolved">
+        <p ref={resolvedLine} tabIndex={-1} className="dl-thread__resolved">
           <Icon name="resolve" />
           {labels.resolved}
         </p>
@@ -236,7 +245,13 @@ export function CommentThread({
             ))}
           </div>
           <div className="dl-thread__actions">
-            <Button icon="resolve" onClick={onResolve}>
+            <Button
+              icon="resolve"
+              onClick={() => {
+                resolving.current = true;
+                onResolve();
+              }}
+            >
               {labels.resolve}
             </Button>
             <Button variant="primary" onClick={send} disabled={text.trim() === ""}>
