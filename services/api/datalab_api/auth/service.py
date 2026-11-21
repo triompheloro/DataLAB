@@ -24,6 +24,8 @@ from datalab_api.auth.routes import (
     caller,
     recently_authenticated,
     router,
+    session_ended,
+    session_ended_event,
     signed_in,
 )
 from datalab_api.auth.setup import (
@@ -61,6 +63,8 @@ __all__ = [
     "rate_limiter",
     "recently_authenticated",
     "router",
+    "session_ended",
+    "session_ended_event",
     "signed",
     "signed_in",
     "temporary_password",

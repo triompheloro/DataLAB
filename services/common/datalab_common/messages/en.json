@@ -48,6 +48,10 @@
       "title": "Too many requests",
       "detail": "Wait a moment, then try again."
     },
+    "too_many_streams": {
+      "title": "Too many live connections",
+      "detail": "DataLab is open in too many tabs. Close one, then reload this page."
+    },
     "internal_error": {
       "title": "Something went wrong on the server",
       "detail": "Try again. If it happens again, give this reference to your administrator."

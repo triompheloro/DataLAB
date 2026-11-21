@@ -24,9 +24,10 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Annotated, Final
+from typing import Annotated, Final, Literal
 from urllib.parse import urlsplit
 
+from datalab_common import events
 from datalab_common.clock import Clock
 from datalab_common.database import Database
 from datalab_common.errors import (
@@ -485,8 +486,8 @@ AnyCaller = Annotated[Caller, Depends(caller())]
     response_class=Response,
     openapi_extra=authz.requires("signed in", scope=None),
 )
-async def logout(context: Context, user: User) -> Response:
-    """End the session (FR-WS-005)."""
+async def logout(context: Context, user: User, request: Request) -> Response:
+    """End the session (FR-WS-005); its open tabs hear it at once (realtime.md, "Session")."""
     async with context.database.transaction() as connection:
         await sessions.revoke(connection, user.session.session_id, now=context.clock.now())
         await audit.record(
@@ -500,6 +501,7 @@ async def logout(context: Context, user: User) -> Response:
             ),
             clock=context.clock,
         )
+    await session_ended_event(request, user.session.session_id, "signed_out")
     response = Response(status_code=204)
     clear_session_cookies(response)
     return response
@@ -533,6 +535,29 @@ async def reauthenticate(
         samesite="lax",
     )
     return response  # type: ignore[return-value]  # the model's JSON with the sign-in cookie
+
+
+async def session_ended(
+    context: Authentication, session_id: uuid.UUID
+) -> Literal["revoked", "deactivated", "expired"] | None:
+    """Why a session has ended, or None while it is live: the check of an open event stream."""
+    async with context.database.transaction() as connection:
+        return await sessions.ended(
+            connection, session_id, now=context.clock.now(), lifetimes=context.lifetimes
+        )
+
+
+async def session_ended_event(
+    request: Request,
+    session_id: uuid.UUID,
+    reason: Literal["signed_out", "revoked"],
+) -> None:
+    """Tell the open tabs of a session that ended, after its transaction (#86)."""
+    await events.channel(request.app).publish(
+        events.Event(
+            "session.ended", {"reason": reason}, (events.Audience.of_sessions(session_id),)
+        )
+    )
 
 
 RECENT: Final = timedelta(minutes=10)

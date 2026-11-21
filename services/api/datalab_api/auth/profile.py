@@ -13,14 +13,14 @@ import uuid
 from typing import Any
 
 from datalab_common.errors import NotFoundError
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Request, Response
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from datalab_api.audit import service as audit
 from datalab_api.audit.schemas import Actor, Auth, Entry
 from datalab_api.auth import schemas, sessions
-from datalab_api.auth.routes import AnyCaller, Context, User
+from datalab_api.auth.routes import AnyCaller, Context, User, session_ended_event
 from datalab_api.authz import service as authz
 from datalab_api.db.tables import session as session_table
 from datalab_api.db.tables import user as user_table
@@ -142,7 +142,9 @@ async def my_sessions(context: Context, user: User) -> schemas.Sessions:
     response_class=Response,
     openapi_extra=authz.requires("signed in", scope=None),
 )
-async def revoke_my_session(context: Context, user: User, session_id: uuid.UUID) -> Response:
+async def revoke_my_session(
+    context: Context, user: User, session_id: uuid.UUID, request: Request
+) -> Response:
     """End one of the user's sessions now (FR-WS-005)."""
     async with context.database.transaction() as connection:
         owner = (
@@ -165,4 +167,5 @@ async def revoke_my_session(context: Context, user: User, session_id: uuid.UUID)
             ),
             clock=context.clock,
         )
+    await session_ended_event(request, session_id, "revoked")
     return Response(status_code=204)

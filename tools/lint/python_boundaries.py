@@ -12,8 +12,8 @@ from pathlib import Path
 
 API = "datalab_api"
 # Rule 2: common <- auth, authz, audit <- catalogue <- prepare <- semantic <- documents,
-# notebooks, ml <- jobs, admin, sandbox_api. A module may import modules of its own rank or a
-# lower one. db/ (table definitions, rule 3) may be imported by all and imports no module.
+# notebooks, ml <- jobs, admin, sandbox_api, events. A module may import modules of its own rank
+# or a lower one. db/ (table definitions, rule 3) may be imported by all and imports no module.
 API_RANK = {
     "auth": 1,
     "authz": 1,
@@ -27,6 +27,7 @@ API_RANK = {
     "jobs": 6,
     "admin": 6,
     "sandbox_api": 6,
+    "events": 6,
 }
 # Rule 1: a module's public surface. db/ is the shared table definitions (rule 3).
 PUBLIC_SURFACE = {"service", "schemas"}

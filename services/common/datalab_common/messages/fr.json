@@ -48,6 +48,10 @@
       "title": "Trop de requêtes",
       "detail": "Patientez un instant, puis réessayez."
     },
+    "too_many_streams": {
+      "title": "Trop de connexions en direct",
+      "detail": "DataLab est ouvert dans trop d’onglets. Fermez-en un, puis rechargez cette page."
+    },
     "internal_error": {
       "title": "Une erreur s'est produite sur le serveur",
       "detail": "Réessayez. Si cela se reproduit, donnez cette référence à votre administrateur."
