@@ -41,13 +41,14 @@ marked ✔.
 
 | Status | Meaning |
 |---|---|
-| 400 | Malformed request: invalid JSON, unknown field, wrong type |
+| 400 | Malformed request: invalid JSON, unknown field, wrong type, nesting deeper than 32 levels (`too_deep`, #70) |
 | 401 | No valid session or token |
 | 403 | Authenticated, the object is visible to the caller, but the action is not allowed |
 | 404 | Does not exist, **or the caller may not know it exists** ([authorization.md](../04-security/authorization.md)) |
 | 409 | Conflict with current state: name already used, version precondition failed, object in use |
 | 412 | `If-Match` precondition failed |
-| 413 | Body or upload too large |
+| 413 | Body or upload too large (JSON bodies: 1 MB) |
+| 415 | A request body that is not `application/json` (`unsupported_media_type`, #70) |
 | 422 | Well-formed but invalid: a rule of the domain is broken (expression error, step error, quota) |
 | 429 | Rate limit; `Retry-After` gives the seconds to wait |
 | 500 | Server fault; the response carries only a reference code |

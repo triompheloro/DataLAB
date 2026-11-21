@@ -36,6 +36,10 @@
       "title": "La requête est trop volumineuse",
       "detail": "Envoyez un fichier plus petit ou moins d'éléments à la fois."
     },
+    "unsupported_media_type": {
+      "title": "La requête n'est pas en JSON",
+      "detail": "Envoyez le corps de la requête en application/json."
+    },
     "validation_failed": {
       "title": "La requête enfreint une règle",
       "detail": "Corrigez les problèmes indiqués ci-dessous et réessayez."
@@ -57,6 +61,7 @@
     "missing": "Ce champ est obligatoire",
     "unknown_field": "Ce champ n'est pas accepté",
     "invalid_json": "Le corps n'est pas du JSON valide",
-    "invalid_value": "Cette valeur n'est pas valide"
+    "invalid_value": "Cette valeur n'est pas valide",
+    "too_deep": "Imbrication trop profonde : 32 niveaux au plus."
   }
 }
