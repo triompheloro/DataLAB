@@ -114,4 +114,58 @@ const moduleBoundaries = {
   },
 };
 
-export default { rules: { "module-boundaries": moduleBoundaries } };
+// Literal styles in apps/web (conventions.md, "Styling"; WP-M1-15, acceptance criterion 6; #77,
+// decision 11): colours, lengths and style objects come from packages/ui and its tokens.
+const COLOUR =
+  /(?:^|[\s:(,])#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i;
+const LENGTH = /(?:^|[\s:(,])-?\d*\.?\d+(?:px|rem|em|pt|vh|vw)\b/i;
+
+function literalProblem(text) {
+  if (COLOUR.test(text)) {
+    return "a colour";
+  }
+  if (LENGTH.test(text)) {
+    return "a length";
+  }
+  return null;
+}
+
+const literalStyle = {
+  meta: {
+    type: "problem",
+    docs: { description: "No literal colour, spacing or font size outside packages/ui" },
+    schema: [],
+    messages: {
+      literal:
+        "Literal style: {{what}} is written in apps/web; use a component or a token of packages/ui.",
+      style: "Literal style: a style attribute in apps/web; use a component of packages/ui.",
+    },
+  },
+  create(context) {
+    const from = place(context.filename);
+    if (from === null || from.kind !== "web") {
+      return {};
+    }
+    const check = (node, text) => {
+      const what = typeof text === "string" ? literalProblem(text) : null;
+      if (what !== null) {
+        context.report({ node, messageId: "literal", data: { what } });
+      }
+    };
+    return {
+      Literal(node) {
+        check(node, node.value);
+      },
+      TemplateElement(node) {
+        check(node, node.value.cooked);
+      },
+      JSXAttribute(node) {
+        if (node.name.type === "JSXIdentifier" && node.name.name === "style") {
+          context.report({ node, messageId: "style" });
+        }
+      },
+    };
+  },
+};
+
+export default { rules: { "module-boundaries": moduleBoundaries, "literal-style": literalStyle } };

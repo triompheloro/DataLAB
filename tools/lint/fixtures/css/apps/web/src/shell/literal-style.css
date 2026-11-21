@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Negative fixture: literal styles in apps/web (WP-M1-15, acceptance criterion 6). */
+.top-bar {
+  background: #ffffff;
+  color: red;
+  padding: 8px;
+  border: 1px solid var(--border);
+  font-size: var(--text-md);
+}

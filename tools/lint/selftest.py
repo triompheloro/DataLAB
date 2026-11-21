@@ -66,6 +66,20 @@ CASES: list[tuple[str, list[str], list[str]]] = [
             "uses-fetch.ts",
             "packages/ui imports nothing from DataLab (rule 1)",
             "'fetch' is used only in packages/api-client",
+            "literal-style.tsx",
+            "Literal style: a colour is written in apps/web",
+            "Literal style: a length is written in apps/web",
+            "Literal style: a style attribute in apps/web",
+        ],
+    ),
+    (
+        "Literal styles in apps/web style sheets",
+        [PYTHON, str(LINT / "style_literals.py"), str(FIXTURES / "css")],
+        [
+            "literal-style.css:4: literal style: a colour",
+            "literal-style.css:5: literal style: a named colour",
+            "literal-style.css:6: literal style: a length",
+            "literal-style.css:7: literal style: a length",
         ],
     ),
 ]

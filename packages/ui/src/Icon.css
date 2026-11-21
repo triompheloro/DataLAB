@@ -1,0 +1,8 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.dl-icon {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  stroke-width: 2;
+  vertical-align: -0.1875rem;
+}
