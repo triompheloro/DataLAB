@@ -58,7 +58,7 @@ def _theme(tokens: dict[str, Any], theme: str) -> dict[str, str]:
 def _fixed(tokens: dict[str, Any]) -> dict[str, str]:
     found: dict[str, str] = dict(tokens["font"])
     found.update({name: f"{size}/{line}" for name, (size, line) in tokens["text"].items()})
-    for group in ("weight", "space", "radius", "z", "motion"):
+    for group in ("weight", "space", "radius", "layout", "z", "motion"):
         found.update(tokens[group])
     return found
 

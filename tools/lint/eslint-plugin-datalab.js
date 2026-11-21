@@ -168,4 +168,61 @@ const literalStyle = {
   },
 };
 
-export default { rules: { "module-boundaries": moduleBoundaries, "literal-style": literalStyle } };
+// Visible text comes from the translation files (repository.md, "Frontend" rule 4; NFR-USE-004;
+// #85, decision 4): in apps/web, no letter in JSX text, nor in a literal string given to an
+// attribute that is read or shown.
+const VISIBLE_ATTRIBUTES = new Set(["aria-label", "title", "placeholder", "alt", "label"]);
+const LETTER = /\p{L}/u;
+
+const visibleText = {
+  meta: {
+    type: "problem",
+    docs: { description: "No visible text outside the translation files in apps/web" },
+    schema: [],
+    messages: {
+      text: "Visible text: '{{text}}' is written in apps/web; take it from the translation files.",
+      attribute:
+        "Visible text: the {{name}} attribute is written in apps/web; take it from the translation files.",
+    },
+  },
+  create(context) {
+    const from = place(context.filename);
+    if (from === null || from.kind !== "web") {
+      return {};
+    }
+    const literal = (node) =>
+      (node.type === "Literal" && typeof node.value === "string" && LETTER.test(node.value)) ||
+      (node.type === "TemplateLiteral" &&
+        node.quasis.some((part) => LETTER.test(part.value.cooked ?? "")));
+    return {
+      JSXText(node) {
+        if (LETTER.test(node.value)) {
+          context.report({
+            node,
+            messageId: "text",
+            data: { text: node.value.trim().slice(0, 40) },
+          });
+        }
+      },
+      JSXAttribute(node) {
+        const name = node.name.type === "JSXIdentifier" ? node.name.name : "";
+        if (!VISIBLE_ATTRIBUTES.has(name) || node.value === null) {
+          return;
+        }
+        const value =
+          node.value.type === "JSXExpressionContainer" ? node.value.expression : node.value;
+        if (literal(value)) {
+          context.report({ node, messageId: "attribute", data: { name } });
+        }
+      },
+    };
+  },
+};
+
+export default {
+  rules: {
+    "module-boundaries": moduleBoundaries,
+    "literal-style": literalStyle,
+    "visible-text": visibleText,
+  },
+};

@@ -96,6 +96,52 @@ def test_translation_files_must_have_the_same_keys(tmp_path: Path) -> None:
     assert translations.main(["translations.py", str(tmp_path)]) == 1
 
 
+def _web(tmp_path: Path, catalogue: str, source: str) -> Path:
+    folder = tmp_path / "apps/web/src/i18n"
+    folder.mkdir(parents=True)
+    (folder / "en.json").write_text(catalogue)
+    (folder / "fr.json").write_text(catalogue)
+    (tmp_path / "apps/web/src/Screen.tsx").write_text(source)
+    return tmp_path
+
+
+@pytest.mark.req("NFR-USE-004")
+def test_translation_keys_must_be_used_and_exist(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _web(
+        tmp_path,
+        '{"home": {"title": "Home", "empty": "Nothing", '
+        '"count": {"one": "{count} item", "other": "{count} items"}}}',
+        'export const a = t("home.title") + t("home.count", { count: 2 }) + t("home.missing");\n',
+    )
+    assert translations.main(["translations.py", str(root)]) == 1
+    output = capsys.readouterr().out
+    assert "unused key home.empty" in output
+    assert "Screen.tsx:1: unknown translation key home.missing" in output
+    assert "home.count" not in output
+
+
+@pytest.mark.req("NFR-USE-004")
+def test_translation_files_in_use_pass(tmp_path: Path) -> None:
+    root = _web(
+        tmp_path,
+        '{"home": {"title": "Home", '
+        '"count": {"one": "{count} item", "many": "x", "other": "{count} items"}}}',
+        'const a = t("home.title");\nconst b = t(\n  "home.count", { count: 1 });\n',
+    )
+    assert translations.main(["translations.py", str(root)]) == 0
+
+
+@pytest.mark.req("NFR-USE-004")
+def test_plural_forms_are_plural_rules_categories(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _web(tmp_path, '{"n": {"one": "a", "lots": "b", "other": "c"}}', 't("n")')
+    assert translations.main(["translations.py", str(root)]) == 1
+    assert "unknown plural forms lots" in capsys.readouterr().out
+
+
 @pytest.mark.req("NFR-MNT-004")
 def test_every_required_check_is_a_job_of_the_pull_request_workflow() -> None:
     root = Path(__file__).resolve().parents[2]
