@@ -62,10 +62,13 @@ test("keyboard only: sign in, skip link, shortcuts and help panel [FR-NAV-008]",
   await page.getByRole("navigation", { name: "Main navigation" }).waitFor();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
+  // Ctrl/Cmd+K opens the search palette; Enter on the query opens the results (SCR-SHELL-04).
   await page.keyboard.press("ControlOrMeta+k");
-  await expect(page.getByRole("searchbox", { name: "Search everything" })).toBeFocused();
+  const palette = page.getByRole("dialog", { name: "Search" });
+  await expect(palette.getByRole("combobox", { name: "Search everything" })).toBeFocused();
   await page.keyboard.type("sales");
   await page.keyboard.press("Enter");
+  await expect(palette).toHaveCount(0);
   await expect(page).toHaveURL(`${ORIGIN}/search?q=sales`);
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   await page.keyboard.press("?");

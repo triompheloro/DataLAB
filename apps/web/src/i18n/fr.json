@@ -54,7 +54,7 @@
     "key": "Touches",
     "action": "Action",
     "help": "Afficher les raccourcis clavier",
-    "search": "Aller à la recherche",
+    "search": "Ouvrir la recherche",
     "home": "Aller à l’accueil",
     "sideBar": "Déplier ou replier la barre latérale",
     "then": "{first} puis {second}",
@@ -225,6 +225,46 @@
       "noTags": "Aucune étiquette",
       "created": "Créé",
       "link": "Lien permanent"
+    }
+  },
+  "home": {
+    "morning": "Bonjour, {name}",
+    "afternoon": "Bon après-midi, {name}",
+    "evening": "Bonsoir, {name}",
+    "recent": "Récents",
+    "favourites": "Favoris",
+    "attention": "À traiter",
+    "noRecent": "Les documents que vous ouvrez apparaissent ici.",
+    "noFavourites": "Ajoutez un document à vos favoris pour le retrouver ici.",
+    "noAttention": "Rien ne demande votre attention.",
+    "welcome": {
+      "title": "Bienvenue dans DataLab",
+      "text": "Les documents que vous ouvrez et ceux que vous ajoutez à vos favoris apparaîtront ici."
+    }
+  },
+  "search": {
+    "title": "Recherche",
+    "label": "Rechercher",
+    "submit": "Rechercher",
+    "results": "Résultats",
+    "palette": {
+      "title": "Recherche",
+      "label": "Tout rechercher",
+      "placeholder": "Nom, description ou étiquette…",
+      "results": "Résultats et commandes"
+    },
+    "searching": "Recherche en cours…",
+    "commands": "Commandes",
+    "otherTypes": "Autre",
+    "nothing": "Rien ne correspond à « {query} » dans ce à quoi vous avez accès.",
+    "noFilterMatch": "Aucun résultat ne correspond à ces filtres.",
+    "prompt": "Saisissez ce que vous cherchez : un nom, un mot d’une description ou une étiquette.",
+    "workspace": "Espace de travail",
+    "allWorkspaces": "Tous les espaces de travail",
+    "updated": "modifié {when}",
+    "count": {
+      "one": "{count} résultat",
+      "other": "{count} résultats"
     }
   }
 }
