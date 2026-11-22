@@ -114,6 +114,7 @@ whose strength is being validated or on operator behaviour.
 | T-NET-06 | D | Flood of requests or oversized bodies | Rate limits per address and per user; body size limits at the gateway; query admission control | Low |
 | T-NET-07 | I | Enumeration of users, objects or data through error messages or timing | Uniform sign-in error; "not found" for objects the caller cannot see; identifiers that cannot be enumerated (UUID) | Low |
 | T-NET-08 | S | Clickjacking of the application | `frame-ancestors 'none'` except the embed route, which has its own allow-list | Low |
+| T-NET-09 | S | On a shared computer, the next person signs in as the previous user through the identity server's session left open after sign-out | Sign-out ends the identity server's session, or the next sign-in asks for `prompt=login` ([authentication.md](authentication.md), "Sign-out (#89)") | Low |
 
 ### B2 — API, documents and queries
 
