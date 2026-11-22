@@ -349,5 +349,47 @@
       "one": "{count} result",
       "other": "{count} results"
     }
+  },
+  "workspace": {
+    "settings": {
+      "open": "Workspace settings",
+      "title": "{workspace} · Settings",
+      "sections": "Workspace settings",
+      "bin": "Recycle bin"
+    },
+    "bin": {
+      "intro": "Deleted items stay here until their time runs out, then they are deleted for good.",
+      "introOwn": "You see the deleted items you own. Deleted items stay here until their time runs out, then they are deleted for good.",
+      "noPermission": "Only editors and administrators of this workspace can open its recycle bin.",
+      "empty": "The recycle bin is empty.",
+      "caption": "Deleted items",
+      "name": "Name",
+      "deleted": "Deleted",
+      "daysLeft": "Days left",
+      "actions": "Actions",
+      "days": {
+        "one": "{count} day",
+        "other": "{count} days"
+      },
+      "restore": "Restore",
+      "restoreOne": "Restore {name}",
+      "restored": "{name} is restored.",
+      "purge": "Delete now",
+      "purgeOne": "Delete {name} now",
+      "purgeTitle": "Delete {name} for good?",
+      "purgeMessage": "It cannot be restored afterwards.",
+      "purgeConfirm": "Delete for good",
+      "purged": "{name} is deleted for good.",
+      "failed": "The recycle bin could not be changed."
+    },
+    "create": {
+      "open": "New workspace",
+      "title": "New workspace",
+      "name": "Name",
+      "nameRequired": "Enter a name.",
+      "description": "Description",
+      "action": "Create",
+      "failed": "The workspace was not created."
+    }
   }
 }

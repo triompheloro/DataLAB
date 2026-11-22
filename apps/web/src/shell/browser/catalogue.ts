@@ -15,7 +15,7 @@ export type Member = components["schemas"]["Member"];
 const PAGE = 500;
 
 /** Every page of a listing: a folder holds few enough items to show them all. */
-async function all<T>(
+export async function all<T>(
   read: (cursor: string | undefined) => Promise<{ items: T[]; next_cursor?: string | null }>,
 ): Promise<T[]> {
   const found: T[] = [];

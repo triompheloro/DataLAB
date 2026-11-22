@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The side bar (information-architecture.md, "Application shell"): Home and Favourites, the
-// user's workspaces (personal last), Jobs, and Platform administration for administrators.
+// user's workspaces (personal last), with "New workspace" for those who may create one (#119),
+// Jobs, and Platform administration for administrators.
 // Collapsed, it shows icons, named by tooltips; under 768 px it is a drawer.
-import { Icon, type IconName, IconButton, Tooltip } from "@datalab/ui";
+import { Button, Icon, type IconName, IconButton, Tooltip } from "@datalab/ui";
 import { type Ref } from "react";
 import { NavLink } from "react-router";
 
@@ -13,6 +14,8 @@ export interface SideBarProps {
   profile: Profile;
   collapsed: boolean;
   onToggle: () => void;
+  /** Opens the creation of a workspace; absent when the user may not create one. */
+  onNewWorkspace?: (() => void) | undefined;
   /** In the drawer: closes it. */
   onClose?: () => void;
   ref?: Ref<HTMLElement>;
@@ -26,7 +29,15 @@ interface Entry {
   end?: boolean;
 }
 
-export function SideBar({ profile, collapsed, onToggle, onClose, ref, id }: SideBarProps) {
+export function SideBar({
+  profile,
+  collapsed,
+  onToggle,
+  onNewWorkspace,
+  onClose,
+  ref,
+  id,
+}: SideBarProps) {
   const { t, language } = useI18n();
   const order = new Intl.Collator(language);
   const workspaces = [...profile.workspaces].sort(
@@ -79,6 +90,19 @@ export function SideBar({ profile, collapsed, onToggle, onClose, ref, id }: Side
           }),
         )}
       </ul>
+      {onNewWorkspace !== undefined &&
+        (collapsed ? (
+          <IconButton
+            variant="ghost"
+            icon="new"
+            label={t("workspace.create.open")}
+            onClick={onNewWorkspace}
+          />
+        ) : (
+          <Button variant="ghost" icon="new" onClick={onNewWorkspace}>
+            {t("workspace.create.open")}
+          </Button>
+        ))}
       <ul className="dl-side__list">{bottom.map(link)}</ul>
       {onClose === undefined ? (
         <IconButton

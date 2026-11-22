@@ -5,6 +5,7 @@
 import {
   Button,
   EmptyState,
+  IconButton,
   type MenuEntry,
   MenuButton,
   SegmentedControl,
@@ -348,6 +349,16 @@ export function WorkspaceBrowser() {
             variant="primary"
             items={newMenu}
             onSelect={openNew}
+          />
+        )}
+        {workspace.role === "administrator" && (
+          <IconButton
+            variant="ghost"
+            icon="settings"
+            label={t("workspace.settings.open")}
+            onClick={() => {
+              void navigate(`/w/${workspaceId}/settings/bin`);
+            }}
           />
         )}
       </header>

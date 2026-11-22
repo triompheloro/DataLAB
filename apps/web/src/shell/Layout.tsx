@@ -13,6 +13,7 @@ import { CONTENT_ID, Main } from "./Main.js";
 import { PreferencesDialog } from "./PreferencesDialog.js";
 import { SearchPalette } from "./search/SearchPalette.js";
 import { SideBar } from "./SideBar.js";
+import { NewWorkspaceDialog } from "./workspace/NewWorkspaceDialog.js";
 import { NetworkError } from "../data/problem.js";
 import { ErrorState } from "./states/ErrorState.js";
 import { OfflineBanner } from "./states/OfflineBanner.js";
@@ -50,7 +51,9 @@ export function Layout({ profile }: LayoutProps) {
   const narrow = useNarrow();
   const [collapsed, setCollapsed] = useState(remembered);
   const [drawer, setDrawer] = useState(false);
-  const [dialog, setDialog] = useState<"help" | "preferences" | "search" | null>(null);
+  const [dialog, setDialog] = useState<"help" | "preferences" | "search" | "newWorkspace" | null>(
+    null,
+  );
   const [failure, setFailure] = useState<unknown>(null);
   const search = useRef<HTMLInputElement>(null);
   const drawerButton = useRef<HTMLButtonElement>(null);
@@ -157,6 +160,19 @@ export function Layout({ profile }: LayoutProps) {
           profile={profile}
           collapsed={!narrow && collapsed}
           onToggle={toggle}
+          // The server lets platform administrators create workspaces by default; the client
+          // cannot read the setting, so others see no entry (#119).
+          onNewWorkspace={
+            profile.is_platform_admin
+              ? () => {
+                  // The drawer's button takes the focus back, for the dialog to return it there.
+                  if (narrow) {
+                    closeDrawer(true);
+                  }
+                  setDialog("newWorkspace");
+                }
+              : undefined
+          }
           {...(narrow
             ? {
                 onClose: () => {
@@ -190,6 +206,13 @@ export function Layout({ profile }: LayoutProps) {
       {dialog === "preferences" && (
         <PreferencesDialog
           profile={profile}
+          onClose={() => {
+            setDialog(null);
+          }}
+        />
+      )}
+      {dialog === "newWorkspace" && (
+        <NewWorkspaceDialog
           onClose={() => {
             setDialog(null);
           }}

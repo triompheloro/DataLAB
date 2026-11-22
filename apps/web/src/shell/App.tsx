@@ -4,6 +4,7 @@ import { createBrowserRouter, type RouteObject, RouterProvider } from "react-rou
 
 import "./browser/index.js";
 import "./settings/index.js";
+import "./workspace/index.js";
 import "./home/index.js";
 import "./search/index.js";
 
