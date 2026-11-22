@@ -227,6 +227,89 @@
       "link": "Lien permanent"
     }
   },
+  "settings": {
+    "title": "Paramètres",
+    "tabs": {
+      "profile": "Profil",
+      "preferences": "Préférences",
+      "sessions": "Sessions",
+      "tokens": "Jetons d’API",
+      "security": "Sécurité"
+    },
+    "profile": {
+      "name": "Nom affiché",
+      "nameRequired": "Saisissez un nom.",
+      "email": "Adresse e-mail",
+      "emailHelp": "Votre adresse e-mail vient de votre compte de connexion.",
+      "save": "Enregistrer",
+      "saved": "Votre profil est enregistré.",
+      "failed": "Le profil n’a pas été enregistré."
+    },
+    "sessions": {
+      "caption": "Où vous êtes connecté",
+      "device": "Appareil",
+      "address": "Adresse",
+      "started": "Connexion",
+      "lastActivity": "Dernière activité",
+      "actions": "Actions",
+      "current": "Cette session",
+      "twoFactor": "Double authentification",
+      "unknownDevice": "Appareil inconnu",
+      "unknownAddress": "Inconnue",
+      "revoke": "Révoquer",
+      "revokeOne": "Révoquer la session sur {device}",
+      "revoked": "La session sur {device} est révoquée.",
+      "failed": "La session n’a pas été révoquée."
+    },
+    "tokens": {
+      "caption": "Vos jetons d’API",
+      "none": "Vous n’avez aucun jeton d’API. Créez-en un pour appeler l’API depuis un script.",
+      "create": "Créer un jeton",
+      "createAction": "Créer",
+      "cancel": "Annuler",
+      "name": "Nom",
+      "nameRequired": "Saisissez un nom.",
+      "scopesLabel": "Portées",
+      "scopeRequired": "Choisissez au moins une portée.",
+      "scopes": {
+        "read": "Lecture",
+        "write": "Écriture",
+        "run": "Exécution",
+        "admin": "Administration"
+      },
+      "workspace": "Espace de travail",
+      "anyWorkspace": "Tous mes espaces de travail",
+      "otherWorkspace": "Un espace de travail que vous avez quitté",
+      "expiry": "Expire après",
+      "days": {
+        "one": "{count} jour",
+        "other": "{count} jours"
+      },
+      "range": "Adresses autorisées (facultatif)",
+      "rangeHelp": "Une plage réseau comme 10.0.0.0/8 ; le jeton ne fonctionne que depuis celle-ci.",
+      "expires": "Expiration",
+      "lastUsed": "Dernière utilisation",
+      "neverUsed": "Jamais",
+      "actions": "Actions",
+      "createdTitle": "Copiez votre nouveau jeton",
+      "once": "Le jeton n’est affiché qu’une seule fois. Copiez-le maintenant et conservez-le en lieu sûr.",
+      "value": "Jeton",
+      "copy": "Copier",
+      "copied": "Copié.",
+      "done": "Terminé",
+      "revoke": "Révoquer",
+      "revokeOne": "Révoquer {name}",
+      "revokeTitle": "Révoquer {name} ?",
+      "revokeAction": "Révoquer le jeton",
+      "revokeWarning": "Les scripts qui utilisent ce jeton cesseront de fonctionner. Cette action est définitive.",
+      "revoked": "{name} est révoqué.",
+      "failed": "La modification n’a pas abouti."
+    },
+    "security": {
+      "text": "Votre mot de passe et la double authentification sont gérés par le service de connexion.",
+      "link": "Changer le mot de passe ou la double authentification"
+    }
+  },
   "home": {
     "morning": "Bonjour, {name}",
     "afternoon": "Bon après-midi, {name}",

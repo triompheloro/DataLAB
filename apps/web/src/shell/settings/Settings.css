@@ -1,0 +1,78 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The user settings (SCR-SHELL-09). */
+
+.dl-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.dl-settings h1 {
+  margin: 0;
+  font: var(--weight-semibold) var(--text-xl) var(--font-ui);
+}
+
+.dl-settings__section,
+.dl-settings__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+}
+
+.dl-settings__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.dl-settings__status:empty {
+  display: none;
+}
+
+.dl-settings__status {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.dl-settings__scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.dl-settings__scopes legend {
+  margin-block-end: var(--space-2);
+  font-weight: var(--weight-medium);
+}
+
+.dl-settings__invalid {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--danger);
+}
+
+.dl-settings__table {
+  inline-size: 100%;
+  border-spacing: 0;
+}
+
+.dl-settings__table caption {
+  text-align: start;
+  padding-block-end: var(--space-2);
+  color: var(--text-muted);
+}
+
+.dl-settings__table th,
+.dl-settings__table td {
+  padding: var(--space-2);
+  border-block-end: var(--line-width) solid var(--border);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.dl-settings__table td .dl-chip {
+  margin-inline-start: var(--space-2);
+}
