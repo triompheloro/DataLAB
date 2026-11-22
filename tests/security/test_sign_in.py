@@ -26,13 +26,15 @@ from datalab_api.app import build
 from datalab_api.auth import sessions
 from datalab_api.auth.oidc import Provider
 from datalab_api.auth.routes import Authentication, safe_return
-from datalab_api.db import migrate, tables
+from datalab_api.db import encryption, migrate, tables
 from datalab_api.settings import ApiSettings
-from datalab_common import config
+from datalab_common import config, envelope
 from datalab_common.clock import ManualClock
 from datalab_common.config import SecretValue
+from datalab_common.testing import write_master_key
 from datalab_common.testing_postgres import ScratchDatabase
 from sqlalchemy import insert, select, update
+from sqlalchemy.exc import IntegrityError
 
 pytestmark = [pytest.mark.anyio, pytest.mark.req("FR-WS-001"), pytest.mark.req("FR-WS-005")]
 
@@ -40,6 +42,7 @@ ORIGIN: Final = "https://datalab.example"
 ISSUER: Final = "https://sso.example/realms/company"
 CLIENT_ID: Final = "datalab"
 CALLBACK: Final = f"{ORIGIN}/api/v1/auth/callback"
+END_SESSION: Final = f"{ISSUER}/protocol/openid-connect/logout"
 
 
 def private_key() -> rsa.RSAPrivateKey:
@@ -61,6 +64,9 @@ class Issuer:
     used: set[str] = field(default_factory=set)
     exchanges: list[dict[str, str]] = field(default_factory=list)
     nonces: dict[str, str] = field(default_factory=dict)
+    # Whether discovery names an end-session endpoint (authentication.md, "Sign-out (#89)").
+    end_session: bool = True
+    issued: list[str] = field(default_factory=list)
 
     def shared_secret(self) -> None:
         """Sign with a shared secret, as an attacker who knows only public material might."""
@@ -104,6 +110,7 @@ class Issuer:
                     "authorization_endpoint": f"{ISSUER}/protocol/openid-connect/auth",
                     "token_endpoint": f"{ISSUER}/protocol/openid-connect/token",
                     "jwks_uri": f"{ISSUER}/protocol/openid-connect/certs",
+                    **({"end_session_endpoint": END_SESSION} if self.end_session else {}),
                 },
             )
         if request.url.path.endswith("/certs"):
@@ -119,7 +126,8 @@ class Issuer:
         ):
             return httpx.Response(400, json={"error": "invalid_grant"})
         self.used.add(code)
-        return httpx.Response(200, json={"id_token": self.token(self.nonces[code])})
+        self.issued.append(self.token(self.nonces[code]))
+        return httpx.Response(200, json={"id_token": self.issued[-1]})
 
 
 @pytest.fixture
@@ -142,6 +150,7 @@ class Site:
     database: ScratchDatabase
     clock: ManualClock
     transport: httpx.ASGITransport
+    masters: envelope.MasterKeys
 
     def browser(self) -> Site:
         """Another browser on the same site, with cookies of its own."""
@@ -151,6 +160,7 @@ class Site:
             self.database,
             self.clock,
             self.transport,
+            self.masters,
         )
 
     async def start(self, return_to: str | None = None) -> tuple[str, dict[str, str]]:
@@ -211,10 +221,14 @@ async def site(
         origin=ORIGIN,
         method="federated",
     )
-    app = build(settings, migrated.runtime(), clock=clock, authentication=authentication)
+    write_master_key(tmp_path / "secrets")
+    masters = envelope.MasterKeys.load(tmp_path / "secrets" / envelope.MASTER_FOLDER)
+    app = build(
+        settings, migrated.runtime(), clock=clock, authentication=authentication, masters=masters
+    )
     transport = httpx.ASGITransport(app=app, client=("203.0.113.7", 50000))
     async with httpx.AsyncClient(transport=transport, base_url=ORIGIN) as client:
-        yield Site(client, issuer, migrated, clock, transport)
+        yield Site(client, issuer, migrated, clock, transport, masters)
     await http.aclose()
 
 
@@ -534,7 +548,7 @@ async def test_a_session_unused_for_the_idle_time_is_refused(site: Site) -> None
     site.clock.advance(7 * 3600)
     assert (
         await site.client.post("/api/v1/auth/logout", headers=site.changing())
-    ).status_code == 204
+    ).status_code == 200
     await site.sign_in()
     site.clock.advance(8 * 3600)
     assert (
@@ -610,7 +624,7 @@ async def test_signing_out_ends_the_session_and_clears_the_cookies(site: Site) -
     await site.sign_in()
     headers = site.changing()
     answer = await site.client.post("/api/v1/auth/logout", headers=headers)
-    assert answer.status_code == 204
+    assert answer.status_code == 200
     cleared = set_cookies(answer)
     assert cleared[sessions.COOKIE][sessions.COOKIE]["max-age"] == "0"
     (opened,) = await site.rows(tables.session)
@@ -1054,3 +1068,164 @@ async def test_re_authentication_with_an_issuer_that_does_not_answer_is_refused(
     provider._endpoints = None
     answer = await site.client.post("/api/v1/auth/reauthenticate", json={}, headers=site.changing())
     assert answer.status_code == 503
+
+
+# --- Signing out of the identity server (#89; authentication.md, "Sign-out (#89)") -----------
+
+
+async def sealed_token(site: Site, session_id: uuid.UUID) -> str | None:
+    """The identity token kept for a session, opened with the secrets envelope."""
+    async with site.database.transaction() as connection:
+        blob = (
+            await connection.execute(
+                select(tables.session.c.id_token).where(tables.session.c.id == session_id)
+            )
+        ).scalar_one()
+        if blob is None:
+            return None
+        sealer = envelope.Envelope(site.masters, encryption.DatabaseKeys(connection))
+        value = await sealer.decrypt(
+            envelope.Scope(None), "session.id_token", session_id, bytes(blob)
+        )
+        return value.reveal()
+
+
+def query_of(address: str) -> dict[str, str]:
+    return {name: values[0] for name, values in parse_qs(urlsplit(address).query).items()}
+
+
+async def sign_out(site: Site) -> httpx.Response:
+    return await site.client.post("/api/v1/auth/logout", headers=site.changing())
+
+
+@pytest.mark.req("FR-WS-005")
+@pytest.mark.req("T-NET-09")
+async def test_the_callback_keeps_the_identity_token_only_sealed(site: Site) -> None:
+    await site.sign_in()
+    (opened,) = await site.rows(tables.session)
+    issued = site.issuer.issued[-1]
+    assert opened.id_token is not None
+    assert issued.encode() not in bytes(opened.id_token)
+    assert issued.split(".")[1].encode() not in bytes(opened.id_token)
+    assert await sealed_token(site, opened.id) == issued
+
+
+@pytest.mark.req("FR-WS-005")
+@pytest.mark.req("T-NET-09")
+async def test_signing_out_sends_the_browser_to_end_the_identity_servers_session(
+    site: Site, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("DEBUG")
+    await site.sign_in()
+    issued = site.issuer.issued[-1]
+    answer = await sign_out(site)
+    assert answer.status_code == 200, answer.text
+    location = answer.json()["location"]
+    assert location.startswith(END_SESSION + "?")
+    assert query_of(location) == {
+        "id_token_hint": issued,
+        "client_id": CLIENT_ID,
+        "post_logout_redirect_uri": f"{ORIGIN}/signed-out",
+    }
+    assert "__Host-dl_signed_out" not in set_cookies(answer)
+    (opened,) = await site.rows(tables.session)
+    assert opened.revoked_at == site.clock.now()
+    assert opened.id_token is None
+    # The token goes to the browser for the identity server, and nowhere else.
+    details = [json.dumps(row.details) for row in await site.rows(tables.audit_event)]
+    assert not any(issued in text or issued.split(".")[1] in text for text in details)
+    assert issued.split(".")[1] not in caplog.text
+
+
+@pytest.mark.req("FR-WS-005")
+@pytest.mark.req("T-NET-09")
+async def test_without_an_end_session_endpoint_the_next_sign_in_asks_for_a_password_once(
+    site: Site,
+) -> None:
+    site.issuer.end_session = False
+    await site.sign_in()
+    answer = await sign_out(site)
+    assert answer.status_code == 200, answer.text
+    assert answer.json() == {"location": "/signed-out"}
+    cookie = set_cookies(answer)["__Host-dl_signed_out"]["__Host-dl_signed_out"]
+    assert (cookie["secure"], cookie["httponly"], cookie["samesite"], cookie["path"]) == (
+        True,
+        True,
+        "lax",
+        "/",
+    )
+    assert cookie["max-age"] == str(24 * 3600)
+    (opened,) = await site.rows(tables.session)
+    assert opened.id_token is None
+    started = await site.client.get("/api/v1/auth/start")
+    assert query_of(started.headers["location"])["prompt"] == "login"
+    cleared = set_cookies(started)["__Host-dl_signed_out"]["__Host-dl_signed_out"]
+    assert cleared["max-age"] == "0"
+    site.client.cookies.delete("__Host-dl_signed_out")
+    # Once: the next sign-in leaves the identity server free to use its session.
+    _state, query = await site.start()
+    assert "prompt" not in query
+
+
+@pytest.mark.req("FR-WS-005")
+async def test_a_browser_that_did_not_sign_out_is_not_asked_for_a_password(site: Site) -> None:
+    site.issuer.end_session = False
+    await site.sign_in()
+    assert (await sign_out(site)).status_code == 200
+    other = site.browser()
+    _state, query = await other.start()
+    assert "prompt" not in query
+    await other.client.aclose()
+
+
+@pytest.mark.req("FR-WS-005")
+@pytest.mark.req("T-NET-09")
+async def test_a_revoked_or_deactivated_session_no_longer_holds_its_identity_token(
+    site: Site,
+) -> None:
+    await site.sign_in()
+    (current,) = (await site.client.get("/api/v1/me/sessions")).json()["items"]
+    assert (
+        await site.client.delete(f"/api/v1/me/sessions/{current['id']}", headers=site.changing())
+    ).status_code == 204
+    # Signed in again, then deactivated by a platform administrator through the API.
+    await site.sign_in()
+    admin = site.browser()
+    await admin.sign_in(
+        sub="subject-admin", email="root@example.org", datalab_roles=["platform-admin"]
+    )
+    (ada,) = [row for row in await site.rows(tables.user) if row.email == "ada@example.org"]
+    live = [row for row in await site.rows(tables.session) if row.revoked_at is None]
+    assert [row.id_token is not None for row in live] == [True, True]
+    deactivated = await admin.client.post(
+        f"/api/v1/users/{ada.id}/deactivate", headers=admin.changing()
+    )
+    assert deactivated.status_code == 200, deactivated.text
+    ended = [row for row in await site.rows(tables.session) if row.user_id == ada.id]
+    assert len(ended) == 2
+    assert all(row.revoked_at is not None and row.id_token is None for row in ended)
+    # The constraint of the table: a revoked session never keeps a token.
+    async with site.database.transaction() as connection:
+        with pytest.raises(IntegrityError):
+            await connection.execute(
+                update(tables.session).values(revoked_at=site.clock.now(), id_token=b"x" * 64)
+            )
+    await admin.client.aclose()
+
+
+@pytest.mark.req("FR-WS-005")
+async def test_re_authentication_keeps_the_new_identity_token(site: Site) -> None:
+    await site.sign_in()
+    site.clock.advance(60)
+    assert (await reauthenticate(site)).status_code == 302
+    (opened,) = await site.rows(tables.session)
+    assert await sealed_token(site, opened.id) == site.issuer.issued[-1]
+
+
+@pytest.mark.req("FR-WS-005")
+async def test_sign_out_refusals_are_unchanged(site: Site) -> None:
+    assert (await site.client.post("/api/v1/auth/logout")).status_code == 401
+    await site.sign_in()
+    assert (
+        await site.client.post("/api/v1/auth/logout", headers={"Origin": ORIGIN})
+    ).status_code == 403

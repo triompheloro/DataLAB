@@ -560,7 +560,7 @@ async def test_ending_a_session_publishes_session_ended_to_its_tabs(api_site: Ap
     await api_site.person("root", platform_admin=True)
     async with await api_site.session("ada") as ada:
         session_id = await session_of(api_site, "ada")
-        assert (await ada.post("/api/v1/auth/logout")).status_code == 204
+        assert (await ada.post("/api/v1/auth/logout")).status_code == 200
     async with await api_site.session("ada") as ada:
         async with await api_site.session("ada"):
             second_id = await session_of(api_site, "ada")
@@ -579,5 +579,5 @@ async def test_a_sign_out_succeeds_without_valkey(api_site: ApiSite) -> None:
     await api_site.person("ada")
     api_site.valkey.answering = False
     async with await api_site.session("ada") as ada:
-        assert (await ada.post("/api/v1/auth/logout")).status_code == 204
+        assert (await ada.post("/api/v1/auth/logout")).status_code == 200
     assert published(api_site) == []

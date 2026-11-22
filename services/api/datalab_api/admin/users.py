@@ -271,7 +271,7 @@ async def deactivate(
             await connection.execute(
                 update(session)
                 .where(session.c.user_id == user_id, session.c.revoked_at.is_(None))
-                .values(revoked_at=now)
+                .values(revoked_at=now, id_token=None)
             )
             await connection.execute(
                 update(api_token)

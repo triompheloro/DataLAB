@@ -7,7 +7,7 @@ authentication.md, "Sessions").
 - `GET /auth/callback` takes that request once, checks that the state matches the browser's
   cookie, exchanges the code, checks the identity token, provisions the user and opens the
   session. Every refusal opens nothing and is audited (`auth.sign_in_failed`).
-- `POST /auth/logout` ends the session.
+- `POST /auth/logout` ends the session and names where the identity server ends its own.
 - `signed_in` is the dependency of every endpoint that needs a user with a session. On a
   state-changing request it also checks the request forgery token and the `Origin` header. A
   personal token is refused there (403): tokens and sessions are managed from a session only.
@@ -27,8 +27,9 @@ from datetime import datetime, timedelta
 from typing import Annotated, Final, Literal
 from urllib.parse import urlsplit
 
-from datalab_common import events
+from datalab_common import envelope, events
 from datalab_common.clock import Clock
+from datalab_common.config import SecretValue
 from datalab_common.database import Database
 from datalab_common.errors import (
     NotAuthenticatedError,
@@ -47,12 +48,16 @@ from datalab_api.audit.schemas import Actor, Auth, Entry
 from datalab_api.auth import limits, sessions, tokens
 from datalab_api.auth.oidc import LEEWAY_SECONDS, Identity, Provider, SignInError
 from datalab_api.auth.provisioning import provision
-from datalab_api.auth.schemas import Reauthentication, ReauthenticationRequest
+from datalab_api.auth.schemas import Reauthentication, ReauthenticationRequest, SignOut
 from datalab_api.authz import service as authz
 from datalab_api.db.tables import sign_in_request
 
 SIGN_IN_COOKIE: Final = "__Host-dl_sign_in"
 SIGN_IN_MINUTES: Final = 10
+# After a sign-out the identity server could not end, the next sign-in asks for a password.
+SIGNED_OUT_COOKIE: Final = "__Host-dl_signed_out"
+SIGNED_OUT_SECONDS: Final = 24 * 3600
+SIGNED_OUT_PATH: Final = "/signed-out"
 SAFE_METHODS: Final = frozenset({"GET", "HEAD", "OPTIONS"})
 MAX_RETURN: Final = 2000
 
@@ -135,6 +140,7 @@ async def start_sign_in(
     *,
     return_to: str,
     session_id: uuid.UUID | None,
+    login: bool = False,
 ) -> tuple[str, str]:
     """Keep a sign-in request; the identity server's address and the state for the cookie."""
     state, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))
@@ -152,7 +158,11 @@ async def start_sign_in(
         )
     )
     address = await context.provider.authorization_url(
-        state=state, nonce=nonce, challenge=_challenge(verifier), fresh=session_id is not None
+        state=state,
+        nonce=nonce,
+        challenge=_challenge(verifier),
+        fresh=session_id is not None,
+        login=login,
     )
     return address, state
 
@@ -168,12 +178,18 @@ async def start(
     request: Request,
     return_to: Annotated[str | None, Query(max_length=MAX_RETURN)] = None,
 ) -> RedirectResponse:
-    """Send the browser to the identity server (FR-WS-001)."""
+    """Send the browser to the identity server (FR-WS-001); after a sign-out the issuer could not
+    end, ask the person to authenticate again, once ("Sign-out (#89)")."""
     await context.limit_sign_in(request)
+    signed_out = SIGNED_OUT_COOKIE in request.cookies
     try:
         async with context.database.transaction() as connection:
             address, state = await start_sign_in(
-                context, connection, return_to=safe_return(return_to), session_id=None
+                context,
+                connection,
+                return_to=safe_return(return_to),
+                session_id=None,
+                login=signed_out,
             )
     except SignInError:
         raise ServiceUnavailableError() from None  # the issuer does not answer
@@ -187,6 +203,10 @@ async def start(
         httponly=True,
         samesite="lax",
     )
+    if signed_out:
+        response.delete_cookie(
+            SIGNED_OUT_COOKIE, path="/", secure=True, httponly=True, samesite="lax"
+        )
     return response
 
 
@@ -266,10 +286,9 @@ async def callback(
     try:
         if not code:
             raise SignInError("code")
-        identity = await context.provider.identity(
-            await context.provider.exchange(code, pending.verifier), pending.nonce
-        )
-        opened = await _open(context, request, identity, pending, now)
+        token = await context.provider.exchange(code, pending.verifier)
+        identity = await context.provider.identity(token, pending.nonce)
+        opened = await _open(context, request, identity, SecretValue(token), pending, now)
     except SignInError as refused:
         raise await _refuse(context, request, refused.reason) from None
     response = RedirectResponse(pending.return_to, status_code=302)
@@ -279,9 +298,15 @@ async def callback(
 
 
 async def _open(
-    context: Authentication, request: Request, identity: Identity, pending: Pending, now: datetime
+    context: Authentication,
+    request: Request,
+    identity: Identity,
+    id_token: SecretValue,
+    pending: Pending,
+    now: datetime,
 ) -> sessions.Opened:
     address = client_address(request)
+    masters = master_keys(request)
     async with context.database.transaction() as connection:
         provisioned = await provision(
             connection, identity, origin=context.method, now=now, address=address
@@ -300,6 +325,8 @@ async def _open(
                 provisioned.user_id,
                 two_factor=identity.two_factor,
                 now=now,
+                id_token=id_token,
+                masters=masters,
             )
             if renewed is None:
                 raise SignInError("reauthentication")
@@ -315,6 +342,8 @@ async def _open(
                 user_agent=request.headers.get("user-agent"),
                 now=now,
                 lifetimes=context.lifetimes,
+                id_token=id_token,
+                masters=masters,
             )
         entries = [
             *provisioned.entries,
@@ -480,15 +509,14 @@ def caller(scope: tokens.Scope | None = None) -> Callable[..., Awaitable[Caller]
 AnyCaller = Annotated[Caller, Depends(caller())]
 
 
-@router.post(
-    "/logout",
-    status_code=204,
-    response_class=Response,
-    openapi_extra=authz.requires("signed in", scope=None),
-)
-async def logout(context: Context, user: User, request: Request) -> Response:
-    """End the session (FR-WS-005); its open tabs hear it at once (realtime.md, "Session")."""
+@router.post("/logout", openapi_extra=authz.requires("signed in", scope=None))
+async def logout(context: Context, user: User, request: Request, response: Response) -> SignOut:
+    """End the session (FR-WS-005); its open tabs hear it at once (realtime.md, "Session"). The
+    answer names where the browser ends the identity server's session ("Sign-out (#89)")."""
     async with context.database.transaction() as connection:
+        id_token = await sessions.identity_token(
+            connection, master_keys(request), user.session.session_id
+        )
         await sessions.revoke(connection, user.session.session_id, now=context.clock.now())
         await audit.record(
             connection,
@@ -502,9 +530,28 @@ async def logout(context: Context, user: User, request: Request) -> Response:
             clock=context.clock,
         )
     await session_ended_event(request, user.session.session_id, "signed_out")
-    response = Response(status_code=204)
     clear_session_cookies(response)
-    return response
+    ending = await context.provider.end_session_url(id_token, context.origin + SIGNED_OUT_PATH)
+    if ending is not None:
+        return SignOut(location=ending)
+    # The identity server's session stays: the next sign-in from this browser asks again.
+    response.set_cookie(
+        SIGNED_OUT_COOKIE,
+        "1",
+        max_age=SIGNED_OUT_SECONDS,
+        path="/",
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )
+    return SignOut(location=SIGNED_OUT_PATH)
+
+
+def master_keys(request: Request) -> envelope.MasterKeys | None:
+    """The master keys of the secrets envelope; None when the service has none (some tests),
+    and then no identity token is kept."""
+    found: envelope.MasterKeys | None = getattr(request.app.state, "masters", None)
+    return found
 
 
 @router.post("/reauthenticate", openapi_extra=authz.requires("signed in", scope=None))

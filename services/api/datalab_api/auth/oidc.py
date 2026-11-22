@@ -52,6 +52,8 @@ class Endpoints:
     authorization: str
     token: str
     keys: str
+    # Where the browser ends the identity server's session, if the issuer publishes one.
+    end_session: str | None = None
 
 
 @dataclass(frozen=True)
@@ -118,15 +120,24 @@ class Provider:
             for name in names
         ):
             raise SignInError("provider")
-        self._endpoints = Endpoints(*(document[name] for name in names))
+        ending = document.get("end_session_endpoint")
+        self._endpoints = Endpoints(
+            authorization=document["authorization_endpoint"],
+            token=document["token_endpoint"],
+            keys=document["jwks_uri"],
+            end_session=ending
+            if isinstance(ending, str) and ending.startswith("https://")
+            else None,
+        )
         self._endpoints_read = self._now()
         return self._endpoints
 
     async def authorization_url(
-        self, *, state: str, nonce: str, challenge: str, fresh: bool = False
+        self, *, state: str, nonce: str, challenge: str, fresh: bool = False, login: bool = False
     ) -> str:
         """Where the browser goes to sign in; `fresh` asks for a new authentication even when
-        the identity server still has a session (re-authentication)."""
+        the identity server still has a session (re-authentication); `login` asks the person to
+        authenticate again (after a sign-out the issuer could not end, "Sign-out (#89)")."""
         query = {
             "response_type": "code",
             "client_id": self.client_id,
@@ -139,7 +150,23 @@ class Provider:
         }
         if fresh:
             query |= {"prompt": "login", "max_age": "0"}
+        elif login:
+            query |= {"prompt": "login"}
         return f"{(await self.endpoints()).authorization}?{urlencode(query)}"
+
+    async def end_session_url(self, id_token: SecretValue | None, return_to: str) -> str | None:
+        """Where the browser ends the identity server's session and comes back to `return_to`;
+        None when the issuer publishes no end-session endpoint or does not answer."""
+        try:
+            ending = (await self.endpoints()).end_session
+        except SignInError:
+            return None
+        if ending is None:
+            return None
+        query = {"client_id": self.client_id, "post_logout_redirect_uri": return_to}
+        if id_token is not None:
+            query = {"id_token_hint": id_token.reveal(), **query}
+        return f"{ending}?{urlencode(query)}"
 
     async def exchange(self, code: str, verifier: str) -> str:
         """The identity token for an authorisation code, from the back channel."""

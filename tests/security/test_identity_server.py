@@ -1123,7 +1123,7 @@ def test_sign_in_through_the_identity_server(realm: Realm, stack: Stack) -> None
     # Signing out with the forgery token from the page's cookie.
     csrf = browser.client.cookies.get("__Host-dl_csrf") or ""
     out = browser.client.post("/api/v1/auth/logout", headers={"Origin": ORIGIN, "X-DL-CSRF": csrf})
-    assert out.status_code == 204
+    assert out.status_code == 200, out.text
     # A second sign-in of the same person reuses the user.
     api_sign_in(stack, email, password)
     assert (
@@ -1138,6 +1138,32 @@ def test_sign_in_through_the_identity_server(realm: Realm, stack: Stack) -> None
         )
         == "2"
     )
+
+
+@pytest.mark.req("FR-WS-005")
+@pytest.mark.req("T-NET-09")
+def test_after_signing_out_the_identity_server_asks_for_the_password_again(
+    realm: Realm, stack: Stack
+) -> None:
+    password = strong_password()
+    email, _user_id = realm.create_user(password)
+    browser = api_sign_in(stack, email, password)
+    csrf = browser.client.cookies.get("__Host-dl_csrf") or ""
+    out = browser.client.post("/api/v1/auth/logout", headers={"Origin": ORIGIN, "X-DL-CSRF": csrf})
+    assert out.status_code == 200, out.text
+    location = out.json()["location"]
+    assert location.startswith(f"{ORIGIN}{REALM_PATH}/protocol/openid-connect/logout?"), location
+    # The identity server ends its session and sends the browser to the signed-out page.
+    ended = browser.client.get(location)
+    assert ended.status_code == 302, ended.text[:2000]
+    assert ended.headers["location"] == f"{ORIGIN}/signed-out"
+    # "Sign in" again: the identity server shows its password form, it does not sign anyone in.
+    started = browser.client.get("/api/v1/auth/start")
+    assert started.status_code == 302, started.text
+    page = browser.client.get(started.headers["location"])
+    assert not signed_in(page), page.headers.get("location")
+    assert page.status_code == 200
+    assert 'name="password"' in page.text
 
 
 @pytest.mark.req("FR-WS-001")

@@ -16,8 +16,9 @@ export function fetchProfile(): Promise<Profile> {
   return call(() => api.GET("/api/v1/me"));
 }
 
-export function useProfile() {
-  return useQuery({ queryKey: PROFILE, queryFn: fetchProfile });
+/** The signed-in user; not asked for when `enabled` is false (the signed-out page). */
+export function useProfile(enabled = true) {
+  return useQuery({ queryKey: PROFILE, queryFn: fetchProfile, enabled });
 }
 
 /** Change the user's own settings; the shell applies the answer at once (FR-NAV-006, -007). */
@@ -31,11 +32,13 @@ export function useChangeProfile() {
   });
 }
 
-/** End the session. The page then says so and offers to sign in again: going on to sign-in at
- * once would let the identity server's own session sign the same person straight back in. */
+/** End the session, then go where the answer says: the identity server ends its own session and
+ * sends the browser to the signed-out page (authentication.md, "Sign-out (#89)"). The shell and
+ * the user's data leave the page at once. */
 export async function signOut(): Promise<void> {
-  await call(() => api.POST("/api/v1/auth/logout"));
+  const ended = await call(() => api.POST("/api/v1/auth/logout"));
   setSession("signedOut");
+  goTo(ended.location);
 }
 
 /** Sign in again and come back to `returnTo` (authentication.md, "Re-authentication"). */

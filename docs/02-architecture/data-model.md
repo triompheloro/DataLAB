@@ -92,6 +92,7 @@ erDiagram
         timestamptz last_activity_at
         timestamptz expires_at "maximum lifetime"
         timestamptz revoked_at
+        bytea id_token "sealed; for sign-out, removed at revocation"
     }
     API_TOKEN {
         uuid id PK
