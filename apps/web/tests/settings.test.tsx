@@ -228,6 +228,10 @@ describe("API tokens", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Create" }));
 
     const shown = await screen.findByRole("dialog", { name: "Copy your new token" });
+    // The value's dialog takes the focus: its first control is the value.
+    await waitFor(() => {
+      expect(document.activeElement).toBe(within(shown).getByRole("textbox", { name: "Token" }));
+    });
     expect(within(shown).getByRole<HTMLInputElement>("textbox", { name: "Token" }).value).toBe(
       SECRET,
     );
@@ -255,6 +259,24 @@ describe("API tokens", () => {
     await userEvent.click(screen.getByRole("button", { name: "Create token" }));
     expect(screen.getByRole("dialog", { name: "Create token" })).toBeTruthy();
     expect(document.body.innerHTML).not.toContain(SECRET);
+  });
+
+  it("offers the Administer scope to platform administrators only [FR-WS-007]", async () => {
+    stubs();
+    const first = renderApp("/settings/tokens");
+    await userEvent.click(await screen.findByRole("button", { name: "Create token" }));
+    let dialog = screen.getByRole("dialog", { name: "Create token" });
+    expect(
+      within(dialog)
+        .getAllByRole("checkbox")
+        .map((box) => box.closest("label")?.textContent),
+    ).toEqual(["Read", "Write", "Run"]);
+    first.unmount();
+    stubs({ "GET /api/v1/me": () => json(profile({ is_platform_admin: true })) });
+    renderApp("/settings/tokens");
+    await userEvent.click(await screen.findByRole("button", { name: "Create token" }));
+    dialog = screen.getByRole("dialog", { name: "Create token" });
+    expect(within(dialog).getByRole("checkbox", { name: "Administer" })).toBeTruthy();
   });
 
   it("asks for a name and a scope before creating [FR-WS-007]", async () => {

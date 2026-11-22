@@ -36,7 +36,10 @@ const scopeName = (scope: Scope): MessageKey =>
 function CreateDialog({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
   const create = useCreateToken();
-  const workspaces = useProfile().data?.workspaces ?? [];
+  const me = useProfile().data;
+  const workspaces = me?.workspaces ?? [];
+  // The server gives the `admin` scope to platform administrators only.
+  const offered = SCOPES.filter((scope) => scope !== "admin" || me?.is_platform_admin === true);
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<Set<Scope>>(new Set(["read"]));
   const [workspace, setWorkspace] = useState(ANY);
@@ -47,8 +50,10 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
   const created = create.data;
 
   if (created !== undefined) {
+    // A dialog of its own, so that it takes the focus and its title is announced.
     return (
       <Dialog
+        key="created"
         title={t("settings.tokens.createdTitle")}
         onClose={onClose}
         actions={
@@ -96,6 +101,7 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
   };
   return (
     <Dialog
+      key="form"
       title={t("settings.tokens.create")}
       onClose={onClose}
       actions={
@@ -126,7 +132,7 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
         />
         <fieldset className="dl-settings__scopes">
           <legend>{t("settings.tokens.scopesLabel")}</legend>
-          {SCOPES.map((scope) => (
+          {offered.map((scope) => (
             <Checkbox
               key={scope}
               label={t(scopeName(scope))}
