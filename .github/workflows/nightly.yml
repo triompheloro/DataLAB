@@ -14,7 +14,7 @@ permissions:
 jobs:
   suites:
     name: All suites
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.DL_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -35,7 +35,7 @@ jobs:
     name: Report a failure
     needs: [suites, reference-runner]
     if: failure()
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.DL_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       contents: read
