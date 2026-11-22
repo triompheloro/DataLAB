@@ -65,7 +65,7 @@ export const ADMINISTRATION = [
   "audit",
   "health",
 ] as const;
-export const USER_SETTINGS = ["profile", "sessions", "tokens", "preferences"] as const;
+export const USER_SETTINGS = ["profile", "preferences", "sessions", "tokens", "security"] as const;
 
 export const ROUTES: RouteObject[] = [
   {

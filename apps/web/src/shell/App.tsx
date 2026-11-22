@@ -3,6 +3,7 @@ import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createBrowserRouter, type RouteObject, RouterProvider } from "react-router";
 
 import "./browser/index.js";
+import "./settings/index.js";
 
 import { ROUTES } from "./routes.js";
 import { Shell, type ShellProps } from "./Shell.js";

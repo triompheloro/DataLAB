@@ -226,5 +226,88 @@
       "created": "Created",
       "link": "Stable link"
     }
+  },
+  "settings": {
+    "title": "Settings",
+    "tabs": {
+      "profile": "Profile",
+      "preferences": "Preferences",
+      "sessions": "Sessions",
+      "tokens": "API tokens",
+      "security": "Security"
+    },
+    "profile": {
+      "name": "Display name",
+      "nameRequired": "Enter a name.",
+      "email": "Email",
+      "emailHelp": "Your email address comes from your sign-in account.",
+      "save": "Save",
+      "saved": "Your profile is saved.",
+      "failed": "The profile was not saved."
+    },
+    "sessions": {
+      "caption": "Where you are signed in",
+      "device": "Device",
+      "address": "Address",
+      "started": "Signed in",
+      "lastActivity": "Last activity",
+      "actions": "Actions",
+      "current": "This session",
+      "twoFactor": "Two-factor",
+      "unknownDevice": "Unknown device",
+      "unknownAddress": "Unknown",
+      "revoke": "Revoke",
+      "revokeOne": "Revoke the session on {device}",
+      "revoked": "The session on {device} is revoked.",
+      "failed": "The session was not revoked."
+    },
+    "tokens": {
+      "caption": "Your API tokens",
+      "none": "You have no API token. Create one to call the API from a script.",
+      "create": "Create token",
+      "createAction": "Create",
+      "cancel": "Cancel",
+      "name": "Name",
+      "nameRequired": "Enter a name.",
+      "scopesLabel": "Scopes",
+      "scopeRequired": "Choose at least one scope.",
+      "scopes": {
+        "read": "Read",
+        "write": "Write",
+        "run": "Run",
+        "admin": "Administer"
+      },
+      "workspace": "Workspace",
+      "anyWorkspace": "All my workspaces",
+      "otherWorkspace": "A workspace you have left",
+      "expiry": "Expires after",
+      "days": {
+        "one": "{count} day",
+        "other": "{count} days"
+      },
+      "range": "Allowed addresses (optional)",
+      "rangeHelp": "A network range such as 10.0.0.0/8; the token works only from there.",
+      "expires": "Expires",
+      "lastUsed": "Last used",
+      "neverUsed": "Never",
+      "actions": "Actions",
+      "createdTitle": "Copy your new token",
+      "once": "This is the only time the token is shown. Copy it now and keep it somewhere safe.",
+      "value": "Token",
+      "copy": "Copy",
+      "copied": "Copied.",
+      "done": "Done",
+      "revoke": "Revoke",
+      "revokeOne": "Revoke {name}",
+      "revokeTitle": "Revoke {name}?",
+      "revokeAction": "Revoke token",
+      "revokeWarning": "Scripts that use this token will stop working. This cannot be undone.",
+      "revoked": "{name} is revoked.",
+      "failed": "The change did not complete."
+    },
+    "security": {
+      "text": "Your password and two-factor authentication are managed by the sign-in service.",
+      "link": "Change the password or two-factor authentication"
+    }
   }
 }
