@@ -69,7 +69,7 @@ appear below.
 | Requirement | Screen | Component | Work package |
 |---|---|---|---|
 | `FR-VER-001`…`-003` | `SCR-SHELL-06`, Frame | `api/documents`, `crates/dl-doc` | M1-22 |
-| `FR-VER-004` | `SCR-ADM-01` (recycle bin tab) | `api/catalogue` | M1-13, M1-30 |
+| `FR-VER-004` | `SCR-ADM-01` (recycle bin tab) | `api/catalogue` | M1-13, M1-31 |
 | `FR-VER-005` | Object menu (export, import) | `crates/dl-doc`, `api/documents` | M7-14 |
 
 ## Platform — lineage (`FR-LIN`)
