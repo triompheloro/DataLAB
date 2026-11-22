@@ -1188,18 +1188,29 @@ async def test_a_revoked_or_deactivated_session_no_longer_holds_its_identity_tok
     assert (
         await site.client.delete(f"/api/v1/me/sessions/{current['id']}", headers=site.changing())
     ).status_code == 204
-    second = site.browser()
-    await second.sign_in()
-    async with site.database.transaction() as connection:
-        await connection.execute(update(tables.user).values(status="deactivated"))
+    # Signed in again, then deactivated by a platform administrator through the API.
+    await site.sign_in()
+    admin = site.browser()
+    await admin.sign_in(
+        sub="subject-admin", email="root@example.org", datalab_roles=["platform-admin"]
+    )
+    (ada,) = [row for row in await site.rows(tables.user) if row.email == "ada@example.org"]
+    live = [row for row in await site.rows(tables.session) if row.revoked_at is None]
+    assert [row.id_token is not None for row in live] == [True, True]
+    deactivated = await admin.client.post(
+        f"/api/v1/users/{ada.id}/deactivate", headers=admin.changing()
+    )
+    assert deactivated.status_code == 200, deactivated.text
+    ended = [row for row in await site.rows(tables.session) if row.user_id == ada.id]
+    assert len(ended) == 2
+    assert all(row.revoked_at is not None and row.id_token is None for row in ended)
     # The constraint of the table: a revoked session never keeps a token.
     async with site.database.transaction() as connection:
         with pytest.raises(IntegrityError):
             await connection.execute(
                 update(tables.session).values(revoked_at=site.clock.now(), id_token=b"x" * 64)
             )
-    assert [row.id_token for row in await site.rows(tables.session) if row.revoked_at] == [None]
-    await second.client.aclose()
+    await admin.client.aclose()
 
 
 @pytest.mark.req("FR-WS-005")
