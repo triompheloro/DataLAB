@@ -55,7 +55,7 @@ export function FolderTree({
   });
   const byParent = new Map<string, Folder[]>();
   opened.forEach((id, index) => {
-    const found = children[index]?.data;
+    const found = children.at(index)?.data;
     if (found !== undefined) {
       byParent.set(id, found);
     }
