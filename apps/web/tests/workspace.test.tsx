@@ -151,6 +151,46 @@ describe("recycle bin", () => {
     expect(screen.getByRole("button", { name: "Restore old orders" })).toBeTruthy();
   });
 
+  it("is read again after a deletion in the browser [FR-VER-004]", async () => {
+    const DATA = "00000000-0000-4000-8000-0000000009d1";
+    const { requests } = stubs({
+      "GET /api/v1/objects": () =>
+        json({
+          items: [
+            {
+              id: DATA,
+              name: "orders",
+              type: "dataset",
+              workspace_id: SALES,
+              folder_id: null,
+              description: "",
+              tags: [],
+              owner_id: "00000000-0000-4000-8000-0000000000aa",
+              created_at: "2026-11-01T09:00:00Z",
+              updated_at: "2026-11-21T10:00:00Z",
+              link: `/w/${SALES}/datasets/${DATA}`,
+              etag: 'W/"3"',
+              my_permission: "manage",
+              my_capabilities: [],
+            },
+          ],
+        }),
+      [`DELETE /api/v1/objects/${DATA}`]: () => new Response(null, { status: 204 }),
+    });
+    const { router } = renderApp(`/w/${SALES}/settings/bin`);
+    await screen.findByRole("table", { name: "Deleted items" });
+    expect(sent(requests, "GET", BIN)).toHaveLength(1);
+    await router.navigate(`/w/${SALES}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Actions for orders" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    expect(await screen.findByText("Moved to the recycle bin.")).toBeTruthy();
+    await router.navigate(`/w/${SALES}/settings/bin`);
+    await screen.findByRole("table", { name: "Deleted items" });
+    await waitFor(() => {
+      expect(sent(requests, "GET", BIN)).toHaveLength(2);
+    });
+  });
+
   it("deletes an item for good only once confirmed [FR-VER-004]", async () => {
     const { requests } = stubs();
     renderApp(`/w/${SALES}/settings/bin`);

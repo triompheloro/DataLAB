@@ -165,8 +165,9 @@ export function Layout({ profile }: LayoutProps) {
           onNewWorkspace={
             profile.is_platform_admin
               ? () => {
+                  // The drawer's button takes the focus back, for the dialog to return it there.
                   if (narrow) {
-                    closeDrawer(false);
+                    closeDrawer(true);
                   }
                   setDialog("newWorkspace");
                 }

@@ -14,7 +14,8 @@ export type BinItem = components["schemas"]["BinItem"];
 export type WorkspaceRequest = components["schemas"]["WorkspaceRequest"];
 
 const PAGE = 500;
-const bin = (workspace: string) => ["workspace", "bin", workspace] as const;
+// Under the catalogue's key: every change of the browser, and every live reload, reads it again.
+const bin = (workspace: string) => [...keys.all, "bin", workspace] as const;
 
 /** Everything in the workspace's recycle bin the caller may restore, the last deleted first. */
 export function useRecycleBin(workspace: string) {
@@ -39,10 +40,7 @@ function useBinChange(change: (id: string) => Promise<unknown>, workspace: strin
   return useMutation({
     mutationFn: change,
     onSettled: async () => {
-      await Promise.all([
-        client.invalidateQueries({ queryKey: bin(workspace) }),
-        client.invalidateQueries({ queryKey: keys.all }),
-      ]);
+      await client.invalidateQueries({ queryKey: keys.all });
     },
   });
 }
