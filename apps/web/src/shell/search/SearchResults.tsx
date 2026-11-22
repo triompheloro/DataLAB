@@ -19,10 +19,17 @@ import { useFolderNames, useOwnerNames, useSearch } from "./search.js";
 const ANY = "";
 const NO_FILTER = { type: ANY, owner: ANY, tag: ANY };
 
+/** A new query, from the top bar, the palette or the history, starts a new page: its field
+ * shows that query and no filter of the previous one applies. */
 export function SearchResults() {
+  const [params] = useSearchParams();
+  const q = params.get("q") ?? "";
+  return <ResultsPage key={q} q={q} />;
+}
+
+function ResultsPage({ q }: { q: string }) {
   const { t, format } = useI18n();
   const [params, setParams] = useSearchParams();
-  const q = params.get("q") ?? "";
   const workspace = params.get("workspace") ?? ANY;
   const [draft, setDraft] = useState(q);
   const [filter, setFilter] = useState(NO_FILTER);

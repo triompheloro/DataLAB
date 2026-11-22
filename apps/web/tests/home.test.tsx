@@ -135,6 +135,17 @@ describe("home", () => {
     }
   });
 
+  it("shows the loading state while the documents are read [FR-NAV-001]", async () => {
+    serve({
+      "GET /api/v1/me": () => json(profile()),
+      "GET /api/v1/me/recent": () => new Promise<Response>(() => undefined),
+      "GET /api/v1/me/favourites": () => json({ items: [] }),
+    });
+    renderApp("/");
+    expect(await screen.findByLabelText("Loading…")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
+  });
+
   it("says why the home page could not load, with its reference, and tries again [FR-NAV-001]", async () => {
     let fail = true;
     serve({

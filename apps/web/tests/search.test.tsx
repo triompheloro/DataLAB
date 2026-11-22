@@ -201,6 +201,15 @@ describe("search palette", () => {
     expect(within(palette).queryByRole("option", { name: "New folder" })).toBeNull();
   });
 
+  it("says it is searching while the answer has not come [FR-NAV-003]", async () => {
+    stubs(() => new Promise<Response>(() => undefined));
+    renderApp("/");
+    const palette = await openPalette();
+    await userEvent.keyboard("sales");
+    expect(await within(palette).findByLabelText("Searching…")).toBeTruthy();
+    expect(within(palette).queryAllByRole("option")).toHaveLength(0);
+  });
+
   it("has no automatic accessibility violation, in both themes [NFR-USE-002]", async () => {
     stubs(() =>
       json({ items: [object("sales"), object("Sales overview", { type: "dashboard" })] }),
@@ -253,6 +262,37 @@ describe("search results", () => {
         .getAllByRole("link")
         .map((link) => link.textContent),
     ).toEqual(["sales"]);
+  });
+
+  it("shows the loading state while the matches are read [FR-NAV-003]", async () => {
+    stubs(() => new Promise<Response>(() => undefined));
+    renderApp("/search?q=sales");
+    expect(await screen.findByLabelText("Loading…")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Results" })).toBeNull();
+  });
+
+  it("starts a new search without the previous query's text or filters [FR-NAV-003]", async () => {
+    stubs((request) =>
+      json({
+        items:
+          new URL(request.url).searchParams.get("q") === "sales"
+            ? [object("sales")]
+            : [object("orders")],
+      }),
+    );
+    const { router } = renderApp("/search?q=sales");
+    await screen.findByRole("link", { name: "sales" });
+    await userEvent.click(screen.getByRole("combobox", { name: "Type" }));
+    await userEvent.click(screen.getByRole("option", { name: "Notebook" }));
+    expect(screen.getByText("No result matches these filters.")).toBeTruthy();
+    await openPalette();
+    await userEvent.keyboard("orders{Enter}");
+    expect(router.state.location.search).toBe("?q=orders");
+    expect(await screen.findByRole("link", { name: "orders" })).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Search for" }).value).toBe(
+      "orders",
+    );
+    expect(screen.getByRole("combobox", { name: "Type" }).textContent).toContain("All");
   });
 
   it("filters by type, owner and tag, and asks the server for one workspace [FR-NAV-003]", async () => {
