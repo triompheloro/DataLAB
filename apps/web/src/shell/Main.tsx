@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The content region: the target of the skip link, and where focus goes after each navigation,
-// so that a keyboard or screen reader user starts at the new screen (FR-NAV-008).
+// so that a keyboard or screen reader user starts at the new screen (FR-NAV-008). A tab of the
+// screen that changed the address keeps the focus: the user is moving through the tabs.
 import { useEffect, useRef } from "react";
 import { Outlet, useLocation } from "react-router";
 
@@ -13,6 +14,10 @@ export function Main() {
   useEffect(() => {
     if (first.current) {
       first.current = false;
+      return;
+    }
+    const active = document.activeElement;
+    if (active?.getAttribute("role") === "tab" && main.current?.contains(active) === true) {
       return;
     }
     const heading = main.current?.querySelector<HTMLElement>("h1");
