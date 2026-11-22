@@ -548,7 +548,7 @@ async def test_a_session_unused_for_the_idle_time_is_refused(site: Site) -> None
     site.clock.advance(7 * 3600)
     assert (
         await site.client.post("/api/v1/auth/logout", headers=site.changing())
-    ).status_code == 204
+    ).status_code == 200
     await site.sign_in()
     site.clock.advance(8 * 3600)
     assert (
@@ -1151,7 +1151,7 @@ async def test_without_an_end_session_endpoint_the_next_sign_in_asks_for_a_passw
     assert (cookie["secure"], cookie["httponly"], cookie["samesite"], cookie["path"]) == (
         True,
         True,
-        "Lax",
+        "lax",
         "/",
     )
     assert cookie["max-age"] == str(24 * 3600)

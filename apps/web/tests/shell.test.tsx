@@ -67,20 +67,37 @@ describe("session", () => {
     );
   });
 
-  it("signs out through the API, then removes the shell and offers to sign in again", async () => {
+  it("signs out through the API, removes the shell, and goes where the identity server ends its session [FR-WS-005] [T-NET-09]", async () => {
     const { stub } = await signedIn();
-    stub.set("POST /api/v1/auth/logout", () => new Response(null, { status: 204 }));
+    const ending = "https://datalab.test/auth/realms/datalab/protocol/openid-connect/logout?x=1";
+    stub.set("POST /api/v1/auth/logout", () => json({ location: ending }));
     await userEvent.click(screen.getByRole("button", { name: "Amina Moreau" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
     await screen.findByRole("heading", { level: 1, name: "You are signed out" });
-    // Not straight back to sign-in: the identity server's session would sign the user in again.
-    expect(goTo).not.toHaveBeenCalled();
+    expect(goTo).toHaveBeenCalledWith(ending);
     expect(screen.queryByRole("navigation")).toBeNull();
     expect(screen.queryByText("Sales team")).toBeNull();
     const logout = stub.requests.find((request) => request.method === "POST");
     expect(logout?.headers.get("X-DL-CSRF")).toBe("forgery-token");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(goTo).toHaveBeenLastCalledWith("/api/v1/auth/start?return_to=%2F");
+  });
+
+  it("shows the signed-out page at its address without asking for the profile or any data [FR-WS-005] [NFR-USE-002]", async () => {
+    const stub = serve({ "GET /api/v1/me": () => json(profile()) });
+    const { container } = renderApp("/signed-out");
+    await screen.findByRole("heading", { level: 1, name: "You are signed out" });
+    expect(stub.requests).toEqual([]);
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(await axe(container)).toEqual([]);
+    document.documentElement.dataset.theme = "dark";
+    expect(await axe(container)).toEqual([]);
+    // By keyboard: the one action is reached with Tab and taken with Enter.
+    await userEvent.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sign in" }));
+    await userEvent.keyboard("{Enter}");
     expect(goTo).toHaveBeenCalledWith("/api/v1/auth/start?return_to=%2F");
+    expect(stub.requests).toEqual([]);
   });
 
   it("says why a sign-out failed, with its reference [NFR-REL-007]", async () => {

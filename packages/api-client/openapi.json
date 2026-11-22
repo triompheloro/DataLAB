@@ -1201,6 +1201,18 @@
         "title": "Sessions",
         "type": "object"
       },
+      "SignOut": {
+        "description": "Where the browser goes after signing out: the identity server's end-session address, or\nthe signed-out page (authentication.md, \"Sign-out (#89)\").",
+        "properties": {
+          "location": {
+            "title": "Location",
+            "type": "string"
+          }
+        },
+        "required": ["location"],
+        "title": "SignOut",
+        "type": "object"
+      },
       "Token": {
         "properties": {
           "allowed_range": {
@@ -1790,10 +1802,17 @@
     },
     "/api/v1/auth/logout": {
       "post": {
-        "description": "End the session (FR-WS-005); its open tabs hear it at once (realtime.md, \"Session\").",
+        "description": "End the session (FR-WS-005); its open tabs hear it at once (realtime.md, \"Session\"). The\nanswer names where the browser ends the identity server's session (\"Sign-out (#89)\").",
         "operationId": "logout_api_v1_auth_logout_post",
         "responses": {
-          "204": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignOut"
+                }
+              }
+            },
             "description": "Successful Response"
           }
         },
@@ -1847,7 +1866,7 @@
     },
     "/api/v1/auth/start": {
       "get": {
-        "description": "Send the browser to the identity server (FR-WS-001).",
+        "description": "Send the browser to the identity server (FR-WS-001); after a sign-out the issuer could not\nend, ask the person to authenticate again, once (\"Sign-out (#89)\").",
         "operationId": "start_api_v1_auth_start_get",
         "parameters": [
           {

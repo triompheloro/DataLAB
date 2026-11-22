@@ -160,8 +160,11 @@ session = Table(
     timestamp("last_activity_at", nullable=False, now=True),
     timestamp("expires_at", nullable=False),
     timestamp("revoked_at"),
+    # The identity token, sealed (authentication.md, "Identity token at sign-out").
+    Column("id_token", LargeBinary),
     CheckConstraint(one_of("auth_method", ORIGINS), name="auth_method"),
     CheckConstraint("octet_length(token_hash) = 32", name="token_hash"),
+    CheckConstraint("revoked_at IS NULL OR id_token IS NULL", name="id_token_revoked"),
     Index("ix_session_user_id", "user_id"),
     Index("ix_session_idp_session_id", "idp_session_id"),
 )

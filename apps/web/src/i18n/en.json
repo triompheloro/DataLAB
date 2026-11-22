@@ -96,7 +96,7 @@
     },
     "signedOut": {
       "title": "You are signed out",
-      "message": "Your DataLab session has ended. On a shared computer, also close the browser.",
+      "message": "Your session has ended. Signing in again will ask for your password.",
       "signIn": "Sign in"
     }
   },

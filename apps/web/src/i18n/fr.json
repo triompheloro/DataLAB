@@ -96,7 +96,7 @@
     },
     "signedOut": {
       "title": "Vous êtes déconnecté",
-      "message": "Votre session DataLab a pris fin. Sur un ordinateur partagé, fermez aussi le navigateur.",
+      "message": "Votre session a pris fin. Pour vous reconnecter, votre mot de passe vous sera demandé.",
       "signIn": "Se connecter"
     }
   },

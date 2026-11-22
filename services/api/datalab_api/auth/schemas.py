@@ -82,6 +82,13 @@ class ReauthenticationRequest(BaseModel):
     return_to: str | None = Field(default=None, max_length=2000)
 
 
+class SignOut(BaseModel):
+    """Where the browser goes after signing out: the identity server's end-session address, or
+    the signed-out page (authentication.md, "Sign-out (#89)")."""
+
+    location: str
+
+
 class Reauthentication(BaseModel):
     """Where the browser goes for a fresh authentication; it comes back to `return_to`."""
 

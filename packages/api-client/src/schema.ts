@@ -60,7 +60,8 @@ export interface paths {
     put?: never;
     /**
      * Logout
-     * @description End the session (FR-WS-005); its open tabs hear it at once (realtime.md, "Session").
+     * @description End the session (FR-WS-005); its open tabs hear it at once (realtime.md, "Session"). The
+     *     answer names where the browser ends the identity server's session ("Sign-out (#89)").
      */
     post: operations["logout_api_v1_auth_logout_post"];
     delete?: never;
@@ -100,7 +101,8 @@ export interface paths {
     };
     /**
      * Start
-     * @description Send the browser to the identity server (FR-WS-001).
+     * @description Send the browser to the identity server (FR-WS-001); after a sign-out the issuer could not
+     *     end, ask the person to authenticate again, once ("Sign-out (#89)").
      */
     get: operations["start_api_v1_auth_start_get"];
     put?: never;
@@ -1424,6 +1426,15 @@ export interface components {
       /** Items */
       items: components["schemas"]["Session"][];
     };
+    /**
+     * SignOut
+     * @description Where the browser goes after signing out: the identity server's end-session address, or
+     *     the signed-out page (authentication.md, "Sign-out (#89)").
+     */
+    SignOut: {
+      /** Location */
+      location: string;
+    };
     /** Token */
     Token: {
       /** Allowed Range */
@@ -1709,11 +1720,13 @@ export interface operations {
     requestBody?: never;
     responses: {
       /** @description Successful Response */
-      204: {
+      200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["SignOut"];
+        };
       };
     };
   };

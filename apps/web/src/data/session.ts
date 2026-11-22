@@ -45,6 +45,14 @@ export function resetSession(): void {
   }
 }
 
+/** Where the browser lands after signing out, back from the identity server (authentication.md,
+ * "Sign-out (#89)"). The page loads nothing of the user's. */
+export const SIGNED_OUT_PATH = "/signed-out";
+
+export function onSignedOutPage(): boolean {
+  return window.location.pathname === SIGNED_OUT_PATH;
+}
+
 /** The page the user is on, as a path of this site to come back to. */
 export function currentPath(): string {
   return `${window.location.pathname}${window.location.search}${window.location.hash}`;

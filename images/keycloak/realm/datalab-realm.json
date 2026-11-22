@@ -78,7 +78,7 @@
       "baseUrl": "/",
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "https://${DL_HOSTNAME}/",
+        "post.logout.redirect.uris": "https://${DL_HOSTNAME}/signed-out",
         "oauth2.device.authorization.grant.enabled": "false",
         "oidc.ciba.grant.enabled": "false",
         "use.refresh.tokens": "false"

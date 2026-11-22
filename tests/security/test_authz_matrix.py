@@ -99,7 +99,7 @@ MANAGERS = {
 MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
     ("GET", "/api/v1/auth/start"): PUBLIC_START,
     ("GET", "/api/v1/auth/callback"): PUBLIC_CALLBACK,
-    ("POST", "/api/v1/auth/logout"): row(anonymous=401, session=204, deactivated=401),
+    ("POST", "/api/v1/auth/logout"): row(anonymous=401, session=200, deactivated=401),
     # Session only (#86): every token is refused.
     ("GET", "/api/v1/events"): row(anonymous=401, session=200, deactivated=401),
     ("POST", "/api/v1/auth/reauthenticate"): row(anonymous=401, session=503, deactivated=401),
