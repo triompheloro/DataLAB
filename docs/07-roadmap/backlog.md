@@ -71,7 +71,7 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M1-18](work-packages/WP-M1-18.md) | Build workspace members and the share dialog | `FR-WS-020`…`-023`, `-032` (screens) | M1-17, M1-31 | ready |
 | [WP-M1-19](work-packages/WP-M1-19.md) | Build the document core | `FR-COLLAB-003`, `NFR-MNT-006` (versioning mechanism) | M1-02; S2 | ready |
 | [WP-M1-20](work-packages/WP-M1-20.md) | Build the sync service | `FR-COLLAB-001`, `-002`, `-004` (transport), `NFR-REL-001` | M1-11, M1-13, M1-19 | ready |
-| [WP-M1-21](work-packages/WP-M1-21.md) | Build the web document store and the editor frame | `FR-COLLAB-004`, `-005`, `-006` | M1-20, M1-16 | ready |
+| [WP-M1-21](work-packages/WP-M1-21.md) | Build the web document store and the editor frame | `FR-COLLAB-004`, `-005`, `-006`, `FR-VER-004` (story) | M1-20, M1-16, M1-31 | ready |
 | [WP-M1-22](work-packages/WP-M1-22.md) | Add versions, draft and published states, and the history panel | `FR-VER-001`, `-002`, `-003`, `FR-COLLAB-010` (mechanism) | M1-21 | ready |
 | [WP-M1-23](work-packages/WP-M1-23.md) | Build the sandbox launcher and base images | `NFR-SEC-020`, `-021`, `-032`, `NFR-REL-002` (sandboxes) | M1-05, M1-08, M1-11; S4 | ready |
 | [WP-M1-24](work-packages/WP-M1-24.md) | Verify milestone M1 and write its report | US-011 (install part), `NFR-OPS-001` (timed), `NFR-SEC-034`, `-039` (file populated for M1 controls) | all of M1 | ready |
