@@ -33,8 +33,8 @@ function NoPermission() {
 function Bin({ workspace, administrator }: { workspace: string; administrator: boolean }) {
   const { t, format } = useI18n();
   const items = useRecycleBin(workspace);
-  const restore = useRestore(workspace);
-  const purge = usePurge(workspace);
+  const restore = useRestore();
+  const purge = usePurge();
   const [done, setDone] = useState("");
   const [purging, setPurging] = useState<BinItem | null>(null);
   const now = Date.now();

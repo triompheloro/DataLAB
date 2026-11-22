@@ -35,7 +35,7 @@ export function useRecycleBin(workspace: string) {
 }
 
 /** Restores or purges an item; the bin and the browser's listings are read again after. */
-function useBinChange(change: (id: string) => Promise<unknown>, workspace: string) {
+function useBinChange(change: (id: string) => Promise<unknown>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: change,
@@ -45,23 +45,19 @@ function useBinChange(change: (id: string) => Promise<unknown>, workspace: strin
   });
 }
 
-export function useRestore(workspace: string) {
-  return useBinChange(
-    (id) =>
-      call(() =>
-        api.POST("/api/v1/objects/{object_id}/restore", { params: { path: { object_id: id } } }),
-      ),
-    workspace,
+export function useRestore() {
+  return useBinChange((id) =>
+    call(() =>
+      api.POST("/api/v1/objects/{object_id}/restore", { params: { path: { object_id: id } } }),
+    ),
   );
 }
 
-export function usePurge(workspace: string) {
-  return useBinChange(
-    (id) =>
-      call(() =>
-        api.DELETE("/api/v1/objects/{object_id}/purge", { params: { path: { object_id: id } } }),
-      ),
-    workspace,
+export function usePurge() {
+  return useBinChange((id) =>
+    call(() =>
+      api.DELETE("/api/v1/objects/{object_id}/purge", { params: { path: { object_id: id } } }),
+    ),
   );
 }
 
