@@ -18,7 +18,7 @@ Columns:
 |---|---|---|---|
 | `GET /auth/start` | Redirect to the identity server (`FR-WS-001`) | — | — |
 | `GET /auth/callback` | Complete sign-in, create the session | — | `auth.sign_in` |
-| `POST /auth/logout` | End the session | signed in | `auth.sign_out` |
+| `POST /auth/logout` | End the session, and give the address that ends the identity server's session (authentication.md, "Sign-out") | signed in | `auth.sign_out` |
 | `POST /auth/reauthenticate` | Start a fresh authentication for sensitive actions | signed in | `auth.sign_in` |
 | `GET /me` | Profile, preferences, workspaces, platform flag | signed in | — |
 | `PATCH /me` | Display name, language, regional format, theme, density (`FR-NAV-006`, `-007`) | signed in | — |
