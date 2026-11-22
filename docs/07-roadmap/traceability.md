@@ -69,7 +69,7 @@ appear below.
 | Requirement | Screen | Component | Work package |
 |---|---|---|---|
 | `FR-VER-001`…`-003` | `SCR-SHELL-06`, Frame | `api/documents`, `crates/dl-doc` | M1-22 |
-| `FR-VER-004` | `SCR-ADM-01` (recycle bin tab) | `api/catalogue` | M1-13, M1-17 |
+| `FR-VER-004` | `SCR-ADM-01` (recycle bin tab) | `api/catalogue` | M1-13, M1-30 |
 | `FR-VER-005` | Object menu (export, import) | `crates/dl-doc`, `api/documents` | M7-14 |
 
 ## Platform — lineage (`FR-LIN`)
@@ -82,11 +82,11 @@ appear below.
 
 | Requirement | Screen | Component | Work package |
 |---|---|---|---|
-| `FR-NAV-001` | `SCR-SHELL-02` | `api/catalogue`, `web/shell` | M1-13, M1-17 |
+| `FR-NAV-001` | `SCR-SHELL-02` | `api/catalogue`, `web/shell` | M1-13, M1-29 |
 | `FR-NAV-002`, `-004`, `-005` | `SCR-SHELL-03` | `api/catalogue`, `web/shell` | M1-13, M1-17 |
-| `FR-NAV-003` | `SCR-SHELL-04` | `api/catalogue`, `web/shell` | M1-13, M1-17, M2-17 (column names) |
-| `FR-NAV-006` | `SCR-SHELL-09` | `web/i18n`, `web/shell` | M1-16, M1-17 |
-| `FR-NAV-007` | `SCR-SHELL-09` | `packages/ui` | M1-15, M1-16 |
+| `FR-NAV-003` | `SCR-SHELL-04` | `api/catalogue`, `web/shell` | M1-13, M1-29, M2-17 (column names) |
+| `FR-NAV-006` | `SCR-SHELL-09` | `web/i18n`, `web/shell` | M1-16, M1-30 |
+| `FR-NAV-007` | `SCR-SHELL-09` | `packages/ui` | M1-15, M1-16, M1-30 |
 | `FR-NAV-008` | Every screen; shortcut help panel | `packages/ui`, `web/shell` | M1-15, M1-16, then each screen |
 
 ## Connect & Prepare (`FR-PREP`)
@@ -210,9 +210,9 @@ appear below.
 |---|---|---|---|
 | `FR-WS-001` | `SCR-SHELL-01` | `images/keycloak`, `api/auth` | M1-06, M1-07 |
 | `FR-WS-002`…`-004`, `-008` | `SCR-SHELL-01` | `images/keycloak` | M1-06 |
-| `FR-WS-005` | `SCR-SHELL-09` (sessions) | `api/auth` | M1-07, M1-17 |
+| `FR-WS-005` | `SCR-SHELL-09` (sessions) | `api/auth` | M1-07, M1-30 |
 | `FR-WS-006` | — | `api/auth` | M1-07 |
-| `FR-WS-007` | `SCR-SHELL-09` (API tokens) | `api/auth` | M1-08, M1-17 |
+| `FR-WS-007` | `SCR-SHELL-09` (API tokens) | `api/auth` | M1-08, M1-30 |
 | `FR-WS-020`, `-021` | `SCR-ADM-05` (users, groups) | `api/admin`, `api/auth` | M1-12, M1-08 (tokens end), M1-18 |
 | `FR-WS-022` | `SCR-SHELL-03`, `SCR-ADM-05` | `api/catalogue` | M1-12, M1-18 |
 | `FR-WS-023` | `SCR-ADM-01` | `api/catalogue` | M1-12, M1-18 |
