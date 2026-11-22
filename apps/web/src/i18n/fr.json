@@ -349,5 +349,47 @@
       "one": "{count} résultat",
       "other": "{count} résultats"
     }
+  },
+  "workspace": {
+    "settings": {
+      "open": "Paramètres de l’espace de travail",
+      "title": "{workspace} · Paramètres",
+      "sections": "Paramètres de l’espace de travail",
+      "bin": "Corbeille"
+    },
+    "bin": {
+      "intro": "Les éléments supprimés restent ici jusqu’à la fin de leur délai, puis ils sont supprimés définitivement.",
+      "introOwn": "Vous voyez les éléments supprimés dont vous êtes propriétaire. Ils restent ici jusqu’à la fin de leur délai, puis ils sont supprimés définitivement.",
+      "noPermission": "Seuls les éditeurs et les administrateurs de cet espace de travail peuvent ouvrir sa corbeille.",
+      "empty": "La corbeille est vide.",
+      "caption": "Éléments supprimés",
+      "name": "Nom",
+      "deleted": "Supprimé le",
+      "daysLeft": "Jours restants",
+      "actions": "Actions",
+      "days": {
+        "one": "{count} jour",
+        "other": "{count} jours"
+      },
+      "restore": "Restaurer",
+      "restoreOne": "Restaurer {name}",
+      "restored": "{name} est restauré.",
+      "purge": "Supprimer maintenant",
+      "purgeOne": "Supprimer {name} maintenant",
+      "purgeTitle": "Supprimer {name} définitivement ?",
+      "purgeMessage": "Il ne pourra plus être restauré.",
+      "purgeConfirm": "Supprimer définitivement",
+      "purged": "{name} est supprimé définitivement.",
+      "failed": "La corbeille n’a pas pu être modifiée."
+    },
+    "create": {
+      "open": "Nouvel espace de travail",
+      "title": "Nouvel espace de travail",
+      "name": "Nom",
+      "nameRequired": "Saisissez un nom.",
+      "description": "Description",
+      "action": "Créer",
+      "failed": "L’espace de travail n’a pas été créé."
+    }
   }
 }

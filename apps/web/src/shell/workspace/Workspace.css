@@ -1,0 +1,57 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The workspace settings (SCR-ADM-01) and the creation dialog. */
+
+.dl-workspace-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.dl-workspace-settings h1 {
+  margin: 0;
+  font: var(--weight-semibold) var(--text-xl) var(--font-ui);
+}
+
+.dl-workspace-settings__section,
+.dl-workspace-create {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+}
+
+.dl-workspace-settings__section p {
+  margin: 0;
+}
+
+.dl-workspace-settings__status:empty {
+  display: none;
+}
+
+.dl-workspace-settings__status {
+  color: var(--text-muted);
+}
+
+.dl-workspace-settings__table {
+  inline-size: 100%;
+  border-spacing: 0;
+}
+
+.dl-workspace-settings__table caption {
+  text-align: start;
+  padding-block-end: var(--space-2);
+  color: var(--text-muted);
+}
+
+.dl-workspace-settings__table th,
+.dl-workspace-settings__table td {
+  padding: var(--space-2);
+  border-block-end: var(--line-width) solid var(--border);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.dl-workspace-settings__actions {
+  display: flex;
+  gap: var(--space-2);
+}
