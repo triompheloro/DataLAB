@@ -15,13 +15,14 @@ import {
 } from "@datalab/ui";
 import "./Browser.css";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { connectEvents } from "../../data/events.js";
 import { ApiError, isNotFound } from "../../data/problem.js";
 import { useProfile } from "../../data/profile.js";
 import { useI18n } from "../../i18n/context.js";
+import { useCommands } from "../commands.js";
 import { ErrorState } from "../states/ErrorState.js";
 import { LoadingState } from "../states/LoadingState.js";
 import { NotFound } from "../states/NotFound.js";
@@ -138,6 +139,33 @@ export function WorkspaceBrowser() {
     notify({ kind: "error", text: title ?? t("browser.failed") });
   };
 
+  // Creating needs edit on the place: the workspace at its root, the folder inside one.
+  const creates =
+    folderId === null
+      ? workspace?.role === "editor" || workspace?.role === "administrator"
+      : here?.my_permission === "edit" || here?.my_permission === "manage";
+  const { reset } = changes.createFolder;
+  // The palette offers what the New menu offers (SCR-SHELL-04).
+  useCommands(
+    useMemo(
+      () =>
+        creates
+          ? [
+              {
+                id: "browser.newFolder",
+                label: t("browser.newFolder"),
+                icon: "new" as const,
+                run: () => {
+                  reset();
+                  setDialog({ kind: "newFolder" });
+                },
+              },
+            ]
+          : [],
+      [creates, t, reset],
+    ),
+  );
+
   if (folders.error !== null || objects.error !== null || path.error !== null) {
     const error = folders.error ?? objects.error ?? path.error;
     if (isNotFound(error)) {
@@ -180,11 +208,6 @@ export function WorkspaceBrowser() {
     .sort(compare(sort, ownerName));
   const filtered = Object.values(filter).some((value) => value !== ANY);
   const chosen = shown.filter((item) => selected.has(item.id));
-  // Creating needs edit on the place: the workspace at its root, the folder inside one.
-  const creates =
-    folderId === null
-      ? workspace.role === "editor" || workspace.role === "administrator"
-      : here?.my_permission === "edit" || here?.my_permission === "manage";
   const link = (item: Item) =>
     item.kind === "folder" ? `/w/${workspaceId}/f/${item.id}` : item.value.link;
   const detailed = objects.data.find((value) => value.id === details);
@@ -280,7 +303,7 @@ export function WorkspaceBrowser() {
     ? [{ id: "folder", label: t("browser.types.folder"), icon: "folder" as const }]
     : [];
   const openNew = () => {
-    changes.createFolder.reset();
+    reset();
     setDialog({ kind: "newFolder" });
   };
 

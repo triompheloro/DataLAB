@@ -11,6 +11,7 @@ import { useI18n } from "../i18n/context.js";
 import { HelpPanel } from "./HelpPanel.js";
 import { CONTENT_ID, Main } from "./Main.js";
 import { PreferencesDialog } from "./PreferencesDialog.js";
+import { SearchPalette } from "./search/SearchPalette.js";
 import { SideBar } from "./SideBar.js";
 import { NetworkError } from "../data/problem.js";
 import { ErrorState } from "./states/ErrorState.js";
@@ -49,7 +50,7 @@ export function Layout({ profile }: LayoutProps) {
   const narrow = useNarrow();
   const [collapsed, setCollapsed] = useState(remembered);
   const [drawer, setDrawer] = useState(false);
-  const [dialog, setDialog] = useState<"help" | "preferences" | null>(null);
+  const [dialog, setDialog] = useState<"help" | "preferences" | "search" | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
   const search = useRef<HTMLInputElement>(null);
   const drawerButton = useRef<HTMLButtonElement>(null);
@@ -72,8 +73,7 @@ export function Layout({ profile }: LayoutProps) {
     if (id === "help") {
       setDialog("help");
     } else if (id === "search") {
-      search.current?.focus();
-      search.current?.select();
+      setDialog("search");
     } else if (id === "home") {
       void navigate("/");
     } else if (narrow) {
@@ -175,6 +175,13 @@ export function Layout({ profile }: LayoutProps) {
       </div>
       {dialog === "help" && (
         <HelpPanel
+          onClose={() => {
+            setDialog(null);
+          }}
+        />
+      )}
+      {dialog === "search" && (
+        <SearchPalette
           onClose={() => {
             setDialog(null);
           }}

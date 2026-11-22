@@ -1,0 +1,73 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The home page (SCR-SHELL-02). */
+
+.dl-home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.dl-home h1 {
+  margin: 0;
+  font: var(--weight-semibold) var(--text-xl) var(--font-ui);
+}
+
+.dl-home h2 {
+  margin: 0 0 var(--space-3);
+  font: var(--weight-semibold) var(--text-lg) var(--font-ui);
+}
+
+.dl-home__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--side-bar-expanded), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dl-home__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: var(--line-width) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.dl-home__columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--side-bar-expanded), 1fr));
+  gap: var(--space-5);
+}
+
+.dl-home__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dl-home__list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dl-home__name {
+  font-weight: var(--weight-medium);
+  color: var(--accent);
+}
+
+.dl-home__detail,
+.dl-home__none {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.dl-home__none {
+  margin: 0;
+}
