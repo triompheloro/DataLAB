@@ -106,6 +106,12 @@ Hosted runners do not provide a GPU or the reference server. GPU sandbox tests (
 training path) and the 100-million-row run use a self-hosted runner operated by the project owner;
 self-hosted runners never run pull requests from forks.
 
+When the hosted runners cannot be used (for example the account's Actions minutes are blocked),
+the repository variable `DL_RUNNER` names the label of a self-hosted runner operated by the
+project owner, and every job that would run on `ubuntu-24.04` runs there instead. Pull requests
+from forks still run on hosted runners. Deleting the variable brings every job back to the hosted
+runners; the checks are the same either way.
+
 ## Pipeline security
 
 | Rule | Why |
