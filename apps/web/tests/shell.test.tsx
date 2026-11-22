@@ -35,7 +35,11 @@ afterEach(() => {
 
 /** The shell signed in as `who`, at `path`. */
 async function signedIn(path = "/", who = profile()) {
-  const stub = serve({ "GET /api/v1/me": () => json(who) });
+  const stub = serve({
+    "GET /api/v1/me": () => json(who),
+    "GET /api/v1/me/recent": () => json({ items: [] }),
+    "GET /api/v1/me/favourites": () => json({ items: [] }),
+  });
   const view = renderApp(path);
   await screen.findByRole("button", { name: who.display_name });
   return { ...view, stub };
@@ -193,7 +197,8 @@ describe("states", () => {
   });
 
   it("shows the offline banner when nothing answers, and removes it by itself [NFR-REL-007]", async () => {
-    const { stub, client } = await signedIn();
+    // A screen that reads nothing but the profile: the one request is the one that fails.
+    const { stub, client } = await signedIn("/jobs");
     stub.fetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await act(() => client.refetchQueries());
     expect(screen.getByText(/The server cannot be reached/u)).toBeTruthy();
@@ -387,7 +392,7 @@ describe("keyboard", () => {
       .map((row) => row.textContent);
     expect(rows).toEqual([
       "?Show the keyboard shortcuts",
-      "Ctrl+KGo to search",
+      "Ctrl+KOpen search",
       "G then HGo to Home",
       "Ctrl+BExpand or collapse the side bar",
     ]);
@@ -397,12 +402,14 @@ describe("keyboard", () => {
     expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
   });
 
-  it("goes to search with Ctrl+K, even from a field, and searches on Enter [FR-NAV-008]", async () => {
+  it("opens the search palette with Ctrl+K, even from a field, and searches on Enter [FR-NAV-008]", async () => {
     const { router } = await signedIn();
+    await userEvent.click(screen.getByRole("searchbox", { name: "Search everything" }));
     await userEvent.keyboard("{Control>}k{/Control}");
-    const search = screen.getByRole("searchbox", { name: "Search everything" });
-    expect(document.activeElement).toBe(search);
+    const palette = screen.getByRole("dialog", { name: "Search" });
+    expect(document.activeElement).toBe(within(palette).getByRole("combobox"));
     await userEvent.keyboard("sales{Enter}");
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(router.state.location.pathname).toBe("/search");
     expect(router.state.location.search).toBe("?q=sales");
   });

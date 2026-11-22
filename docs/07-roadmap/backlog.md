@@ -64,9 +64,9 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M1-26](work-packages/WP-M1-26.md) | Deliver server events to the browser | transport of realtime.md "Server events" (for `FR-NAV-002` live) | M1-11, M1-13 | done |
 | [WP-M1-27](work-packages/WP-M1-27.md) | Publish the catalogue's server events | events for `FR-NAV-002` (live browser), `FR-VER-004` | M1-26 | done |
 | [WP-M1-28](work-packages/WP-M1-28.md) | End the identity server's session at sign-out | `FR-WS-005` (sign-out completed), `T-NET-09` | M1-07, M1-16, M1-26 | done |
-| [WP-M1-17](work-packages/WP-M1-17.md) | Build the workspace browser | `FR-NAV-002`, `-004`, `-005` (screen) | M1-13, M1-16, M1-27 | in review |
-| [WP-M1-29](work-packages/WP-M1-29.md) | Build the home page and search | `FR-NAV-001`, `-003` (screens) | M1-13, M1-16, M1-17 | ready |
-| [WP-M1-30](work-packages/WP-M1-30.md) | Build user settings | `FR-WS-005`, `-007`, `FR-NAV-006`, `-007` (screens) | M1-08, M1-16 | in review |
+| [WP-M1-17](work-packages/WP-M1-17.md) | Build the workspace browser | `FR-NAV-002`, `-004`, `-005` (screen) | M1-13, M1-16, M1-27 | done |
+| [WP-M1-29](work-packages/WP-M1-29.md) | Build the home page and search | `FR-NAV-001`, `-003` (screens) | M1-13, M1-16, M1-17 | done |
+| [WP-M1-30](work-packages/WP-M1-30.md) | Build user settings | `FR-WS-005`, `-007`, `FR-NAV-006`, `-007` (screens) | M1-08, M1-16 | done |
 | [WP-M1-31](work-packages/WP-M1-31.md) | Build workspace settings, the recycle bin and workspace creation | `FR-VER-004` (screen) | M1-13, M1-17, M1-29 | ready |
 | [WP-M1-18](work-packages/WP-M1-18.md) | Build workspace members and the share dialog | `FR-WS-020`…`-023`, `-032` (screens) | M1-17, M1-31 | ready |
 | [WP-M1-19](work-packages/WP-M1-19.md) | Build the document core | `FR-COLLAB-003`, `NFR-MNT-006` (versioning mechanism) | M1-02; S2 | ready |

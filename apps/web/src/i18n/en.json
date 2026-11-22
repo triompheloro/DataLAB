@@ -54,7 +54,7 @@
     "key": "Keys",
     "action": "Action",
     "help": "Show the keyboard shortcuts",
-    "search": "Go to search",
+    "search": "Open search",
     "home": "Go to Home",
     "sideBar": "Expand or collapse the side bar",
     "then": "{first} then {second}",
@@ -308,6 +308,46 @@
     "security": {
       "text": "Your password and two-factor authentication are managed by the sign-in service.",
       "link": "Change the password or two-factor authentication"
+    }
+  },
+  "home": {
+    "morning": "Good morning, {name}",
+    "afternoon": "Good afternoon, {name}",
+    "evening": "Good evening, {name}",
+    "recent": "Recent",
+    "favourites": "Favourites",
+    "attention": "Needs attention",
+    "noRecent": "Documents you open appear here.",
+    "noFavourites": "Add a document to your favourites to find it here.",
+    "noAttention": "Nothing needs your attention.",
+    "welcome": {
+      "title": "Welcome to DataLab",
+      "text": "The documents you open and the ones you add to your favourites will appear here."
+    }
+  },
+  "search": {
+    "title": "Search",
+    "label": "Search for",
+    "submit": "Search",
+    "results": "Results",
+    "palette": {
+      "title": "Search",
+      "label": "Search everything",
+      "placeholder": "Name, description or tag…",
+      "results": "Results and commands"
+    },
+    "searching": "Searching…",
+    "commands": "Commands",
+    "otherTypes": "Other",
+    "nothing": "Nothing matches '{query}' in what you can access.",
+    "noFilterMatch": "No result matches these filters.",
+    "prompt": "Type what you are looking for: a name, a word of a description or a tag.",
+    "workspace": "Workspace",
+    "allWorkspaces": "All workspaces",
+    "updated": "updated {when}",
+    "count": {
+      "one": "{count} result",
+      "other": "{count} results"
     }
   }
 }

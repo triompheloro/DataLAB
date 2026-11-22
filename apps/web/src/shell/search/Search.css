@@ -1,0 +1,100 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Search (SCR-SHELL-04): the palette and the full results page. */
+
+.dl-palette {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dl-palette__status:empty {
+  display: none;
+}
+
+.dl-palette__group {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--text-muted);
+  font: var(--weight-semibold) var(--text-xs) var(--font-ui);
+}
+
+.dl-palette__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--target-min);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.dl-palette__option:hover,
+.dl-palette__option[aria-selected="true"] {
+  background: var(--bg-selected);
+}
+
+.dl-palette__name {
+  flex: 0 1 auto;
+}
+
+.dl-palette__detail {
+  margin-inline-start: auto;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.dl-search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.dl-search h1 {
+  margin: 0;
+  font: var(--weight-semibold) var(--text-xl) var(--font-ui);
+}
+
+.dl-search__query,
+.dl-search__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.dl-search__count {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.dl-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dl-results__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.dl-results__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.dl-results__name {
+  font-weight: var(--weight-medium);
+  color: var(--accent);
+}
+
+.dl-results__description,
+.dl-results__detail {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
