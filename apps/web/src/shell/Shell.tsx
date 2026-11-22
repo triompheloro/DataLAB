@@ -8,13 +8,7 @@ import { setRequestLanguage } from "../data/api.js";
 import { connectEvents } from "../data/events.js";
 import { ApiError } from "../data/problem.js";
 import { useProfile } from "../data/profile.js";
-import {
-  currentPath,
-  goTo,
-  onSignedOutPage,
-  signInAddress,
-  useSession,
-} from "../data/session.js";
+import { currentPath, goTo, onSignedOutPage, signInAddress, useSession } from "../data/session.js";
 import { watchConnection } from "../data/watch.js";
 import type { Language } from "../i18n/catalogue.js";
 import { I18nProvider } from "../i18n/I18nProvider.js";
