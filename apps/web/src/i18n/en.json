@@ -102,5 +102,129 @@
   },
   "titles": {
     "page": "{page} · DataLab"
+  },
+  "browser": {
+    "new": "New",
+    "newFolder": "New folder",
+    "create": "Create",
+    "name": "Name",
+    "nameRequired": "Enter a name.",
+    "renameTitle": "Rename {name}",
+    "failed": "The change did not complete.",
+    "breadcrumb": "Location",
+    "folders": "Folders",
+    "content": "Items of this folder",
+    "filters": "Filters",
+    "filter": {
+      "name": "Filter by name",
+      "type": "Type",
+      "owner": "Owner",
+      "tag": "Tag",
+      "allTypes": "All",
+      "anyone": "Anyone",
+      "anyTag": "Any",
+      "clear": "Clear filters"
+    },
+    "view": {
+      "label": "View",
+      "list": "List",
+      "grid": "Grid"
+    },
+    "columns": {
+      "name": "Name",
+      "type": "Type",
+      "owner": "Owner",
+      "updated": "Updated",
+      "actions": "Actions"
+    },
+    "types": {
+      "folder": "Folder",
+      "connection": "Connection",
+      "dataset": "Dataset",
+      "data_model": "Data model",
+      "sheet": "Sheet",
+      "dashboard": "Dashboard",
+      "notebook": "Notebook",
+      "experiment": "Experiment",
+      "registered_model": "Model"
+    },
+    "menu": {
+      "open": "Open",
+      "rename": "Rename",
+      "move": "Move",
+      "favourite": "Add to favourites",
+      "unfavourite": "Remove from favourites",
+      "details": "Details",
+      "delete": "Delete"
+    },
+    "actions": "Actions for {name}",
+    "select": "Select {name}",
+    "selectAll": "Select all",
+    "favourite": "Favourite",
+    "unknownOwner": "Former member",
+    "bulk": {
+      "label": "Selected items",
+      "selected": {
+        "one": "{count} selected",
+        "other": "{count} selected"
+      },
+      "clear": "Clear selection"
+    },
+    "empty": "This folder is empty. Create something here.",
+    "noMatch": "Nothing in this folder matches these filters.",
+    "count": {
+      "one": "{count} item",
+      "other": "{count} items"
+    },
+    "countFiltered": {
+      "one": "{count} of {total} items",
+      "other": "{count} of {total} items"
+    },
+    "deleted": {
+      "one": "Moved to the recycle bin.",
+      "other": "{count} items moved to the recycle bin."
+    },
+    "deletedForGood": {
+      "one": "Deleted.",
+      "other": "{count} items deleted."
+    },
+    "moved": {
+      "one": "Moved.",
+      "other": "{count} items moved."
+    },
+    "undo": "Undo",
+    "toasts": "Results",
+    "dismiss": "Dismiss",
+    "move": {
+      "title": {
+        "one": "Move {count} item",
+        "other": "Move {count} items"
+      },
+      "place": "Destination",
+      "here": "Move here"
+    },
+    "deleteFolder": {
+      "title": {
+        "one": "Delete this folder?",
+        "other": "Delete {count} items?"
+      },
+      "message": "Folders are deleted for good, and only an empty folder can be deleted. Other items go to the recycle bin.",
+      "confirm": {
+        "one": "Delete folder",
+        "other": "Delete {count} items"
+      }
+    },
+    "details": {
+      "title": "Details of {name}",
+      "open": "Show details",
+      "close": "Hide details",
+      "resize": "Resize details",
+      "description": "Description",
+      "noDescription": "No description",
+      "tags": "Tags",
+      "noTags": "No tags",
+      "created": "Created",
+      "link": "Stable link"
+    }
   }
 }

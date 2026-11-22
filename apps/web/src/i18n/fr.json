@@ -102,5 +102,129 @@
   },
   "titles": {
     "page": "{page} · DataLab"
+  },
+  "browser": {
+    "new": "Nouveau",
+    "newFolder": "Nouveau dossier",
+    "create": "Créer",
+    "name": "Nom",
+    "nameRequired": "Saisissez un nom.",
+    "renameTitle": "Renommer {name}",
+    "failed": "La modification n’a pas abouti.",
+    "breadcrumb": "Emplacement",
+    "folders": "Dossiers",
+    "content": "Éléments de ce dossier",
+    "filters": "Filtres",
+    "filter": {
+      "name": "Filtrer par nom",
+      "type": "Type",
+      "owner": "Propriétaire",
+      "tag": "Étiquette",
+      "allTypes": "Tous",
+      "anyone": "Tout le monde",
+      "anyTag": "Toutes",
+      "clear": "Effacer les filtres"
+    },
+    "view": {
+      "label": "Affichage",
+      "list": "Liste",
+      "grid": "Grille"
+    },
+    "columns": {
+      "name": "Nom",
+      "type": "Type",
+      "owner": "Propriétaire",
+      "updated": "Modifié",
+      "actions": "Actions"
+    },
+    "types": {
+      "folder": "Dossier",
+      "connection": "Connexion",
+      "dataset": "Jeu de données",
+      "data_model": "Modèle de données",
+      "sheet": "Feuille",
+      "dashboard": "Tableau de bord",
+      "notebook": "Notebook",
+      "experiment": "Expérience",
+      "registered_model": "Modèle"
+    },
+    "menu": {
+      "open": "Ouvrir",
+      "rename": "Renommer",
+      "move": "Déplacer",
+      "favourite": "Ajouter aux favoris",
+      "unfavourite": "Retirer des favoris",
+      "details": "Détails",
+      "delete": "Supprimer"
+    },
+    "actions": "Actions pour {name}",
+    "select": "Sélectionner {name}",
+    "selectAll": "Tout sélectionner",
+    "favourite": "Favori",
+    "unknownOwner": "Ancien membre",
+    "bulk": {
+      "label": "Éléments sélectionnés",
+      "selected": {
+        "one": "{count} sélectionné",
+        "other": "{count} sélectionnés"
+      },
+      "clear": "Effacer la sélection"
+    },
+    "empty": "Ce dossier est vide. Créez-y quelque chose.",
+    "noMatch": "Rien dans ce dossier ne correspond à ces filtres.",
+    "count": {
+      "one": "{count} élément",
+      "other": "{count} éléments"
+    },
+    "countFiltered": {
+      "one": "{count} élément sur {total}",
+      "other": "{count} éléments sur {total}"
+    },
+    "deleted": {
+      "one": "Placé dans la corbeille.",
+      "other": "{count} éléments placés dans la corbeille."
+    },
+    "deletedForGood": {
+      "one": "Supprimé.",
+      "other": "{count} éléments supprimés."
+    },
+    "moved": {
+      "one": "Déplacé.",
+      "other": "{count} éléments déplacés."
+    },
+    "undo": "Annuler",
+    "toasts": "Résultats",
+    "dismiss": "Fermer",
+    "move": {
+      "title": {
+        "one": "Déplacer {count} élément",
+        "other": "Déplacer {count} éléments"
+      },
+      "place": "Destination",
+      "here": "Déplacer ici"
+    },
+    "deleteFolder": {
+      "title": {
+        "one": "Supprimer ce dossier ?",
+        "other": "Supprimer {count} éléments ?"
+      },
+      "message": "Les dossiers sont supprimés définitivement, et seul un dossier vide peut l’être. Les autres éléments vont dans la corbeille.",
+      "confirm": {
+        "one": "Supprimer le dossier",
+        "other": "Supprimer {count} éléments"
+      }
+    },
+    "details": {
+      "title": "Détails de {name}",
+      "open": "Afficher les détails",
+      "close": "Masquer les détails",
+      "resize": "Redimensionner les détails",
+      "description": "Description",
+      "noDescription": "Aucune description",
+      "tags": "Étiquettes",
+      "noTags": "Aucune étiquette",
+      "created": "Créé",
+      "link": "Lien permanent"
+    }
   }
 }
