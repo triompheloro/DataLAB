@@ -23,7 +23,7 @@ concurrency:
 jobs:
   changes:
     name: Changed inputs
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     outputs:
       code: ${{ steps.classify.outputs.code }}
@@ -51,7 +51,7 @@ jobs:
   format-lint-types:
     name: Format, lint, types
     needs: [changes]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -68,7 +68,7 @@ jobs:
   module-boundaries:
     name: Module boundaries
     needs: [changes]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -88,7 +88,7 @@ jobs:
   generated-files:
     name: Generated files
     needs: [changes]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -105,7 +105,7 @@ jobs:
   api-compatibility:
     name: API compatibility
     needs: [changes]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
       # NFR-MNT-005: compared from the first committed OpenAPI file on (WP-M1-03 and later).
@@ -114,7 +114,7 @@ jobs:
   licences:
     name: Licences
     needs: [changes]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -131,7 +131,7 @@ jobs:
   secrets:
     name: Secrets
     needs: [changes]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -148,7 +148,7 @@ jobs:
   translations:
     name: Translations
     needs: [changes]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -165,7 +165,7 @@ jobs:
   specification:
     name: Specification
     needs: [changes]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -177,7 +177,7 @@ jobs:
   pull-request-form:
     name: Pull request form
     needs: [changes]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -199,7 +199,7 @@ jobs:
   unit-tests:
     name: Unit tests
     needs: [changes]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -231,7 +231,7 @@ jobs:
         pull-request-form,
         unit-tests,
       ]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -261,7 +261,7 @@ jobs:
         pull-request-form,
         unit-tests,
       ]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -291,7 +291,7 @@ jobs:
         pull-request-form,
         unit-tests,
       ]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -321,7 +321,7 @@ jobs:
         pull-request-form,
         unit-tests,
       ]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -340,7 +340,7 @@ jobs:
   end-to-end:
     name: End-to-end
     needs: [changes, integration, build-images, static-analysis, vulnerabilities]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -357,7 +357,7 @@ jobs:
   performance-smoke:
     name: Performance smoke
     needs: [changes, integration, build-images, static-analysis, vulnerabilities]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - if: needs.changes.outputs.query != 'false'
@@ -368,7 +368,7 @@ jobs:
   coverage:
     name: Coverage
     needs: [changes, integration, build-images, static-analysis, vulnerabilities]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -395,7 +395,7 @@ jobs:
   requirement-coverage:
     name: Requirement coverage
     needs: [changes, integration, build-images, static-analysis, vulnerabilities]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -427,7 +427,7 @@ jobs:
   accessibility:
     name: Accessibility
     needs: [changes, integration, build-images, static-analysis, vulnerabilities]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
       # The components gallery in Chromium, in the pinned Playwright image: automatic WCAG 2.2 AA
@@ -454,7 +454,7 @@ jobs:
     name: Tests
     needs: [unit-tests, integration, end-to-end]
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
       - env:
