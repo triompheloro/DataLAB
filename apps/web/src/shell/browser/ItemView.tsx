@@ -28,7 +28,8 @@ export interface ItemViewProps {
   onDrop?: (ids: string[], into: string) => void;
 }
 
-const DRAG_TYPE = "application/x-datalab-items";
+/** What a drag of items carries: their identifiers. */
+export const DRAG_TYPE = "application/x-datalab-items";
 
 function ContextMenu({
   item,

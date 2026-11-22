@@ -117,8 +117,26 @@ function rows() {
     );
 }
 
+/** Every event stream opened, the shell's and the browser's. */
+let made: FakeEventSource[] = [];
+
+/** The browser's own stream: the one that watches the workspace. */
+function stream(): FakeEventSource | undefined {
+  return made.findLast((source) => source.url.includes("workspace_id"));
+}
+
 beforeEach(() => {
   setUp();
+  made = [];
+  vi.stubGlobal(
+    "EventSource",
+    class extends FakeEventSource {
+      constructor(url: string) {
+        super(url);
+        made.push(this);
+      }
+    },
+  );
   vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2026-11-21T12:00:00Z") });
 });
 afterEach(() => {
@@ -355,10 +373,10 @@ describe("workspace browser", () => {
   it("reloads when another user changes the folder, through server events [FR-NAV-002]", async () => {
     const stub = stubs();
     await browse();
-    expect(FakeEventSource.last?.url).toBe(`/api/v1/events?workspace_id=${SALES}`);
+    expect(stream()?.url).toBe(`/api/v1/events?workspace_id=${SALES}`);
     stub.setObjects([object(SALES_DATA, "sales renamed by Lin")]);
     act(() => {
-      FakeEventSource.last?.emit(
+      stream()?.emit(
         "object.changed",
         JSON.stringify({ object_id: SALES_DATA, change: "renamed" }),
       );
@@ -366,7 +384,7 @@ describe("workspace browser", () => {
     expect(await screen.findByRole("link", { name: /sales renamed by Lin/u })).toBeTruthy();
     stub.setObjects([]);
     act(() => {
-      FakeEventSource.last?.emit("system", JSON.stringify({ kind: "resync" }));
+      stream()?.emit("system", JSON.stringify({ kind: "resync" }));
     });
     await waitFor(() => {
       expect(screen.queryByRole("link", { name: /sales renamed by Lin/u })).toBeNull();
@@ -379,9 +397,7 @@ describe("workspace browser", () => {
     });
     renderApp(`/w/${SALES}/f/${ARCHIVE}`);
     await screen.findByRole("heading", { level: 1, name: "Archive" });
-    expect(FakeEventSource.last?.url).toBe(
-      `/api/v1/events?workspace_id=${SALES}&object_id=${ARCHIVE}`,
-    );
+    expect(stream()?.url).toBe(`/api/v1/events?workspace_id=${SALES}&object_id=${ARCHIVE}`);
     const crumbs = screen.getByRole("navigation", { name: "Location" });
     expect(
       within(crumbs)
@@ -432,5 +448,67 @@ describe("workspace browser", () => {
     expect(await axe(container)).toEqual([]);
     document.documentElement.dataset.theme = "dark";
     expect(await axe(container)).toEqual([]);
+  });
+
+  it("keeps one event stream open while the user works, and closes it on leaving [FR-NAV-002]", async () => {
+    stubs();
+    const { unmount } = await browse();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.type(screen.getByRole("searchbox", { name: "Filter by name" }), "sal");
+    await user.click(screen.getByRole("checkbox", { name: "Select sales" }));
+    const browsing = made.filter((source) => source.url.includes("workspace_id"));
+    expect(browsing).toHaveLength(1);
+    expect(browsing[0]?.closed).toBe(false);
+    unmount();
+    expect(browsing[0]?.closed).toBe(true);
+  });
+
+  it("offers New in a folder the user may edit, even as a workspace viewer [FR-NAV-002]", async () => {
+    serve({
+      "GET /api/v1/me": () =>
+        json(
+          profile({
+            workspaces: [{ id: SALES, name: "Sales team", is_personal: false, role: "viewer" }],
+          }),
+        ),
+      [`GET /api/v1/folders/${ARCHIVE}`]: () => json(folder(ARCHIVE, "Archive", "edit")),
+      "GET /api/v1/folders": () => json({ items: [] }),
+      "GET /api/v1/objects": () => json({ items: [] }),
+      "GET /api/v1/me/favourites": () => json({ items: [] }),
+      [`GET /api/v1/workspaces/${SALES}/members`]: () => json({ items: MEMBERS }),
+    });
+    renderApp(`/w/${SALES}/f/${ARCHIVE}`);
+    await screen.findByRole("heading", { level: 1, name: "Archive" });
+    expect(screen.getByRole("button", { name: "New" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New folder" })).toBeTruthy();
+  });
+
+  it("moves items of the list dropped on a folder of the tree [FR-NAV-002]", async () => {
+    const { requests } = stubs({
+      [`PATCH /api/v1/objects/${SALES_DATA}`]: () => json(object(SALES_DATA, "sales")),
+    });
+    await browse();
+    const { fireEvent } = await import("@testing-library/react");
+    const data = new Map<string, string>();
+    const transfer = {
+      setData: (type: string, value: string) => data.set(type, value),
+      getData: (type: string) => data.get(type) ?? "",
+      get types() {
+        return [...data.keys()];
+      },
+      effectAllowed: "",
+    };
+    const source = screen.getByRole("link", { name: /^sales\s?Favourite$/u }).closest("tr");
+    const tree = screen.getByRole("tree", { name: "Folders" });
+    const target = within(tree).getByRole("treeitem", { name: "Plans" });
+    fireEvent.dragStart(source as Element, { dataTransfer: transfer });
+    fireEvent.dragOver(target, { dataTransfer: transfer });
+    fireEvent.drop(target, { dataTransfer: transfer });
+    await waitFor(() => {
+      expect(requests.some((request) => request.method === "PATCH")).toBe(true);
+    });
+    expect(await requests.find((request) => request.method === "PATCH")?.json()).toEqual({
+      folder_id: PLANS,
+    });
   });
 });

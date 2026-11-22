@@ -39,8 +39,8 @@ import {
 } from "./catalogue.js";
 import { DetailsPanel } from "./DetailsPanel.js";
 import { DeleteFolderDialog, MoveDialog, NameDialog } from "./Dialogs.js";
-import { FolderTree } from "./FolderTree.js";
-import { ItemView, type Sort } from "./ItemView.js";
+import { FolderTree, ROOT } from "./FolderTree.js";
+import { DRAG_TYPE, ItemView, type Sort } from "./ItemView.js";
 import { TYPES } from "./types.js";
 
 type Dialog =
@@ -180,7 +180,11 @@ export function WorkspaceBrowser() {
     .sort(compare(sort, ownerName));
   const filtered = Object.values(filter).some((value) => value !== ANY);
   const chosen = shown.filter((item) => selected.has(item.id));
-  const creates = workspace.role === "editor" || workspace.role === "administrator";
+  // Creating needs edit on the place: the workspace at its root, the folder inside one.
+  const creates =
+    folderId === null
+      ? workspace.role === "editor" || workspace.role === "administrator"
+      : here?.my_permission === "edit" || here?.my_permission === "manage";
   const link = (item: Item) =>
     item.kind === "folder" ? `/w/${workspaceId}/f/${item.id}` : item.value.link;
   const detailed = objects.data.find((value) => value.id === details);
@@ -382,7 +386,34 @@ export function WorkspaceBrowser() {
         />
       </div>
       <div className="dl-browser__body">
-        <aside className="dl-browser__tree" aria-label={t("browser.folders")}>
+        <aside
+          className="dl-browser__tree"
+          aria-label={t("browser.folders")}
+          // Items of the list dropped on a folder of the tree (SCR-SHELL-03, "Folders accept
+          // drops"); before the tree's own handling, which moves only its own folders.
+          onDragOverCapture={(event) => {
+            if (event.dataTransfer.types.includes(DRAG_TYPE)) {
+              event.preventDefault();
+            }
+          }}
+          onDropCapture={(event) => {
+            const ids = event.dataTransfer.getData(DRAG_TYPE);
+            const into = (event.target as Element).closest("[data-id]")?.getAttribute("data-id");
+            if (ids === "" || into === null || into === undefined) {
+              return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            const place = into === ROOT ? null : into;
+            const items = (JSON.parse(ids) as string[]).flatMap((id) => {
+              const item = byId.get(id);
+              return item !== undefined && id !== place && may(item, "move") ? [item] : [];
+            });
+            if (items.length > 0) {
+              move(items, place);
+            }
+          }}
+        >
           <FolderTree
             label={t("browser.folders")}
             workspace={workspaceId}

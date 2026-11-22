@@ -4,6 +4,7 @@
 // permission each item carries only chooses which entries the menus show.
 import type { components } from "@datalab/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 
 import { api, call } from "../../data/api.js";
 
@@ -172,7 +173,8 @@ export function may(item: Item, action: "rename" | "move" | "delete"): boolean {
 /** Rename, move, delete, restore, favourite and create; every change reloads the catalogue. */
 export function useChanges() {
   const client = useQueryClient();
-  const reload = () => client.invalidateQueries({ queryKey: keys.all });
+  // Stable, so that the event stream that calls it stays open across renders.
+  const reload = useCallback(() => client.invalidateQueries({ queryKey: keys.all }), [client]);
   const ifMatch = (item: Item) => ({ header: { "If-Match": item.etag } });
 
   const change = async (
