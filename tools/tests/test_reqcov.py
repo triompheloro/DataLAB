@@ -84,6 +84,14 @@ def test_the_work_package_a_pull_request_delivers_must_be_covered() -> None:
 
 
 @pytest.mark.req("NFR-MNT-002")
+def test_a_spike_measures_its_requirements_but_does_not_deliver_them() -> None:
+    text, done = reqcov.report(FIXTURE, FIXTURE / "results")
+    _, delivered = reqcov.report(FIXTURE, FIXTURE / "results", "WP-S1")
+    assert not any(problem.startswith("FR-DEMO-007") for problem in done + delivered)
+    assert "| FR-DEMO-007 | WP-M1-03, WP-S1 |" in text
+
+
+@pytest.mark.req("NFR-MNT-002")
 def test_an_end_to_end_file_cites_its_user_story() -> None:
     stories = [c for c in spec_index.citations(FIXTURE) if c.identifier == "US-001"]
     assert [c.test for c in stories] == ["the analyst publishes the dashboard"]

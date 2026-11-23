@@ -79,8 +79,13 @@ def report(root: Path, results_dir: Path, work_package: str = "") -> tuple[str, 
     covered = 0
     for identifier in release_one:
         listing = sorted(wp for wp, (_, reqs) in packages.items() if identifier in reqs)
-        # Requirements of done packages, and of the package a pull request delivers.
-        done = [wp for wp in listing if packages[wp][0] == "done" or wp == work_package]
+        # Requirements of done packages, and of the package a pull request delivers. A spike
+        # measures the risk of its requirements but does not deliver them (roadmap README).
+        done = [
+            wp
+            for wp in listing
+            if (packages[wp][0] == "done" or wp == work_package) and not wp.startswith("WP-S")
+        ]
         tests = cited.get(identifier, [])
         passing = any(outcome == PASSED for _, outcome in tests)
         covered += passing
