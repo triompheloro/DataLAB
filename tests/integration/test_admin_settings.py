@@ -111,7 +111,7 @@ async def test_an_invalid_value_is_refused_with_a_field_error_and_nothing_change
         before = await root.get(SETTINGS)
         answer = await root.patch(SETTINGS, json=body)
         assert answer.status_code == 400
-        assert [entry["path"] for entry in answer.json()["errors"]] == [f"/{next(iter(body))}"]
+        assert [entry["path"] for entry in answer.json()["errors"]] == [f"/body/{next(iter(body))}"]
         after = await root.get(SETTINGS)
         assert after.json() == before.json()
     assert await events(api_site) == []
@@ -152,7 +152,8 @@ async def test_the_list_of_workspaces_gives_administrators_and_counts_never_cont
             ],
             "member_count": 2,
         }
-        assert found["bob"]["is_personal"] is True
+        assert found["bob (personal)"]["is_personal"] is True
+        assert found["bob (personal)"]["administrators"][0]["principal_id"] == str(bob_id)
         assert "Secret plans" not in listed.text
         paged = await root.get(WORKSPACES, params={"limit": 1})
         assert len(paged.json()["items"]) == 1

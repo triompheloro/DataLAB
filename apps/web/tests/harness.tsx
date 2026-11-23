@@ -20,6 +20,7 @@ export function profile(change: Partial<Profile> = {}): Profile {
     email: "amina@example.test",
     display_name: "Amina Moreau",
     is_platform_admin: false,
+    may_create_workspaces: false,
     preferences: {},
     workspaces: [
       { id: PERSONAL, name: "Amina Moreau", is_personal: true, role: "administrator" },

@@ -29,6 +29,50 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/settings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Settings
+     * @description The platform settings (FR-WS-022).
+     */
+    get: operations["read_settings_api_v1_admin_settings_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Change Settings
+     * @description Change the settings given; null returns one to its default (FR-WS-022).
+     */
+    patch: operations["change_settings_api_v1_admin_settings_patch"];
+    trace?: never;
+  };
+  "/api/v1/admin/workspaces": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List All Workspaces
+     * @description All workspaces with their administrators and member count; no content.
+     */
+    get: operations["list_all_workspaces_api_v1_admin_workspaces_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/auth/callback": {
     parameters: {
       query?: never;
@@ -892,6 +936,32 @@ export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
     /**
+     * AdminWorkspace
+     * @description A workspace as a platform administrator sees it: never its content (NFR-SEC-041).
+     */
+    AdminWorkspace: {
+      /** Administrators */
+      administrators: components["schemas"]["WorkspaceAdministrator"][];
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Is Personal */
+      is_personal: boolean;
+      /** Member Count */
+      member_count: number;
+      /** Name */
+      name: string;
+    };
+    /** AdminWorkspaces */
+    AdminWorkspaces: {
+      /** Items */
+      items: components["schemas"]["AdminWorkspace"][];
+      /** Next Cursor */
+      next_cursor?: string | null;
+    };
+    /**
      * BinItem
      * @description A deleted object in its workspace's recycle bin (FR-VER-004).
      */
@@ -1281,6 +1351,25 @@ export interface components {
       /** Tags */
       tags?: string[] | null;
     };
+    /** PlatformSettings */
+    PlatformSettings: {
+      /** Etag */
+      etag: string;
+      /**
+       * Workspace Creation
+       * @enum {string}
+       */
+      workspace_creation: "everyone" | "platform_admins";
+    };
+    /**
+     * PlatformSettingsChange
+     * @description `PATCH /admin/settings`: a setting given changes; given as null, it returns to its
+     *     default.
+     */
+    PlatformSettingsChange: {
+      /** Workspace Creation */
+      workspace_creation?: ("everyone" | "platform_admins") | null;
+    };
     /**
      * Preferences
      * @description The user's own settings (FR-NAV-006, -007); absent means the default.
@@ -1308,6 +1397,8 @@ export interface components {
       id: string;
       /** Is Platform Admin */
       is_platform_admin: boolean;
+      /** May Create Workspaces */
+      may_create_workspaces: boolean;
       preferences: components["schemas"]["Preferences"];
       /** Workspaces */
       workspaces: components["schemas"]["Workspace"][];
@@ -1561,6 +1652,21 @@ export interface components {
        */
       role: "administrator" | "editor" | "viewer";
     };
+    /** WorkspaceAdministrator */
+    WorkspaceAdministrator: {
+      /** Name */
+      name: string;
+      /**
+       * Principal Id
+       * Format: uuid
+       */
+      principal_id: string;
+      /**
+       * Principal Type
+       * @enum {string}
+       */
+      principal_type: "user" | "group";
+    };
     /**
      * WorkspaceChange
      * @description `PATCH /workspaces/{id}`, merge-patch: a field given changes; `description: null` clears
@@ -1667,6 +1773,93 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["NetworkDestinations"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  read_settings_api_v1_admin_settings_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlatformSettings"];
+        };
+      };
+    };
+  };
+  change_settings_api_v1_admin_settings_patch: {
+    parameters: {
+      query?: never;
+      header?: {
+        "if-match"?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PlatformSettingsChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlatformSettings"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_all_workspaces_api_v1_admin_workspaces_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        cursor?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminWorkspaces"];
         };
       };
       /** @description Validation Error */
