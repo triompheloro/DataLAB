@@ -75,6 +75,8 @@ def build(
     app.include_router(admin.user_router)
     app.include_router(admin.group_router)
     app.include_router(admin.network_router)
+    app.include_router(admin.settings_router)
+    app.include_router(admin.workspace_router)
     # The operator's allowed outgoing destinations (DL_EGRESS_ALLOW; NFR-SEC-022).
     app.state.egress_operator = settings.egress_allow
     # Server events (realtime.md; #86): without Valkey, they behave as when it does not answer.

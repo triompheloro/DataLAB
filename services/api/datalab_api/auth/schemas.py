@@ -45,6 +45,8 @@ class Profile(BaseModel):
     email: str
     display_name: str
     is_platform_admin: bool
+    # Whether `POST /workspaces` would accept this caller (FR-WS-022).
+    may_create_workspaces: bool
     preferences: Preferences
     workspaces: list[Workspace]
 

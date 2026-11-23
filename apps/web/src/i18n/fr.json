@@ -155,7 +155,8 @@
       "favourite": "Ajouter aux favoris",
       "unfavourite": "Retirer des favoris",
       "details": "Détails",
-      "delete": "Supprimer"
+      "delete": "Supprimer",
+      "share": "Partager"
     },
     "actions": "Actions pour {name}",
     "select": "Sélectionner {name}",
@@ -355,7 +356,8 @@
       "open": "Paramètres de l’espace de travail",
       "title": "{workspace} · Paramètres",
       "sections": "Paramètres de l’espace de travail",
-      "bin": "Corbeille"
+      "bin": "Corbeille",
+      "members": "Membres"
     },
     "bin": {
       "intro": "Les éléments supprimés restent ici jusqu’à la fin de leur délai, puis ils sont supprimés définitivement.",
@@ -390,6 +392,68 @@
       "description": "Description",
       "action": "Créer",
       "failed": "L’espace de travail n’a pas été créé."
+    },
+    "members": {
+      "filter": "Filtrer par nom",
+      "caption": "Membres de l’espace de travail",
+      "name": "Nom",
+      "type": "Type",
+      "role": "Rôle",
+      "actions": "Actions",
+      "user": "Personne",
+      "group": "Groupe",
+      "roleOf": "Rôle de {name}",
+      "remove": "Retirer",
+      "removeOne": "Retirer {name}",
+      "added": "{name} est ajouté.",
+      "changed": "{name} a maintenant le rôle {role}.",
+      "removed": "{name} est retiré.",
+      "failed": "Les membres n’ont pas été modifiés.",
+      "lastAdministrator": "Un espace de travail garde au moins un administrateur : le dernier ne peut être ni rétrogradé ni retiré.",
+      "noMatch": "Aucun membre ne correspond à ce filtre.",
+      "add": "Ajouter des personnes ou des groupes",
+      "addPlaceholder": "Chercher une personne ou un groupe…",
+      "chooseSomeone": "Choisissez une personne ou un groupe.",
+      "addAction": "Ajouter",
+      "groupOption": "{name} (groupe)",
+      "roles": {
+        "viewer": "Lecteur",
+        "editor": "Éditeur",
+        "administrator": "Administrateur"
+      }
     }
+  },
+  "share": {
+    "title": "Partager « {name} »",
+    "add": "Ajouter des personnes ou des groupes",
+    "addPlaceholder": "Chercher un membre de l’espace de travail…",
+    "chooseSomeone": "Choisissez une personne ou un groupe.",
+    "level": "Niveau",
+    "addAction": "Ajouter",
+    "who": "Qui a accès",
+    "owner": "Propriétaire",
+    "direct": "direct",
+    "group": "{name} (groupe)",
+    "unknown": "Hors de votre annuaire",
+    "levelOf": "Niveau de {name}",
+    "remove": "Retirer",
+    "removeOne": "Retirer l’accès de {name}",
+    "levels": {
+      "view": "Peut voir",
+      "edit": "Peut modifier",
+      "manage": "Peut gérer",
+      "viewPublished": "Peut voir la version publiée"
+    },
+    "fromFolder": "par le dossier {folder}",
+    "setOnFolder": "Des accès peuvent aussi être définis sur le dossier {folder}",
+    "roleLine": "Rôle {role} dans l’espace de travail",
+    "fromWorkspace": "par l’espace de travail",
+    "added": "{name} a accès.",
+    "changed": "L’accès de {name} est modifié.",
+    "removed": "{name} n’a plus d’accès direct.",
+    "failed": "L’accès n’a pas été modifié.",
+    "copy": "Copier le lien",
+    "copied": "Lien copié.",
+    "done": "Terminé"
   }
 }

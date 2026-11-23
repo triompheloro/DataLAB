@@ -139,3 +139,44 @@ class NetworkDestinationOut(BaseModel):
 class NetworkDestinations(BaseModel):
     items: list[NetworkDestinationOut]
     etag: str
+
+
+# Platform settings (resources.md, "Platform administration"; FR-WS-022). Other settings come
+# with their work packages.
+WorkspaceCreation = Literal["everyone", "platform_admins"]
+
+
+class PlatformSettings(BaseModel):
+    workspace_creation: WorkspaceCreation
+    etag: str
+
+
+class PlatformSettingsChange(BaseModel):
+    """`PATCH /admin/settings`: a setting given changes; given as null, it returns to its
+    default."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    workspace_creation: WorkspaceCreation | None = None
+
+
+class WorkspaceAdministrator(BaseModel):
+    principal_id: uuid.UUID
+    principal_type: Literal["user", "group"]
+    name: str
+
+
+class AdminWorkspace(BaseModel):
+    """A workspace as a platform administrator sees it: never its content (NFR-SEC-041)."""
+
+    id: uuid.UUID
+    name: str
+    is_personal: bool
+    administrators: list[WorkspaceAdministrator]
+    # The members as `GET /workspaces/{id}/members` lists them: people and groups.
+    member_count: int
+
+
+class AdminWorkspaces(BaseModel):
+    items: list[AdminWorkspace]
+    next_cursor: str | None = None
