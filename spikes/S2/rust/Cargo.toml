@@ -1,0 +1,16 @@
+# Spike S2 (WP-S2): disposable measurement code, outside the product workspace.
+[package]
+name = "s2-measure"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+# Its own workspace, so that the product workspace's members do not include it.
+[workspace]
+
+[dependencies]
+yrs = "=0.28.1"
+
+[profile.release]
+debug = false
