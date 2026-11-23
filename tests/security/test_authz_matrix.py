@@ -195,6 +195,8 @@ MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
     ("POST", "/api/v1/groups"): {**PLATFORM_ONLY, "platform": 201, "token_admin": 201},
     ("PATCH", "/api/v1/groups/{group_id}"): PLATFORM_ONLY,
     ("DELETE", "/api/v1/groups/{group_id}"): {**PLATFORM_ONLY, "platform": 204, "token_admin": 204},
+    # A group's members, for platform administrators (#132; WP-M1-34).
+    ("GET", "/api/v1/groups/{group_id}/members"): PLATFORM_ONLY,
     ("PUT", "/api/v1/groups/{group_id}/members/{user_id}"): {
         **PLATFORM_ONLY,
         "platform": 204,
