@@ -1,0 +1,49 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The Share dialog (SCR-SHELL-05). */
+
+.dl-share {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dl-share__add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2);
+}
+
+.dl-share__heading {
+  margin: 0;
+  font: var(--weight-medium) var(--text-md) var(--font-ui);
+}
+
+.dl-share__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dl-share__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.dl-share__origin {
+  color: var(--text-muted);
+}
+
+.dl-share__status:empty {
+  display: none;
+}
+
+.dl-share__status {
+  margin: 0;
+  color: var(--text-muted);
+}

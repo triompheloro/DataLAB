@@ -161,8 +161,8 @@ export const asItem = {
 };
 
 /** What the caller may do with an item (authorization.md, "Object permissions"): rename needs
- * edit on an object and manage on a folder; move and delete need manage. */
-export function may(item: Item, action: "rename" | "move" | "delete"): boolean {
+ * edit on an object and manage on a folder; move, delete and share need manage. */
+export function may(item: Item, action: "rename" | "move" | "delete" | "share"): boolean {
   const level = item.permission;
   if (action === "rename" && item.kind === "object") {
     return level === "edit" || level === "manage";

@@ -210,6 +210,7 @@ describe("workspace browser", () => {
       "Open",
       "Rename",
       "Move",
+      "Share",
       "Remove from favourites",
       "Details",
       "Delete",
