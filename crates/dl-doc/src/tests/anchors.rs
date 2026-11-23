@@ -15,14 +15,35 @@ fn an_anchor_resolves_while_its_element_exists_fr_collab_003() {
         index_block(txn, &c, 0);
     });
     document.apply(&PartId::Root, &start).unwrap();
-    let cell = Client::of(&document, &grid_block(0), 10).edit(|txn, cells| drop(cells.insert(txn, "2:3", "v")));
+    let cell = Client::of(&document, &grid_block(0), 10).edit(|txn, cells| {
+        cells.insert(txn, "2:3", "v");
+    });
     document.apply(&grid_block(0), &cell).unwrap();
-    for anchor in ["title", "items", "items/i_aaaaaa", "items/i_aaaaaa/text", "items/i_aaaaaa/props", "grid", "grid/2:3", "tags"] {
+    for anchor in [
+        "title",
+        "items",
+        "items/i_aaaaaa",
+        "items/i_aaaaaa/text",
+        "items/i_aaaaaa/props",
+        "grid",
+        "grid/2:3",
+        "tags",
+    ] {
         assert!(document.anchor_exists(anchor), "{anchor}");
     }
     for anchor in [
-        "", "nothing", "items/i_bbbbbb", "items/i_aaaaaa/done", "items/i_aaaaaa/text/more", "items/i_aaaaaa/props/colour",
-        "grid/2:4", "grid/9:0", "grid/x", "title/x", "tags/g_x", "items/order",
+        "",
+        "nothing",
+        "items/i_bbbbbb",
+        "items/i_aaaaaa/done",
+        "items/i_aaaaaa/text/more",
+        "items/i_aaaaaa/props/colour",
+        "grid/2:4",
+        "grid/9:0",
+        "grid/x",
+        "title/x",
+        "tags/g_x",
+        "items/order",
     ] {
         assert!(!document.anchor_exists(anchor), "{anchor}");
     }

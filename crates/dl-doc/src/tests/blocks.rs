@@ -9,7 +9,10 @@ use crate::scratch::SCRATCH;
 use crate::{BlockId, Document, LoadError, PartId, Rule};
 
 fn block(index: u32) -> BlockId {
-    BlockId { path: "grid".into(), index }
+    BlockId {
+        path: "grid".into(),
+        index,
+    }
 }
 
 /// A document with cells in blocks 0 and 2, both indexed.
@@ -21,7 +24,9 @@ fn two_blocks() -> Document {
     });
     document.apply(&PartId::Root, &index).unwrap();
     for (n, key) in [(0, "1:1"), (2, "9:0")] {
-        let cell = Client::of(&document, &grid_block(n), 10).edit(|txn, cells| drop(cells.insert(txn, key, "v")));
+        let cell = Client::of(&document, &grid_block(n), 10).edit(|txn, cells| {
+            cells.insert(txn, key, "v");
+        });
         document.apply(&grid_block(n), &cell).unwrap();
     }
     document
@@ -34,11 +39,21 @@ fn a_document_opens_with_only_the_blocks_it_needs_fr_collab_003() {
     let first = full.encode(&grid_block(0)).unwrap();
     let mut partial = Document::open(&SCRATCH, 2, &root, &[(block(0), first.as_slice())]).unwrap();
     assert_eq!(partial.indexed_blocks(), vec![block(0), block(2)]);
-    let cell = Client::of(&partial, &grid_block(0), 11).edit(|txn, cells| drop(cells.insert(txn, "2:2", "w")));
+    let cell = Client::of(&partial, &grid_block(0), 11).edit(|txn, cells| {
+        cells.insert(txn, "2:2", "w");
+    });
     partial.apply(&grid_block(0), &cell).unwrap();
-    assert_eq!(partial.materialise().unwrap_err(), LoadError::BlockNotLoaded(block(2)));
-    assert_eq!(partial.encode(&grid_block(2)).unwrap_err().rule, Rule::NotLoaded);
-    partial.load_block(block(2), &full.encode(&grid_block(2)).unwrap()).unwrap();
+    assert_eq!(
+        partial.materialise().unwrap_err(),
+        LoadError::BlockNotLoaded(block(2))
+    );
+    assert_eq!(
+        partial.encode(&grid_block(2)).unwrap_err().rule,
+        Rule::NotLoaded
+    );
+    partial
+        .load_block(block(2), &full.encode(&grid_block(2)).unwrap())
+        .unwrap();
     assert!(content(&partial).contains(r#""grid":[[1,1,"v"],[2,2,"w"],[9,0,"v"]]"#));
 }
 
@@ -46,30 +61,66 @@ fn a_document_opens_with_only_the_blocks_it_needs_fr_collab_003() {
 fn a_block_is_validated_when_it_is_loaded_fr_collab_003() {
     let mut document = new_document();
     let wrong = Client::of(&document, &grid_block(0), 10);
-    wrong.edit(|txn, cells| drop(cells.insert(txn, "5:0", "x")));
+    wrong.edit(|txn, cells| {
+        cells.insert(txn, "5:0", "x");
+    });
     let error = document.load_block(block(0), &wrong.state()).unwrap_err();
-    assert_eq!(error.to_string(), "grid#0/5:0: the element is outside its block");
-    assert_eq!(document.load_block(block(16), &wrong.state()).unwrap_err(), LoadError::Rejected(crate::Rejection { node: "grid#16".into(), rule: Rule::UnknownPart }));
+    assert_eq!(
+        error.to_string(),
+        "grid#0/5:0: the element is outside its block"
+    );
+    assert_eq!(
+        document.load_block(block(16), &wrong.state()).unwrap_err(),
+        LoadError::Rejected(crate::Rejection {
+            node: "grid#16".into(),
+            rule: Rule::UnknownPart
+        })
+    );
     let error = document.load_block(block(0), &[1, 2, 3]).unwrap_err();
-    assert_eq!(error, LoadError::Rejected(crate::Rejection { node: "grid#0".into(), rule: Rule::Malformed }));
+    assert_eq!(
+        error,
+        LoadError::Rejected(crate::Rejection {
+            node: "grid#0".into(),
+            rule: Rule::Malformed
+        })
+    );
 }
 
 #[test]
 fn a_block_state_vector_and_difference_serve_a_late_editor_fr_collab_003() {
     let document = two_blocks();
     let late = Client::of(&new_document(), &grid_block(0), 20);
-    let missing = document.diff(&grid_block(0), &late.doc_state_vector()).unwrap();
+    let missing = document
+        .diff(&grid_block(0), &late.doc_state_vector())
+        .unwrap();
     late.receive(&missing);
-    assert_eq!(late.state_vector_bytes(), document.state_vector(&grid_block(0)).unwrap());
-    assert_eq!(document.diff(&grid_block(0), &[0xff]).unwrap_err().rule, Rule::Malformed);
-    assert_eq!(document.state_vector(&grid_block(1)).unwrap_err().rule, Rule::NotLoaded);
-    assert_eq!(document.diff(&grid_block(1), &late.doc_state_vector()).unwrap_err().rule, Rule::NotLoaded);
+    assert_eq!(
+        late.state_vector_bytes(),
+        document.state_vector(&grid_block(0)).unwrap()
+    );
+    assert_eq!(
+        document.diff(&grid_block(0), &[0xff]).unwrap_err().rule,
+        Rule::Malformed
+    );
+    assert_eq!(
+        document.state_vector(&grid_block(1)).unwrap_err().rule,
+        Rule::NotLoaded
+    );
+    assert_eq!(
+        document
+            .diff(&grid_block(1), &late.doc_state_vector())
+            .unwrap_err()
+            .rule,
+        Rule::NotLoaded
+    );
 }
 
 #[test]
 fn cells_in_an_unindexed_block_are_still_part_of_the_content_fr_collab_003() {
     let mut document = new_document();
-    let cell = Client::of(&document, &grid_block(3), 10).edit(|txn, cells| drop(cells.insert(txn, "12:0", "v")));
+    let cell = Client::of(&document, &grid_block(3), 10).edit(|txn, cells| {
+        cells.insert(txn, "12:0", "v");
+    });
     document.apply(&grid_block(3), &cell).unwrap();
     assert!(content(&document).contains(r#""grid":[[12,0,"v"]]"#));
     assert_eq!(document.indexed_blocks(), Vec::<BlockId>::new());

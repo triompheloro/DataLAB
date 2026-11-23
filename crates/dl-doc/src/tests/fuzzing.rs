@@ -5,12 +5,13 @@
 use proptest::prelude::*;
 
 use super::{Client, add_item, grid_block, new_document};
-use crate::PartId;
 use crate::fuzz::decode_and_validate;
 
 /// A valid update to mutate, so that mutations reach the validation, not only the decoder.
 fn valid_update() -> Vec<u8> {
-    Client::join(&new_document(), 10).edit(|txn, c| drop(add_item(txn, &c, "i_aaaaaa", "x")))
+    Client::join(&new_document(), 10).edit(|txn, c| {
+        add_item(txn, &c, "i_aaaaaa", "x");
+    })
 }
 
 #[test]
@@ -20,14 +21,23 @@ fn the_fuzz_target_accepts_a_valid_update_and_refuses_noise_fr_collab_003() {
     assert!(decode_and_validate(&input));
     assert!(!decode_and_validate(&[0, 0xff, 0xff]));
     assert!(!decode_and_validate(&[]));
-    let block = Client::of(&new_document(), &grid_block(0), 10).edit(|txn, cells| drop(yrs::Map::insert(&cells, txn, "0:0", "v")));
+    let block = Client::of(&new_document(), &grid_block(0), 10).edit(|txn, cells| {
+        yrs::Map::insert(&cells, txn, "0:0", "v");
+    });
     let mut input = vec![1];
     input.extend(block);
     assert!(decode_and_validate(&input));
     assert!(!decode_and_validate(&[2, b'{', b'}']));
-    assert!(decode_and_validate(&[2].into_iter().chain(br#"{"kind":"scratch","schema_version":2,"content":{}}"#.iter().copied()).collect::<Vec<_>>()));
+    assert!(decode_and_validate(
+        &[2].into_iter()
+            .chain(
+                br#"{"kind":"scratch","schema_version":2,"content":{}}"#
+                    .iter()
+                    .copied()
+            )
+            .collect::<Vec<_>>()
+    ));
     assert!(!decode_and_validate(&[3, 9, 9]));
-    let _ = PartId::Root;
 }
 
 proptest! {
@@ -35,7 +45,7 @@ proptest! {
 
     #[test]
     fn random_bytes_never_break_decoding_or_validation_fr_collab_003(data in prop::collection::vec(any::<u8>(), 0..256)) {
-        decode_and_validate(&data);
+        let _ = decode_and_validate(&data);
     }
 
     #[test]
@@ -50,6 +60,6 @@ proptest! {
         }
         let mut input = vec![part];
         input.extend(update);
-        decode_and_validate(&input);
+        let _ = decode_and_validate(&input);
     }
 }

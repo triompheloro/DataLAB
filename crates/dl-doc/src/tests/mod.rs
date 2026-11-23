@@ -5,6 +5,7 @@
 mod anchors;
 mod blocks;
 mod convergence;
+mod edges;
 mod fuzzing;
 mod helpers;
 mod portability;
@@ -14,7 +15,7 @@ mod versioning;
 use yrs::updates::decoder::Decode;
 use yrs::{
     Any, Array, ArrayPrelim, ArrayRef, Doc, Map, MapPrelim, MapRef, Out, ReadTxn, StateVector,
-    Text, TextPrelim, TextRef, Transact, TransactionMut, Update,
+    TextPrelim, TextRef, Transact, TransactionMut, Update, WriteTxn,
 };
 
 use crate::scratch::SCRATCH;
@@ -187,8 +188,4 @@ pub fn content(document: &Document) -> String {
 
 pub fn empty_array() -> ArrayPrelim {
     ArrayPrelim::from(Vec::<Any>::new())
-}
-
-pub fn texts(txn: &TransactionMut, text: &TextRef) -> String {
-    text.get_string(txn)
 }

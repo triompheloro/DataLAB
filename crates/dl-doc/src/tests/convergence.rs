@@ -5,7 +5,9 @@
 use proptest::prelude::*;
 use yrs::{Any, Map, Text};
 
-use super::{Client, add_item, content, delete_item, grid_block, index_block, item, new_document, text};
+use super::{
+    Client, add_item, content, delete_item, grid_block, index_block, item, new_document, text,
+};
 use crate::scratch::SCRATCH;
 use crate::{BlockId, Document, PartId};
 
@@ -13,7 +15,7 @@ use crate::{BlockId, Document, PartId};
 fn a_new_document_materialises_its_empty_content_fr_collab_003() {
     assert_eq!(
         content(&new_document()),
-        r#"{"content":{"grid":[],"items":[],"tags":{},"title":""},"kind":"scratch","schema_version":2}"#
+        r#"{"content":{"grid":[],"items":[],"settings":{},"tags":{},"title":""},"kind":"scratch","schema_version":2}"#
     );
 }
 
@@ -21,18 +23,27 @@ fn a_new_document_materialises_its_empty_content_fr_collab_003() {
 fn items_added_at_once_by_two_editors_are_both_kept_fr_collab_003() {
     let mut document = new_document();
     let (a, b) = (Client::join(&document, 10), Client::join(&document, 11));
-    let from_a = a.edit(|txn, c| drop(add_item(txn, &c, "i_aaaaaa", "first")));
-    let from_b = b.edit(|txn, c| drop(add_item(txn, &c, "i_bbbbbb", "second")));
+    let from_a = a.edit(|txn, c| {
+        add_item(txn, &c, "i_aaaaaa", "first");
+    });
+    let from_b = b.edit(|txn, c| {
+        add_item(txn, &c, "i_bbbbbb", "second");
+    });
     document.apply(&PartId::Root, &from_b).unwrap();
     document.apply(&PartId::Root, &from_a).unwrap();
     let text = content(&document);
-    assert!(text.contains(r#""id":"i_aaaaaa""#) && text.contains(r#""id":"i_bbbbbb""#), "{text}");
+    assert!(
+        text.contains(r#""id":"i_aaaaaa""#) && text.contains(r#""id":"i_bbbbbb""#),
+        "{text}"
+    );
 }
 
 #[test]
 fn two_editors_typing_in_one_text_lose_nothing_fr_collab_003() {
     let mut document = new_document();
-    let start = Client::join(&document, 10).edit(|txn, c| drop(add_item(txn, &c, "i_aaaaaa", "ac")));
+    let start = Client::join(&document, 10).edit(|txn, c| {
+        add_item(txn, &c, "i_aaaaaa", "ac");
+    });
     document.apply(&PartId::Root, &start).unwrap();
     let (a, b) = (Client::join(&document, 10), Client::join(&document, 11));
     let from_a = a.edit(|txn, c| {
@@ -51,30 +62,44 @@ fn two_editors_typing_in_one_text_lose_nothing_fr_collab_003() {
 #[test]
 fn two_values_set_at_once_resolve_to_one_on_every_replica_fr_collab_003() {
     let base = new_document();
-    let start = Client::join(&base, 10).edit(|txn, c| drop(add_item(txn, &c, "i_aaaaaa", "x")));
+    let start = Client::join(&base, 10).edit(|txn, c| {
+        add_item(txn, &c, "i_aaaaaa", "x");
+    });
     let mut first = Document::open(&SCRATCH, 2, &base.encode(&PartId::Root).unwrap(), &[]).unwrap();
     first.apply(&PartId::Root, &start).unwrap();
-    let mut second = Document::open(&SCRATCH, 3, &first.encode(&PartId::Root).unwrap(), &[]).unwrap();
+    let mut second =
+        Document::open(&SCRATCH, 3, &first.encode(&PartId::Root).unwrap(), &[]).unwrap();
     let (a, b) = (Client::join(&first, 10), Client::join(&first, 11));
-    let from_a = a.edit(|txn, c| drop(item(txn, &c, "i_aaaaaa").insert(txn, "label", "from a")));
-    let from_b = b.edit(|txn, c| drop(item(txn, &c, "i_aaaaaa").insert(txn, "label", "from b")));
+    let from_a = a.edit(|txn, c| {
+        item(txn, &c, "i_aaaaaa").insert(txn, "label", "from a");
+    });
+    let from_b = b.edit(|txn, c| {
+        item(txn, &c, "i_aaaaaa").insert(txn, "label", "from b");
+    });
     first.apply(&PartId::Root, &from_a).unwrap();
     first.apply(&PartId::Root, &from_b).unwrap();
     second.apply(&PartId::Root, &from_b).unwrap();
     second.apply(&PartId::Root, &from_a).unwrap();
     let (one, two) = (content(&first), content(&second));
     assert_eq!(one, two);
-    assert!(one.contains(r#""label":"from a""#) != one.contains(r#""label":"from b""#));
+    assert_ne!(
+        one.contains(r#""label":"from a""#),
+        one.contains(r#""label":"from b""#)
+    );
 }
 
 #[test]
 fn a_deleted_item_stays_deleted_while_another_editor_changes_it_fr_collab_003() {
     let mut document = new_document();
-    let start = Client::join(&document, 10).edit(|txn, c| drop(add_item(txn, &c, "i_aaaaaa", "x")));
+    let start = Client::join(&document, 10).edit(|txn, c| {
+        add_item(txn, &c, "i_aaaaaa", "x");
+    });
     document.apply(&PartId::Root, &start).unwrap();
     let (a, b) = (Client::join(&document, 10), Client::join(&document, 11));
     let deletion = a.edit(|txn, c| delete_item(txn, &c, "i_aaaaaa"));
-    let change = b.edit(|txn, c| drop(item(txn, &c, "i_aaaaaa").insert(txn, "done", true)));
+    let change = b.edit(|txn, c| {
+        item(txn, &c, "i_aaaaaa").insert(txn, "done", true);
+    });
     document.apply(&PartId::Root, &change).unwrap();
     document.apply(&PartId::Root, &deletion).unwrap();
     assert!(content(&document).contains(r#""items":[]"#));
@@ -85,9 +110,16 @@ fn cells_typed_at_once_in_one_block_are_both_kept_fr_collab_003() {
     let mut document = new_document();
     let index = Client::join(&document, 10).edit(|txn, c| index_block(txn, &c, 0));
     document.apply(&PartId::Root, &index).unwrap();
-    let (a, b) = (Client::of(&document, &grid_block(0), 10), Client::of(&document, &grid_block(0), 11));
-    let from_a = a.edit(|txn, cells| drop(cells.insert(txn, "0:0", "a")));
-    let from_b = b.edit(|txn, cells| drop(cells.insert(txn, "3:7", "b")));
+    let (a, b) = (
+        Client::of(&document, &grid_block(0), 10),
+        Client::of(&document, &grid_block(0), 11),
+    );
+    let from_a = a.edit(|txn, cells| {
+        cells.insert(txn, "0:0", "a");
+    });
+    let from_b = b.edit(|txn, cells| {
+        cells.insert(txn, "3:7", "b");
+    });
     document.apply(&grid_block(0), &from_a).unwrap();
     document.apply(&grid_block(0), &from_b).unwrap();
     assert!(content(&document).contains(r#""grid":[[0,0,"a"],[3,7,"b"]]"#));
@@ -96,7 +128,7 @@ fn cells_typed_at_once_in_one_block_are_both_kept_fr_collab_003() {
 /// One editor's change, made on its own copy of the shared starting state.
 #[derive(Clone, Debug)]
 enum Change {
-    Add(u8),
+    Add,
     Delete(u8),
     Type(u8, u8),
     Done(u8, bool),
@@ -107,7 +139,7 @@ enum Change {
 
 fn change() -> impl Strategy<Value = Change> {
     prop_oneof![
-        any::<u8>().prop_map(Change::Add),
+        Just(Change::Add),
         any::<u8>().prop_map(Change::Delete),
         (any::<u8>(), any::<u8>()).prop_map(|(i, p)| Change::Type(i, p)),
         (any::<u8>(), any::<bool>()).prop_map(|(i, d)| Change::Done(i, d)),
@@ -134,10 +166,15 @@ fn run(base: &Document, editors: &[Vec<Change>]) -> Vec<Vec<(PartId, Vec<u8>)>> 
             for (k, change) in changes.iter().enumerate() {
                 let pick = |i: u8| ids[usize::from(i) % ids.len()].clone();
                 let (part, update) = match change {
-                    Change::Add(_) => {
+                    Change::Add => {
                         let id = format!("i_e{n}k{k:03}");
                         ids.push(id.clone());
-                        (PartId::Root, root.edit(|txn, c| drop(add_item(txn, &c, &id, "new"))))
+                        (
+                            PartId::Root,
+                            root.edit(|txn, c| {
+                                add_item(txn, &c, &id, "new");
+                            }),
+                        )
                     }
                     Change::Delete(i) => {
                         let id = pick(*i);
@@ -145,42 +182,61 @@ fn run(base: &Document, editors: &[Vec<Change>]) -> Vec<Vec<(PartId, Vec<u8>)>> 
                     }
                     Change::Type(i, at) => {
                         let id = pick(*i);
-                        (PartId::Root, root.edit(|txn, c| {
-                            if let Some(yrs::Out::YMap(records)) = super::map(txn, &c, "items").get(txn, "items") {
+                        (
+                            PartId::Root,
+                            root.edit(|txn, c| {
+                                let records =
+                                    super::map(txn, &super::map(txn, &c, "items"), "items");
                                 if let Some(yrs::Out::YMap(record)) = records.get(txn, &id) {
                                     let t = text(txn, &record, "text");
                                     let at = u32::from(*at) % (t.len(txn) + 1);
                                     t.insert(txn, at, "z");
                                 }
-                            }
-                        }))
+                            }),
+                        )
                     }
                     Change::Done(i, done) => {
                         let id = pick(*i);
-                        (PartId::Root, root.edit(|txn, c| {
-                            let records = super::map(txn, &super::map(txn, &c, "items"), "items");
-                            if let Some(yrs::Out::YMap(record)) = records.get(txn, &id) {
-                                record.insert(txn, "done", *done);
-                            }
-                        }))
+                        (
+                            PartId::Root,
+                            root.edit(|txn, c| {
+                                let records =
+                                    super::map(txn, &super::map(txn, &c, "items"), "items");
+                                if let Some(yrs::Out::YMap(record)) = records.get(txn, &id) {
+                                    record.insert(txn, "done", *done);
+                                }
+                            }),
+                        )
                     }
                     Change::Rank(i, rank) => {
                         let id = pick(*i);
-                        (PartId::Root, root.edit(|txn, c| {
-                            let records = super::map(txn, &super::map(txn, &c, "items"), "items");
-                            if let Some(yrs::Out::YMap(record)) = records.get(txn, &id) {
-                                record.insert(txn, "rank", f64::from(*rank) / 4.0);
-                            }
-                        }))
+                        (
+                            PartId::Root,
+                            root.edit(|txn, c| {
+                                let records =
+                                    super::map(txn, &super::map(txn, &c, "items"), "items");
+                                if let Some(yrs::Out::YMap(record)) = records.get(txn, &id) {
+                                    record.insert(txn, "rank", f64::from(*rank) / 4.0);
+                                }
+                            }),
+                        )
                     }
-                    Change::Title(at) => (PartId::Root, root.edit(|txn, c| {
-                        let t = text(txn, &c, "title");
-                        let at = u32::from(*at) % (t.len(txn) + 1);
-                        t.insert(txn, at, "t");
-                    })),
+                    Change::Title(at) => (
+                        PartId::Root,
+                        root.edit(|txn, c| {
+                            let t = text(txn, &c, "title");
+                            let at = u32::from(*at) % (t.len(txn) + 1);
+                            t.insert(txn, at, "t");
+                        }),
+                    ),
                     Change::Cell(r, col, v) => {
                         let key = format!("{}:{}", r % 4, col % 8);
-                        (grid_block(0), block.edit(|txn, cells| drop(cells.insert(txn, key, Any::from(format!("v{v}"))))))
+                        (
+                            grid_block(0),
+                            block.edit(|txn, cells| {
+                                cells.insert(txn, key, Any::from(format!("v{v}")));
+                            }),
+                        )
                     }
                 };
                 updates.push((part, update));
@@ -206,12 +262,20 @@ fn base() -> Document {
 }
 
 fn block_zero() -> BlockId {
-    BlockId { path: "grid".into(), index: 0 }
+    BlockId {
+        path: "grid".into(),
+        index: 0,
+    }
 }
 
 /// Delivers every editor's updates to a fresh replica, interleaved as `choices` says, each
 /// editor's own updates staying in order as the sync service keeps them.
-fn deliver(base: &Document, updates: &[Vec<(PartId, Vec<u8>)>], choices: &[u8], client: u64) -> Document {
+fn deliver(
+    base: &Document,
+    updates: &[Vec<(PartId, Vec<u8>)>],
+    choices: &[u8],
+    client: u64,
+) -> Document {
     let block = base.encode(&grid_block(0)).unwrap();
     let mut replica = Document::open(
         &SCRATCH,
@@ -223,7 +287,9 @@ fn deliver(base: &Document, updates: &[Vec<(PartId, Vec<u8>)>], choices: &[u8], 
     let mut next = vec![0usize; updates.len()];
     let mut choice = choices.iter().cycle();
     while next.iter().zip(updates).any(|(n, u)| *n < u.len()) {
-        let waiting: Vec<usize> = (0..updates.len()).filter(|e| next[*e] < updates[*e].len()).collect();
+        let waiting: Vec<usize> = (0..updates.len())
+            .filter(|e| next[*e] < updates[*e].len())
+            .collect();
         let editor = waiting[usize::from(*choice.next().unwrap_or(&0)) % waiting.len()];
         let (part, update) = &updates[editor][next[editor]];
         replica.apply(part, update).unwrap();
