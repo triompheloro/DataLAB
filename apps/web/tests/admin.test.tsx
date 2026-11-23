@@ -344,13 +344,13 @@ describe("users", () => {
 describe("accessibility", () => {
   it("has no automatic accessibility violation, in both themes [NFR-USE-002] [FR-WS-020]", async () => {
     stubs();
-    const { container } = renderApp("/admin/users");
+    renderApp("/admin/users");
     await screen.findByRole("table", { name: "Users of the platform" });
     const check = async () => {
       delete document.documentElement.dataset.theme;
-      expect(await axe(container)).toEqual([]);
+      expect(await axe(document.body)).toEqual([]);
       document.documentElement.dataset.theme = "dark";
-      expect(await axe(container)).toEqual([]);
+      expect(await axe(document.body)).toEqual([]);
     };
     await check();
     await userEvent.click(screen.getByRole("button", { name: "Invite a user" }));
@@ -361,5 +361,40 @@ describe("accessibility", () => {
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await userEvent.click(screen.getByRole("button", { name: "Reassign the documents of Clara" }));
     await check();
+  });
+});
+
+describe("a failed refresh", () => {
+  it("keeps the temporary password on screen and says the list failed inline [FR-WS-020]", async () => {
+    let fails = false;
+    stubs({
+      "GET /api/v1/users": () =>
+        fails ? problem(500, "internal_error") : json({ items: people(), next_cursor: null }),
+      "POST /api/v1/users/invitations": () => {
+        fails = true;
+        return json(
+          {
+            user: person("00000000-0000-4000-8000-0000000000d1", "Dina"),
+            temporary_password: PASSWORD,
+          },
+          201,
+        );
+      },
+    });
+    renderApp("/admin/users");
+    await userEvent.click(await screen.findByRole("button", { name: "Invite a user" }));
+    const dialog = screen.getByRole("dialog", { name: "Invite a user" });
+    await userEvent.type(
+      within(dialog).getByRole("textbox", { name: "Email" }),
+      "dina@example.test",
+    );
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "Name" }), "Dina");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Invite" }));
+    const shown = await screen.findByRole("dialog", { name: "Dina is invited" });
+    expect(await screen.findByText(`Reference: ${REFERENCE}`)).toBeTruthy();
+    expect(
+      within(shown).getByRole<HTMLInputElement>("textbox", { name: "Temporary password" }).value,
+    ).toBe(PASSWORD);
+    expect(screen.getByRole("table", { name: "Users of the platform" })).toBeTruthy();
   });
 });

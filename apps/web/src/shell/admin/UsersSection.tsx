@@ -25,7 +25,9 @@ export function UsersSection() {
   const [deactivating, setDeactivating] = useState<DirectoryUser | null>(null);
   const [reassigning, setReassigning] = useState<DirectoryUser | null>(null);
 
-  if (users.error !== null) {
+  // Once listed, a failed refresh is said inline: an open dialog, and a password shown once,
+  // stay where they are.
+  if (users.data === undefined && users.error !== null) {
     return (
       <ErrorState
         error={users.error}
@@ -75,6 +77,15 @@ export function UsersSection() {
       <p role="status" className="dl-admin__status">
         {done}
       </p>
+      {users.error !== null && (
+        <ErrorState
+          inline
+          error={users.error}
+          onRetry={() => {
+            void users.refetch();
+          }}
+        />
+      )}
       {deactivating === null && status.error !== null && (
         <ErrorState inline error={status.error} fallbackTitle={t("admin.users.statusFailed")} />
       )}

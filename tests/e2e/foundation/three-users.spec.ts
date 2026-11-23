@@ -49,7 +49,7 @@ async function addMember(page: Page, person: Invited, role: string): Promise<voi
   const main = page.getByRole("main");
   await main.getByRole("combobox", { name: "Add people or groups" }).click();
   await page.getByRole("option", { name: `${person.name} (${person.email})` }).click();
-  await main.getByRole("combobox", { name: "Role" }).click();
+  await main.getByRole("combobox", { name: "Role", exact: true }).click();
   await page.getByRole("option", { name: role, exact: true }).click();
   await main.getByRole("button", { name: "Add", exact: true }).click();
   await expect(main.getByText(`${person.name} is added.`)).toBeVisible();
