@@ -21,7 +21,7 @@ A token bound to a workspace reaches that workspace only, and creates none.
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated, Any, Final
+from typing import Annotated, Any
 
 from datalab_common.errors import (
     FieldProblem,
@@ -41,11 +41,9 @@ from datalab_api.audit.schemas import Actor, Entry
 from datalab_api.auth import service as auth
 from datalab_api.authz import service as authz
 from datalab_api.catalogue import idempotency, paging, schemas
-from datalab_api.db.tables import platform_setting, workspace, workspace_member
+from datalab_api.db.tables import workspace, workspace_member
 
 router = APIRouter(prefix="/api/v1/workspaces", tags=["workspaces"])
-CREATION_SETTING: Final = "workspace_creation"
-CREATION_DEFAULT: Final = "platform_admins"
 
 
 async def security(context: auth.Context, caller: auth.AnyCaller) -> authz.SecurityContext:
@@ -122,13 +120,7 @@ def _workspace(row: Any, role: str) -> schemas.WorkspaceDetails:
 
 
 async def _may_create(connection: AsyncConnection, who: authz.SecurityContext) -> bool:
-    found = (
-        await connection.execute(
-            select(platform_setting.c.value).where(platform_setting.c.name == CREATION_SETTING)
-        )
-    ).scalar()
-    setting = found if found in ("everyone", "platform_admins") else CREATION_DEFAULT
-    return who.token_workspace_id is None and (setting == "everyone" or who.is_platform_admin)
+    return await auth.may_create_workspaces(connection, who)
 
 
 @router.get(
