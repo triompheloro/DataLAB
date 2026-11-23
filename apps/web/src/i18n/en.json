@@ -485,7 +485,7 @@
       "reactivate": "Reactivate",
       "reactivateOne": "Reactivate {name}",
       "reassign": "Reassign documents",
-      "reassignOne": "Reassign the documents of {name}",
+      "reassignOne": "Reassign documents of {name}",
       "deactivateTitle": "Deactivate {name}?",
       "deactivateConsequences": "Their sessions and API tokens end at once, and their scheduled jobs are suspended. What they own stays theirs: you can reassign it. You can reactivate them later.",
       "deactivatedOne": "{name} is deactivated.",

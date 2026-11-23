@@ -277,7 +277,7 @@ describe("users", () => {
     const stub = stubs();
     renderApp("/admin/users");
     await userEvent.click(
-      await screen.findByRole("button", { name: "Reassign the documents of Clara" }),
+      await screen.findByRole("button", { name: "Reassign documents of Clara" }),
     );
     const dialog = screen.getByRole("dialog", { name: "Reassign the documents of Clara" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Reassign" }));
@@ -298,7 +298,7 @@ describe("users", () => {
     stubs({ [`POST /api/v1/users/${CLARA}/reassign`]: () => problem(409, "conflict") });
     renderApp("/admin/users");
     await userEvent.click(
-      await screen.findByRole("button", { name: "Reassign the documents of Clara" }),
+      await screen.findByRole("button", { name: "Reassign documents of Clara" }),
     );
     const dialog = screen.getByRole("dialog", { name: "Reassign the documents of Clara" });
     await userEvent.click(within(dialog).getByRole("combobox", { name: "New owner" }));
@@ -359,7 +359,7 @@ describe("accessibility", () => {
     await userEvent.click(screen.getByRole("button", { name: "Deactivate Bruno" }));
     await check();
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await userEvent.click(screen.getByRole("button", { name: "Reassign the documents of Clara" }));
+    await userEvent.click(screen.getByRole("button", { name: "Reassign documents of Clara" }));
     await check();
   });
 });

@@ -173,10 +173,9 @@ test("three users: invite, add, change a role, share a folder, deactivate [FR-WS
   await confirm.getByRole("button", { name: "Deactivate" }).click();
   await expect(page.getByText(`${viewer.name} is deactivated.`)).toBeVisible();
   await expect(victorRow.getByRole("cell", { name: "Deactivated" })).toBeVisible();
-  await expect(
-    victor.getByRole("heading", { name: /Your session has ended|You are signed out/u }),
-  ).toBeVisible();
-  await expect(victor.getByRole("navigation", { name: "Main navigation" })).toHaveCount(0);
+  // His open page says so at once, and its session no longer opens anything.
+  await expect(victor.getByRole("heading", { name: "Your session has ended" })).toBeVisible();
+  expect(await victor.evaluate(async () => (await fetch("/api/v1/me")).status)).toBe(401);
 
   expect(seen.requests.filter((url) => !url.startsWith(ORIGIN))).toEqual([]);
   expect(await policyViolations(page)).toEqual([]);
