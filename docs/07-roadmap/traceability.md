@@ -213,8 +213,8 @@ appear below.
 | `FR-WS-005` | `SCR-SHELL-09` (sessions) | `api/auth` | M1-07, M1-30 |
 | `FR-WS-006` | — | `api/auth` | M1-07 |
 | `FR-WS-007` | `SCR-SHELL-09` (API tokens) | `api/auth` | M1-08, M1-30 |
-| `FR-WS-020`, `-021` | `SCR-ADM-05` (users, groups) | `api/admin`, `api/auth` | M1-12, M1-08 (tokens end), M1-33 |
-| `FR-WS-022` | `SCR-SHELL-03`, `SCR-ADM-05` | `api/catalogue`, `api/admin` | M1-12, M1-31, M1-32, M1-33 |
+| `FR-WS-020`, `-021` | `SCR-ADM-05` (users, groups) | `api/admin`, `api/auth` | M1-12, M1-08 (tokens end), M1-33, M1-34, M1-36 |
+| `FR-WS-022` | `SCR-SHELL-03`, `SCR-ADM-05` | `api/catalogue`, `api/admin` | M1-12, M1-31, M1-32, M1-36 |
 | `FR-WS-023` | `SCR-ADM-01` | `api/catalogue` | M1-12, M1-18 |
 | `FR-WS-024` | `SCR-SHELL-03` | `api/catalogue`, `api/auth` | M1-07 (creation), M1-12 |
 | `FR-WS-025`, `-026` | `SCR-ADM-01` (quotas), `SCR-ADM-05` | `api/admin`, `services/launcher`, `query/executor` | M7-12 |
