@@ -320,19 +320,25 @@ describe("recycle bin", () => {
 });
 
 describe("new workspace", () => {
-  it("is offered to platform administrators only [FR-WS-022]", async () => {
+  it("is offered to those the platform setting lets create one [FR-WS-022]", async () => {
     stubs({ "GET /api/v1/me/recent": () => json({ items: [] }) }, profile());
     const first = renderApp(`/w/${SALES}`);
     await screen.findByText("This folder is empty. Create something here.");
     expect(screen.queryByRole("button", { name: "New workspace" })).toBeNull();
     first.unmount();
-    stubs({}, profile({ is_platform_admin: true }));
+    // A platform administrator the setting does not let create one sees no entry either.
+    stubs({}, profile({ is_platform_admin: true, may_create_workspaces: false }));
+    const second = renderApp(`/w/${SALES}`);
+    await screen.findByText("This folder is empty. Create something here.");
+    expect(screen.queryByRole("button", { name: "New workspace" })).toBeNull();
+    second.unmount();
+    stubs({}, profile({ may_create_workspaces: true }));
     renderApp(`/w/${SALES}`);
     expect(await screen.findByRole("button", { name: "New workspace" })).toBeTruthy();
   });
 
   it("asks for a name, creates the workspace and opens it [FR-WS-022]", async () => {
-    let me = profile({ is_platform_admin: true });
+    let me = profile({ may_create_workspaces: true });
     const { requests } = stubs(
       {
         "GET /api/v1/me": () => json(me),
@@ -384,7 +390,7 @@ describe("new workspace", () => {
   it("keeps the dialog open with the server's refusal [FR-WS-022]", async () => {
     stubs(
       { "POST /api/v1/workspaces": () => problem(403, "forbidden") },
-      profile({ is_platform_admin: true }),
+      profile({ may_create_workspaces: true }),
     );
     const { router } = renderApp(`/w/${SALES}`);
     await userEvent.click(await screen.findByRole("button", { name: "New workspace" }));
@@ -398,7 +404,7 @@ describe("new workspace", () => {
 
 describe("accessibility", () => {
   it("has no automatic accessibility violation, in both themes [NFR-USE-002] [FR-VER-004]", async () => {
-    stubs({}, { ...ADMIN, is_platform_admin: true });
+    stubs({}, { ...ADMIN, may_create_workspaces: true });
     const { container } = renderApp(`/w/${SALES}/settings/bin`);
     await screen.findByRole("table", { name: "Deleted items" });
     const check = async () => {

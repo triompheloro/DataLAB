@@ -124,11 +124,15 @@ describe("the administration area", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Platform administration" }),
     ).toBeTruthy();
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Users"]);
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Users",
+      "Groups",
+      "Workspaces",
+    ]);
     await waitFor(() => {
       expect(document.title).toBe("Users · Platform administration · DataLab");
     });
-    await router.navigate("/admin/groups");
+    await router.navigate("/admin/auth");
     expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeTruthy();
   });
 });
