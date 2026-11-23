@@ -157,7 +157,7 @@ describe("users", () => {
       "Clara",
     ]);
     const cells = (row: number) =>
-      within(rows[row] as HTMLElement)
+      within(rows.at(row) as HTMLElement)
         .getAllByRole("cell")
         .map((cell) => cell.textContent);
     expect(cells(0).slice(1, 6)).toEqual([
