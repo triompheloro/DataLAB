@@ -33,7 +33,7 @@ Run after WP-M1-02. Each produces a report and a verdict ([README.md](README.md)
 | ID | Title | Verifies | Decision record | Status |
 |---|---|---|---|---|
 | [WP-S1](work-packages/WP-S1.md) | DuckDB at 100 million rows with 20 concurrent users | `NFR-PERF-003`, `-004`, `-013` | ADR-0004 | ready |
-| [WP-S2](work-packages/WP-S2.md) | Sheet of 5 million cells as a CRDT document | `FR-SHEET-003`, `NFR-PERF-012` | ADR-0007 | ready |
+| [WP-S2](work-packages/WP-S2.md) | Sheet of 5 million cells as a CRDT document | `FR-SHEET-003`, `NFR-PERF-012` | ADR-0007 | in progress |
 | [WP-S3](work-packages/WP-S3.md) | Expression language to SQL, including filter modification | `FR-EXPR-005`, `-006` | ADR-0008 | ready |
 | [WP-S4](work-packages/WP-S4.md) | GPU training inside the sandbox | `NFR-SEC-020`, `FR-ML-045` | ADR-0010 | ready |
 | [WP-S5](work-packages/WP-S5.md) | Code-to-form round trip of graphical steps | `FR-CODE-002`, `-005`, `-006` | ADR-0009 | ready |
