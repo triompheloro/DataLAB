@@ -1,0 +1,72 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The platform administration (SCR-ADM-05). */
+
+.dl-admin {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.dl-admin h1 {
+  margin: 0;
+  font: var(--weight-semibold) var(--text-xl) var(--font-ui);
+}
+
+.dl-admin__section,
+.dl-admin__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+}
+
+.dl-admin__section p,
+.dl-admin__form p {
+  margin: 0;
+}
+
+.dl-admin__status:empty {
+  display: none;
+}
+
+.dl-admin__status {
+  color: var(--text-muted);
+}
+
+.dl-admin__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* A wide table scrolls inside its own box, never the page. */
+.dl-admin__scroll {
+  overflow-x: auto;
+}
+
+.dl-admin__table {
+  inline-size: 100%;
+  border-spacing: 0;
+}
+
+.dl-admin__table caption {
+  text-align: start;
+  padding-block-end: var(--space-2);
+  color: var(--text-muted);
+}
+
+.dl-admin__table th,
+.dl-admin__table td {
+  padding: var(--space-2);
+  border-block-end: var(--line-width) solid var(--border);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.dl-admin__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
