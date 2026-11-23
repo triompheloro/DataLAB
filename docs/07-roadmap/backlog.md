@@ -69,7 +69,7 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M1-30](work-packages/WP-M1-30.md) | Build user settings | `FR-WS-005`, `-007`, `FR-NAV-006`, `-007` (screens) | M1-08, M1-16 | done |
 | [WP-M1-31](work-packages/WP-M1-31.md) | Build workspace settings, the recycle bin and workspace creation | `FR-VER-004` (screen) | M1-13, M1-17, M1-29 | done |
 | [WP-M1-18](work-packages/WP-M1-18.md) | Build workspace members and the share dialog | `FR-WS-023`, `-032` (screens) | M1-17, M1-31 | ready |
-| [WP-M1-32](work-packages/WP-M1-32.md) | Serve the platform settings and the list of workspaces | `FR-WS-022` (setting) | M1-12, M1-13 | ready |
+| [WP-M1-32](work-packages/WP-M1-32.md) | Serve the platform settings and the list of workspaces | `FR-WS-022` (setting) | M1-12, M1-13 | in progress |
 | [WP-M1-33](work-packages/WP-M1-33.md) | Build the administration area for users, groups and workspaces | `FR-WS-020`, `-021`, `-022` (screens) | M1-18, M1-32 | ready |
 | [WP-M1-19](work-packages/WP-M1-19.md) | Build the document core | `FR-COLLAB-003`, `NFR-MNT-006` (versioning mechanism) | M1-02; S2 | ready |
 | [WP-M1-20](work-packages/WP-M1-20.md) | Build the sync service | `FR-COLLAB-001`, `-002`, `-004` (transport), `NFR-REL-001` | M1-11, M1-13, M1-19 | ready |
