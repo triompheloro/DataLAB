@@ -1,0 +1,21 @@
+{
+  "generate_ms": 236,
+  "peak_rss_bytes": 2463780864,
+  "structure": "blocks",
+  "cells": 5000000,
+  "blocks": 98,
+  "encoded_bytes": 141605835,
+  "largest_block_bytes": 1459465,
+  "load_ms": 4817,
+  "memory_bytes": 1928634368,
+  "partial_load_ms": 42.9,
+  "partial_memory_bytes": 7716864,
+  "edit_ms": 0.018,
+  "update_bytes": 44,
+  "replica_apply_ms": 0.012,
+  "diff_ms": 0.361,
+  "edits": 100000,
+  "edits_ms": 307,
+  "after_edits_bytes": 143228929,
+  "after_compaction_bytes": 143228929
+}
