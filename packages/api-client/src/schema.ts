@@ -298,6 +298,26 @@ export interface paths {
     patch: operations["rename_group_api_v1_groups__group_id__patch"];
     trace?: never;
   };
+  "/api/v1/groups/{group_id}/members": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Group Members
+     * @description The members of a local or federated group, by user id (FR-WS-020).
+     */
+    get: operations["group_members_api_v1_groups__group_id__members_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/groups/{group_id}/members/{user_id}": {
     parameters: {
       query?: never;
@@ -1061,6 +1081,7 @@ export interface components {
      * @description A person of the directory: what others may know of them (privacy.md).
      */
     DirectoryUser: {
+      administration: components["schemas"]["UserAdministration"] | null;
       /** Display Name */
       display_name: string;
       /** Email */
@@ -1610,6 +1631,21 @@ export interface components {
     Tokens: {
       /** Items */
       items: components["schemas"]["Token"][];
+    };
+    /**
+     * UserAdministration
+     * @description What only a platform administrator reads of a person (SCR-ADM-05; #132).
+     */
+    UserAdministration: {
+      /** Groups */
+      groups: components["schemas"]["Group"][];
+      /** Last Sign In At */
+      last_sign_in_at: string | null;
+      /**
+       * Origin
+       * @enum {string}
+       */
+      origin: "local" | "federated";
     };
     /**
      * UserChange
@@ -2370,6 +2406,40 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Group"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  group_members_api_v1_groups__group_id__members_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        cursor?: string | null;
+      };
+      header?: never;
+      path: {
+        group_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DirectoryUsers"];
         };
       };
       /** @description Validation Error */

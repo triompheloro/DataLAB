@@ -10,10 +10,13 @@
   user owns stays theirs. `POST /users/{id}/reactivate` lets them sign in again.
 - `POST /users/{id}/reassign`: the user's objects get another owner.
 
+A platform administrator also reads each user's origin, groups and last sign-in (#132).
+
 The last active platform administrator stays active (409).
 """
 
 import uuid
+from collections.abc import Sequence
 from typing import Annotated, Any
 
 from datalab_common import events
@@ -31,6 +34,7 @@ from datalab_api.authz import service as authz
 from datalab_api.catalogue import service as catalogue
 from datalab_api.db.tables import (
     api_token,
+    group,
     group_member,
     object_,
     session,
@@ -113,14 +117,38 @@ def _visible(who: authz.SecurityContext, query: Select[Any]) -> Select[Any]:
     )
 
 
-def _person(row: Any) -> schemas.DirectoryUser:
+def _person(row: Any, groups: list[schemas.Group] | None) -> schemas.DirectoryUser:
+    """A person; with their groups, the details only a platform administrator reads."""
     return schemas.DirectoryUser(
         id=row.id,
         email=row.email,
         display_name=row.display_name,
         status=row.status,
         is_platform_admin=row.is_platform_admin,
+        administration=None
+        if groups is None
+        else schemas.UserAdministration(
+            origin=row.origin, groups=groups, last_sign_in_at=row.last_sign_in
+        ),
     )
+
+
+async def people(
+    connection: AsyncConnection, who: authz.SecurityContext, rows: Sequence[Any]
+) -> list[schemas.DirectoryUser]:
+    """The persons of `rows` as `who` may read them."""
+    if not who.is_platform_admin:
+        return [_person(row, None) for row in rows]
+    found: dict[uuid.UUID, list[schemas.Group]] = {row.id: [] for row in rows}
+    memberships = await connection.execute(
+        select(group_member.c.user_id, group.c.id, group.c.name, group.c.origin)
+        .join(group, group.c.id == group_member.c.group_id)
+        .where(group_member.c.user_id.in_(list(found)))
+        .order_by(group.c.name, group.c.id)
+    )
+    for item in memberships:
+        found[item.user_id].append(schemas.Group(id=item.id, name=item.name, origin=item.origin))
+    return [_person(row, found[row.id]) for row in rows]
 
 
 @router.get("", openapi_extra=authz.requires("signed in", scope="read"))
@@ -137,9 +165,10 @@ async def directory(
         query = query.where(user.c.id > after)
     async with context.database.transaction() as connection:
         rows = (await connection.execute(query.limit(limit + 1))).all()
-    page = rows[:limit]
+        page = rows[:limit]
+        items = await people(connection, who, page)
     return schemas.DirectoryUsers(
-        items=[_person(row) for row in page],
+        items=items,
         next_cursor=catalogue.encode_cursor(page[-1].id) if len(rows) > limit else None,
     )
 
@@ -151,9 +180,10 @@ async def person(context: auth.Context, who: Reader, user_id: uuid.UUID) -> sche
         row = (
             await connection.execute(_visible(who, select(user).where(user.c.id == user_id)))
         ).first()
-    if row is None:
-        raise NotFoundError()
-    return _person(row)
+        if row is None:
+            raise NotFoundError()
+        [found] = await people(connection, who, [row])
+    return found
 
 
 async def _locked(connection: AsyncConnection, user_id: uuid.UUID) -> Any:
@@ -246,7 +276,8 @@ async def change_user(
         for entry in events:
             await audit.record(connection, entry, clock=context.clock)
         row = await _locked(connection, user_id)
-    return _person(row)
+        [found] = await people(connection, who, [row])
+    return found
 
 
 @router.post("/{user_id}/deactivate", openapi_extra=PLATFORM)
@@ -285,6 +316,7 @@ async def deactivate(
             )
             ended = True
         row = await _locked(connection, user_id)
+        [found] = await people(connection, who, [row])
     if ended:
         # Every open tab of the user hears it at once (realtime.md, "Session"; #86).
         await events.channel(request.app).publish(
@@ -292,7 +324,7 @@ async def deactivate(
                 "session.ended", {"reason": "deactivated"}, (events.Audience.of_users(user_id),)
             )
         )
-    return _person(row)
+    return found
 
 
 @router.post("/{user_id}/reactivate", openapi_extra=PLATFORM)
@@ -316,7 +348,8 @@ async def reactivate(
                 clock=context.clock,
             )
         row = await _locked(connection, user_id)
-    return _person(row)
+        [found] = await people(connection, who, [row])
+    return found
 
 
 @router.post("/{user_id}/reassign", openapi_extra=PLATFORM)
