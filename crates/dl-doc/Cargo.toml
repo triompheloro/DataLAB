@@ -8,3 +8,14 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+# The test-only `scratch` kind, for the sync service and the document store's tests (WP-M1-19).
+scratch = []
+
+[dependencies]
+yrs = "=0.28.1"
+serde_json = "=1.0.154"
+
+[dev-dependencies]
+proptest = { version = "=1.11.0", default-features = false, features = ["std"] }

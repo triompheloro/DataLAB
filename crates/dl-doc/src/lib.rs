@@ -1,10 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! DataLab document schemas and file format.
+//! DataLab documents: a shared (CRDT, yrs) structure per document kind, validated against the
+//! kind's schema on every change, materialised to a plain, deterministic content value, and
+//! migrated from earlier schema versions (collaboration.md, file-format.md).
+//!
+//! The crate reaches no file, clock or network; the host passes the client id and the stored
+//! states. It builds for native and `wasm32` targets.
+
+mod document;
+mod error;
+mod read;
+mod schema;
+mod write;
+
+#[cfg(any(test, feature = "scratch"))]
+pub mod fuzz;
+#[cfg(any(test, feature = "scratch"))]
+pub mod scratch;
+
+pub use document::{BlockId, Document, PartId, merge_updates};
+pub use error::{LoadError, Rejection, Rule};
+pub use schema::{Blocks, Collection, Field, IdRule, Node, Past, Scalar, Schema};
+pub use serde_json::Value;
 
 #[cfg(test)]
-mod tests {
-    #[test]
-    fn crate_declares_the_project_licence_nfr_mnt_004() {
-        assert_eq!(env!("CARGO_PKG_LICENSE"), "AGPL-3.0-or-later");
-    }
-}
+mod tests;
