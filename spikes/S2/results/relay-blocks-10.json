@@ -1,0 +1,9 @@
+{
+  "structure": "blocks",
+  "editors": 10,
+  "edits_per_second_each": 5,
+  "seconds": 20,
+  "editors_loaded_ms": 288,
+  "received": 9000,
+  "latency_ms": { "p50": 0.429308, "p95": 1.189147, "p99": 2.459829, "max": 5.107298 }
+}

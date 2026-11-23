@@ -1,0 +1,51 @@
+[
+  {
+    "structure": "blocks-partial",
+    "documents": 1,
+    "encoded_bytes": 1329387,
+    "load_ms": 78,
+    "heap_bytes": 14207230,
+    "edit_ms": 2,
+    "update_bytes": 38,
+    "replica_apply_ms": 0.19999998807907104
+  },
+  {
+    "structure": "ops",
+    "cells": 5000000,
+    "encoded_bytes": 89643807,
+    "load_ms": 3226,
+    "heap_bytes": 245163665,
+    "edit_ms": 2.4000000059604645,
+    "update_bytes": 38,
+    "edits": 100000,
+    "edits_ms": 9231,
+    "after_edits_bytes": 91401499
+  },
+  {
+    "structure": "blocks",
+    "documents": 98,
+    "encoded_bytes": 141605837,
+    "load_ms": 9020,
+    "heap_bytes": 1316015958,
+    "edit_ms": 1.5,
+    "update_bytes": 38,
+    "replica_apply_ms": 0.20000001788139343,
+    "edits": 100000,
+    "edits_ms": 528,
+    "after_edits_bytes": 143008158
+  },
+  {
+    "structure": "map",
+    "encoded_bytes": 141604484,
+    "load_ms": 12732,
+    "heap_bytes": 1339983572,
+    "edit_ms": 51.80000001192093,
+    "update_bytes": 40,
+    "edits": 100000,
+    "edits_ms": 417,
+    "after_edits_bytes": 143187996
+  },
+  {
+    "browser": "chromium 158.0.8127.18"
+  }
+]
