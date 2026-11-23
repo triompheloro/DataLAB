@@ -319,7 +319,6 @@ describe("in French, and accessibility", () => {
     expect(
       await screen.findByRole("radiogroup", { name: "Qui peut créer des espaces de travail" }),
     ).toBeTruthy();
-    // Numbers follow the regional format, not the language.
     expect(await screen.findByRole("cell", { name: "Partagé" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Groupes" })).toBeTruthy();
   });

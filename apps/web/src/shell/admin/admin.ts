@@ -86,10 +86,14 @@ export function useGroupMembers(group: string) {
 }
 
 /** Creates, renames and deletes a local group; adds and removes its members. Every change reads
- * the directory again: the people pickers and the users' groups follow. */
+ * the directory again, and the workspaces' administrators, which name groups. */
 export function useGroupChanges() {
   const client = useQueryClient();
-  const settled = () => client.invalidateQueries({ queryKey: ["directory"] });
+  const settled = () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: ["directory"] }),
+      client.invalidateQueries({ queryKey: ["administration", "workspaces"] }),
+    ]);
   const create = useMutation({
     mutationFn: (name: string) => call(() => api.POST("/api/v1/groups", { body: { name } })),
     onSettled: settled,
