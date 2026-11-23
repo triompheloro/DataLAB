@@ -272,6 +272,14 @@ function lines(dialog: HTMLElement) {
 describe("share dialog", () => {
   it("explains each access line by its origin, and offers removal only for direct grants [FR-WS-032]", async () => {
     stubs({
+      [`GET ${MEMBERS_PATH}`]: () =>
+        json({
+          items: [
+            member(AMINA, "Amina Moreau", "administrator"),
+            member(LIN, "Lin Chen", "editor"),
+            member(NOOR, "Noor Haddad", "viewer"),
+          ],
+        }),
       [`GET /api/v1/objects/${REPORT}/permissions`]: () =>
         json({
           items: [{ principal_id: LIN, principal_type: "user", level: "manage" }],
@@ -291,6 +299,7 @@ describe("share dialog", () => {
       "Analysts (group)Can viewfrom folder Archive",
       "Administrators of the workspaceCan managefrom workspace",
       "Editors of the workspaceCan editfrom workspace",
+      "Viewers of the workspaceCan view the published versionfrom workspace",
     ]);
     expect(within(dialog).getAllByRole("button", { name: /^Remove access/u })).toHaveLength(1);
     expect(
@@ -300,7 +309,7 @@ describe("share dialog", () => {
       within(dialog)
         .getAllByRole("link", { name: "from workspace" })
         .map((link) => link.getAttribute("href")),
-    ).toEqual([`/w/${SALES}/settings/members`, `/w/${SALES}/settings/members`]);
+    ).toEqual(Array.from({ length: 3 }, () => `/w/${SALES}/settings/members`));
   });
 
   it("names the folder without anyone when its grants may not be read [FR-WS-032]", async () => {
@@ -310,7 +319,7 @@ describe("share dialog", () => {
     });
     const dialog = await openShare("quarterly");
     expect(
-      await within(dialog).findByRole("link", { name: "Access is also set on folder Archive" }),
+      await within(dialog).findByRole("link", { name: "Access may also be set on folder Archive" }),
     ).toBeTruthy();
     expect(within(dialog).queryByText(/Analysts/u)).toBeNull();
   });

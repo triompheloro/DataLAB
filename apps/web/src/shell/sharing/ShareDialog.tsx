@@ -214,7 +214,12 @@ export function ShareDialog({ item, workspace, onClose }: ShareDialogProps) {
             roles.map((role) => (
               <li key={role} className="dl-share__line">
                 <span>{t("share.roleLine", { role: t(roleName(role)) })}</span>
-                <span>{t(levelName(ROLE_LEVEL.get(role) ?? "view"))}</span>
+                <span>
+                  {/* A viewer's role gives view on published versions only (authorization.md). */}
+                  {role === "viewer"
+                    ? t("share.levels.viewPublished")
+                    : t(levelName(ROLE_LEVEL.get(role) ?? "view"))}
+                </span>
                 <Link to={`/w/${workspace.id}/settings/members`} className="dl-share__origin">
                   {t("share.fromWorkspace")}
                 </Link>

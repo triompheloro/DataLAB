@@ -441,10 +441,11 @@
     "levels": {
       "view": "Peut voir",
       "edit": "Peut modifier",
-      "manage": "Peut gérer"
+      "manage": "Peut gérer",
+      "viewPublished": "Peut voir la version publiée"
     },
     "fromFolder": "par le dossier {folder}",
-    "setOnFolder": "Des accès sont aussi définis sur le dossier {folder}",
+    "setOnFolder": "Des accès peuvent aussi être définis sur le dossier {folder}",
     "roleLine": "Rôle {role} dans l’espace de travail",
     "fromWorkspace": "par l’espace de travail",
     "added": "{name} a accès.",

@@ -441,10 +441,11 @@
     "levels": {
       "view": "Can view",
       "edit": "Can edit",
-      "manage": "Can manage"
+      "manage": "Can manage",
+      "viewPublished": "Can view the published version"
     },
     "fromFolder": "from folder {folder}",
-    "setOnFolder": "Access is also set on folder {folder}",
+    "setOnFolder": "Access may also be set on folder {folder}",
     "roleLine": "{role}s of the workspace",
     "fromWorkspace": "from workspace",
     "added": "{name} has access.",
