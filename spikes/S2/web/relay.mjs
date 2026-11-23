@@ -133,6 +133,9 @@ async function relay() {
     ),
   );
   const all = reports.flat().sort((a, b) => a - b);
+  for (const child of children) {
+    child.kill();
+  }
   server.close();
   process.stdout.write(
     `${JSON.stringify({

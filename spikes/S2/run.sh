@@ -26,7 +26,7 @@ trap 'kill $server' EXIT
 sleep 1
 core="$(ls -d "$root"/node_modules/.pnpm/playwright-core@1.65.0/node_modules/playwright-core)"
 image="$(grep -o 'mcr.microsoft.com/playwright:[^"]*' "$root/justfile" | head -1)"
-docker run --rm --ipc=host --network=host -v "$root:$root" -v "$(readlink -f "$root/node_modules")/..:$(readlink -f "$root/node_modules")/.." \
+docker run --rm --ipc=host --network=host -v "$root:$root" \
   -w "$here/web" -e PLAYWRIGHT_CORE="$core" -e S2_BASE=http://127.0.0.1:8642 "$image" \
   node browser.mjs > results/browser.json
 node web/relay.mjs http://127.0.0.1:8642/rust/target/data blocks 10 20 5 > results/relay-blocks-10.json
