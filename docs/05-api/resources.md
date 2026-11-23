@@ -34,13 +34,14 @@ Columns:
 
 | Operation | Purpose | Requires | Audit |
 |---|---|---|---|
-| `GET /users`, `GET /users/{id}` | Directory: id, name, email, status. Non-administrators see only people who share a workspace with them | signed in | — |
+| `GET /users`, `GET /users/{id}` | Directory: id, name, email, status. Non-administrators see only people who share a workspace with them. A platform administrator also gets `administration`: origin, groups and last sign-in (#132) | signed in | — |
 | `POST /users/invitations` | Invite a user (`FR-WS-020`) | platform admin | `user.invited` |
 | `PATCH /users/{id}` | Attributes. The platform flag follows the realm role `platform-admin` and is changed at the identity server (authentication.md, "User"; #57, decision 17) | platform admin | `user.attribute_changed` |
 | `POST /users/{id}/deactivate`, `/reactivate` | (`FR-WS-021`) | platform admin | `user.deactivated`, `user.reactivated` |
 | `POST /users/{id}/reassign` | Give every object of the user to another active user; body names the new owner (`FR-WS-021`, #57) | platform admin | `object.owner_changed` |
 | `DELETE /users/{id}` | Delete with reassignment of objects; body names the new owner ([privacy.md](../04-security/privacy.md)) | platform admin | `user.deleted`, `privacy.deletion_completed` |
 | `GET /groups`, `POST /groups`, `PATCH /groups/{id}`, `DELETE /groups/{id}` | Groups (`FR-WS-020`) | platform admin to change | `group.created`, `group.deleted` |
+| `GET /groups/{id}/members` | The members of a local or federated group (#132) | platform admin | — |
 | `PUT /groups/{id}/members/{user_id}`, `DELETE …` | Membership | platform admin | `group.member_added`, `group.member_removed` |
 
 ## Workspaces
