@@ -72,7 +72,7 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M1-32](work-packages/WP-M1-32.md) | Serve the platform settings and the list of workspaces | `FR-WS-022` (setting) | M1-12, M1-13 | done |
 | [WP-M1-34](work-packages/WP-M1-34.md) | Serve user details and group members for administration (#132) | `FR-WS-020`, `-021` (server) | M1-12 | done |
 | [WP-M1-33](work-packages/WP-M1-33.md) | Build the administration area and its Users section | `FR-WS-020`, `-021` (screens) | M1-18, M1-32, M1-34 | done |
-| [WP-M1-36](work-packages/WP-M1-36.md) | Build the Groups and Workspaces sections of the administration area | `FR-WS-020`, `-022` (screens) | M1-33 | ready |
+| [WP-M1-36](work-packages/WP-M1-36.md) | Build the Groups and Workspaces sections of the administration area | `FR-WS-020`, `-022` (screens) | M1-33 | done |
 | [WP-M1-19](work-packages/WP-M1-19.md) | Build the document core | `FR-COLLAB-003`, `NFR-MNT-006` (versioning mechanism) | M1-02; S2 | done |
 | [WP-M1-35](work-packages/WP-M1-35.md) | Bind the document core to Python and WebAssembly | `FR-COLLAB-003` (across runtimes) | M1-19 | ready |
 | [WP-M1-20](work-packages/WP-M1-20.md) | Build the sync service | `FR-COLLAB-001`, `-002`, `-004` (transport), `NFR-REL-001` | M1-11, M1-13, M1-19 | ready |

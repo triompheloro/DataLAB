@@ -3,9 +3,11 @@
 // -021). The server refuses all of it to anyone but a platform administrator; the area is only
 // offered to them.
 import type { components } from "@datalab/api-client";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, call } from "../../data/api.js";
+import { PROFILE } from "../../data/profile.js";
+import { all } from "../browser/catalogue.js";
 import { useDirectory } from "../sharing/sharing.js";
 
 export type DirectoryUser = components["schemas"]["DirectoryUser"];
@@ -55,4 +57,117 @@ export function useReassign() {
       }),
     ),
   );
+}
+
+export type Group = components["schemas"]["Group"];
+export type AdminWorkspace = components["schemas"]["AdminWorkspace"];
+export type WorkspaceCreation = components["schemas"]["PlatformSettings"]["workspace_creation"];
+
+const PAGE = 500;
+const members = (group: string) => ["directory", "groups", group, "members"] as const;
+
+/** Every group, local and from the identity provider: the groups as a platform administrator
+ * reads them. */
+export { useGroups } from "../sharing/sharing.js";
+
+/** The members of a group. */
+export function useGroupMembers(group: string) {
+  return useQuery({
+    queryKey: members(group),
+    queryFn: () =>
+      all((cursor) =>
+        call(() =>
+          api.GET("/api/v1/groups/{group_id}/members", {
+            params: { path: { group_id: group }, query: { limit: PAGE, cursor } },
+          }),
+        ),
+      ),
+  });
+}
+
+/** Creates, renames and deletes a local group; adds and removes its members. Every change reads
+ * the directory again, and the workspaces' administrators, which name groups. */
+export function useGroupChanges() {
+  const client = useQueryClient();
+  const settled = () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: ["directory"] }),
+      client.invalidateQueries({ queryKey: ["administration", "workspaces"] }),
+    ]);
+  const create = useMutation({
+    mutationFn: (name: string) => call(() => api.POST("/api/v1/groups", { body: { name } })),
+    onSettled: settled,
+  });
+  const rename = useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) =>
+      call(() =>
+        api.PATCH("/api/v1/groups/{group_id}", {
+          params: { path: { group_id: id } },
+          body: { name },
+        }),
+      ),
+    onSettled: settled,
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) =>
+      call(() => api.DELETE("/api/v1/groups/{group_id}", { params: { path: { group_id: id } } })),
+    onSettled: settled,
+  });
+  const membership = useMutation({
+    mutationFn: ({ group, user, add }: { group: string; user: string; add: boolean }) => {
+      const params = { params: { path: { group_id: group, user_id: user } } };
+      return call(() =>
+        add
+          ? api.PUT("/api/v1/groups/{group_id}/members/{user_id}", params)
+          : api.DELETE("/api/v1/groups/{group_id}/members/{user_id}", params),
+      );
+    },
+    onSettled: settled,
+  });
+  return { create, rename, remove, membership };
+}
+
+/** Every workspace with its administrators and number of members; never its content. */
+export function useAdminWorkspaces() {
+  return useQuery({
+    queryKey: ["administration", "workspaces"],
+    queryFn: () =>
+      all((cursor) =>
+        call(() =>
+          api.GET("/api/v1/admin/workspaces", { params: { query: { limit: PAGE, cursor } } }),
+        ),
+      ),
+  });
+}
+
+const SETTINGS = ["administration", "settings"] as const;
+
+/** The platform settings, with their version. */
+export function usePlatformSettings() {
+  return useQuery({
+    queryKey: SETTINGS,
+    queryFn: () => call(() => api.GET("/api/v1/admin/settings")),
+  });
+}
+
+/** Changes who may create workspaces, from the version read: a change made meanwhile by another
+ * administrator is refused (412) instead of overwritten. Everyone's profile follows the setting,
+ * so the caller's own is read again. */
+export function useWorkspaceCreation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ value, etag }: { value: WorkspaceCreation; etag: string }) =>
+      call(() =>
+        api.PATCH("/api/v1/admin/settings", {
+          params: { header: { "if-match": etag } },
+          body: { workspace_creation: value },
+        }),
+      ),
+    onSettled: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: SETTINGS }),
+        client.invalidateQueries({ queryKey: PROFILE }),
+      ]);
+    },
+  });
 }

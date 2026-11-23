@@ -160,10 +160,9 @@ export function Layout({ profile }: LayoutProps) {
           profile={profile}
           collapsed={!narrow && collapsed}
           onToggle={toggle}
-          // The server lets platform administrators create workspaces by default; the client
-          // cannot read the setting, so others see no entry (#119).
+          // The profile says whether the platform's setting lets this user create one (#119).
           onNewWorkspace={
-            profile.is_platform_admin
+            profile.may_create_workspaces
               ? () => {
                   // The drawer's button takes the focus back, for the dialog to return it there.
                   if (narrow) {
