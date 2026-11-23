@@ -155,7 +155,8 @@
       "favourite": "Add to favourites",
       "unfavourite": "Remove from favourites",
       "details": "Details",
-      "delete": "Delete"
+      "delete": "Delete",
+      "share": "Share"
     },
     "actions": "Actions for {name}",
     "select": "Select {name}",
@@ -355,7 +356,8 @@
       "open": "Workspace settings",
       "title": "{workspace} · Settings",
       "sections": "Workspace settings",
-      "bin": "Recycle bin"
+      "bin": "Recycle bin",
+      "members": "Members"
     },
     "bin": {
       "intro": "Deleted items stay here until their time runs out, then they are deleted for good.",
@@ -390,6 +392,68 @@
       "description": "Description",
       "action": "Create",
       "failed": "The workspace was not created."
+    },
+    "members": {
+      "filter": "Filter by name",
+      "caption": "Members of the workspace",
+      "name": "Name",
+      "type": "Type",
+      "role": "Role",
+      "actions": "Actions",
+      "user": "Person",
+      "group": "Group",
+      "roleOf": "Role of {name}",
+      "remove": "Remove",
+      "removeOne": "Remove {name}",
+      "added": "{name} is added.",
+      "changed": "{name} is now {role}.",
+      "removed": "{name} is removed.",
+      "failed": "The members were not changed.",
+      "lastAdministrator": "A workspace keeps at least one administrator: the last one can be neither demoted nor removed.",
+      "noMatch": "No member matches this filter.",
+      "add": "Add people or groups",
+      "addPlaceholder": "Find a person or a group…",
+      "chooseSomeone": "Choose a person or a group.",
+      "addAction": "Add",
+      "groupOption": "{name} (group)",
+      "roles": {
+        "viewer": "Viewer",
+        "editor": "Editor",
+        "administrator": "Administrator"
+      }
     }
+  },
+  "share": {
+    "title": "Share “{name}”",
+    "add": "Add people or groups",
+    "addPlaceholder": "Find a member of the workspace…",
+    "chooseSomeone": "Choose a person or a group.",
+    "level": "Level",
+    "addAction": "Add",
+    "who": "Who has access",
+    "owner": "Owner",
+    "direct": "direct",
+    "group": "{name} (group)",
+    "unknown": "Not in your directory",
+    "levelOf": "Level of {name}",
+    "remove": "Remove",
+    "removeOne": "Remove access of {name}",
+    "levels": {
+      "view": "Can view",
+      "edit": "Can edit",
+      "manage": "Can manage",
+      "viewPublished": "Can view the published version"
+    },
+    "fromFolder": "from folder {folder}",
+    "setOnFolder": "Access may also be set on folder {folder}",
+    "roleLine": "{role}s of the workspace",
+    "fromWorkspace": "from workspace",
+    "added": "{name} has access.",
+    "changed": "The access of {name} is changed.",
+    "removed": "{name} no longer has direct access.",
+    "failed": "The access was not changed.",
+    "copy": "Copy link",
+    "copied": "Link copied.",
+    "done": "Done"
   }
 }
