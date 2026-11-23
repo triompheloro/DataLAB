@@ -93,11 +93,14 @@ describe("workspace settings", () => {
     stubs();
     const { router, unmount } = renderApp(`/w/${SALES}`);
     await userEvent.click(await screen.findByRole("button", { name: "Workspace settings" }));
-    expect(router.state.location.pathname).toBe(`/w/${SALES}/settings/bin`);
+    expect(router.state.location.pathname).toBe(`/w/${SALES}/settings/members`);
     expect(
       await screen.findByRole("heading", { level: 1, name: "Sales team · Settings" }),
     ).toBeTruthy();
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Recycle bin"]);
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Members",
+      "Recycle bin",
+    ]);
     unmount();
 
     stubs({}, profile());
@@ -108,7 +111,7 @@ describe("workspace settings", () => {
 
   it("shows not found for a section that is not built yet [FR-VER-004]", async () => {
     stubs();
-    renderApp(`/w/${SALES}/settings/members`);
+    renderApp(`/w/${SALES}/settings/permissions`);
     expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeTruthy();
   });
 });

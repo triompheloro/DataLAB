@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Technical story "organise a workspace" (WP-M1-31; #120): create a workspace, create folders,
-// move one into the other, delete it, and open the workspace settings and their recycle bin,
+// move one into the other, delete it, and open the workspace settings, their members and their recycle bin,
 // once with the pointer and once by keyboard alone. The steps that need an object (favourite,
 // search, delete to the bin and restore) are added by WP-M1-21, with its scratch document.
 import { expect, type Locator, type Page, test } from "@playwright/test";
@@ -90,12 +90,21 @@ test("organise a workspace with the pointer [FR-NAV-002] [FR-NAV-004] [FR-NAV-00
   await expect(page.getByText("Deleted.")).toBeVisible();
   await expect(main.getByText("This folder is empty. Create something here.")).toBeVisible();
 
-  // The workspace settings, from ⚙: the recycle bin, empty, since folders never go there.
+  // The workspace settings, from ⚙: the members, the creator its only administrator; then the
+  // recycle bin, empty, since folders never go there.
   await main.getByRole("button", { name: "Workspace settings" }).click();
-  await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}\/settings\/bin$/u);
+  await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}\/settings\/members$/u);
   await expect(
     main.getByRole("heading", { level: 1, name: "Organised by pointer · Settings" }),
   ).toBeVisible();
+  const members = main.getByRole("table", { name: "Members of the workspace" });
+  await expect(members.getByRole("cell", { name: "Administrator" })).toBeVisible();
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    expect(await violations(page), scheme).toEqual([]);
+  }
+  await main.getByRole("tab", { name: "Recycle bin" }).click();
+  await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}\/settings\/bin$/u);
   await expect(main.getByText("The recycle bin is empty.")).toBeVisible();
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
@@ -154,11 +163,15 @@ test("organise a workspace by keyboard alone [FR-NAV-002] [FR-NAV-005] [FR-VER-0
   await page.keyboard.press("Enter");
   await expect(page.getByText("Moved.")).toBeVisible();
 
-  // ⚙ opens the settings; focus goes to their heading.
+  // ⚙ opens the settings on their members; focus goes to their heading. The arrow key moves to
+  // the recycle bin tab.
   await main.getByRole("button", { name: "Workspace settings" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/settings\/bin$/u);
+  await expect(page).toHaveURL(/\/settings\/members$/u);
   await expect(main.getByRole("heading", { level: 1 })).toBeFocused();
+  await reach(page, main.getByRole("tab", { name: "Members" }), "Tab");
+  await page.keyboard.press("ArrowRight");
+  await expect(page).toHaveURL(/\/settings\/bin$/u);
   await expect(main.getByText("The recycle bin is empty.")).toBeVisible();
   await expect(main.getByRole("tab", { name: "Recycle bin" })).toHaveAttribute(
     "aria-selected",

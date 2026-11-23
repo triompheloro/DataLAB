@@ -40,6 +40,7 @@ import {
   usePath,
 } from "./catalogue.js";
 import { DetailsPanel } from "./DetailsPanel.js";
+import { ShareDialog } from "../sharing/ShareDialog.js";
 import { DeleteFolderDialog, MoveDialog, NameDialog } from "./Dialogs.js";
 import { FolderTree, ROOT } from "./FolderTree.js";
 import { DRAG_TYPE, ItemView, type Sort } from "./ItemView.js";
@@ -50,6 +51,7 @@ type Dialog =
   | { kind: "rename"; item: Item }
   | { kind: "move"; items: Item[] }
   | { kind: "delete"; items: Item[] }
+  | { kind: "share"; item: Item }
   | null;
 
 const ANY = "";
@@ -221,6 +223,9 @@ export function WorkspaceBrowser() {
     if (may(item, "move")) {
       entries.push({ id: "move", label: t("browser.menu.move"), icon: "move" });
     }
+    if (may(item, "share")) {
+      entries.push({ id: "share", label: t("browser.menu.share"), icon: "share" });
+    }
     if (item.kind === "object") {
       const on = favourites.data?.has(item.id) === true;
       entries.push(
@@ -292,6 +297,8 @@ export function WorkspaceBrowser() {
       setDialog({ kind: "move", items: [item] });
     } else if (action === "favourite" || action === "unfavourite") {
       changes.favourite.mutate({ id: item.id, on: action === "favourite" }, { onError: failed });
+    } else if (action === "share") {
+      setDialog({ kind: "share", item });
     } else if (action === "details") {
       setDetails(item.id);
     } else if (action === "delete") {
@@ -357,7 +364,7 @@ export function WorkspaceBrowser() {
             icon="settings"
             label={t("workspace.settings.open")}
             onClick={() => {
-              void navigate(`/w/${workspaceId}/settings/bin`);
+              void navigate(`/w/${workspaceId}/settings/members`);
             }}
           />
         )}
@@ -623,6 +630,15 @@ export function WorkspaceBrowser() {
           }}
           onMove={(into) => {
             move(dialog.items, into);
+          }}
+        />
+      )}
+      {dialog?.kind === "share" && (
+        <ShareDialog
+          item={dialog.item}
+          workspace={{ id: workspaceId, name: workspace.name, personal: workspace.is_personal }}
+          onClose={() => {
+            setDialog(null);
           }}
         />
       )}
