@@ -50,9 +50,11 @@ async def workspace_creation(connection: AsyncConnection) -> WorkspaceCreation:
 
 
 async def may_create_workspaces(connection: AsyncConnection, who: authz.SecurityContext) -> bool:
-    """The rule of `POST /workspaces`: never with a token bound to a workspace; otherwise as the
-    setting says, a platform administrator always."""
+    """The rule of `POST /workspaces`: never with a token bound to a workspace or without the
+    `write` scope; otherwise as the setting says, a platform administrator always."""
     if who.token_workspace_id is not None:
+        return False
+    if who.token_scopes is not None and "write" not in who.token_scopes:
         return False
     return who.is_platform_admin or await workspace_creation(connection) == "everyone"
 

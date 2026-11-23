@@ -9,6 +9,7 @@ increments it. A change writes `settings.changed` with the setting's name, never
 (audit.md); a `PATCH` that changes nothing writes nothing.
 """
 
+from datetime import datetime
 from typing import Annotated, Final
 
 from datalab_common.errors import PreconditionFailedError
@@ -33,9 +34,22 @@ def etag(version: int) -> str:
     return f'W/"{version}"'
 
 
-async def _version(connection: AsyncConnection, *, lock: bool = False) -> int:
+async def _version(connection: AsyncConnection) -> int:
     query = select(platform_setting.c.value).where(platform_setting.c.name == VERSION)
-    found = (await connection.execute(query.with_for_update() if lock else query)).scalar()
+    found = (await connection.execute(query)).scalar()
+    return found if isinstance(found, int) else 0
+
+
+async def _locked_version(connection: AsyncConnection, now: datetime) -> int:
+    """The version, its row locked until the transaction ends. The row is created first if
+    absent, so that two first changes queue on it instead of both reading version 0."""
+    await connection.execute(
+        insert(platform_setting)
+        .values(name=VERSION, value=0, updated_at=now)
+        .on_conflict_do_nothing(index_elements=["name"])
+    )
+    query = select(platform_setting.c.value).where(platform_setting.c.name == VERSION)
+    found = (await connection.execute(query.with_for_update())).scalar()
     return found if isinstance(found, int) else 0
 
 
@@ -73,14 +87,18 @@ async def change_settings(
         context.database.transaction() as connection,
     ):
         _platform_only(who)
-        version = await _version(connection, lock=True)
+        now = context.clock.now()
+        version = await _locked_version(connection, now)
         if if_match is not None and if_match != etag(version):
             raise PreconditionFailedError(headers={"ETag": etag(version)})
-        now = context.clock.now()
-        if "workspace_creation" in given:
+        wanted_value = given.get("workspace_creation") or auth.CREATION_DEFAULT
+        if (
+            "workspace_creation" in given
+            and await auth.workspace_creation(connection) != wanted_value
+        ):
             # Null returns to the default; the service may not delete settings, so the default
-            # is written.
-            wanted = given["workspace_creation"] or auth.CREATION_DEFAULT
+            # is written. Giving the current value changes nothing and writes nothing.
+            wanted = wanted_value
             await connection.execute(
                 insert(platform_setting)
                 .values(name=auth.CREATION_SETTING, value=wanted, updated_at=now)

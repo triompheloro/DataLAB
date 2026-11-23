@@ -2,9 +2,11 @@
 """Platform settings, the list of workspaces and the profile's creation flag (WP-M1-32;
 FR-WS-022; #126)."""
 
+import asyncio
 from typing import Any
 
 import pytest
+from datalab_api.admin import settings
 from datalab_api.db import tables
 from sqlalchemy import select
 
@@ -162,3 +164,44 @@ async def test_the_list_of_workspaces_gives_administrators_and_counts_never_cont
         )
         ids = [paged.json()["items"][0]["id"]] + [item["id"] for item in rest.json()["items"]]
         assert sorted(ids) == sorted(item["id"] for item in listed.json()["items"])
+
+
+@pytest.mark.req("FR-WS-022")
+async def test_a_first_change_holds_the_version_so_a_second_one_waits(api_site: ApiSite) -> None:
+    """Before any change the version row does not exist; it is created before being locked, so
+    two first changes queue instead of both reading version 0 (#130)."""
+    now = api_site.clock.now()
+    async with api_site.database.transaction() as first:
+        assert await settings._locked_version(first, now) == 0
+
+        async def second() -> int:
+            async with api_site.database.transaction() as other:
+                return await settings._locked_version(other, now)
+
+        waiting = asyncio.create_task(second())
+        done, _ = await asyncio.wait({waiting}, timeout=0.5)
+        assert done == set()
+    assert await asyncio.wait_for(waiting, timeout=5) == 0
+
+
+@pytest.mark.req("FR-WS-022")
+async def test_giving_the_current_value_changes_nothing_and_writes_nothing(
+    api_site: ApiSite,
+) -> None:
+    await api_site.person("root", platform_admin=True)
+    async with await api_site.session("root") as root:
+        before = await root.get(SETTINGS)
+        same = await root.patch(SETTINGS, json={"workspace_creation": "platform_admins"})
+        assert same.headers["ETag"] == before.headers["ETag"]
+    assert await events(api_site) == []
+
+
+@pytest.mark.req("FR-WS-022")
+async def test_a_read_only_token_may_not_create_a_workspace(api_site: ApiSite) -> None:
+    await api_site.person("root", platform_admin=True)
+    async with await api_site.session("root") as root:
+        await root.patch(SETTINGS, json={"workspace_creation": "everyone"})
+    async with await api_site.token("root", ["read"]) as reader:
+        assert (await reader.get("/api/v1/me")).json()["may_create_workspaces"] is False
+    async with await api_site.token("root", ["read", "write"]) as writer:
+        assert (await writer.get("/api/v1/me")).json()["may_create_workspaces"] is True
