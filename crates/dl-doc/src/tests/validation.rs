@@ -361,7 +361,7 @@ fn the_header_cannot_be_changed_by_an_update_nfr_mnt_006() {
 
 #[test]
 fn a_root_type_the_schema_does_not_declare_is_rejected_fr_collab_003() {
-    let mut document = new_document();
+    let mut document = super::with_blocks(&[0]);
     let update = Client::join(&document, 10).edit_root("extra");
     assert_eq!(
         refused(&mut document, &PartId::Root, &update),
@@ -401,7 +401,7 @@ fn an_update_whose_earlier_changes_are_missing_is_rejected_fr_collab_003() {
 
 #[test]
 fn cells_outside_their_block_or_the_grid_are_rejected_fr_collab_003() {
-    let mut document = new_document();
+    let mut document = super::with_blocks(&[0, 15]);
     let cases: [(&str, Any, Rule); 7] = [
         ("4:0", Any::from("x"), Rule::OutsideBlock),
         ("0:8", Any::from("x"), Rule::OutOfRange),

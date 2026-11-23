@@ -116,14 +116,48 @@ fn a_block_state_vector_and_difference_serve_a_late_editor_fr_collab_003() {
 }
 
 #[test]
-fn cells_in_an_unindexed_block_are_still_part_of_the_content_fr_collab_003() {
+fn a_block_is_changed_only_once_indexed_and_loaded_fr_collab_003() {
     let mut document = new_document();
     let cell = Client::of(&document, &grid_block(3), 10).edit(|txn, cells| {
         cells.insert(txn, "12:0", "v");
     });
+    let refused = document.apply(&grid_block(3), &cell).unwrap_err();
+    assert_eq!(refused.rule, Rule::NotIndexed);
+    assert_eq!(refused.to_string(), "grid#3: the block is not in its index");
+    let index = Client::join(&document, 10).edit(|txn, c| index_block(txn, &c, 3));
+    document.apply(&PartId::Root, &index).unwrap();
     document.apply(&grid_block(3), &cell).unwrap();
     assert!(content(&document).contains(r#""grid":[[12,0,"v"]]"#));
-    assert_eq!(document.indexed_blocks(), Vec::<BlockId>::new());
+    let stored =
+        Document::open(&SCRATCH, 2, &document.encode(&PartId::Root).unwrap(), &[]).unwrap();
+    let mut stored = stored;
+    assert_eq!(
+        stored.apply(&grid_block(3), &cell).unwrap_err().rule,
+        Rule::NotLoaded
+    );
+}
+
+#[test]
+fn the_content_holds_only_indexed_blocks_whatever_is_loaded_fr_collab_003() {
+    let mut document = two_blocks();
+    let unindex = Client::join(&document, 12).edit(|txn, c| {
+        super::map(txn, &c, "grid").remove(txn, "2");
+    });
+    document.apply(&PartId::Root, &unindex).unwrap();
+    let root = document.encode(&PartId::Root).unwrap();
+    let both = [
+        (block(0), document.encode(&grid_block(0)).unwrap()),
+        (block(2), document.encode(&grid_block(2)).unwrap()),
+    ];
+    let all: Vec<(BlockId, &[u8])> = both
+        .iter()
+        .map(|(id, state)| (id.clone(), state.as_slice()))
+        .collect();
+    let reopened = Document::open(&SCRATCH, 3, &root, &all[..1]).unwrap();
+    let everything = Document::open(&SCRATCH, 4, &root, &all).unwrap();
+    assert_eq!(content(&document), content(&reopened));
+    assert_eq!(content(&everything), content(&reopened));
+    assert!(content(&document).contains(r#""grid":[[1,1,"v"]]"#));
 }
 
 #[test]

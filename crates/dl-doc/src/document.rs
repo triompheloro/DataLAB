@@ -150,7 +150,13 @@ impl Replica {
 /// A DataLab document of one kind, holding its root part and the blocks loaded so far.
 ///
 /// Every change arrives as an update to one part and is validated against the kind's schema
-/// before it is accepted. The host gives the client id used for the changes this crate writes,
+/// before it is accepted.
+///
+/// Bounds are checked on the merged state. Two changes that are valid alone can together exceed
+/// a bound (two editors adding the last allowed item at once): the replica that orders and
+/// accepts updates, the sync service, accepts the first it receives and rejects the second, whose
+/// sender resynchronises. Replicas converge because they apply only the updates it accepted
+/// (#140). The host gives the client id used for the changes this crate writes,
 /// and loads every stored block of a part before applying updates to it.
 pub struct Document {
     schema: &'static Schema,
@@ -409,33 +415,47 @@ impl Document {
     }
 
     /// Validates an update to one part and accepts it, or rejects it whole and leaves the
-    /// document unchanged. A block that is not loaded starts empty: the host loads every stored
-    /// block before applying updates to it.
+    /// document unchanged. A block is changed only once it is named in its index and loaded:
+    /// a block an accepted root update adds to an index starts empty and loaded, and the host loads
+    /// every stored block before applying updates to it.
     ///
     /// # Errors
     /// The rejection names the node and the rule the update breaks.
     pub fn apply(&mut self, part: &PartId, update: &[u8]) -> Result<(), Rejection> {
         let schema = self.schema;
         match part {
-            PartId::Root => self.root.apply(update, "", |txn| {
-                validate_root(schema, schema.root, schema.version, txn)
-            }),
+            PartId::Root => {
+                let before = self.indexed_blocks();
+                self.root.apply(update, "", |txn| {
+                    validate_root(schema, schema.root, schema.version, txn)
+                })?;
+                // A block the update adds to an index is new: it starts empty and loaded.
+                for block in self.indexed_blocks() {
+                    if !before.contains(&block) && !self.blocks.contains_key(&block) {
+                        let replica = Replica::new(self.client, Doc::with_client_id(self.client));
+                        self.blocks.insert(block, replica);
+                    }
+                }
+                Ok(())
+            }
             PartId::Block(block) => {
                 let blocks = schema::blocks_at(schema.root, &block.path)
                     .filter(|blocks| block.index < blocks.block_count())
                     .ok_or_else(|| reject(part.to_string(), Rule::UnknownPart))?;
-                let loaded = self.blocks.remove(block);
-                let was_loaded = loaded.is_some();
-                let mut replica = loaded
-                    .unwrap_or_else(|| Replica::new(self.client, Doc::with_client_id(self.client)));
-                let result = replica.apply(update, &part.to_string(), |txn| {
+                // A stored block must be loaded before it is changed, and a new block is named in
+                // its index first, so that no update lands on an empty copy of a stored block.
+                let indexed = self.indexed_blocks().contains(block);
+                let Some(replica) = self.blocks.get_mut(block) else {
+                    let rule = if indexed {
+                        Rule::NotLoaded
+                    } else {
+                        Rule::NotIndexed
+                    };
+                    return Err(reject(part.to_string(), rule));
+                };
+                replica.apply(update, &part.to_string(), |txn| {
                     read::block(txn, blocks, block).map(drop)
-                });
-                // A block created for a rejected update is not kept: the document stays as it was.
-                if was_loaded || result.is_ok() {
-                    self.blocks.insert(block.clone(), replica);
-                }
-                result
+                })
             }
         }
     }

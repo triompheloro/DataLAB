@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map as Object, Value};
 use yrs::types::GetString;
-use yrs::{Any, Array, Map, MapRef, Out, ReadTxn};
+use yrs::types::text::YChange;
+use yrs::{Any, Array, Map, MapRef, Out, ReadTxn, Text};
 
 use crate::error::{join, reject};
 use crate::schema::{Blocks, Collection, Field, Node, Scalar};
@@ -180,7 +181,20 @@ impl<T: ReadTxn> Reader<'_, T> {
                 Ok(scalar(kind, &value).map_err(|rule| reject(path, rule))?)
             }
             (Node::Text { max_chars }, Out::YText(text)) => {
+                // Only plain characters: an embedded value or a formatting attribute would be
+                // stored without appearing in the materialised string.
+                let mut plain = String::new();
+                for chunk in text.diff(self.txn, YChange::identity) {
+                    match (chunk.insert, chunk.attributes) {
+                        (Out::Any(Any::String(part)), None) => plain.push_str(&part),
+                        _ => return Err(reject(path, Rule::WrongType).into()),
+                    }
+                }
+                // An embedded string shows in the chunks but not in the text an editor displays.
                 let text = text.get_string(self.txn);
+                if text != plain {
+                    return Err(reject(path, Rule::WrongType).into());
+                }
                 if text.chars().count() > *max_chars {
                     return Err(reject(path, Rule::TooLong { max: *max_chars }).into());
                 }
@@ -341,14 +355,12 @@ impl<T: ReadTxn> Reader<'_, T> {
         let Some(cells) = self.cells else {
             return Ok(Value::Null);
         };
-        if let Some(missing) = ids.into_iter().find(|id| !cells.contains_key(id)) {
-            return Err(Failure::NotLoaded(missing));
+        // Only the indexed blocks make the content, so that it depends on the document's state,
+        // not on which blocks the host loaded.
+        let mut all: Vec<&(u32, u32, Value)> = Vec::new();
+        for id in ids {
+            all.extend(cells.get(&id).ok_or(Failure::NotLoaded(id))?);
         }
-        let mut all: Vec<&(u32, u32, Value)> = cells
-            .iter()
-            .filter(|(id, _)| id.path == path)
-            .flat_map(|(_, cells)| cells)
-            .collect();
         all.sort_by_key(|(row, column, _)| (*row, *column));
         Ok(Value::Array(
             all.into_iter()

@@ -24,6 +24,8 @@ pub enum Rule {
     MissingDependencies,
     /// The part is not loaded.
     NotLoaded,
+    /// The block is not in its index: the root part must name it first.
+    NotIndexed,
     /// The schema declares no such part.
     UnknownPart,
     /// The schema declares no such field.
@@ -66,6 +68,7 @@ impl fmt::Display for Rule {
                 f.write_str("the update depends on changes that have not been received")
             }
             Self::NotLoaded => f.write_str("the part is not loaded"),
+            Self::NotIndexed => f.write_str("the block is not in its index"),
             Self::UnknownPart => f.write_str("the schema declares no such part"),
             Self::UnknownField => f.write_str("the schema declares no such field"),
             Self::Missing => f.write_str("a required element is missing"),

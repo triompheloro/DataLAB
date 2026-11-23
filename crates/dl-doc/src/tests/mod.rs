@@ -113,6 +113,18 @@ pub fn new_document() -> Document {
     Document::new(&SCRATCH, 1)
 }
 
+/// A new document whose grid index names `blocks`, which start empty and loaded.
+pub fn with_blocks(blocks: &[u32]) -> Document {
+    let mut document = new_document();
+    let update = Client::join(&document, 9).edit(|txn, c| {
+        for block in blocks {
+            index_block(txn, &c, *block);
+        }
+    });
+    document.apply(&PartId::Root, &update).unwrap();
+    document
+}
+
 pub fn map(txn: &TransactionMut, parent: &MapRef, key: &str) -> MapRef {
     match parent.get(txn, key) {
         Some(Out::YMap(map)) => map,

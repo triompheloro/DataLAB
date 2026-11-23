@@ -56,7 +56,7 @@ fn an_ordered_collection_without_its_records_is_rejected_fr_collab_003() {
 
 #[test]
 fn a_cell_holding_a_container_is_rejected_fr_collab_003() {
-    let mut document = new_document();
+    let mut document = super::with_blocks(&[0]);
     let update = Client::of(&document, &grid_block(0), 10).edit(|txn, cells| {
         cells.insert(txn, "0:0", empty_map());
     });
@@ -71,7 +71,7 @@ fn a_cell_holding_a_container_is_rejected_fr_collab_003() {
 
 #[test]
 fn the_last_partial_block_stops_at_the_last_row_fr_collab_003() {
-    let mut document = new_document();
+    let mut document = super::with_blocks(&[15]);
     let update = Client::of(&document, &grid_block(15), 10).edit(|txn, cells| {
         cells.insert(txn, "62:0", "x");
     });
@@ -258,4 +258,66 @@ fn a_document_and_its_errors_describe_themselves_fr_collab_003() {
         node: String::new(),
         rule: Rule::Header,
     };
+}
+
+#[test]
+fn a_text_holds_only_plain_characters_fr_collab_003() {
+    use yrs::Text;
+    let mut document = new_document();
+    let embed = Client::join(&document, 10).edit(|txn, c| {
+        super::text(txn, &c, "title").insert_embed(txn, 0, Any::from("hidden"));
+    });
+    assert_eq!(
+        document.apply(&PartId::Root, &embed).unwrap_err(),
+        Rejection {
+            node: "title".into(),
+            rule: Rule::WrongType
+        }
+    );
+    let formatted = Client::join(&document, 11).edit(|txn, c| {
+        let attributes = yrs::types::Attrs::from([("bold".into(), Any::Bool(true))]);
+        super::text(txn, &c, "title").insert_with_attributes(txn, 0, "hi", attributes);
+    });
+    assert_eq!(
+        document.apply(&PartId::Root, &formatted).unwrap_err(),
+        Rejection {
+            node: "title".into(),
+            rule: Rule::WrongType
+        }
+    );
+    assert!(content(&document).contains(r#""title":"""#));
+}
+
+#[test]
+fn the_ordering_replica_keeps_the_first_of_two_changes_that_together_exceed_a_bound_fr_collab_003()
+{
+    let mut service = new_document();
+    let fill = Client::join(&service, 10).edit(|txn, c| {
+        for n in 0..49 {
+            add_item(txn, &c, &format!("i_{n:06}"), "x");
+        }
+    });
+    service.apply(&PartId::Root, &fill).unwrap();
+    let (a, b) = (Client::join(&service, 11), Client::join(&service, 12));
+    let from_a = a.edit(|txn, c| {
+        add_item(txn, &c, "i_aaaaaa", "a");
+    });
+    let from_b = b.edit(|txn, c| {
+        add_item(txn, &c, "i_bbbbbb", "b");
+    });
+    service.apply(&PartId::Root, &from_a).unwrap();
+    assert_eq!(
+        service.apply(&PartId::Root, &from_b).unwrap_err().rule,
+        Rule::TooMany { max: 50 }
+    );
+    // Every other replica applies only what the service accepted, and B resynchronises.
+    let mut viewer =
+        Document::open(&SCRATCH, 13, &service.encode(&PartId::Root).unwrap(), &[]).unwrap();
+    viewer.apply(&PartId::Root, &from_a).unwrap();
+    let resynced = Client::of(&service, &PartId::Root, 12);
+    assert_eq!(content(&viewer), content(&service));
+    assert_eq!(
+        resynced.state(),
+        Client::of(&service, &PartId::Root, 12).state()
+    );
 }
