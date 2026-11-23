@@ -143,21 +143,35 @@ fn the_content_holds_only_indexed_blocks_whatever_is_loaded_fr_collab_003() {
     let unindex = Client::join(&document, 12).edit(|txn, c| {
         super::map(txn, &c, "grid").remove(txn, "2");
     });
-    document.apply(&PartId::Root, &unindex).unwrap();
+    let refused = document.apply(&PartId::Root, &unindex).unwrap_err();
+    assert_eq!(
+        refused,
+        crate::Rejection {
+            node: "grid/2".into(),
+            rule: Rule::IndexRemoved
+        }
+    );
+    assert_eq!(
+        refused.to_string(),
+        "grid/2: a block cannot leave its index"
+    );
     let root = document.encode(&PartId::Root).unwrap();
-    let both = [
-        (block(0), document.encode(&grid_block(0)).unwrap()),
-        (block(2), document.encode(&grid_block(2)).unwrap()),
-    ];
-    let all: Vec<(BlockId, &[u8])> = both
-        .iter()
-        .map(|(id, state)| (id.clone(), state.as_slice()))
-        .collect();
-    let reopened = Document::open(&SCRATCH, 3, &root, &all[..1]).unwrap();
-    let everything = Document::open(&SCRATCH, 4, &root, &all).unwrap();
-    assert_eq!(content(&document), content(&reopened));
-    assert_eq!(content(&everything), content(&reopened));
-    assert!(content(&document).contains(r#""grid":[[1,1,"v"]]"#));
+    let first = document.encode(&grid_block(0)).unwrap();
+    let mut partial = Document::open(&SCRATCH, 3, &root, &[(block(0), first.as_slice())]).unwrap();
+    assert_eq!(
+        partial.materialise().unwrap_err(),
+        LoadError::BlockNotLoaded(block(2))
+    );
+    // A block loaded without being indexed does not change the content.
+    let stray = Client::of(&new_document(), &grid_block(5), 13);
+    stray.edit(|txn, cells| {
+        cells.insert(txn, "20:0", "stray");
+    });
+    partial
+        .load_block(block(2), &document.encode(&grid_block(2)).unwrap())
+        .unwrap();
+    partial.load_block(block(5), &stray.state()).unwrap();
+    assert_eq!(content(&partial), content(&document));
 }
 
 #[test]

@@ -179,15 +179,31 @@ fn validate_root(
     schema: &Schema,
     fields: &[Field],
     version: u32,
+    before: &[BlockId],
     txn: &Transaction,
 ) -> Result<(), Rejection> {
     let mut reader = Reader {
         txn,
         cells: None,
         indexed: Vec::new(),
+        nodes: Vec::new(),
     };
     match reader.root(fields) {
-        Ok(_) => read::check_meta(txn, schema.kind, version),
+        Ok(_) => {
+            // An index only grows while its node exists: a block that left it and came back
+            // would start empty on a replica that did not load it, and hide or overwrite the
+            // stored cells.
+            let removed = before.iter().find(|block| {
+                reader.nodes.contains(&block.path) && !reader.indexed.contains(block)
+            });
+            if let Some(block) = removed {
+                return Err(reject(
+                    join(&block.path, &block.index.to_string()),
+                    Rule::IndexRemoved,
+                ));
+            }
+            read::check_meta(txn, schema.kind, version)
+        }
         Err(Failure::Rejected(rejection)) => Err(rejection),
         Err(Failure::NotLoaded(block)) => Err(reject(block.to_string(), Rule::NotLoaded)),
     }
@@ -265,7 +281,7 @@ impl Document {
         for (block, state) in blocks {
             document.load_block_of(fields, block.clone(), state)?;
         }
-        validate_root(schema, fields, version, &document.root.doc.transact())?;
+        validate_root(schema, fields, version, &[], &document.root.doc.transact())?;
         if version == schema.version {
             return Ok(document);
         }
@@ -408,6 +424,7 @@ impl Document {
             txn: &txn,
             cells: None,
             indexed: Vec::new(),
+            nodes: Vec::new(),
         };
         // The root part was validated when it was accepted, so the walk completes.
         let _ = reader.root(self.schema.root);
@@ -427,7 +444,7 @@ impl Document {
             PartId::Root => {
                 let before = self.indexed_blocks();
                 self.root.apply(update, "", |txn| {
-                    validate_root(schema, schema.root, schema.version, txn)
+                    validate_root(schema, schema.root, schema.version, &before, txn)
                 })?;
                 // A block the update adds to an index is new: it starts empty and loaded.
                 for block in self.indexed_blocks() {
@@ -519,6 +536,7 @@ impl Document {
             txn: &txn,
             cells: Some(&cells),
             indexed: Vec::new(),
+            nodes: Vec::new(),
         };
         let content = match reader.root(fields) {
             Ok(content) => content,

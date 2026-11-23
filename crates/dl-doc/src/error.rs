@@ -26,6 +26,8 @@ pub enum Rule {
     NotLoaded,
     /// The block is not in its index: the root part must name it first.
     NotIndexed,
+    /// An update removes a block from its index, which only grows.
+    IndexRemoved,
     /// The schema declares no such part.
     UnknownPart,
     /// The schema declares no such field.
@@ -69,6 +71,7 @@ impl fmt::Display for Rule {
             }
             Self::NotLoaded => f.write_str("the part is not loaded"),
             Self::NotIndexed => f.write_str("the block is not in its index"),
+            Self::IndexRemoved => f.write_str("a block cannot leave its index"),
             Self::UnknownPart => f.write_str("the schema declares no such part"),
             Self::UnknownField => f.write_str("the schema declares no such field"),
             Self::Missing => f.write_str("a required element is missing"),

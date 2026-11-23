@@ -35,6 +35,8 @@ pub(crate) struct Reader<'a, T> {
     pub cells: Option<&'a BTreeMap<BlockId, Cells>>,
     /// The blocks the indexes name, in order.
     pub indexed: Vec<BlockId>,
+    /// The paths of the blocks nodes the walk met.
+    pub nodes: Vec<String>,
 }
 
 /// The names of a part's root types or of a map's keys, sorted so that the first violation
@@ -351,6 +353,7 @@ impl<T: ReadTxn> Reader<'_, T> {
                 index,
             })
             .collect();
+        self.nodes.push(path.to_owned());
         self.indexed.extend(ids.iter().cloned());
         let Some(cells) = self.cells else {
             return Ok(Value::Null);
