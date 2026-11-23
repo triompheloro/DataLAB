@@ -125,4 +125,4 @@ async def invite(
                 )
         raise
     response.headers["Location"] = f"/api/v1/users/{user_id}"
-    return schemas.Invitation(user=_person(row), temporary_password=password)
+    return schemas.Invitation(user=_person(row, []), temporary_password=password)

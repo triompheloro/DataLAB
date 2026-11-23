@@ -3,7 +3,8 @@
 
 Platform administrators see every group and change the local ones; anyone else sees the groups
 they belong to. A group of the identity provider is changed there only (403 here). Deleting a
-group removes its memberships, in groups and in workspaces.
+group removes its memberships, in groups and in workspaces. Platform administrators list the
+members of any group (#132).
 """
 
 import uuid
@@ -17,7 +18,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from datalab_api.admin import schemas
-from datalab_api.admin.users import PLATFORM, Admin, AdminCaller, Reader, _entry, _platform_only
+from datalab_api.admin.users import (
+    PLATFORM,
+    Admin,
+    AdminCaller,
+    Reader,
+    _entry,
+    _platform_only,
+    people,
+)
 from datalab_api.audit import service as audit
 from datalab_api.auth import service as auth
 from datalab_api.authz import service as authz
@@ -162,6 +171,39 @@ async def delete_group(
             clock=context.clock,
         )
     return Response(status_code=204)
+
+
+@router.get("/{group_id}/members", openapi_extra=PLATFORM)
+async def group_members(
+    context: auth.Context,
+    who: Admin,
+    group_id: uuid.UUID,
+    limit: catalogue.Limit = catalogue.DEFAULT_LIMIT,
+    cursor: catalogue.Cursor = None,
+) -> schemas.DirectoryUsers:
+    """The members of a local or federated group, by user id (FR-WS-020)."""
+    _platform_only(who)
+    after = catalogue.decode_cursor(cursor)
+    query = (
+        select(user)
+        .join(group_member, group_member.c.user_id == user.c.id)
+        .where(group_member.c.group_id == group_id)
+        .order_by(user.c.id)
+    )
+    if after is not None:
+        query = query.where(user.c.id > after)
+    async with context.database.transaction() as connection:
+        if (
+            await connection.execute(select(group.c.id).where(group.c.id == group_id))
+        ).first() is None:
+            raise NotFoundError()
+        rows = (await connection.execute(query.limit(limit + 1))).all()
+        page = rows[:limit]
+        items = await people(connection, who, page)
+    return schemas.DirectoryUsers(
+        items=items,
+        next_cursor=catalogue.encode_cursor(page[-1].id) if len(rows) > limit else None,
+    )
 
 
 @router.put(

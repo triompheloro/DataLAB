@@ -79,8 +79,11 @@ async def test_a_sign_in_updates_the_last_sign_in_and_a_new_user_has_none(
         never = (await ada.get(f"/api/v1/users/{bob_id}")).json()["administration"]
         assert never == {"origin": "federated", "groups": [], "last_sign_in_at": None}
         await sign_in(api_site, "bob")
-        api_site.clock.advance(timedelta(days=2).total_seconds())
-        await sign_in(api_site, "bob")
+        first = (await ada.get(f"/api/v1/users/{bob_id}")).json()["administration"]
+    assert first["last_sign_in_at"] is not None
+    api_site.clock.advance(timedelta(days=2).total_seconds())
+    await sign_in(api_site, "bob")
+    async with await api_site.session("ada") as ada:
         later = (await ada.get(f"/api/v1/users/{bob_id}")).json()["administration"]
     assert later["last_sign_in_at"] == api_site.clock.now().isoformat().replace("+00:00", "Z")
 

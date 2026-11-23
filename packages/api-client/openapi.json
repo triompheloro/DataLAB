@@ -264,6 +264,16 @@
       "DirectoryUser": {
         "description": "A person of the directory: what others may know of them (privacy.md).",
         "properties": {
+          "administration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserAdministration"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "display_name": {
             "title": "Display Name",
             "type": "string"
@@ -287,7 +297,14 @@
             "type": "string"
           }
         },
-        "required": ["id", "email", "display_name", "status", "is_platform_admin"],
+        "required": [
+          "id",
+          "email",
+          "display_name",
+          "status",
+          "is_platform_admin",
+          "administration"
+        ],
         "title": "DirectoryUser",
         "type": "object"
       },
@@ -1539,6 +1556,38 @@
         },
         "required": ["items"],
         "title": "Tokens",
+        "type": "object"
+      },
+      "UserAdministration": {
+        "description": "What only a platform administrator reads of a person (SCR-ADM-05; #132).",
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "last_sign_in_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sign In At"
+          },
+          "origin": {
+            "enum": ["local", "federated"],
+            "title": "Origin",
+            "type": "string"
+          }
+        },
+        "required": ["origin", "groups", "last_sign_in_at"],
+        "title": "UserAdministration",
         "type": "object"
       },
       "UserChange": {
@@ -2881,6 +2930,79 @@
         "summary": "Rename Group",
         "tags": ["groups"],
         "x-datalab-requires": "platform admin to change",
+        "x-datalab-scope": "admin"
+      }
+    },
+    "/api/v1/groups/{group_id}/members": {
+      "get": {
+        "description": "The members of a local or federated group, by user id (FR-WS-020).",
+        "operationId": "group_members_api_v1_groups__group_id__members_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Group Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryUsers"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Group Members",
+        "tags": ["groups"],
+        "x-datalab-requires": "platform admin",
         "x-datalab-scope": "admin"
       }
     },

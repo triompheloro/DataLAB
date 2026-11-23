@@ -3,6 +3,7 @@
 the allowed outgoing destinations (#70)."""
 
 import uuid
+from datetime import datetime
 from typing import Annotated, Literal
 
 from datalab_common import egress
@@ -13,6 +14,22 @@ AttributeValue = Annotated[str, StringConstraints(max_length=500)]
 GroupName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
 
+class Group(BaseModel):
+    id: uuid.UUID
+    name: str
+    origin: Literal["local", "federated"]
+
+
+class UserAdministration(BaseModel):
+    """What only a platform administrator reads of a person (SCR-ADM-05; #132)."""
+
+    origin: Literal["local", "federated"]
+    # The person's groups, by name.
+    groups: list[Group]
+    # Null for a person who never signed in, such as one invited and not signed in yet.
+    last_sign_in_at: datetime | None
+
+
 class DirectoryUser(BaseModel):
     """A person of the directory: what others may know of them (privacy.md)."""
 
@@ -21,6 +38,8 @@ class DirectoryUser(BaseModel):
     display_name: str
     status: Literal["active", "deactivated"]
     is_platform_admin: bool
+    # Given to a platform administrator only; null for anyone else.
+    administration: UserAdministration | None
 
 
 class DirectoryUsers(BaseModel):
@@ -49,12 +68,6 @@ class Reassignment(BaseModel):
 
 class Reassigned(BaseModel):
     count: int
-
-
-class Group(BaseModel):
-    id: uuid.UUID
-    name: str
-    origin: Literal["local", "federated"]
 
 
 class Groups(BaseModel):
