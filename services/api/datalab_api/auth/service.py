@@ -12,6 +12,13 @@ from datalab_api.auth.accounts import (
     temporary_password,
 )
 from datalab_api.auth.limits import RateLimitHeaders
+from datalab_api.auth.profile import (
+    CREATION_DEFAULT,
+    CREATION_SETTING,
+    WorkspaceCreation,
+    may_create_workspaces,
+    workspace_creation,
+)
 from datalab_api.auth.profile import router as profile_router
 from datalab_api.auth.routes import (
     AnyCaller,
@@ -42,6 +49,8 @@ from datalab_api.auth.token_routes import router as token_router
 __all__ = [
     "ADMIN_CREDENTIAL_FILE",
     "CLIENT_CREDENTIAL_FILE",
+    "CREATION_DEFAULT",
+    "CREATION_SETTING",
     "VALKEY_CREDENTIAL_FILE",
     "AccountExistsError",
     "Accounts",
@@ -55,10 +64,12 @@ __all__ = [
     "RecentUser",
     "SignedIn",
     "User",
+    "WorkspaceCreation",
     "authentication",
     "bundled_issuer",
     "caller",
     "http_client",
+    "may_create_workspaces",
     "profile_router",
     "rate_limiter",
     "recently_authenticated",
@@ -70,4 +81,5 @@ __all__ = [
     "temporary_password",
     "token_router",
     "valkey_client",
+    "workspace_creation",
 ]

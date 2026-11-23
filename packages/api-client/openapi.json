@@ -1,6 +1,63 @@
 {
   "components": {
     "schemas": {
+      "AdminWorkspace": {
+        "description": "A workspace as a platform administrator sees it: never its content (NFR-SEC-041).",
+        "properties": {
+          "administrators": {
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAdministrator"
+            },
+            "title": "Administrators",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_personal": {
+            "title": "Is Personal",
+            "type": "boolean"
+          },
+          "member_count": {
+            "title": "Member Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": ["id", "name", "is_personal", "administrators", "member_count"],
+        "title": "AdminWorkspace",
+        "type": "object"
+      },
+      "AdminWorkspaces": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminWorkspace"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": ["items"],
+        "title": "AdminWorkspaces",
+        "type": "object"
+      },
       "BinItem": {
         "description": "A deleted object in its workspace's recycle bin (FR-VER-004).",
         "properties": {
@@ -837,6 +894,42 @@
         "title": "ObjectChange",
         "type": "object"
       },
+      "PlatformSettings": {
+        "properties": {
+          "etag": {
+            "title": "Etag",
+            "type": "string"
+          },
+          "workspace_creation": {
+            "enum": ["everyone", "platform_admins"],
+            "title": "Workspace Creation",
+            "type": "string"
+          }
+        },
+        "required": ["workspace_creation", "etag"],
+        "title": "PlatformSettings",
+        "type": "object"
+      },
+      "PlatformSettingsChange": {
+        "additionalProperties": false,
+        "description": "`PATCH /admin/settings`: a setting given changes; given as null, it returns to its\ndefault.",
+        "properties": {
+          "workspace_creation": {
+            "anyOf": [
+              {
+                "enum": ["everyone", "platform_admins"],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Creation"
+          }
+        },
+        "title": "PlatformSettingsChange",
+        "type": "object"
+      },
       "Preferences": {
         "additionalProperties": false,
         "description": "The user's own settings (FR-NAV-006, -007); absent means the default.",
@@ -912,6 +1005,10 @@
             "title": "Is Platform Admin",
             "type": "boolean"
           },
+          "may_create_workspaces": {
+            "title": "May Create Workspaces",
+            "type": "boolean"
+          },
           "preferences": {
             "$ref": "#/components/schemas/Preferences"
           },
@@ -928,6 +1025,7 @@
           "email",
           "display_name",
           "is_platform_admin",
+          "may_create_workspaces",
           "preferences",
           "workspaces"
         ],
@@ -1537,6 +1635,27 @@
         "title": "Workspace",
         "type": "object"
       },
+      "WorkspaceAdministrator": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "principal_id": {
+            "format": "uuid",
+            "title": "Principal Id",
+            "type": "string"
+          },
+          "principal_type": {
+            "enum": ["user", "group"],
+            "title": "Principal Type",
+            "type": "string"
+          }
+        },
+        "required": ["principal_id", "principal_type", "name"],
+        "title": "WorkspaceAdministrator",
+        "type": "object"
+      },
       "WorkspaceChange": {
         "additionalProperties": false,
         "description": "`PATCH /workspaces/{id}`, merge-patch: a field given changes; `description: null` clears\nit. The name cannot be cleared (#57, decision 9).",
@@ -1734,6 +1853,150 @@
           }
         },
         "summary": "Replace Network",
+        "tags": ["platform administration"],
+        "x-datalab-requires": "platform admin",
+        "x-datalab-scope": "admin"
+      }
+    },
+    "/api/v1/admin/settings": {
+      "get": {
+        "description": "The platform settings (FR-WS-022).",
+        "operationId": "read_settings_api_v1_admin_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Settings",
+        "tags": ["platform administration"],
+        "x-datalab-requires": "platform admin",
+        "x-datalab-scope": "admin"
+      },
+      "patch": {
+        "description": "Change the settings given; null returns one to its default (FR-WS-022).",
+        "operationId": "change_settings_api_v1_admin_settings_patch",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "if-match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformSettingsChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Settings",
+        "tags": ["platform administration"],
+        "x-datalab-requires": "platform admin",
+        "x-datalab-scope": "admin"
+      }
+    },
+    "/api/v1/admin/workspaces": {
+      "get": {
+        "description": "All workspaces with their administrators and member count; no content.",
+        "operationId": "list_all_workspaces_api_v1_admin_workspaces_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminWorkspaces"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List All Workspaces",
         "tags": ["platform administration"],
         "x-datalab-requires": "platform admin",
         "x-datalab-scope": "admin"
