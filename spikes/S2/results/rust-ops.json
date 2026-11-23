@@ -1,0 +1,17 @@
+{
+  "generate_ms": 238,
+  "peak_rss_bytes": 747769856,
+  "structure": "ops",
+  "cells": 5000000,
+  "encoded_bytes": 89643807,
+  "load_ms": 806,
+  "memory_bytes": 341049344,
+  "edit_ms": 0.019,
+  "update_bytes": 35,
+  "replica_apply_ms": 0.007,
+  "diff_ms": 0.0,
+  "edits": 100000,
+  "edits_ms": 95,
+  "after_edits_bytes": 91731072,
+  "after_compaction_bytes": 89643807
+}
