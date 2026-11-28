@@ -10,10 +10,12 @@ psql --set ON_ERROR_STOP=1 --username postgres --dbname postgres <<'SQL'
 CREATE ROLE datalab_owner LOGIN PASSWORD :'owner_password';
 CREATE ROLE datalab_app NOLOGIN;
 CREATE ROLE datalab LOGIN PASSWORD :'services_password' IN ROLE datalab_app;
+-- The sync service's role (#158, decision 6); WP-M1-38 adds the login role that is its member.
+CREATE ROLE datalab_sync NOLOGIN;
 CREATE DATABASE datalab OWNER datalab_owner;
 -- No temporary objects and no connection for anyone not named (WP-M1-05 sheet).
 REVOKE ALL ON DATABASE datalab FROM PUBLIC;
-GRANT CONNECT ON DATABASE datalab TO datalab_app;
+GRANT CONNECT ON DATABASE datalab TO datalab_app, datalab_sync;
 -- The identity server's own database and role (deployment.md, "Topology"), apart from DataLab's.
 CREATE ROLE keycloak LOGIN PASSWORD :'keycloak_password';
 CREATE DATABASE keycloak OWNER keycloak;
