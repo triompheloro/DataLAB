@@ -227,9 +227,8 @@ impl<S: Store, C: Clock> Actor<S, C> {
         if self.members.len() >= self.service.limits.clients_per_document {
             return JoinResult::Full;
         }
-        let Ok(vector) = self.document.state_vector(&ROOT) else {
-            return JoinResult::Failed;
-        };
+        // The root part is always loaded, so its state vector is always there.
+        let vector = self.document.state_vector(&ROOT).unwrap_or_default();
         self.members.insert(
             connection,
             Member {
@@ -340,9 +339,11 @@ impl<S: Store, C: Clock> Actor<S, C> {
             _ => false,
         };
         let near_limit = self.approx_bytes + bytes.len() > self.limit;
-        let before = (repeats || near_limit)
-            .then(|| self.document.encode(&ROOT).ok())
-            .flatten();
+        let before = if repeats || near_limit {
+            self.document.encode(&ROOT).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         if let Err(rejection) = self.document.apply(&ROOT, &bytes) {
             return Reply::Reject {
                 reason: rule_code(rejection.rule).to_owned(),
@@ -350,17 +351,16 @@ impl<S: Store, C: Clock> Actor<S, C> {
                 close: 4409,
             };
         }
-        let after = (repeats || near_limit)
-            .then(|| self.document.encode(&ROOT).ok())
-            .flatten();
+        let after = if repeats || near_limit {
+            self.document.encode(&ROOT).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         if near_limit {
-            let size = after.as_ref().map_or(usize::MAX, Vec::len);
+            let size = after.len();
             if size > self.limit {
-                if let Some(before) = before {
-                    self.restore(&before);
-                } else {
-                    self.broken = true;
-                }
+                // An empty state cannot be opened: the document is then dropped and loaded again.
+                self.restore(&before);
                 return Reply::Reject {
                     reason: "too_large".to_owned(),
                     path: String::new(),
@@ -530,5 +530,44 @@ async fn serve<S: Store, C: Clock>(
             actor.members.clear();
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_rule_has_the_code_the_bindings_give_it_fr_collab_001() {
+        // The codes of `dl-py` (`shared::rule_code`): a client sees the same word in every runtime.
+        let codes = [
+            (Rule::Malformed, "malformed"),
+            (Rule::MissingDependencies, "missing_dependencies"),
+            (Rule::NotLoaded, "not_loaded"),
+            (Rule::NotIndexed, "not_indexed"),
+            (Rule::IndexRemoved, "index_removed"),
+            (Rule::UnknownPart, "unknown_part"),
+            (Rule::UnknownField, "unknown_field"),
+            (Rule::Missing, "missing"),
+            (Rule::WrongType, "wrong_type"),
+            (Rule::BadIdentifier, "bad_identifier"),
+            (Rule::Duplicate, "duplicate"),
+            (Rule::TooMany { max: 1 }, "too_many"),
+            (Rule::TooLong { max: 1 }, "too_long"),
+            (Rule::OutOfRange, "out_of_range"),
+            (Rule::NotFinite, "not_finite"),
+            (Rule::NotAllowed, "not_allowed"),
+            (Rule::OutsideBlock, "outside_block"),
+            (Rule::Header, "header"),
+        ];
+        for (rule, code) in codes {
+            assert_eq!(rule_code(rule), code);
+        }
+    }
+
+    #[test]
+    fn a_sheet_may_be_five_times_larger_than_other_kinds_fr_collab_001() {
+        assert_eq!(limit_for("sheet", 20), 100);
+        assert_eq!(limit_for("dashboard", 20), 20);
     }
 }

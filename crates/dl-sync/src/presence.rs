@@ -309,6 +309,9 @@ mod tests {
             presence.accept(1, "u1", vec![entry(10, 1, "{}")]).unwrap(),
             Vec::new()
         );
+        // An id twice in one update is one id.
+        let twice = vec![entry(30, 1, "{}"), entry(30, 2, "{}")];
+        assert_eq!(presence.accept(4, "u4", twice).unwrap().len(), 2);
         // Too many ids, in one update or over time, and nothing is taken from a refused update.
         let many: Vec<Entry> = (0..9).map(|n| entry(100 + n, 1, "{}")).collect();
         assert_eq!(presence.accept(3, "u3", many), Err(Fault::Malformed));

@@ -24,7 +24,7 @@ const DRAIN_SECONDS: u64 = 5;
 ///
 /// The exit code is 0 after a clean stop, 2 for a configuration that cannot be used and 1 when
 /// the service cannot start.
-pub fn main() -> ExitCode {
+pub async fn main() -> ExitCode {
     let clock = Arc::new(SystemClock);
     let logger = Logger::stdout(clock.clone());
     let config = match config::from_env(&|name| std::env::var(name).ok()) {
@@ -34,14 +34,7 @@ pub fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let Ok(runtime) = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-    else {
-        logger.error("the runtime cannot start", &[]);
-        return ExitCode::from(1);
-    };
-    match runtime.block_on(run(config, clock, logger)) {
+    match run(config, clock, logger).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             eprintln!("{message}");

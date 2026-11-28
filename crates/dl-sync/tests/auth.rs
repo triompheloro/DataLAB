@@ -135,6 +135,11 @@ async fn tokens_that_are_not_valid_are_refused_with_4401_and_audited_t_api_08() 
         ("malformed", base().with("doc", Value::Null).sign()),
         ("malformed", base().with("access", json!("admin")).sign()),
         ("malformed", base().with("jti", Value::Null).sign()),
+        ("malformed", {
+            let mut token = base();
+            token.claims = json!([1, 2]);
+            token.sign()
+        }),
     ];
     for (n, (reason, token)) in cases.iter().enumerate() {
         assert_eq!(refused_with(&site, token).await, 4401, "case {n}: {reason}");
@@ -415,4 +420,90 @@ async fn a_second_auth_is_not_accepted_t_api_08() {
     // A second auth is a control message the connection does not accept.
     assert_eq!(ann.wire.closed_with().await, 4400);
     let _ = Outbound::Ping;
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_oversize_first_message_closes_with_4413_and_a_flood_of_refreshes_with_4429_t_api_08() {
+    let site = site().await;
+    let mut wire = site.open();
+    wire.send_raw_text(&"x".repeat(70_000));
+    assert_eq!(wire.closed_with().await, 4413);
+    let mut ann = site.editor(user(1), "write", 11).await;
+    let refresh = json!({"type": "refresh", "token": site.token(user(1), "write")});
+    for _ in 0..201 {
+        ann.wire.send_text(&refresh);
+    }
+    assert_eq!(ann.wire.closed_with().await, 4429);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_older_client_is_told_to_reload_and_a_current_one_is_not_fr_collab_001() {
+    let site = site().await;
+    let mut old = site.open();
+    old.send_text(
+        &json!({"type": "auth", "token": site.token(user(1), "write"), "client_schema": 1}),
+    );
+    assert_eq!(old.next_json().await["type"], "ready");
+    assert_eq!(
+        old.next_json().await,
+        json!({"type": "migrate", "schema_version": 2})
+    );
+    let mut current = site.open();
+    current.send_text(
+        &json!({"type": "auth", "token": site.token(user(1), "write"), "client_schema": 2}),
+    );
+    assert_eq!(current.next_json().await["type"], "ready");
+    assert!(matches!(current.next().await, Outbound::Binary(_)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn keys_that_cannot_be_read_at_start_are_read_at_the_first_connection_t_api_08() {
+    let store = std::sync::Arc::new(dl_sync::memory::MemoryStore::new());
+    store.add_key(KID, common::signing_key().verifying_key().to_bytes());
+    let document = Uuid::new_v4();
+    store.add_document(
+        document,
+        "scratch",
+        2,
+        dl_doc::Document::new(&dl_doc::scratch::SCRATCH, 1)
+            .encode(&dl_doc::PartId::Root)
+            .unwrap(),
+    );
+    store.set_failing(true);
+    let clock = std::sync::Arc::new(dl_sync::clock::ManualClock::new(START));
+    let logs = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = logs.clone();
+    let logger = dl_sync::log::Logger::new(
+        clock.clone(),
+        Box::new(move |line| sink.lock().unwrap().push(line)),
+    );
+    let service = dl_sync::service::Service::start(
+        common::settings(dl_sync::config::Limits::default()),
+        store.clone(),
+        clock.clone(),
+        logger,
+    )
+    .await;
+    // No key can be read: the connection ends with a fault of the service, not a refusal.
+    let mut wire = Wire::open(&service, document);
+    wire.send_auth(&token(user(1), document, "write"));
+    assert_eq!(wire.closed_with().await, 4500);
+    store.set_failing(false);
+    let mut wire = Wire::open(&service, document);
+    wire.send_auth(&token(user(1), document, "write"));
+    assert_eq!(wire.next_json().await["type"], "ready");
+    // Later the store fails again: the keys already held go on verifying, and it is logged.
+    store.set_failing(true);
+    clock.advance(61);
+    let mut wire = Wire::open(&service, document);
+    wire.send_auth(&Token::new(user(1), document, "write", START + 61, 300).sign());
+    assert_eq!(
+        wire.closed_with().await,
+        4500,
+        "the session cannot be recorded"
+    );
+    let logs = logs.lock().unwrap().join("\n");
+    assert!(logs.contains("signing keys cannot be read yet"), "{logs}");
+    assert!(logs.contains("signing keys cannot be read\""), "{logs}");
+    assert!(logs.contains("sessions of an earlier run remain"), "{logs}");
 }

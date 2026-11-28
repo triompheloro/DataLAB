@@ -187,7 +187,7 @@ impl<S: Store, C: Clock> Service<S, C> {
     /// Stops every document and the revocation listener at once, as a kill would: nothing is
     /// flushed. Connections end when they next reach a stopped document.
     pub fn abort(&self) {
-        for handle in locked(&self.registry).drain().map(|(_, handle)| handle) {
+        for handle in locked(&self.registry).values() {
             handle.abort.abort();
         }
         for handle in locked(&self.background).drain(..) {

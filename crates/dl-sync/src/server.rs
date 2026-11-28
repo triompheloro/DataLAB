@@ -146,14 +146,15 @@ fn response(status: &str, content_type: &str, body: &str) -> String {
 async fn health<S: Store, C: Clock>(service: Arc<Service<S, C>>, mut stream: TcpStream) {
     let mut head = Vec::new();
     let mut buffer = [0_u8; 512];
+    let complete = |head: &[u8]| head.windows(4).any(|window| window == b"\r\n\r\n");
     let read = timeout(Duration::from_secs(HANDSHAKE_SECONDS), async {
-        while !head.windows(4).any(|window| window == b"\r\n\r\n") && head.len() < REQUEST_LIMIT {
+        while !complete(&head) && head.len() < REQUEST_LIMIT {
             match stream.read(&mut buffer).await {
                 Ok(0) | Err(_) => return false,
                 Ok(count) => head.extend_from_slice(&buffer[..count]),
             }
         }
-        true
+        complete(&head)
     })
     .await;
     if read != Ok(true) {
@@ -198,14 +199,11 @@ pub async fn serve<S: Store, C: Clock>(
         tokio::select! {
             () = &mut shutdown => return,
             accepted = sockets.accept() => {
-                if let Ok((stream, _)) = accepted {
-                    tokio::spawn(websocket(service.clone(), stream, origin.clone()));
-                }
+                // A connection that fails to arrive is no one's to answer.
+                let _ = accepted.map(|(stream, _)| tokio::spawn(websocket(service.clone(), stream, origin.clone())));
             }
             accepted = probes.accept() => {
-                if let Ok((stream, _)) = accepted {
-                    tokio::spawn(health(service.clone(), stream));
-                }
+                let _ = accepted.map(|(stream, _)| tokio::spawn(health(service.clone(), stream)));
             }
         }
     }

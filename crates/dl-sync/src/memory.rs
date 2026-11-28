@@ -48,6 +48,7 @@ pub struct MemoryStore {
     failing: AtomicBool,
     failing_compaction: AtomicBool,
     failing_inbox: AtomicBool,
+    failing_load: AtomicBool,
     stall: AtomicBool,
     compactions: AtomicUsize,
     key_reads: AtomicUsize,
@@ -70,6 +71,7 @@ impl MemoryStore {
             failing: AtomicBool::new(false),
             failing_compaction: AtomicBool::new(false),
             failing_inbox: AtomicBool::new(false),
+            failing_load: AtomicBool::new(false),
             stall: AtomicBool::new(false),
             compactions: AtomicUsize::new(0),
             key_reads: AtomicUsize::new(0),
@@ -209,6 +211,33 @@ impl MemoryStore {
         self.failing_inbox.store(failing, Ordering::SeqCst);
     }
 
+    /// Loading a document fails while set.
+    pub fn set_failing_load(&self, failing: bool) {
+        self.failing_load.store(failing, Ordering::SeqCst);
+    }
+
+    /// Adds an update row as it is, without any check: what a damaged store could hold.
+    pub fn add_raw_update(&self, document: Uuid, update: &[u8]) {
+        let mut inner = self.inner();
+        inner.next_seq += 1;
+        let seq = inner.next_seq;
+        if let Some(held) = inner.documents.get_mut(&document) {
+            held.updates.push(StoredUpdate {
+                seq,
+                update: update.to_vec(),
+            });
+        }
+    }
+
+    /// The schema version a document is stored at.
+    #[must_use]
+    pub fn schema_version(&self, document: Uuid) -> u32 {
+        self.inner()
+            .documents
+            .get(&document)
+            .map_or(0, |held| held.schema_version)
+    }
+
     /// While set, an append stores its row and then never returns: the service is killed at the
     /// moment between the store and the acknowledgement.
     pub fn stall_after_append(&self, stall: bool) {
@@ -230,6 +259,9 @@ impl MemoryStore {
 
     fn document(&self, document: Uuid) -> Result<Option<StoredDocument>, StoreError> {
         self.check()?;
+        if self.failing_load.load(Ordering::SeqCst) {
+            return Err(StoreError("loading fails".to_owned()));
+        }
         Ok(self
             .inner()
             .documents
@@ -370,5 +402,28 @@ impl Store for MemoryStore {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = sender;
         receiver
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::token::Access;
+
+    #[tokio::test]
+    async fn a_store_refuses_what_concerns_a_document_it_does_not_hold_nfr_rel_001() {
+        let store = MemoryStore::default();
+        let missing = Uuid::new_v4();
+        assert_eq!(store.stored(missing), (Vec::new(), Vec::new()));
+        assert_eq!(store.snapshot_seq(missing), 0);
+        assert_eq!(store.schema_version(missing), 0);
+        assert!(store.append(missing, missing, b"x").await.is_err());
+        assert!(store.compact(missing, b"x", 1, 1).await.is_err());
+        store.add_raw_update(missing, b"x");
+        assert_eq!(store.load(missing).await, Ok(None));
+        store.add_session(missing, missing, missing, "read", 1);
+        store.add_session(Uuid::new_v4(), missing, missing, "write", 1);
+        assert_eq!(store.sessions().len(), 2);
+        assert_eq!(store.sessions()[0].access, Access::Read);
     }
 }

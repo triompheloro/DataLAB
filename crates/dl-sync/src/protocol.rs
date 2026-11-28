@@ -232,9 +232,9 @@ mod tests {
             },
         ];
         let frame = encode_awareness(&entries);
-        let Message::Awareness(update) = decode(&frame).unwrap().message else {
-            panic!("awareness");
-        };
+        // channel, kind, then the update, whose length fits in one byte.
+        let update = &frame[3..];
+        assert_eq!(decode(&frame).unwrap().message, Message::Awareness(update));
         assert_eq!(decode_awareness(update).unwrap(), entries);
     }
 
@@ -251,6 +251,7 @@ mod tests {
             &[0, 1],
             &[0xff; 11],
             &[0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x02],
+            &[0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x81],
         ] {
             assert_eq!(decode(frame), Err(Malformed), "{frame:?}");
         }

@@ -11,16 +11,19 @@ together ([README.md](README.md#stability)).
 
 Common rules for the two WebSockets:
 
-- The `Origin` header must be the application's.
+- The `Origin` header must be the application's, `https://<DL_HOSTNAME>`: the sync service refuses
+  the upgrade with 403 otherwise (no `Origin` included), and the gateway checks it too.
 - The token is sent in the first message, never in the address. The server closes the connection
   if no valid `auth` arrives within 5 seconds.
 - Tokens last 5 minutes; the client sends a fresh one with `refresh` before expiry. A connection
   whose token expires is closed with code 4401.
 - Text frames are JSON control messages `{ "type": "…", … }`; binary frames are defined per channel.
-- Heartbeat: protocol-level ping every 20 seconds; a side silent for 45 seconds is disconnected.
+- Heartbeat: protocol-level ping every 20 seconds; a side silent for 45 seconds is disconnected (the
+  service closes with 1001; any frame, a pong included, is a sign of life).
 - Close codes: 4400 malformed, 4401 unauthenticated or expired, 4403 permission lost, 4404
   unknown document, 4409 schema violation (resynchronise), 4413 message too large, 4429 rate
-  limit, 4500 server fault.
+  limit, 4500 server fault. The close reason is a short fixed phrase, never a value of the
+  document or the token.
 
 ## Document sync
 
@@ -57,8 +60,16 @@ kind 0  = sync        payload: a Yjs sync protocol message (step 1, step 2 or up
 kind 1  = awareness   payload: a Yjs awareness protocol message
 ```
 
-`channel` 0 is the document root. Sheets load their cell blocks as separate sub-documents on
-demand; each open block is given a channel number:
+`channel` 0 is the document root, the only channel the sync service serves in M1. Sheets load
+their cell blocks as separate sub-documents on demand; each open block is given a channel number.
+The messages below, and the storage of block states, come with the sheet editor's sync work (M4,
+#158 decision 9): until then a frame on another channel, and an `open_block`, close the connection
+with 4400.
+
+A sync message is `varuint(0 step 1 | 1 step 2 | 2 update)` then the payload as a length-prefixed
+byte string; an awareness message is the Yjs awareness update as a length-prefixed byte string
+(`varuint(count)`, then per client `varuint(client id)`, `varuint(clock)`, the JSON state as a
+length-prefixed string). A frame with bytes after its message is malformed (4400).
 
 | Control message | Direction | Meaning |
 |---|---|---|
@@ -70,14 +81,14 @@ demand; each open block is given a channel number:
 
 | Message | Direction | Meaning |
 |---|---|---|
-| `auth {token, client_schema}` | → server | First message |
-| `ready {schema_version, access, server_time}` | → client | `access` is `write` or `read` (read-only connections receive updates and may send awareness only) |
-| `refresh {token}` | → server | New token before expiry |
-| `ack {seq}` | → client | The update is persisted (`NFR-REL-001`); the editor's "saved" indicator follows it |
-| `reject {reason, path}` | → client | The update broke the document schema or a size limit; the client must discard local state and resynchronise |
-| `revoked {reason}` | → client | Permission changed; the connection closes with 4403 |
+| `auth {token, client_schema}` | → server | First message. `client_schema` is the document schema version the client's build knows (optional); anything else than a text message of this shape closes with 4400 |
+| `ready {schema_version, access, server_time}` | → client | `access` is `write` or `read` (read-only connections receive updates and may send awareness only); `server_time` is seconds since the epoch |
+| `refresh {token}` | → server | New token before expiry. It must carry the same user, document and access as the connection, otherwise the connection closes with 4403; an invalid one closes with 4401. A refused refresh is audited like a refused `auth` |
+| `ack {seq}` | → client | The update is persisted (`NFR-REL-001`); `seq` is the `doc_update.seq` of its row; the editor's "saved" indicator follows it. An update that changes nothing because the document already has it (a resend after reconnection) is acknowledged with the document's latest `seq` and not stored again. A read connection's empty step 2 is not acknowledged |
+| `reject {reason, path}` | → client | The update broke the document schema (`reason` is the stable code of the rule, `path` the node, as `datalab_core` reports them) or a size limit (`too_large`, empty path). The connection then closes with 4409, or 4413 for `too_large`; the client must discard local state and resynchronise. The update is neither stored nor broadcast |
+| `revoked {reason}` | → client | Permission changed (`permission_lost`); the connection closes with 4403 within 5 seconds of the change |
 | `version {number, kind, author_id}` | → client | A version or a publication was recorded |
-| `migrate {schema_version}` | → client | The document was migrated; the client must reload if its build is older |
+| `migrate {schema_version}` | → client | Sent after `ready` when the document's schema version is newer than `client_schema`; the client must reload if its build is older |
 
 ### Presence
 
@@ -95,16 +106,58 @@ server:
 
 `selection.kind` is `cell`, `visual`, `step`, `notebook_cell`, `measure` or `relationship`
 (`FR-COLLAB-004`). The `user` part is set by the server from the token: a client cannot present
-itself as someone else.
+itself as someone else (#158, decision 10):
+
+- The server replaces `user` with `{"id": <token subject>, "color": "presence-<n>"}`; `<n>` is 1
+  to 8, from a stable hash of the user id. It carries no `name`: the browser resolves names from
+  the directory.
+- A state is a JSON object of at most 4 KiB, with only the keys `user`, `selection`, `editing` and
+  `view`, the last three being objects, and `selection.kind` one of the kinds above. A larger
+  state closes with 4413; any other malformed state closes with 4400. `null` removes the client's
+  state.
+- A read connection may send awareness. A connection may use at most 8 Yjs client ids, and an id
+  belongs to the connection that first sent it (another connection using it closes with 4400). A
+  state with a clock not above the one held is ignored.
+- A client that joins receives the states present, in one awareness message; a client that leaves
+  has its states removed for the others (clock + 1, state `null`).
 
 ### Limits
 
-| Limit | Value |
-|---|---|
-| One update message | 1 MB |
-| Updates per second per client | 60, bursts of 200 |
-| Clients per document | 50 |
-| Document size (compacted) | 100 MB for a sheet across blocks; 20 MB for other kinds |
+| Limit | Value | When exceeded |
+|---|---|---|
+| One message | 1 MB (text control messages: 64 KiB) | Close 4413 |
+| Frames per second per client | 60, bursts of 200 (a token bucket; every frame but a ping or pong counts) | Close 4429; other clients are not affected |
+| Clients per document | 50 | The 51st is refused with 4429 |
+| Document size (compacted) | 100 MB for a sheet across blocks; 20 MB for other kinds | `reject {reason: "too_large", path: ""}`, then close 4413; the update is not stored |
+| Awareness state | 4 KiB | Close 4413 |
+
+### Enforcement during a connection
+
+- **Order and storage.** Each loaded document has one writer, a single task: its updates are
+  validated, appended to `doc_update` and compacted one at a time (#160, N2). An update is
+  acknowledged and relayed only after its row is stored. If the store fails, the document is
+  unloaded, every client of it is closed with 4500, and the next connection loads what is stored.
+- **Read connections.** An update from a read connection (anything but the empty update) closes
+  with 4403.
+- **Slow readers.** A client whose queue of relayed frames is full (256 frames) is closed with
+  4500 and resynchronises when it reconnects.
+- **Compaction.** In one transaction the service writes `snapshot` (the encoded state) and
+  `snapshot_seq` (the last folded `seq`) and deletes the updates up to it. It runs after 500
+  stored updates, 60 seconds after the first uncompacted update, and when the last client leaves;
+  a failed compaction leaves everything stored and is tried again 60 seconds later. A document
+  unloads after the last client leaves.
+- **Sessions and revocation.** Each connection is a `doc_session` row while it lives; the
+  service removes the rows of an earlier run when it starts. A notification of
+  `datalab_sync_revoke` for a session sends `revoked` and closes it with 4403.
+- **Refused tokens.** A refused `auth` or `refresh` is written to `audit_inbox` with its reason
+  (`malformed`, `key`, `signature`, `audience`, `issuer`, `expired`, `document`, `permission`),
+  the document and, when the signature was good, the user. At most 20 rows a second are written,
+  with a burst of 100: the answer to the client never depends on it.
+- **Keys.** The public keys are read from `token_key` at start, again when a token names a key
+  not held (at most every 5 seconds), and at least every 60 seconds.
+- **Refusals by close code.** `auth` missing after 5 seconds: 4401. Not an `auth` message: 4400.
+  Invalid, expired, or wrong audience or issuer: 4401. A token for another document: 4403.
+  Unknown document or one whose kind the service does not serve: 4404 or 4500.
 
 ## Kernel channel
 

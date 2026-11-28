@@ -441,8 +441,9 @@ async fn a_client_that_hangs_up_leaves_cleanly_fr_collab_001() {
 async fn a_slow_reader_is_dropped_and_does_not_hold_the_others_back_fr_collab_001() {
     let site = site().await;
     let mut ann = site.editor(user(1), "write", 11).await;
-    // Bob never reads: his queue fills and he is dropped.
+    // Bob never reads: his queue fills and he is dropped, and his presence goes with him.
     let bob = site.editor(user(2), "write", 12).await;
+    bob.wire.send_binary(awareness(12, 1, &json!({})));
     for n in 0..1_200 {
         ann.set_seed(n);
         ann.acked().await;
@@ -474,4 +475,22 @@ async fn the_service_counts_connections_updates_and_refusals_for_the_metrics_nfr
         metrics.contains("dl_sync_refusals_total{code=\"4401\"} 1"),
         "{metrics}"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn many_small_updates_that_compact_to_little_are_never_refused_for_size_fr_collab_001() {
+    let limits = Limits {
+        document_bytes: 2_000,
+        compact_after_updates: 20,
+        ..Limits::default()
+    };
+    let site = common::site_with(limits).await;
+    let mut ann = site.editor(user(1), "write", 11).await;
+    // Their sum is far above the limit, the document they make is not.
+    for n in 0..120 {
+        ann.set_seed(n);
+        assert!(ann.acked().await > 0);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(ann.seed(), Some(119.0));
 }

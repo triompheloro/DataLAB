@@ -8,7 +8,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::{Received, add_item, site, user};
+use common::{Editor, Received, add_item, site, user};
 use dl_sync::protocol;
 use yrs::updates::decoder::Decode;
 use yrs::{ReadTxn, StateVector, Transact, Update};
@@ -426,4 +426,107 @@ async fn a_document_the_service_does_not_hold_is_refused_with_4404_fr_collab_001
     let mut wire = common::Wire::open(&site.service, other);
     wire.send_auth(&common::token(user(1), other, "write"));
     assert_eq!(wire.closed_with().await, 4404);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_document_at_an_older_schema_version_is_migrated_and_stored_nfr_mnt_006() {
+    let site = site().await;
+    let id = site.add_document("scratch", 1, common::version_one_state());
+    let mut wire = common::Wire::open(&site.service, id);
+    wire.send_text(&serde_json::json!({
+        "type": "auth", "token": common::token(user(1), id, "write"), "client_schema": 1,
+    }));
+    let ready = wire.next_json().await;
+    assert_eq!(
+        (ready["type"].as_str(), ready["schema_version"].as_u64()),
+        (Some("ready"), Some(2))
+    );
+    // The client's build is older than the document's schema: it is told to reload.
+    assert_eq!(
+        wire.next_json().await,
+        serde_json::json!({"type": "migrate", "schema_version": 2})
+    );
+    // The migrated state replaced the stored one at once, under the new version.
+    assert_eq!(site.store.schema_version(id), 2);
+    assert_eq!(site.store.stored(id).1, Vec::<(i64, Vec<u8>)>::new());
+    let mut editor = common::Editor::new(wire, 11);
+    editor.ready = ready;
+    editor.synchronise().await;
+    assert_eq!(editor.item_ids(), ["i_aaaaaa"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_document_the_service_cannot_load_closes_the_connection_with_4500_nfr_rel_001() {
+    let site = site().await;
+    let unknown_kind = site.add_document("recipe", 1, Vec::new());
+    let damaged = site.add_document("scratch", 2, vec![0xff, 0xff, 0xff]);
+    for id in [unknown_kind, damaged] {
+        let mut wire = common::Wire::open(&site.service, id);
+        wire.send_auth(&common::token(user(1), id, "write"));
+        assert_eq!(wire.closed_with().await, 4500, "{id}");
+    }
+    // Stored updates that cannot be merged are as damaged as a snapshot.
+    let merged = site.add_document(
+        "scratch",
+        2,
+        dl_doc::Document::new(&dl_doc::scratch::SCRATCH, 1)
+            .encode(&dl_doc::PartId::Root)
+            .unwrap(),
+    );
+    site.store.add_raw_update(merged, &[0xff, 0xff]);
+    let mut wire = common::Wire::open(&site.service, merged);
+    wire.send_auth(&common::token(user(1), merged, "write"));
+    assert_eq!(wire.closed_with().await, 4500);
+    // A store that cannot answer is the same.
+    site.store.set_failing_load(true);
+    let mut wire = site.open();
+    wire.send_auth(&site.token(user(1), "write"));
+    assert_eq!(wire.closed_with().await, 4500);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_next_update_after_a_kill_closes_the_old_connection_with_4500_nfr_rel_001() {
+    let mut site = site().await;
+    let mut ann = site.editor(user(1), "write", 11).await;
+    site.restart().await;
+    ann.add_item("i_aaaaaa", "sent to a service that is gone");
+    assert_eq!(ann.wire.closed_with().await, 4500);
+    assert_eq!(
+        site.store.stored(site.document).1,
+        Vec::<(i64, Vec<u8>)>::new()
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_document_whose_task_is_gone_is_loaded_again_by_the_next_connection_nfr_rel_001() {
+    let site = site().await;
+    let mut ann = site.editor(user(1), "write", 11).await;
+    ann.add_item("i_aaaaaa", "kept");
+    ann.acked().await;
+    // The task of the document ends abruptly; the service itself goes on.
+    site.service.abort();
+    let again = site.editor(user(2), "read", 12).await;
+    assert_eq!(again.item_ids(), ["i_aaaaaa"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_revocation_listener_ends_when_the_store_stops_notifying_fr_ws_030() {
+    let site = site().await;
+    // A second service on the same store takes over the notifications: the first one's channel
+    // closes and its listener ends without harm.
+    let clock = site.clock.clone();
+    let second = dl_sync::service::Service::start(
+        common::settings(dl_sync::config::Limits::default()),
+        site.store.clone(),
+        clock.clone(),
+        dl_sync::log::Logger::new(clock, Box::new(|_| {})),
+    )
+    .await;
+    settle().await;
+    let mut ann = Editor::new(common::Wire::open(&second, site.document), 11);
+    ann.wire.send_auth(&site.token(user(1), "write"));
+    ann.handshake().await;
+    let session = site.store.sessions()[0].id;
+    site.store.revoke(session, "permission_lost");
+    assert_eq!(ann.wire.next_json().await["type"], "revoked");
 }

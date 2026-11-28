@@ -9,12 +9,13 @@ use std::time::Duration;
 
 use dl_doc::scratch::SCRATCH;
 use dl_doc::{Document, PartId, Schema};
-use dl_sync::clock::ManualClock;
+use dl_sync::clock::{Clock, ManualClock};
 use dl_sync::config::Limits;
 use dl_sync::log::Logger;
 use dl_sync::memory::MemoryStore;
 use dl_sync::protocol;
 use dl_sync::service::{Inbound, Io, Outbound, Service, Settings};
+use dl_sync::store::Store;
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -200,7 +201,7 @@ pub struct Wire {
 }
 
 impl Wire {
-    pub fn open(service: &Arc<Service<MemoryStore, ManualClock>>, document: Uuid) -> Self {
+    pub fn open<S: Store, C: Clock>(service: &Arc<Service<S, C>>, document: Uuid) -> Self {
         let (tx, inbound) = mpsc::channel(1024);
         let (outbound, rx) = mpsc::channel(1024);
         let service = service.clone();
@@ -318,6 +319,11 @@ impl Editor {
     pub async fn handshake(&mut self) {
         self.ready = self.wire.next_json().await;
         assert_eq!(self.ready["type"], "ready", "{}", self.ready);
+        self.synchronise().await;
+    }
+
+    /// The synchronisation after `ready` has been read.
+    pub async fn synchronise(&mut self) {
         let step1 = protocol::encode_sync(protocol::SyncKind::Step1, &self.state_vector());
         self.wire.send_binary(step1);
         // The service's step 1 (answered at once), its step 2, and the acknowledgement of the
@@ -539,4 +545,59 @@ pub fn stored_content(site: &Site) -> String {
 
 pub fn user(n: u8) -> Uuid {
     Uuid::from_bytes([n; 16])
+}
+
+/// The CRDT state a release whose scratch schema was version 1 stored: a title and an item with
+/// a `name`, and no cell block.
+pub fn version_one_state() -> Vec<u8> {
+    use yrs::{ArrayPrelim, TextPrelim};
+    let doc = Doc::with_client_id(50);
+    {
+        let mut txn = doc.transact_mut();
+        let meta = txn.get_or_insert_map("meta");
+        meta.insert(&mut txn, "kind", "scratch");
+        meta.insert(&mut txn, "schema_version", 1.0_f64);
+        let content = txn.get_or_insert_map("content");
+        content.insert(&mut txn, "title", TextPrelim::new("Plans"));
+        let items = content.insert(
+            &mut txn,
+            "items",
+            MapPrelim::from_iter(std::iter::empty::<(&str, Any)>()),
+        );
+        items.insert(&mut txn, "order", ArrayPrelim::from(["i_aaaaaa"]));
+        let entries = items.insert(
+            &mut txn,
+            "items",
+            MapPrelim::from_iter(std::iter::empty::<(&str, Any)>()),
+        );
+        let item = entries.insert(
+            &mut txn,
+            "i_aaaaaa",
+            MapPrelim::from_iter(std::iter::empty::<(&str, Any)>()),
+        );
+        item.insert(&mut txn, "name", "old name");
+        item.insert(&mut txn, "text", TextPrelim::new("x"));
+        item.insert(
+            &mut txn,
+            "props",
+            MapPrelim::from_iter(std::iter::empty::<(&str, Any)>()),
+        );
+        content.insert(
+            &mut txn,
+            "grid",
+            MapPrelim::from_iter(std::iter::empty::<(&str, Any)>()),
+        );
+    }
+    doc.transact()
+        .encode_state_as_update_v1(&StateVector::default())
+}
+
+impl Site {
+    /// A service over a store that holds one more document, of `kind` and `version`, whose
+    /// state is `snapshot`.
+    pub fn add_document(&self, kind: &str, version: u32, snapshot: Vec<u8>) -> Uuid {
+        let id = Uuid::new_v4();
+        self.store.add_document(id, kind, version, snapshot);
+        id
+    }
 }

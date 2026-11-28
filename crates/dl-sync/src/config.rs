@@ -262,8 +262,9 @@ mod tests {
         ] {
             let error = from_env(&lookup(&pairs)).unwrap_err().to_string();
             assert!(error.contains(named), "{error}");
-            assert!(
-                !error.contains("nope") && !error.contains("maybe"),
+            assert_eq!(
+                error.matches("nope").count() + error.matches("maybe").count(),
+                0,
                 "{error}"
             );
         }
