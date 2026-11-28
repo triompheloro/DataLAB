@@ -27,11 +27,18 @@ COPY crates crates
 # The test-only `scratch` document kind is for the development and CI builds (#155, decision 5):
 # the image is built without it, so that the production build knows no kind yet (#158, decision 8).
 # The build fails if the setting is not there to remove, and again if the kind is still in.
-RUN grep -q '^features = \["scratch"\]$' crates/dl-py/pyproject.toml \
-    && sed -i '/^features = \["scratch"\]$/d' crates/dl-py/pyproject.toml \
-    && ! grep -q scratch crates/dl-py/pyproject.toml
+# DL_TEST_KINDS=scratch keeps the kind: only the stack that the stack tests install passes it,
+# until a real kind exists (#158, decision 20); the default, `off`, is the production build.
+ARG DL_TEST_KINDS=off
+RUN case "$DL_TEST_KINDS" in off|scratch) ;; *) echo "DL_TEST_KINDS: must be off or scratch" >&2; exit 2 ;; esac \
+    && grep -q '^features = \["scratch"\]$' crates/dl-py/pyproject.toml \
+    && if [ "$DL_TEST_KINDS" = off ]; then \
+         sed -i '/^features = \["scratch"\]$/d' crates/dl-py/pyproject.toml \
+         && ! grep -q scratch crates/dl-py/pyproject.toml; \
+       fi
 RUN uv sync --frozen --no-dev --no-editable --package datalab-api --python /usr/local/bin/python3 \
-    && test "$(/src/.venv/bin/python -c 'import datalab_core; print(datalab_core.kinds())')" = "[]" \
+    && if [ "$DL_TEST_KINDS" = off ]; then expected="[]"; else expected="['scratch']"; fi \
+    && test "$(/src/.venv/bin/python -c 'import datalab_core; print(datalab_core.kinds())')" = "$expected" \
     && rm -rf /root/.cache
 
 FROM python:3.14-slim-trixie@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f

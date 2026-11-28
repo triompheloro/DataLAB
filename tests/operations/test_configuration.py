@@ -117,6 +117,42 @@ def test_the_gateway_and_the_probe_are_the_only_certificates_the_api_accepts(
     assert {"api-callers.key", "api-callers.pem", "ca.key", "ca.pem"} <= kept
 
 
+@pytest.mark.req("NFR-SEC-001")
+@pytest.mark.req("T-API-15")
+def test_the_gateway_and_the_probe_are_the_only_certificates_the_sync_service_accepts(
+    tmp_path: Path,
+) -> None:
+    tool.generate(tmp_path, "localhost", "self-signed")
+    callers = tmp_path / "sync/tls/callers.pem"
+    assert callers.read_bytes() == (tmp_path / "api/tls/callers.pem").read_bytes()
+    assert verify(callers, tmp_path / "gateway/tls/cert.pem")
+    assert verify(callers, tmp_path / "sync/tls/probe/cert.pem")
+    for service in ("api", "migrate", "postgres", "valkey", "keycloak", "sync"):
+        assert not verify(callers, tmp_path / f"{service}/tls/cert.pem")
+    # The service's own certificate is the installation's: the gateway and the probe verify it.
+    assert verify(tmp_path / "authority.pem", tmp_path / "sync/tls/cert.pem")
+    assert verify(tmp_path / "sync/tls/ca.pem", tmp_path / "sync/tls/cert.pem")
+
+
+@pytest.mark.req("T-API-16")
+def test_the_sync_service_has_its_own_login_role_certificate_and_password(tmp_path: Path) -> None:
+    tool.generate(tmp_path, "localhost", "self-signed")
+    # PostgreSQL maps the certificate to the role by its common name.
+    subject = subprocess.run(  # noqa: S603 - openssl with fixed arguments
+        ["openssl", "x509", "-noout", "-subject", "-in", str(tmp_path / "sync/tls/cert.pem")],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert "CN=datalab_sync_login" in subject.replace(" ", "")
+    password = (tmp_path / "sync/database_password").read_text(encoding="utf-8")
+    assert password == (tmp_path / "postgres/sync_password").read_text(encoding="utf-8")
+    assert password not in {
+        (tmp_path / "api/database_password").read_text(encoding="utf-8"),
+        (tmp_path / "migrate/database_migration_password").read_text(encoding="utf-8"),
+    }
+
+
 def test_the_completion_marker_is_the_last_entry_of_the_archive(tmp_path: Path) -> None:
     (tmp_path / "api").mkdir()
     (tmp_path / "api" / "database_password").write_text("x", encoding="utf-8")

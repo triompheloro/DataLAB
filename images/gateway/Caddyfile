@@ -80,7 +80,15 @@ https://{$DL_HOSTNAME}:8443 {
 	# What the API answers, and the identity server's namespace (its realm's paths are routed
 	# below; the rest is answered "not found" by the API); every other address is the web
 	# application's.
-	@web not path /api /api/* /healthz /auth /auth/*
+	@web not path /api /api/* /healthz /auth /auth/* /sync /sync/*
+	# The document sync WebSocket (realtime.md, "Common rules"): only the application's own
+	# origin may open it; a missing or foreign `Origin` is refused here, before the service,
+	# which checks it again.
+	@sync_foreign_origin {
+		path /sync/v1/*
+		not header Origin https://{$DL_HOSTNAME}
+	}
+	@sync path /sync/v1/*
 
 	import security_headers
 	@identity_pages path /auth /auth/*
@@ -98,8 +106,25 @@ https://{$DL_HOSTNAME}:8443 {
 
 	route {
 		abort @outside
+		respond @sync_foreign_origin 403
 		# The identity server's sign-in pages and its realm's console, when it is bundled.
 		import /config/generated/identity.caddy
+		# The sync service, over TLS with the gateway's certificate, which the service accepts
+		# (the callers' authority) like the API does. The WebSocket upgrade passes through.
+		handle @sync {
+			reverse_proxy https://sync:8081 {
+				header_up X-Forwarded-For {client_ip}
+				# The service authenticates by the document token alone: the session cookie and
+				# any credential of the request stay at the gateway.
+				header_up -Cookie
+				header_up -Authorization
+				transport http {
+					tls_client_auth /run/secrets/datalab/tls/cert.pem /run/secrets/datalab/tls/key.pem
+					tls_trust_pool file /run/secrets/datalab/tls/ca.pem
+					tls_server_name sync
+				}
+			}
+		}
 		# The web application's files (#85, decision 12). Hashed files are kept a year; the page
 		# itself is asked for again each time, so that a new version is used at once. Any other
 		# address is one of the application's: its page answers, and its router shows the screen.

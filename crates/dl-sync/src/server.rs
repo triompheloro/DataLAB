@@ -8,10 +8,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 use tokio::time::timeout;
+use tokio_rustls::TlsAcceptor;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::error::Error as SocketError;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
@@ -55,7 +56,10 @@ fn document_of(request: &Request, origin: &str) -> Result<Uuid, StatusCode> {
 }
 
 /// Carries one WebSocket connection until it ends.
-async fn websocket(service: Arc<Service>, stream: TcpStream, origin: String) {
+async fn websocket<S>(service: Arc<Service>, stream: S, origin: String)
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
     let mut document = None;
     // The error type is the handshake callback's, imposed by the WebSocket library.
     #[allow(clippy::result_large_err)]
@@ -145,7 +149,10 @@ fn response(status: &str, content_type: &str, body: &str) -> String {
 }
 
 /// Answers one request of the health endpoint.
-async fn health(service: Arc<Service>, mut stream: TcpStream) {
+async fn health<S>(service: Arc<Service>, mut stream: S)
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
     let mut head = Vec::new();
     let mut buffer = [0_u8; 512];
     let complete = |head: &[u8]| head.windows(4).any(|window| window == b"\r\n\r\n");
@@ -186,13 +193,26 @@ async fn health(service: Arc<Service>, mut stream: TcpStream) {
     let _ = stream.shutdown().await;
 }
 
-/// Accepts connections on both listeners until `shutdown` completes. A WebSocket connection
-/// must come from `https://<hostname>`.
+/// Accepts connections on both listeners until `shutdown` completes, without TLS. A WebSocket
+/// connection must come from `https://<hostname>`.
 pub async fn serve(
     service: Arc<Service>,
     hostname: &str,
     sockets: TcpListener,
     probes: TcpListener,
+    shutdown: impl Future<Output = ()>,
+) {
+    serve_with(service, hostname, sockets, probes, None, shutdown).await;
+}
+
+/// As [`serve`], with TLS on both listeners when `tls` is given: the handshake is part of each
+/// connection's own task and is bounded, so a client that stalls in it holds nothing else.
+pub async fn serve_with(
+    service: Arc<Service>,
+    hostname: &str,
+    sockets: TcpListener,
+    probes: TcpListener,
+    tls: Option<TlsAcceptor>,
     shutdown: impl Future<Output = ()>,
 ) {
     let origin = format!("https://{hostname}");
@@ -202,10 +222,44 @@ pub async fn serve(
             () = &mut shutdown => return,
             accepted = sockets.accept() => {
                 // A connection that fails to arrive is no one's to answer.
-                let _ = accepted.map(|(stream, _)| tokio::spawn(websocket(service.clone(), stream, origin.clone())));
+                if let Ok((stream, _)) = accepted {
+                    let (service, origin, tls) = (service.clone(), origin.clone(), tls.clone());
+                    tokio::spawn(async move {
+                        match tls {
+                            None => websocket(service, stream, origin).await,
+                            Some(acceptor) => {
+                                let secured = timeout(
+                                    Duration::from_secs(HANDSHAKE_SECONDS),
+                                    acceptor.accept(stream),
+                                )
+                                .await;
+                                if let Ok(Ok(secured)) = secured {
+                                    websocket(service, secured, origin).await;
+                                }
+                            }
+                        }
+                    });
+                }
             }
             accepted = probes.accept() => {
-                let _ = accepted.map(|(stream, _)| tokio::spawn(health(service.clone(), stream)));
+                if let Ok((stream, _)) = accepted {
+                    let (service, tls) = (service.clone(), tls.clone());
+                    tokio::spawn(async move {
+                        match tls {
+                            None => health(service, stream).await,
+                            Some(acceptor) => {
+                                let secured = timeout(
+                                    Duration::from_secs(HANDSHAKE_SECONDS),
+                                    acceptor.accept(stream),
+                                )
+                                .await;
+                                if let Ok(Ok(secured)) = secured {
+                                    health(service, secured).await;
+                                }
+                            }
+                        }
+                    });
+                }
             }
         }
     }

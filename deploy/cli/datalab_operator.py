@@ -45,7 +45,7 @@ TLS_MODES: Final = ("auto", "provided", "self-signed")
 DEFAULT_RANGES: Final = "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7 127.0.0.0/8 ::1/128"
 MINIMUM_ENGINE: Final = (26, 0)
 MINIMUM_COMPOSE: Final = (2, 27)
-LONG_RUNNING: Final = ("gateway", "api", "postgres", "valkey")
+LONG_RUNNING: Final = ("gateway", "api", "sync", "postgres", "valkey")
 # The bundled identity server: a Compose profile, started unless DL_AUTH_BUNDLED_IDP=false.
 IDENTITY: Final = "keycloak"
 IDENTITY_PROFILE: Final = "identity"
@@ -378,7 +378,8 @@ def generate(
     """Every secret of an installation, laid out as the secrets volume: one folder per service.
     Returns the first administrator's setup code, which is kept only as its digest.
 
-    - Passwords of PostgreSQL's three roles and of Valkey.
+    - Passwords of PostgreSQL's roles (owner, services, the sync service's, the identity
+      server's) and of Valkey.
     - The installation's authority, which issues each service's certificate. Its key stays in
       `authority/`, which no service mounts, so later certificates can be issued.
     - The authority of the API's callers, which issues the gateway's certificate and the API's
@@ -397,8 +398,13 @@ def generate(
     root, root_key = authority(keep, "ca", "DataLab installation authority")
     callers, callers_key = authority(keep, "api-callers", "DataLab API callers")
     # PostgreSQL accepts each role only from the certificate whose common name is that role.
-    roles = {"api": "datalab", "migrate": "datalab_owner", "keycloak": "keycloak"}
-    for service in ("api", "migrate", "postgres", "valkey", "keycloak"):
+    roles = {
+        "api": "datalab",
+        "migrate": "datalab_owner",
+        "keycloak": "keycloak",
+        "sync": "datalab_sync_login",
+    }
+    for service in ("api", "migrate", "sync", "postgres", "valkey", "keycloak"):
         certificate(
             folder / service / "tls", service, root, root_key, common_name=roles.get(service)
         )
@@ -406,11 +412,14 @@ def generate(
     # The API accepts calls only from certificates of its callers' authority.
     shutil.copy(callers, folder / "api" / "tls" / "callers.pem")
     certificate(folder / "api" / "tls" / "probe", "api-probe", callers, callers_key)
+    # The sync service, like the API, accepts calls only from the gateway and its own health probe.
+    shutil.copy(callers, folder / "sync" / "tls" / "callers.pem")
+    certificate(folder / "sync" / "tls" / "probe", "sync-probe", callers, callers_key)
     certificate(folder / "gateway" / "tls", "gateway", callers, callers_key)
     shutil.copy(root, folder / "gateway" / "tls" / "ca.pem")
 
     owner, services, superuser, valkey = password(), password(), password(), password()
-    identity, client, administration = password(), password(), password()
+    identity, client, administration, sync = password(), password(), password(), password()
     files = {
         "postgres/keycloak_password": identity,
         "keycloak/database_password": identity,
@@ -425,6 +434,9 @@ def generate(
         "postgres/services_password": services,
         "migrate/database_migration_password": owner,
         "api/database_password": services,
+        # The sync service's login role, a member of datalab_sync (#158, decision 6).
+        "postgres/sync_password": sync,
+        "sync/database_password": sync,
         "valkey/password": valkey,
         # The rate limits' counters (authentication.md, "Rate limits").
         "api/valkey_password": valkey,

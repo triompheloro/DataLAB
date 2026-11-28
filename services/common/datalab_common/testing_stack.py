@@ -20,6 +20,10 @@ import pytest
 
 PROJECT: Final = "datalab-test"
 HOSTNAME: Final = "localhost"
+# The API and sync images of a test install are built with the test-only `scratch` document kind
+# (images/api and images/sync, build argument DL_TEST_KINDS), until a real kind exists (#158,
+# decision 20). An operator's install never sets it, so the production build serves no kind.
+TEST_KINDS: Final = {"DL_TEST_KINDS": "scratch"}
 
 
 @dataclass(frozen=True)
@@ -44,7 +48,14 @@ class Stack:
             *arguments,
         ]
         # The repository's own operator tool with fixed arguments.
-        return subprocess.run(command, capture_output=True, text=True, check=check, timeout=900)  # noqa: S603
+        return subprocess.run(  # noqa: S603
+            command,
+            capture_output=True,
+            text=True,
+            check=check,
+            env={**os.environ, **TEST_KINDS},
+            timeout=900,
+        )
 
     def compose(self, *arguments: str, check: bool = True) -> subprocess.CompletedProcess[str]:
         command = [
@@ -63,6 +74,7 @@ class Stack:
             **os.environ,
             "DATALAB_ENV_FILE": str(self.env_file),
             "COMPOSE_PROFILES": "identity",
+            **TEST_KINDS,
         }
         return subprocess.run(  # noqa: S603 - docker with fixed arguments
             command, capture_output=True, text=True, check=check, env=environment, timeout=900

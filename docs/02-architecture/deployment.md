@@ -58,7 +58,7 @@ flowchart TB
 |---|---|---|---|---|
 | `gateway` | Caddy + built web app | edge, internal | certificates | Only service with a published port (443, and 80 for redirect) |
 | `api` | Python | internal, sandbox (data access listener only) | storage, audit (the anchor), secrets (read-only) | Stateless; two listeners: main API and sandbox data access, on different ports and networks |
-| `sync` | Rust | internal | — | |
+| `sync` | Rust (minimal image) | internal | secrets (read-only) | WebSocket on 8081 and `/healthz`, `/readyz`, `/metrics` on 9101, both TLS 1.3 with a client certificate of the callers' authority (the gateway, and the container's own `dl-sync healthcheck`); connects to PostgreSQL as the login role `datalab_sync_login`, a member of `datalab_sync`, with a client certificate and its password; reached only through the gateway's `/sync/v1/` route, which refuses a foreign `Origin`; no persistence of its own |
 | `query` | Python + DuckDB | internal | storage | Sized by `DL_QUERY_MEMORY`, `DL_QUERY_WORKERS` |
 | `worker` | Python | internal | storage | Also runs the scheduler (one leader by database lock) |
 | `launcher` | Python | internal | container runtime socket | The only service with the socket; read-only root file system |
@@ -68,6 +68,11 @@ flowchart TB
 | `valkey` | Valkey | internal | — | No persistence |
 | `egress-proxy` | Forward proxy | sandbox, edge | — | Started only when the allow-list is not empty |
 | sandboxes | Environment images | sandbox | scratch (ephemeral) | Created by the launcher, not declared in the Compose file |
+
+The API and sync images are built without the test-only `scratch` document kind. The build
+argument `DL_TEST_KINDS=scratch`, passed only by the installs of the stack tests (`datalab_common.
+testing_stack`), keeps it until a real kind exists (#158, decision 20); each build checks that
+the image serves no kind, or only `scratch`, as asked.
 
 All images run as non-root with a read-only root file system (`NFR-SEC-032`): one DataLab
 user (uid 10001) in every container, no capability, no privilege gain. The gateway listens on
@@ -159,7 +164,10 @@ needed to start.
   email), message. Never data values, credentials or tokens.
 - **Metrics:** Prometheus format on an internal port per service: request rates and durations,
   query durations and queue length, cache hit ratio, sandbox counts and resource use, job queue
-  depth, sync connections.
+  depth, sync connections. The sync service serves `dl_sync_connections`,
+  `dl_sync_documents_loaded`, `dl_sync_updates_stored_total` and `dl_sync_refusals_total{code}` on its
+  probe port (9101) over TLS, next to `/healthz` and `/readyz`; its logs are JSON lines with the
+  service name `sync`, never a token or a document value.
 - **Traces:** OpenTelemetry; the correlation id is created at the gateway and propagated to every
   service and into job records (`NFR-OPS-005`). Export is off by default and goes only to a
   collector configured by the operator.

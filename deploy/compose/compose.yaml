@@ -4,7 +4,7 @@
 # Only the gateway publishes ports: 443, and 80 for the redirect (NFR-SEC-036). Every container
 # runs as the DataLab user with a read-only root file system and no capability (NFR-SEC-032).
 # Each service mounts only its own part of the secrets volume, written at install.
-# Services added by later work packages (sync, query, worker, launcher, egress-proxy)
+# Services added by later work packages (query, worker, launcher, egress-proxy)
 # join the `internal` network the same way; sandboxes get a `sandbox` network with no route to it.
 name: datalab
 
@@ -42,11 +42,17 @@ services:
         }
     depends_on:
       api: { condition: service_healthy }
+      sync: { condition: service_healthy }
 
   api:
     <<: [*hardening, *env]
     image: datalab/api:dev
-    build: { context: ../.., dockerfile: images/api/Dockerfile }
+    # DL_TEST_KINDS is set only by the stack tests' installs, which build with the test-only
+    # `scratch` document kind (#158, decision 20); an operator's build never sets it.
+    build:
+      context: ../..
+      dockerfile: images/api/Dockerfile
+      args: { DL_TEST_KINDS: "${DL_TEST_KINDS:-off}" }
     restart: unless-stopped
     environment:
       # Migrations are applied by `migrate`, the only service holding the owner's password.
@@ -67,6 +73,34 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       valkey: { condition: service_healthy }
+
+  # The sync service (#158): WebSocket on 8081 and probes and metrics on 9101, both over TLS and
+  # reached only by the gateway. Connects to PostgreSQL as `datalab_sync_login`, a member of
+  # `datalab_sync`, with a client certificate and its password (secrets `sync/`).
+  sync:
+    <<: [*hardening, *env]
+    image: datalab/sync:dev
+    build:
+      context: ../..
+      dockerfile: images/sync/Dockerfile
+      args: { DL_TEST_KINDS: "${DL_TEST_KINDS:-off}" }
+    restart: unless-stopped
+    environment:
+      DL_SYNC_DATABASE_PASSWORD_FILE: /run/secrets/datalab/database_password
+    networks: [internal]
+    volumes:
+      - {
+          type: volume,
+          source: secrets,
+          target: /run/secrets/datalab,
+          read_only: true,
+          volume: { subpath: sync },
+        }
+    # After the API: the API publishes the keys that verify document tokens when it starts, and
+    # the service reads them at its own start (it reads them again every 60 seconds at most).
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      api: { condition: service_healthy }
 
   migrate:
     <<: [*hardening, *env]

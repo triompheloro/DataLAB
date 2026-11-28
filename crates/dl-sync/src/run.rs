@@ -22,9 +22,20 @@ const DRAIN_SECONDS: u64 = 5;
 
 /// Reads the configuration from the environment and runs until a signal asks it to stop.
 ///
+/// `dl-sync healthcheck` probes the running service; `dl-sync kinds` lists the kinds it serves.
+///
 /// The exit code is 0 after a clean stop, 2 for a configuration that cannot be used and 1 when
 /// the service cannot start.
 pub async fn main() -> ExitCode {
+    if std::env::args().nth(1).as_deref() == Some("kinds") {
+        // The kinds this build serves, one a line: the image build checks that a production
+        // build serves none (#158, decision 20).
+        for schema in crate::KINDS {
+            println!("{}", schema.kind);
+        }
+        return ExitCode::SUCCESS;
+    }
+    let probe = std::env::args().nth(1).as_deref() == Some("healthcheck");
     let clock = Arc::new(SystemClock);
     let logger = Logger::stdout(clock.clone());
     let config = match config::from_env(&|name| std::env::var(name).ok()) {
@@ -34,6 +45,10 @@ pub async fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if probe {
+        // The container's health check: nothing is logged, only the exit code says.
+        return ExitCode::from(crate::tls::healthcheck(&config).await);
+    }
     match run(config, clock, logger).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
@@ -50,6 +65,12 @@ async fn run(config: Config, clock: Arc<SystemClock>, logger: Logger) -> Result<
         signal(SignalKind::interrupt()).map_err(|e| format!("signals: {e}"))?,
     );
     let store = Arc::new(PgStore::new(&config.database).map_err(|e| e.to_string())?);
+    let acceptor = config
+        .listeners
+        .as_ref()
+        .map(crate::tls::acceptor)
+        .transpose()
+        .map_err(|e| format!("listener TLS: {e}"))?;
     let sockets = TcpListener::bind(config.listen)
         .await
         .map_err(|e| format!("listen: {e}"))?;
@@ -77,7 +98,15 @@ async fn run(config: Config, clock: Arc<SystemClock>, logger: Logger) -> Result<
             _ = interrupt.recv() => {}
         }
     };
-    server::serve(service.clone(), &config.hostname, sockets, probes, stop).await;
+    server::serve_with(
+        service.clone(),
+        &config.hostname,
+        sockets,
+        probes,
+        acceptor,
+        stop,
+    )
+    .await;
     service.logger.info("sync service stopping", &[]);
     service.close_all();
     for _ in 0..DRAIN_SECONDS * 10 {
