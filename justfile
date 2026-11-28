@@ -172,7 +172,8 @@ static-analysis:
 
 # Build the packages
 build:
-    uv build --all-packages --out-dir dist/python
+    # The wheels are built from source: from its sdist, a package of the Cargo workspace would see a different workspace and refuse to change Cargo.lock
+    uv build --all-packages --sdist --wheel --out-dir dist/python
     cargo build --workspace --locked
     DATALAB_ENV_FILE=datalab.env.example docker compose --file deploy/compose/compose.yaml build --quiet
 

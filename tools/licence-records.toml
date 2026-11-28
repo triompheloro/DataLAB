@@ -22,3 +22,24 @@ name = "httpx"
 version = "0.28.1"
 licence = "BSD-3-Clause"
 reason = "The classifier 'BSD License' names no single licence; the free-text License field and the shipped LICENSE.md are BSD-3-Clause"
+
+[[record]]
+ecosystem = "rust"
+name = "curve25519-dalek-derive"
+version = "0.1.1"
+licence = "MIT OR Apache-2.0"
+reason = "Cargo.toml writes 'MIT/Apache-2.0', the pre-SPDX form of the dual licence; the crate ships both licence files (WP-M1-20, via ed25519-dalek)"
+
+[[record]]
+ecosystem = "rust"
+name = "fallible-iterator"
+version = "0.2.0"
+licence = "MIT OR Apache-2.0"
+reason = "Cargo.toml writes 'MIT/Apache-2.0', the pre-SPDX form of the dual licence; the crate ships both licence files (WP-M1-20, via tokio-postgres)"
+
+[[record]]
+ecosystem = "rust"
+name = "stringprep"
+version = "0.1.5"
+licence = "MIT OR Apache-2.0"
+reason = "Cargo.toml writes 'MIT/Apache-2.0', the pre-SPDX form of the dual licence; the crate ships both licence files (WP-M1-20, via tokio-postgres)"

@@ -1,0 +1,419 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! The store in memory: what the tests of the protocol, the limits and the recovery run on. It
+//! can be made to fail or to stall, to test what the service does then.
+
+use std::collections::HashMap;
+use std::future::ready;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+use tokio::sync::mpsc;
+use uuid::Uuid;
+
+use crate::store::{
+    Answer, RefusedToken, Revocation, Session, Store, StoreError, StoredDocument, StoredUpdate,
+};
+
+struct Held {
+    kind: String,
+    schema_version: u32,
+    snapshot: Vec<u8>,
+    snapshot_seq: i64,
+    updates: Vec<StoredUpdate>,
+}
+
+/// A refusal as the inbox holds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refusal {
+    /// The reason.
+    pub reason: String,
+    /// The document.
+    pub document: Option<Uuid>,
+    /// The user.
+    pub user: Option<Uuid>,
+}
+
+#[derive(Default)]
+struct Inner {
+    keys: HashMap<String, Vec<u8>>,
+    documents: HashMap<Uuid, Held>,
+    next_seq: i64,
+    sessions: Vec<Session>,
+    refusals: Vec<Refusal>,
+}
+
+/// The store in memory.
+pub struct MemoryStore {
+    inner: Mutex<Inner>,
+    failing: AtomicBool,
+    failing_compaction: AtomicBool,
+    failing_inbox: AtomicBool,
+    failing_load: AtomicBool,
+    stall: AtomicBool,
+    compactions: AtomicUsize,
+    key_reads: AtomicUsize,
+    revoke_tx: Mutex<mpsc::Sender<Revocation>>,
+}
+
+impl Default for MemoryStore {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl MemoryStore {
+    /// An empty store.
+    #[must_use]
+    pub fn new() -> Self {
+        let (revoke_tx, _) = mpsc::channel(1);
+        Self {
+            inner: Mutex::new(Inner::default()),
+            failing: AtomicBool::new(false),
+            failing_compaction: AtomicBool::new(false),
+            failing_inbox: AtomicBool::new(false),
+            failing_load: AtomicBool::new(false),
+            stall: AtomicBool::new(false),
+            compactions: AtomicUsize::new(0),
+            key_reads: AtomicUsize::new(0),
+            revoke_tx: Mutex::new(revoke_tx),
+        }
+    }
+
+    fn inner(&self) -> std::sync::MutexGuard<'_, Inner> {
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn check(&self) -> Result<(), StoreError> {
+        if self.failing.load(Ordering::SeqCst) {
+            Err(StoreError("the store is failing".to_owned()))
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Adds a public key.
+    pub fn add_key(&self, id: &str, key: [u8; 32]) {
+        self.inner().keys.insert(id.to_owned(), key.to_vec());
+    }
+
+    /// Removes a public key, as a rotation does.
+    pub fn remove_key(&self, id: &str) {
+        self.inner().keys.remove(id);
+    }
+
+    /// Adds a document with its first snapshot.
+    pub fn add_document(&self, id: Uuid, kind: &str, schema_version: u32, snapshot: Vec<u8>) {
+        self.inner().documents.insert(
+            id,
+            Held {
+                kind: kind.to_owned(),
+                schema_version,
+                snapshot,
+                snapshot_seq: 0,
+                updates: Vec::new(),
+            },
+        );
+    }
+
+    /// Adds a session row, as a service that is gone would have left.
+    pub fn add_session(&self, id: Uuid, document: Uuid, user: Uuid, access: &str, opened_at: u64) {
+        let access = if access == "write" {
+            crate::token::Access::Write
+        } else {
+            crate::token::Access::Read
+        };
+        self.inner().sessions.push(Session {
+            id,
+            document,
+            user,
+            access,
+            opened_at,
+        });
+    }
+
+    /// A document's snapshot and the updates after it, as `(seq, update)`.
+    #[must_use]
+    pub fn stored(&self, document: Uuid) -> (Vec<u8>, Vec<(i64, Vec<u8>)>) {
+        let inner = self.inner();
+        inner.documents.get(&document).map_or_else(
+            || (Vec::new(), Vec::new()),
+            |held| {
+                (
+                    held.snapshot.clone(),
+                    held.updates
+                        .iter()
+                        .map(|u| (u.seq, u.update.clone()))
+                        .collect(),
+                )
+            },
+        )
+    }
+
+    /// The sequence number up to which a document's snapshot holds the updates.
+    #[must_use]
+    pub fn snapshot_seq(&self, document: Uuid) -> i64 {
+        self.inner()
+            .documents
+            .get(&document)
+            .map_or(0, |held| held.snapshot_seq)
+    }
+
+    /// The open sessions.
+    #[must_use]
+    pub fn sessions(&self) -> Vec<Session> {
+        self.inner().sessions.clone()
+    }
+
+    /// The refusals written to the inbox.
+    #[must_use]
+    pub fn refusals(&self) -> Vec<Refusal> {
+        self.inner().refusals.clone()
+    }
+
+    /// How many times the keys were read.
+    #[must_use]
+    pub fn key_reads(&self) -> usize {
+        self.key_reads.load(Ordering::SeqCst)
+    }
+
+    /// How many compactions were written.
+    #[must_use]
+    pub fn compactions(&self) -> usize {
+        self.compactions.load(Ordering::SeqCst)
+    }
+
+    /// Sends a notification of `datalab_sync_revoke`.
+    pub fn revoke(&self, session: Uuid, reason: &str) {
+        let sender = self
+            .revoke_tx
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _ = sender.try_send(Revocation {
+            session,
+            reason: reason.to_owned(),
+        });
+    }
+
+    /// Every statement fails while set.
+    pub fn set_failing(&self, failing: bool) {
+        self.failing.store(failing, Ordering::SeqCst);
+    }
+
+    /// Compactions fail while set.
+    pub fn set_failing_compaction(&self, failing: bool) {
+        self.failing_compaction.store(failing, Ordering::SeqCst);
+    }
+
+    /// Writes to the inbox fail while set.
+    pub fn set_failing_inbox(&self, failing: bool) {
+        self.failing_inbox.store(failing, Ordering::SeqCst);
+    }
+
+    /// Loading a document fails while set.
+    pub fn set_failing_load(&self, failing: bool) {
+        self.failing_load.store(failing, Ordering::SeqCst);
+    }
+
+    /// Adds an update row as it is, without any check: what a damaged store could hold.
+    pub fn add_raw_update(&self, document: Uuid, update: &[u8]) {
+        let mut inner = self.inner();
+        inner.next_seq += 1;
+        let seq = inner.next_seq;
+        if let Some(held) = inner.documents.get_mut(&document) {
+            held.updates.push(StoredUpdate {
+                seq,
+                update: update.to_vec(),
+            });
+        }
+    }
+
+    /// The schema version a document is stored at.
+    #[must_use]
+    pub fn schema_version(&self, document: Uuid) -> u32 {
+        self.inner()
+            .documents
+            .get(&document)
+            .map_or(0, |held| held.schema_version)
+    }
+
+    /// While set, an append stores its row and then never returns: the service is killed at the
+    /// moment between the store and the acknowledgement.
+    pub fn stall_after_append(&self, stall: bool) {
+        self.stall.store(stall, Ordering::SeqCst);
+    }
+}
+
+impl MemoryStore {
+    fn keys(&self) -> Result<Vec<(String, Vec<u8>)>, StoreError> {
+        self.check()?;
+        self.key_reads.fetch_add(1, Ordering::SeqCst);
+        Ok(self
+            .inner()
+            .keys
+            .iter()
+            .map(|(id, key)| (id.clone(), key.clone()))
+            .collect())
+    }
+
+    fn document(&self, document: Uuid) -> Result<Option<StoredDocument>, StoreError> {
+        self.check()?;
+        if self.failing_load.load(Ordering::SeqCst) {
+            return Err(StoreError("loading fails".to_owned()));
+        }
+        Ok(self
+            .inner()
+            .documents
+            .get(&document)
+            .map(|held| StoredDocument {
+                kind: held.kind.clone(),
+                schema_version: held.schema_version,
+                snapshot: held.snapshot.clone(),
+                snapshot_seq: held.snapshot_seq,
+                updates: held.updates.clone(),
+            }))
+    }
+
+    fn fold(
+        &self,
+        document: Uuid,
+        snapshot: &[u8],
+        up_to: i64,
+        schema_version: u32,
+    ) -> Result<(), StoreError> {
+        self.check()?;
+        if self.failing_compaction.load(Ordering::SeqCst) {
+            return Err(StoreError("compaction fails".to_owned()));
+        }
+        let mut inner = self.inner();
+        let held = inner
+            .documents
+            .get_mut(&document)
+            .ok_or_else(|| StoreError("the document is gone".to_owned()))?;
+        held.snapshot = snapshot.to_vec();
+        held.snapshot_seq = up_to;
+        held.schema_version = schema_version;
+        held.updates.retain(|stored| stored.seq > up_to);
+        self.compactions.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn refuse(&self, refusal: &RefusedToken) -> Result<(), StoreError> {
+        self.check()?;
+        if self.failing_inbox.load(Ordering::SeqCst) {
+            return Err(StoreError("the inbox is failing".to_owned()));
+        }
+        self.inner().refusals.push(Refusal {
+            reason: refusal.reason.to_owned(),
+            document: Some(refusal.document),
+            user: refusal.user,
+        });
+        Ok(())
+    }
+}
+
+impl Store for MemoryStore {
+    fn signing_keys(&self) -> Answer<'_, Vec<(String, Vec<u8>)>> {
+        Box::pin(ready(self.keys()))
+    }
+
+    fn load(&self, document: Uuid) -> Answer<'_, Option<StoredDocument>> {
+        Box::pin(ready(self.document(document)))
+    }
+
+    fn append<'a>(&'a self, document: Uuid, _user: Uuid, update: &'a [u8]) -> Answer<'a, i64> {
+        Box::pin(async move {
+            self.check()?;
+            let seq = {
+                let mut inner = self.inner();
+                inner.next_seq += 1;
+                let seq = inner.next_seq;
+                let held = inner
+                    .documents
+                    .get_mut(&document)
+                    .ok_or_else(|| StoreError("the document is gone".to_owned()))?;
+                held.updates.push(StoredUpdate {
+                    seq,
+                    update: update.to_vec(),
+                });
+                seq
+            };
+            if self.stall.load(Ordering::SeqCst) {
+                std::future::pending::<()>().await;
+            }
+            Ok(seq)
+        })
+    }
+
+    fn compact<'a>(
+        &'a self,
+        document: Uuid,
+        snapshot: &'a [u8],
+        up_to: i64,
+        schema_version: u32,
+    ) -> Answer<'a, ()> {
+        Box::pin(ready(self.fold(document, snapshot, up_to, schema_version)))
+    }
+
+    fn open_session<'a>(&'a self, session: &'a Session) -> Answer<'a, ()> {
+        Box::pin(ready(
+            self.check()
+                .map(|()| self.inner().sessions.push(session.clone())),
+        ))
+    }
+
+    fn close_session(&self, session: Uuid) -> Answer<'_, ()> {
+        Box::pin(ready(self.check().map(|()| {
+            self.inner().sessions.retain(|held| held.id != session);
+        })))
+    }
+
+    fn clear_sessions(&self, before: u64) -> Answer<'_, ()> {
+        Box::pin(ready(self.check().map(|()| {
+            self.inner()
+                .sessions
+                .retain(|held| held.opened_at >= before);
+        })))
+    }
+
+    fn record_refusal<'a>(&'a self, refusal: &'a RefusedToken) -> Answer<'a, ()> {
+        Box::pin(ready(self.refuse(refusal)))
+    }
+
+    fn ping(&self) -> Answer<'_, ()> {
+        Box::pin(ready(self.check()))
+    }
+
+    fn revocations(&self) -> mpsc::Receiver<Revocation> {
+        let (sender, receiver) = mpsc::channel(64);
+        *self
+            .revoke_tx
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = sender;
+        receiver
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::token::Access;
+
+    #[tokio::test]
+    async fn a_store_refuses_what_concerns_a_document_it_does_not_hold_nfr_rel_001() {
+        let store = MemoryStore::default();
+        let missing = Uuid::new_v4();
+        assert_eq!(store.stored(missing), (Vec::new(), Vec::new()));
+        assert_eq!(store.snapshot_seq(missing), 0);
+        assert_eq!(store.schema_version(missing), 0);
+        assert!(store.append(missing, missing, b"x").await.is_err());
+        assert!(store.compact(missing, b"x", 1, 1).await.is_err());
+        store.add_raw_update(missing, b"x");
+        assert_eq!(store.load(missing).await, Ok(None));
+        store.add_session(missing, missing, missing, "read", 1);
+        store.add_session(Uuid::new_v4(), missing, missing, "write", 1);
+        assert_eq!(store.sessions().len(), 2);
+        assert_eq!(store.sessions()[0].access, Access::Read);
+    }
+}
