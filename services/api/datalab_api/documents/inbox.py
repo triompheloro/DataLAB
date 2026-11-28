@@ -45,7 +45,10 @@ def entry_of(details: object) -> Entry:
     """The audit entry for a row of the inbox, whatever the row holds."""
     held: dict[str, Any] = details if isinstance(details, dict) else {}
     reason = held.get("reason")
-    found: dict[str, object] = {"reason": reason if reason in REASONS else INVALID}
+    # Any shape may be there (a list is not hashable): only a string of the vocabulary passes.
+    found: dict[str, object] = {
+        "reason": reason if isinstance(reason, str) and reason in REASONS else INVALID
+    }
     document_id = _identifier(held.get("document_id"))
     user_id = _identifier(held.get("user_id"))
     if document_id is not None:
@@ -60,6 +63,14 @@ def entry_of(details: object) -> Entry:
         object_id=document_id,
         details=found,
     )
+
+
+def _entry(details: object) -> Entry:
+    """`entry_of`, and the entry of an invalid row should it fail: one row never stops the drain."""
+    try:
+        return entry_of(details)
+    except Exception:  # whatever the shape of a row written by another service
+        return entry_of(None)
 
 
 async def drain_inbox(database: Database, clock: Clock) -> int:
@@ -82,7 +93,7 @@ async def drain_inbox(database: Database, clock: Clock) -> int:
             return 0
         # Last before the commit: the chain's lock is held until then.
         for row in rows:
-            await audit.record(connection, entry_of(row.details), clock=clock)
+            await audit.record(connection, _entry(row.details), clock=clock)
     return len(rows)
 
 

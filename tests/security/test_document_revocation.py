@@ -404,3 +404,29 @@ async def test_a_lost_notification_is_repaired_by_the_periodic_recheck(
             "session": str(room.sessions["bob"]),
             "reason": "permission_lost",
         }
+
+
+@pytest.mark.req("FR-WS-030", "T-API-08")
+async def test_a_session_opened_after_the_change_is_closed_within_five_seconds(
+    room: Room, heard: Heard
+) -> None:
+    """A user removed just before they connect still holds a token for up to 5 minutes: the new
+    session is rechecked at once, not at the next round of the timer."""
+    async with documents.serving(
+        room.database.runtime(), SystemClock(), signing=None, interval=60.0
+    ):
+        await asyncio.sleep(0.5)  # the listener is connected, the first recheck is done
+        async with room.database.sync().transaction() as connection:
+            await connection.execute(delete(tables.doc_session))
+        async with room.database.transaction() as connection:
+            await connection.execute(
+                delete(tables.workspace_member).where(
+                    tables.workspace_member.c.principal_id == room.people["bob"]
+                )
+            )
+        await asyncio.sleep(0.5)
+        late = await open_session(room, "bob", "write", key="late")
+        assert await heard.revoked(timeout=5.0) == {
+            "session": str(late),
+            "reason": "permission_lost",
+        }

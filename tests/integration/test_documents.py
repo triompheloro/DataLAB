@@ -14,6 +14,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from datalab_api.auth import signed
 from datalab_api.db import tables
+from datalab_api.documents import routes
 from sqlalchemy import func, insert, select
 
 from .conftest import ApiSite
@@ -387,3 +388,93 @@ async def test_other_versions_answer_404_until_versions_exist(
             params={} if version is None else {"version": version},
         )
     assert answer.status_code == 404
+
+
+async def compact(site: ApiSite, document_id: uuid.UUID, workspace_id: uuid.UUID) -> None:
+    """What the sync service does: the snapshot takes the updates, and they are removed."""
+    async with site.database.sync().transaction() as connection:
+        found = (
+            await connection.execute(
+                select(tables.document.c.snapshot).where(tables.document.c.id == document_id)
+            )
+        ).scalar_one()
+        last = (await connection.execute(select(func.max(tables.doc_update.c.seq)))).scalar_one()
+        merged = datalab_core.merge_updates([bytes(found), SET_SEED])
+        await connection.execute(
+            tables.document.update()
+            .where(tables.document.c.id == document_id)
+            .values(snapshot=merged, snapshot_seq=last)
+        )
+        await connection.execute(tables.doc_update.delete())
+
+
+@pytest.mark.req("FR-COLLAB-001")
+async def test_a_compaction_between_the_two_reads_loses_no_update(
+    api_site: ApiSite, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The draft reads the updates and the snapshot in two statements: a compaction that commits
+    between them must not make the answer miss what it moved into the snapshot."""
+    workspace_id, people = await team(api_site)
+    document_id = await a_document(api_site, workspace_id, people["ada"])
+    async with api_site.database.sync().transaction() as connection:
+        await connection.execute(
+            insert(tables.doc_update).values(
+                document_id=document_id,
+                workspace_id=workspace_id,
+                update=SET_SEED,
+                user_id=people["bob"],
+                at=api_site.clock.now(),
+            )
+        )
+    reads: list[str] = []
+
+    def between(name: str, original: Any) -> Any:
+        async def wrapper(*arguments: Any) -> Any:
+            reads.append(name)
+            if len(reads) == 2:  # the second read: the compaction commits just before it
+                await compact(api_site, document_id, workspace_id)
+            return await original(*arguments)
+
+        return wrapper
+
+    monkeypatch.setattr(routes, "stored_updates", between("updates", routes.stored_updates))
+    monkeypatch.setattr(routes, "stored_document", between("document", routes.stored_document))
+    async with await api_site.session("bob") as bob:
+        answer = await bob.get(
+            f"/api/v1/documents/{document_id}/content", params={"version": "draft"}
+        )
+    assert answer.status_code == 200, answer.text
+    assert len(reads) == 2
+    assert answer.json()["content"]["settings"] == {"seed": 0.5}
+
+
+@pytest.mark.req("FR-COLLAB-001")
+async def test_updates_already_in_the_snapshot_are_not_applied_again(api_site: ApiSite) -> None:
+    """`snapshot_seq` says which updates the snapshot holds: one at or below it is ignored (here
+    it could not even be read), one above it is merged."""
+    workspace_id, people = await team(api_site)
+    document_id = await a_document(api_site, workspace_id, people["ada"])
+    async with api_site.database.sync().transaction() as connection:
+        for update in (b"\xff not an update", SET_SEED):
+            await connection.execute(
+                insert(tables.doc_update).values(
+                    document_id=document_id,
+                    workspace_id=workspace_id,
+                    update=update,
+                    user_id=people["bob"],
+                    at=api_site.clock.now(),
+                )
+            )
+        first = (await connection.execute(select(func.min(tables.doc_update.c.seq)))).scalar_one()
+    async with api_site.database.transaction() as connection:
+        await connection.execute(
+            tables.document.update()
+            .where(tables.document.c.id == document_id)
+            .values(snapshot_seq=first)
+        )
+    async with await api_site.session("bob") as bob:
+        answer = await bob.get(
+            f"/api/v1/documents/{document_id}/content", params={"version": "draft"}
+        )
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["content"]["settings"] == {"seed": 0.5}

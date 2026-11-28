@@ -14,7 +14,7 @@ import json
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Final
+from typing import Annotated, Any, Final
 
 import datalab_core
 from datalab_common.errors import (
@@ -29,6 +29,7 @@ from datalab_common.errors import (
 from datalab_common.logs import get_logger
 from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import insert, select
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from datalab_api.audit.schemas import Auth
 from datalab_api.auth import service as auth
@@ -162,21 +163,14 @@ async def read_content(
     )
     async with context.database.transaction() as connection:
         await authz.scope(connection, who)
-        found = (
-            await connection.execute(select(document).where(document.c.id == document_id))
-        ).first()
+        # The updates first, then the document: a compaction that commits between the two reads
+        # has put what it removed into the snapshot read second, and an update seen twice merges
+        # to the same state. In the other order those updates would be lost.
+        updates = await stored_updates(connection, document_id)
+        found = await stored_document(connection, document_id)
         if found is None:
             raise NotFoundError()
-        updates = (
-            await connection.execute(
-                select(doc_update.c.update)
-                .where(
-                    doc_update.c.document_id == document_id, doc_update.c.seq > found.snapshot_seq
-                )
-                .order_by(doc_update.c.seq)
-            )
-        ).scalars()
-        stored = [bytes(update) for update in updates]
+        stored = [bytes(update) for seq, update in updates if seq > found.snapshot_seq]
     try:
         body = await asyncio.to_thread(materialised, found.kind, bytes(found.snapshot), stored)
     except datalab_core.DocumentError as error:
@@ -185,6 +179,21 @@ async def read_content(
         log.error("document.unreadable", "A document cannot be materialised", code=problem.code)
         raise InternalError() from None
     return Response(body, media_type="application/json", headers={"Cache-Control": "no-store"})
+
+
+async def stored_updates(connection: AsyncConnection, document_id: uuid.UUID) -> list[Any]:
+    """The updates stored for a document, in order, with their sequence numbers."""
+    rows = await connection.execute(
+        select(doc_update.c.seq, doc_update.c.update)
+        .where(doc_update.c.document_id == document_id)
+        .order_by(doc_update.c.seq)
+    )
+    return [(row.seq, row.update) for row in rows]
+
+
+async def stored_document(connection: AsyncConnection, document_id: uuid.UUID) -> Any:
+    """The document row, or None."""
+    return (await connection.execute(select(document).where(document.c.id == document_id))).first()
 
 
 def materialised(kind: str, snapshot: bytes, updates: list[bytes]) -> bytes:

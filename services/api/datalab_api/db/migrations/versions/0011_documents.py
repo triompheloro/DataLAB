@@ -9,7 +9,8 @@
 - `datalab_sync` is the sync service's role, created with the other roles at install
   (`images/postgres/initdb`). It gets exactly the statements of decision 6 and is a member of no
   other role.
-- A trigger on each table whose change can reduce someone's access notifies
+- A trigger on each table whose change can reduce someone's access, and on a new `doc_session`
+  (a token issued before the change may still be valid), notifies
   `datalab_permissions` in the same transaction, so that the API service rechecks the open
   sessions (decision 4).
 
@@ -169,6 +170,9 @@ def upgrade() -> None:
         "FOR EACH STATEMENT EXECUTE FUNCTION notify_permissions()",
         "CREATE TRIGGER object_notify AFTER UPDATE OF folder_id, owner_id, deleted_at "
         "OR DELETE ON object FOR EACH STATEMENT EXECUTE FUNCTION notify_permissions()",
+        # A session opened after a change, with a token issued before it, is rechecked at once.
+        "CREATE TRIGGER doc_session_notify AFTER INSERT ON doc_session "
+        "FOR EACH STATEMENT EXECUTE FUNCTION notify_permissions()",
         "CREATE TRIGGER folder_notify AFTER UPDATE OF parent_id, deleted_at OR DELETE ON folder "
         "FOR EACH STATEMENT EXECUTE FUNCTION notify_permissions()",
     ):

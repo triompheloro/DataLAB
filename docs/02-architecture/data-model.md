@@ -380,7 +380,8 @@ erDiagram
   `SELECT` on `TOKEN_KEY`; `INSERT` on `AUDIT_INBOX`. It is a member of no other role.
 - A change that can reduce someone's access runs `pg_notify('datalab_permissions', '')` in its own
   transaction: a trigger on grants, workspace members, group members, a user's status or deletion,
-  an object's folder, owner, deletion or removal, and a folder's parent, deletion or removal.
+  an object's folder, owner, deletion or removal, and a folder's parent, deletion or removal; and a new `DOC_SESSION` row, so that a connection opened
+  with a token issued before the change is rechecked at once.
 
 ## Metadata schema — jobs, machine learning, audit
 

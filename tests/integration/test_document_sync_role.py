@@ -383,6 +383,47 @@ async def test_a_refusal_that_carries_more_than_it_may_is_written_without_it(sit
     assert await inbox(site) == 0
 
 
+@pytest.mark.req("FR-WS-051", "T-API-08")
+@pytest.mark.parametrize(
+    "details",
+    [
+        {"reason": ["expired"]},
+        {"reason": {"expired": True}},
+        {"reason": 7},
+        {"reason": None},
+        {"reason": True, "document_id": ["x"], "user_id": {"a": 1}},
+        {"reason": "expired", "document_id": 5, "user_id": None},
+        {"reason": "expired", "user_id": "{" * 10},
+        [],
+        ["expired"],
+        "expired",
+        7,
+        None,
+    ],
+)
+async def test_a_row_of_any_shape_is_drained_and_never_stops_the_drain(
+    site: Site, details: object
+) -> None:
+    """Rows are written by another service: whatever they hold, they are moved as `invalid` (or
+    with the parts that are right), and the rows after them are moved too."""
+    row_id = uuid.uuid7()
+    async with site.database.sync().transaction() as connection:
+        await connection.execute(
+            insert(tables.audit_inbox).values(
+                id=row_id, event="document.token_refused", details=details, at=SystemClock().now()
+            )
+        )
+    await refuse(site, reason="expired")
+    clock = ManualClock(SystemClock().now())
+    assert await documents.drain_inbox(site.database.runtime(), clock) == 2
+    assert await inbox(site) == 0
+    found = [entry[1] for entry in await chain(site)]
+    assert len(found) == 2
+    right = isinstance(details, dict) and details.get("reason") == "expired"
+    assert found[0]["reason"] == ("expired" if right else "invalid")
+    assert found[1] == {"reason": "expired"}
+
+
 @pytest.mark.req("FR-WS-052", "T-API-08")
 async def test_the_inbox_is_drained_within_five_seconds_of_its_row(site: Site) -> None:
     async with documents.serving(
