@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+# The WebAssembly binding sits with its TypeScript wrapper (#155, decision 3).
+members = ["crates/*", "packages/core-wasm/crate"]
 
 [workspace.package]
 version = "0.0.0"

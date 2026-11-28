@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Rust crate boundaries of repository.md, "Module boundaries", "Rust" rules 1 and 3.
 
-Usage: rust_boundaries.py [ROOT]. Reads ROOT/crates/*/Cargo.toml and prints one line per
+Usage: rust_boundaries.py [ROOT]. Reads ROOT/crates/*/Cargo.toml and the WebAssembly binding's
+ROOT/packages/core-wasm/crate/Cargo.toml (#155), and prints one line per
 forbidden dependency between DataLab crates and per crate that leaves the workspace lints, which
 forbid unsafe code.
 """
@@ -17,9 +18,12 @@ ALLOWED_DATALAB_DEPENDENCIES = {
     "dl-doc": {"dl-expr"},
     "dl-sync": {"dl-doc"},
     "dl-py": {"dl-expr", "dl-sheet", "dl-doc"},
+    "dl-wasm": {"dl-expr", "dl-sheet", "dl-doc"},
 }
-# The binding layer requires unsafe; it declares its own lints (rule 3).
-OWN_LINTS = {"dl-py"}
+# The binding layers require unsafe (wasm-bindgen generates it); they declare their own lints
+# (rule 3).
+OWN_LINTS = {"dl-py", "dl-wasm"}
+MANIFESTS = ("crates/*/Cargo.toml", "packages/core-wasm/crate/Cargo.toml")
 DEPENDENCY_TABLES = ("dependencies", "dev-dependencies", "build-dependencies")
 
 
@@ -46,7 +50,8 @@ def check_crate(manifest_path: Path) -> list[str]:
 
 def main(argv: list[str]) -> int:
     root = Path(argv[1]) if len(argv) > 1 else Path()
-    problems = [p for m in sorted(root.glob("crates/*/Cargo.toml")) for p in check_crate(m)]
+    manifests = sorted(m for pattern in MANIFESTS for m in root.glob(pattern))
+    problems = [p for m in manifests for p in check_crate(m)]
     for problem in problems:
         print(problem)
     return 1 if problems else 0

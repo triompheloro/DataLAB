@@ -1,10 +1,116 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Python bindings exposing dl-expr, dl-sheet and dl-doc.
+//! Python bindings exposing dl-expr, dl-sheet and dl-doc: the module `datalab_core`, built by
+//! maturin into the services' Python environment. The document functions are those of
+//! `shared`, which the WebAssembly build also uses, so that both give the native results
+//! (`FR-COLLAB-003`). Its typed interface is `datalab_core.pyi`.
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn crate_declares_the_project_licence_nfr_mnt_004() {
-        assert_eq!(env!("CARGO_PKG_LICENSE"), "AGPL-3.0-or-later");
+use pyo3::create_exception;
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+use pyo3::types::PyBytes;
+
+mod shared;
+
+create_exception!(
+    datalab_core,
+    DocumentError,
+    PyValueError,
+    "A document call refused; its one argument is the Problem."
+);
+
+/// Why a document call is refused: the code of the rule, the node it concerns and the limit of
+/// a size rule.
+#[pyclass(frozen, eq, module = "datalab_core")]
+#[derive(PartialEq, Eq)]
+struct Problem {
+    #[pyo3(get)]
+    code: &'static str,
+    #[pyo3(get)]
+    node: String,
+    #[pyo3(get)]
+    limit: Option<u32>,
+}
+
+#[pymethods]
+impl Problem {
+    fn __repr__(&self) -> String {
+        format!(
+            "Problem(code={:?}, node={:?}, limit={:?})",
+            self.code, self.node, self.limit
+        )
     }
 }
+
+impl From<shared::Problem> for Problem {
+    fn from(problem: shared::Problem) -> Self {
+        Self {
+            code: problem.code,
+            node: problem.node,
+            limit: problem.limit,
+        }
+    }
+}
+
+fn refused(problem: shared::Problem) -> PyErr {
+    DocumentError::new_err(Problem::from(problem))
+}
+
+fn stored(blocks: Vec<(String, u32, Vec<u8>)>) -> Vec<shared::StoredBlock<Vec<u8>>> {
+    blocks
+        .into_iter()
+        .map(|(path, index, state)| shared::StoredBlock { path, index, state })
+        .collect()
+}
+
+/// The document kinds this build knows.
+#[pyfunction]
+fn kinds() -> Vec<&'static str> {
+    shared::kinds()
+}
+
+/// The state of a new, empty document.
+#[pyfunction]
+fn create<'py>(py: Python<'py>, kind: &str, client: u64) -> PyResult<Bound<'py, PyBytes>> {
+    let state = shared::create(kind, client).map_err(refused)?;
+    Ok(PyBytes::new(py, &state))
+}
+
+/// Whether an update is accepted by the stored document: `None`, or why not.
+#[pyfunction]
+#[pyo3(signature = (kind, root, blocks, update, block=None))]
+fn validate(
+    kind: &str,
+    root: &[u8],
+    blocks: Vec<(String, u32, Vec<u8>)>,
+    update: &[u8],
+    block: Option<(String, u32)>,
+) -> PyResult<Option<Problem>> {
+    let verdict = shared::validate(kind, root, stored(blocks), block, update).map_err(refused)?;
+    Ok(verdict.map(Problem::from))
+}
+
+/// The stored document's materialised content, as JSON bytes.
+#[pyfunction]
+fn materialise<'py>(
+    py: Python<'py>,
+    kind: &str,
+    root: &[u8],
+    blocks: Vec<(String, u32, Vec<u8>)>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let content = shared::materialise(kind, root, stored(blocks)).map_err(refused)?;
+    Ok(PyBytes::new(py, &content))
+}
+
+#[pymodule]
+fn datalab_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add("DocumentError", module.py().get_type::<DocumentError>())?;
+    module.add_class::<Problem>()?;
+    module.add_function(wrap_pyfunction!(kinds, module)?)?;
+    module.add_function(wrap_pyfunction!(create, module)?)?;
+    module.add_function(wrap_pyfunction!(validate, module)?)?;
+    module.add_function(wrap_pyfunction!(materialise, module)?)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

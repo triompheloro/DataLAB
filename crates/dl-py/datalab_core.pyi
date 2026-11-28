@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""DataLab's Rust core, for the Python services (crates/dl-py; #155).
+
+The document functions give the same results as the native crate and the WebAssembly build
+(FR-COLLAB-003). A stored document is its root state and the states of its blocks, each given as
+(path, index, state).
+"""
+
+from typing import final
+
+type StoredBlock = tuple[str, int, bytes]
+
+@final
+class Problem:
+    """Why a document call is refused."""
+
+    @property
+    def code(self) -> str:
+        """The rule broken, such as `too_long` or `unknown_field`."""
+
+    @property
+    def node(self) -> str:
+        """The node's path from the content's root; empty for the whole document."""
+
+    @property
+    def limit(self) -> int | None:
+        """The limit of a size rule (`too_many`, `too_long`), or the version concerned."""
+
+class DocumentError(ValueError):
+    """A document call refused; `args[0]` is the Problem."""
+
+def kinds() -> list[str]:
+    """The document kinds this build knows."""
+
+def create(kind: str, client: int) -> bytes:
+    """The state of a new, empty document of `kind`."""
+
+def validate(
+    kind: str,
+    root: bytes,
+    blocks: list[StoredBlock],
+    update: bytes,
+    block: tuple[str, int] | None = None,
+) -> Problem | None:
+    """Whether `update` to the root, or to `block`, is accepted: None, or why not."""
+
+def materialise(kind: str, root: bytes, blocks: list[StoredBlock]) -> bytes:
+    """The materialised content as JSON bytes: keys sorted, no spaces."""

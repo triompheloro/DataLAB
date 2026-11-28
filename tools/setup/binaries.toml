@@ -42,3 +42,19 @@ member = "actionlint"
 url = "https://github.com/rhysd/actionlint/releases/download/v{version}/actionlint_{version}_linux_{goarch}.tar.gz"
 sha256.x86_64 = "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
 sha256.aarch64 = "325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6"
+
+# The WebAssembly build of the Rust core (#155, decision 4). wasm-pack uses the wasm-bindgen found
+# on the PATH, whose version must equal the wasm-bindgen crate's (packages/core-wasm/crate).
+[wasm-pack]
+version = "0.15.1"
+member = "wasm-pack-v{version}-{arch}-unknown-linux-musl/wasm-pack"
+url = "https://github.com/wasm-bindgen/wasm-pack/releases/download/v{version}/wasm-pack-v{version}-{arch}-unknown-linux-musl.tar.gz"
+sha256.x86_64 = "410101009739b9d01c7d5affaaad6e9c9a24b4cba6791a4805db8e89b9bf7af2"
+sha256.aarch64 = "7004853c7925ae1984033b5f25866ec604bbc921ef956d5e6c5595bc5af6d30c"
+
+[wasm-bindgen]
+version = "0.2.130"
+member = "wasm-bindgen-{version}-{arch}-unknown-linux-musl/wasm-bindgen"
+url = "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/{version}/wasm-bindgen-{version}-{arch}-unknown-linux-musl.tar.gz"
+sha256.x86_64 = "9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f"
+sha256.aarch64 = "99ffc93ce80081b91632e2b539b782821a8f3439ab0fddc645287462b2f55d3d"
