@@ -4,6 +4,7 @@
 // reconnection"). The store speaks to a small port; IndexedDB is its browser adapter. A record is
 // merged, never overwritten, because several tabs may hold the same document (#166, decision 10),
 // and it belongs to one user (decision 11): the key names both.
+import { closeOpenStores } from "./registry.js";
 
 /** What is kept: the whole state of the document, and the local changes the server lacks, by the
  * session (tab) that made them. */
@@ -144,6 +145,8 @@ export function indexedDbStorage(factory: IDBFactory = indexedDB): StoragePort {
  * of their documents stays for the next person (T-NET-02). A browser without IndexedDB has none.
  */
 export async function clearDocumentCopies(): Promise<void> {
+  // The open stores first: one still open would write its record again after the clear.
+  await closeOpenStores();
   if (typeof indexedDB === "undefined") return;
   await indexedDbStorage().clear();
 }

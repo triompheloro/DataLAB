@@ -1,0 +1,81 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The test-only scratch editor. */
+
+.dl-scratch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-inline-size: 100%;
+}
+
+.dl-scratch__heading {
+  margin: 0;
+  font: var(--weight-semibold) var(--text-lg) var(--font-ui);
+}
+
+.dl-scratch__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dl-scratch__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-2);
+  outline: var(--line-width) solid transparent;
+  border-radius: var(--radius-md);
+}
+
+.dl-scratch__item[data-selected-by] {
+  outline-width: var(--space-1);
+  outline-style: solid;
+}
+
+.dl-scratch__marker {
+  color: var(--text-muted);
+  font: var(--text-sm) var(--font-ui);
+}
+
+.dl-scratch__add {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.dl-scratch__item[data-presence="1"] {
+  outline-color: var(--data-1);
+}
+
+.dl-scratch__item[data-presence="2"] {
+  outline-color: var(--data-2);
+}
+
+.dl-scratch__item[data-presence="3"] {
+  outline-color: var(--data-3);
+}
+
+.dl-scratch__item[data-presence="4"] {
+  outline-color: var(--data-4);
+}
+
+.dl-scratch__item[data-presence="5"] {
+  outline-color: var(--data-5);
+}
+
+.dl-scratch__item[data-presence="6"] {
+  outline-color: var(--data-6);
+}
+
+.dl-scratch__item[data-presence="7"] {
+  outline-color: var(--data-7);
+}
+
+.dl-scratch__item[data-presence="8"] {
+  outline-color: var(--data-8);
+}

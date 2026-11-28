@@ -4,8 +4,15 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+// The test-only `scratch` document editor is in the bundle only when the build is a test build:
+// DL_TEST_KINDS=scratch (the build argument of the images, #158, decision 20; WP-M1-39). The
+// value replaces `import.meta.env.VITE_DL_SCRATCH` while building, so that the import behind it
+// is removed from every other build, whose bundle then holds none of the editor.
+const scratch = process.env["DL_TEST_KINDS"] === "scratch" ? "on" : "off";
+
 export default defineConfig({
   plugins: [react()],
+  define: { "import.meta.env.VITE_DL_SCRATCH": JSON.stringify(scratch) },
   build: {
     outDir: "dist",
     emptyOutDir: true,
