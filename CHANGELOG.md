@@ -66,3 +66,14 @@ All notable changes to DataLab are recorded here, in the
   member of `datalab_sync`, with a client certificate and the secret `sync/database_password`;
   its listeners are TLS 1.3 only, for the gateway. An installation made before this version has
   neither: create the role and its secrets before upgrading, or reinstall (WP-M1-38).
+- The editor frame that every document editor sits in: the way back and the breadcrumb, the
+  title (click to rename), the save state (`Saved`, `Saving…`, `Offline — changes kept`), the
+  people present, Share, a toolbar with a slot for the form/code switch, a right panel and a status
+  bar. Banners say when the document is offline, read-only (also when the permission is removed
+  during the session, or the unsent changes are too large to send, with the unsent changes kept
+  for copy), waiting for the server's copy, or when changes were discarded and why. Sign-out
+  closes the open documents before it clears the browser's copies (WP-M1-39).
+- Operators: the gateway image now builds the WebAssembly document core (a Rust build stage), so
+  building it takes longer. The stack of the end-to-end and stack tests builds it, and the web
+  application, with the test-only `scratch` editor (`DL_TEST_KINDS=scratch`); an operator's build
+  holds neither (WP-M1-39).
