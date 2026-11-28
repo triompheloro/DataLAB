@@ -47,3 +47,12 @@ All notable changes to DataLab are recorded here, in the
   written outside the translation files (WP-M1-16).
 - `just test-e2e` installs a stack, runs the end-to-end stories in the pinned Playwright image
   and removes the stack; `tests/e2e/README.md` says how to run one story (WP-M1-16).
+- Documents in the API: `POST /documents` creates a catalogue object and an empty document of a
+  kind the document core knows (none in the production build yet, so it answers 422),
+  `GET /documents/{id}/content?version=draft` reads the draft with the stored updates, and
+  `POST /documents/{id}/token` issues the five-minute token for the sync channel, `write` for an
+  editor and `read` for a viewer. The API service publishes the keys that verify those tokens,
+  tells the sync service within 5 seconds when a connected user loses access, and writes the
+  sync service's refusals to the audit log as `document.token_refused` (WP-M1-37).
+- Operators: the PostgreSQL role `datalab_sync` is created at install for the sync service; an
+  existing installation creates it before upgrading (WP-M1-37).
