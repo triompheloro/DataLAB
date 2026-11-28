@@ -57,8 +57,8 @@ appear below.
 |---|---|---|---|
 | `FR-COLLAB-001`, `-002` | Frame | `crates/dl-sync`, `api/documents` | M1-20 |
 | `FR-COLLAB-003` | — | `crates/dl-doc` | M1-19; S2 |
-| `FR-COLLAB-004` | Frame (presence) | `crates/dl-sync`, `web/doc` | M1-20, M1-21 |
-| `FR-COLLAB-005`, `-006` | Frame (undo, connection state) | `web/doc` | M1-21 |
+| `FR-COLLAB-004` | Frame (presence) | `crates/dl-sync`, `web/doc`, `web/editors/shared` | M1-20, M1-21 (mechanism), M1-39 (end to end) |
+| `FR-COLLAB-005`, `-006` | Frame (undo, connection state) | `web/doc`, `web/editors/shared` | M1-21 (mechanism), M1-39 (end to end) |
 | `FR-COLLAB-007` | `SCR-NB-01` | `api/notebooks`, `images/sandbox-agent` | M5-02 |
 | `FR-COLLAB-008` | `SCR-SHELL-07` | `api/documents`, `web/editors/shared` | M7-11 |
 | `FR-COLLAB-009` | Shell (notifications) | `api/jobs`, `web/shell` | M7-10 |
@@ -69,7 +69,7 @@ appear below.
 | Requirement | Screen | Component | Work package |
 |---|---|---|---|
 | `FR-VER-001`…`-003` | `SCR-SHELL-06`, Frame | `api/documents`, `crates/dl-doc` | M1-22 |
-| `FR-VER-004` | `SCR-ADM-01` (recycle bin tab) | `api/catalogue` | M1-13, M1-21, M1-31 |
+| `FR-VER-004` | `SCR-ADM-01` (recycle bin tab) | `api/catalogue` | M1-13, M1-31, M1-39 |
 | `FR-VER-005` | Object menu (export, import) | `crates/dl-doc`, `api/documents` | M7-14 |
 
 ## Platform — lineage (`FR-LIN`)
@@ -343,7 +343,7 @@ Each target is first measured by the work package that builds the feature, then 
 | US-005 | M5-15 |
 | US-006, US-007 | M6-15 |
 | US-008, US-012 | M7-18 |
-| US-009 | M1-21 (shared editing part), M7-18 |
+| US-009 | M1-21 and M1-39 (shared editing part), M7-18 |
 | US-010 | M2-22 (refresh part), M7-18 |
 | US-011 | M1-24 (installation part), M8-12 |
 
