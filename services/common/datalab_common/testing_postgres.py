@@ -38,6 +38,10 @@ SUPERUSER: Final = "postgres"
 APPLICATION_ROLE: Final = "datalab_app"
 OWNER_ROLE: Final = "datalab_test_owner"
 RUNTIME_ROLE: Final = "datalab_test_runtime"
+# The sync service's role (decision 6 of #158): a NOLOGIN group role, as in production, and the
+# login role of the tests, its only member.
+SYNC_ROLE: Final = "datalab_sync"
+SYNC_LOGIN_ROLE: Final = "datalab_test_sync"
 
 
 @dataclass(frozen=True)
@@ -137,6 +141,10 @@ def postgres(tmp_path_factory: pytest.TempPathFactory) -> Iterator[PostgresServe
             "-c",
             "CREATE ROLE datalab_test_runtime LOGIN IN ROLE datalab_app",
             "-c",
+            "CREATE ROLE datalab_sync NOLOGIN",
+            "-c",
+            "CREATE ROLE datalab_test_sync LOGIN IN ROLE datalab_sync",
+            "-c",
             "CREATE ROLE datalab_test_owner LOGIN",
             "-c",
             "REVOKE TEMPORARY ON DATABASE datalab_test FROM PUBLIC",
@@ -154,6 +162,7 @@ class ScratchDatabase(Database):
         self.server = server
         self.schema = schema
         self._runtime: Database | None = None
+        self._sync: Database | None = None
 
     @staticmethod
     def _engine(server: PostgresServer, schema: str, user: str) -> AsyncEngine:
@@ -167,9 +176,17 @@ class ScratchDatabase(Database):
             self._runtime = Database(self._engine(self.server, self.schema, RUNTIME_ROLE))
         return self._runtime
 
+    def sync(self) -> Database:
+        """The same schema as the sync service's role sees it (WP-M1-37)."""
+        if self._sync is None:
+            self._sync = Database(self._engine(self.server, self.schema, SYNC_LOGIN_ROLE))
+        return self._sync
+
     async def close(self) -> None:
         if self._runtime is not None:
             await self._runtime.close()
+        if self._sync is not None:
+            await self._sync.close()
         await super().close()
 
 

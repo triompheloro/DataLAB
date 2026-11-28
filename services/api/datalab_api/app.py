@@ -2,6 +2,8 @@
 """The API service application. Modules add their routers here as they are built."""
 
 import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import timedelta
 
 from datalab_common import envelope, events
@@ -16,6 +18,7 @@ from datalab_api.auth import service as auth
 from datalab_api.authz import service as authz
 from datalab_api.catalogue import service as catalogue
 from datalab_api.db import migrate
+from datalab_api.documents import service as documents
 from datalab_api.events import service as event_stream
 from datalab_api.settings import ApiSettings
 
@@ -29,6 +32,7 @@ def build(
     clock: Clock | None = None,
     authentication: auth.Authentication | None = None,
     masters: envelope.MasterKeys | None = None,
+    signing: auth.signed.SigningKeys | None = None,
     accounts: auth.Accounts | None = None,
     valkey: events.Client | None = None,
     event_timing: event_stream.Timing | None = None,
@@ -71,6 +75,13 @@ def build(
     app.state.recycle_bin = timedelta(days=settings.recycle_bin_days)
     # The object types of the modules (#63, decision 8); none is registered yet.
     app.state.object_types = catalogue.Registry()
+    # Document tokens (#158): the keys are read from the secrets volume at start unless given.
+    app.state.signing = documents.Signing(
+        keys=signing,
+        issuer=f"https://{settings.hostname}" if settings.hostname else None,
+        path=None if signing is not None else settings.secrets_path,
+    )
+    app.include_router(documents.router)
     app.include_router(admin.invitation_router)
     app.include_router(admin.user_router)
     app.include_router(admin.group_router)
@@ -84,6 +95,19 @@ def build(
     app.state.event_timing = event_timing or event_stream.Timing()
     app.include_router(event_stream.router)
     app.add_middleware(auth.RateLimitHeaders)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        # What runs beside the requests: the token keys, the sync service's sessions and its
+        # refusals (#158). Without a host name nothing signs in and no token is issued.
+        async with documents.serving(
+            database,
+            clock or SystemClock(),
+            signing=app.state.signing if settings.hostname else None,
+        ):
+            yield
+
+    app.router.lifespan_context = lifespan
     # Every API route declares what it requires, or the application does not start (#49).
     authz.check_declared(app)
     return app

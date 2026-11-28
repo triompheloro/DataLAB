@@ -10,13 +10,15 @@ from typing import Final
 
 import httpx
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from datalab_api.app import build
-from datalab_api.auth import limits, sessions, tokens
+from datalab_api.auth import limits, sessions, signed, tokens
 from datalab_api.auth import service as auth
 from datalab_api.auth.oidc import Provider
 from datalab_api.auth.routes import Authentication
 from datalab_api.authz import service as authz
 from datalab_api.db import migrate, tables
+from datalab_api.documents import service as documents
 from datalab_api.events import service as events
 from datalab_api.settings import ApiSettings
 from datalab_common import config, envelope
@@ -61,6 +63,7 @@ class ApiSite:
     transport: httpx.ASGITransport
     accounts: FakeAccounts
     valkey: MemoryValkey
+    keys: signed.SigningKeys
     users: dict[str, uuid.UUID] = field(default_factory=dict)
 
     async def person(self, name: str, *, platform_admin: bool = False) -> uuid.UUID:
@@ -162,19 +165,24 @@ async def api_site(
     )
     write_master_key(tmp_path / "secrets")
     masters = envelope.MasterKeys.load(tmp_path / "secrets" / envelope.MASTER_FOLDER)
+    keys = signed.SigningKeys(current=Ed25519PrivateKey.generate())
+    # What the API service does at start: the keys that verify document tokens go to the table
+    # the sync service reads.
+    await documents.publish_keys(database.runtime(), keys)
     app = build(
         settings,
         database.runtime(),
         clock=clock,
         authentication=authentication,
         masters=masters,
+        signing=keys,
         accounts=(accounts := FakeAccounts()),
         valkey=(valkey := MemoryValkey(clock)),
         # A stream of the endpoint ends quickly, so that a test reads its whole answer.
         event_timing=events.Timing(keep_alive=0.05, lifetime=0.2, retry=0.05, block_ms=20),
     )
     transport = httpx.ASGITransport(app=app, client=("203.0.113.7", 50000))
-    yield ApiSite(database, clock, transport, accounts, valkey)
+    yield ApiSite(database, clock, transport, accounts, valkey, keys)
     await http.aclose()
 
 

@@ -1,0 +1,36 @@
+{
+  "document": {
+    "id": "uuid",
+    "workspace_id": "uuid",
+    "kind": "text",
+    "schema_version": "int4",
+    "snapshot": "bytea",
+    "snapshot_seq": "int8"
+  },
+  "doc_update": {
+    "seq": "int8",
+    "document_id": "uuid",
+    "workspace_id": "uuid",
+    "update": "bytea",
+    "user_id": "uuid null",
+    "at": "timestamptz"
+  },
+  "doc_session": {
+    "id": "uuid",
+    "document_id": "uuid",
+    "user_id": "uuid",
+    "access": "text",
+    "opened_at": "timestamptz"
+  },
+  "token_key": {
+    "kid": "text",
+    "public_key": "bytea",
+    "created_at": "timestamptz"
+  },
+  "audit_inbox": {
+    "id": "uuid",
+    "event": "text",
+    "details": "jsonb",
+    "at": "timestamptz"
+  }
+}

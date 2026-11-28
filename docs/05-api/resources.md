@@ -88,9 +88,9 @@ Common to recipes, data models, sheets, dashboards, notebooks and experiments.
 | Operation | Purpose | Requires | Audit |
 |---|---|---|---|
 | `POST /documents` | Create a document of a kind in a folder, optionally from a template or a source object | editor | `object.created` |
-| `GET /documents/{id}/content` | Materialised content; `version=published` (default for viewers), `draft`, or a number | view (published) / edit (draft, history) | — |
+| `GET /documents/{id}/content` | Materialised content; `version=published` (default for viewers), `draft`, or a number. Until versions exist (WP-M1-22) only `draft` is served, and any other version answers 404 | view (published) / edit (draft, history) | — |
 | `PUT /documents/{id}/content` | Replace the draft from a script; validated, merged as one change | edit | — |
-| `POST /documents/{id}/token` | Document token for the sync channel ([realtime.md](realtime.md)) | edit (write token) | — |
+| `POST /documents/{id}/token` | Document token for the sync channel ([realtime.md](realtime.md)); the body names the access, `read` or `write`; a browser session only | view (read token) / edit (write token) | — |
 | `GET /documents/{id}/versions`, `POST /documents/{id}/versions` | History; name a version (`FR-VER-001`) | edit | — |
 | `GET /documents/{id}/versions/{n}/diff?against=m` | Structured comparison (`FR-VER-002`) | edit | — |
 | `POST /documents/{id}/versions/{n}/restore` | Restore as a new version (`FR-VER-002`) | edit | `object.version_restored` |

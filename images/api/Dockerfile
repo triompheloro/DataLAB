@@ -4,14 +4,34 @@
 
 FROM ghcr.io/astral-sh/uv:0.13.8@sha256:5cc1805e2426484abca4ad46ea783bab281fdb225fd82d8ce6d66a81254bac85 AS uv
 
+# The Rust toolchain that builds `datalab-core`, the document core (rust-toolchain.toml pins the
+# same version). Only the build stage takes it: the image holds the built extension, no compiler.
+FROM rust:1.100.0-slim-trixie@sha256:3b199fd6db7d709274df56565b8f4003f9e30d7bfcff9d53148c86053b7855e2 AS rust
+
 FROM python:3.14-slim-trixie@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f AS build
 COPY --from=uv /uv /usr/local/bin/uv
-ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
+COPY --from=rust /usr/local/cargo /usr/local/cargo
+COPY --from=rust /usr/local/rustup /usr/local/rustup
+# The linker that Rust needs, which the Python image does not have.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends gcc libc6-dev \
+    && rm -rf /var/lib/apt/lists/*
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
+    CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup PATH=/usr/local/cargo/bin:$PATH
 WORKDIR /src
-COPY pyproject.toml uv.lock ./
+COPY pyproject.toml uv.lock Cargo.toml Cargo.lock ./
 COPY services services
 COPY packages/client-python packages/client-python
+COPY packages/core-wasm/crate packages/core-wasm/crate
+COPY crates crates
+# The test-only `scratch` document kind is for the development and CI builds (#155, decision 5):
+# the image is built without it, so that the production build knows no kind yet (#158, decision 8).
+# The build fails if the setting is not there to remove, and again if the kind is still in.
+RUN grep -q '^features = \["scratch"\]$' crates/dl-py/pyproject.toml \
+    && sed -i '/^features = \["scratch"\]$/d' crates/dl-py/pyproject.toml \
+    && ! grep -q scratch crates/dl-py/pyproject.toml
 RUN uv sync --frozen --no-dev --no-editable --package datalab-api --python /usr/local/bin/python3 \
+    && test "$(/src/.venv/bin/python -c 'import datalab_core; print(datalab_core.kinds())')" = "[]" \
     && rm -rf /root/.cache
 
 FROM python:3.14-slim-trixie@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f
