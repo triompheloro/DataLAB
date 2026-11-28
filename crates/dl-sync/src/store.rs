@@ -4,6 +4,7 @@
 //! run are the grants of the `datalab_sync` role (#158, decision 6).
 
 use std::future::Future;
+use std::pin::Pin;
 
 use tokio::sync::mpsc;
 use uuid::Uuid;
@@ -82,58 +83,46 @@ pub struct Session {
     pub opened_at: u64,
 }
 
+/// What a statement of the store gives: a future, boxed so that the store is a trait object and
+/// the service is one type whatever the store.
+pub type Answer<'a, T> = Pin<Box<dyn Future<Output = Result<T, StoreError>> + Send + 'a>>;
+
 /// The database of the sync service.
 pub trait Store: Send + Sync + 'static {
     /// The public keys of `token_key`: identifier and 32 raw bytes.
-    fn signing_keys(
-        &self,
-    ) -> impl Future<Output = Result<Vec<(String, Vec<u8>)>, StoreError>> + Send;
+    fn signing_keys(&self) -> Answer<'_, Vec<(String, Vec<u8>)>>;
 
     /// A document, or `None` if there is none.
-    fn load(
-        &self,
-        document: Uuid,
-    ) -> impl Future<Output = Result<Option<StoredDocument>, StoreError>> + Send;
+    fn load(&self, document: Uuid) -> Answer<'_, Option<StoredDocument>>;
 
     /// Appends an update and returns its sequence number. The caller appends one update of a
     /// document at a time (#160, N2).
-    fn append(
-        &self,
-        document: Uuid,
-        user: Uuid,
-        update: &[u8],
-    ) -> impl Future<Output = Result<i64, StoreError>> + Send;
+    fn append<'a>(&'a self, document: Uuid, user: Uuid, update: &'a [u8]) -> Answer<'a, i64>;
 
     /// In one transaction: sets the snapshot, its sequence number and schema version, and
     /// deletes the updates up to that number.
-    fn compact(
-        &self,
+    fn compact<'a>(
+        &'a self,
         document: Uuid,
-        snapshot: &[u8],
+        snapshot: &'a [u8],
         up_to: i64,
         schema_version: u32,
-    ) -> impl Future<Output = Result<(), StoreError>> + Send;
+    ) -> Answer<'a, ()>;
 
     /// Records an open connection in `doc_session`.
-    fn open_session(
-        &self,
-        session: &Session,
-    ) -> impl Future<Output = Result<(), StoreError>> + Send;
+    fn open_session<'a>(&'a self, session: &'a Session) -> Answer<'a, ()>;
 
     /// Removes a connection from `doc_session`.
-    fn close_session(&self, session: Uuid) -> impl Future<Output = Result<(), StoreError>> + Send;
+    fn close_session(&self, session: Uuid) -> Answer<'_, ()>;
 
     /// Removes the sessions opened before `before`: those of a service that is gone.
-    fn clear_sessions(&self, before: u64) -> impl Future<Output = Result<(), StoreError>> + Send;
+    fn clear_sessions(&self, before: u64) -> Answer<'_, ()>;
 
     /// Writes a refused token to `audit_inbox`.
-    fn record_refusal(
-        &self,
-        refusal: &RefusedToken,
-    ) -> impl Future<Output = Result<(), StoreError>> + Send;
+    fn record_refusal<'a>(&'a self, refusal: &'a RefusedToken) -> Answer<'a, ()>;
 
     /// Whether the database answers.
-    fn ping(&self) -> impl Future<Output = Result<(), StoreError>> + Send;
+    fn ping(&self) -> Answer<'_, ()>;
 
     /// The notifications of `datalab_sync_revoke`. Called once, when the service starts.
     fn revocations(&self) -> mpsc::Receiver<Revocation>;

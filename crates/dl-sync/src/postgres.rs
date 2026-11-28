@@ -23,7 +23,7 @@ use uuid::Uuid;
 
 use crate::config::{DatabaseConfig, TlsFiles};
 use crate::store::{
-    RefusedToken, Revocation, Session, Store, StoreError, StoredDocument, StoredUpdate,
+    Answer, RefusedToken, Revocation, Session, Store, StoreError, StoredDocument, StoredUpdate,
 };
 
 /// The channel the API service notifies when a session lost its permission.
@@ -173,161 +173,179 @@ fn parse_revocation(payload: &str) -> Option<Revocation> {
 }
 
 impl Store for PgStore {
-    async fn signing_keys(&self) -> Result<Vec<(String, Vec<u8>)>, StoreError> {
-        let client = self.client().await?;
-        let rows = client
-            .query("SELECT kid, public_key FROM token_key", &[])
-            .await
-            .map_err(|e| failure(&e))?;
-        Ok(rows.iter().map(|row| (row.get(0), row.get(1))).collect())
+    fn signing_keys(&self) -> Answer<'_, Vec<(String, Vec<u8>)>> {
+        Box::pin(async move {
+            let client = self.client().await?;
+            let rows = client
+                .query("SELECT kid, public_key FROM token_key", &[])
+                .await
+                .map_err(|e| failure(&e))?;
+            Ok(rows.iter().map(|row| (row.get(0), row.get(1))).collect())
+        })
     }
 
-    async fn load(&self, document: Uuid) -> Result<Option<StoredDocument>, StoreError> {
-        let client = self.client().await?;
-        let id = document.to_string();
-        let Some(row) = client
-            .query_opt(
-                "SELECT kind, schema_version, snapshot, snapshot_seq FROM document \
-                 WHERE id = $1::text::uuid",
-                &[&id],
-            )
-            .await
-            .map_err(|e| failure(&e))?
-        else {
-            return Ok(None);
-        };
-        let (kind, version, snapshot, snapshot_seq): (String, i32, Vec<u8>, i64) =
-            (row.get(0), row.get(1), row.get(2), row.get(3));
-        let updates = client
-            .query(
-                "SELECT seq, \"update\" FROM doc_update \
-                 WHERE document_id = $1::text::uuid AND seq > $2 ORDER BY seq",
-                &[&id, &snapshot_seq],
-            )
-            .await
-            .map_err(|e| failure(&e))?
-            .iter()
-            .map(|row| StoredUpdate {
-                seq: row.get(0),
-                update: row.get(1),
-            })
-            .collect();
-        Ok(Some(StoredDocument {
-            kind,
-            schema_version: u32::try_from(version)
-                .map_err(|_| StoreError("schema version".to_owned()))?,
-            snapshot,
-            snapshot_seq,
-            updates,
-        }))
+    fn load(&self, document: Uuid) -> Answer<'_, Option<StoredDocument>> {
+        Box::pin(async move {
+            let client = self.client().await?;
+            let id = document.to_string();
+            let Some(row) = client
+                .query_opt(
+                    "SELECT kind, schema_version, snapshot, snapshot_seq FROM document \
+                     WHERE id = $1::text::uuid",
+                    &[&id],
+                )
+                .await
+                .map_err(|e| failure(&e))?
+            else {
+                return Ok(None);
+            };
+            let (kind, version, snapshot, snapshot_seq): (String, i32, Vec<u8>, i64) =
+                (row.get(0), row.get(1), row.get(2), row.get(3));
+            let updates = client
+                .query(
+                    "SELECT seq, \"update\" FROM doc_update \
+                     WHERE document_id = $1::text::uuid AND seq > $2 ORDER BY seq",
+                    &[&id, &snapshot_seq],
+                )
+                .await
+                .map_err(|e| failure(&e))?
+                .iter()
+                .map(|row| StoredUpdate {
+                    seq: row.get(0),
+                    update: row.get(1),
+                })
+                .collect();
+            Ok(Some(StoredDocument {
+                kind,
+                schema_version: u32::try_from(version)
+                    .map_err(|_| StoreError("schema version".to_owned()))?,
+                snapshot,
+                snapshot_seq,
+                updates,
+            }))
+        })
     }
 
-    async fn append(&self, document: Uuid, user: Uuid, update: &[u8]) -> Result<i64, StoreError> {
-        let client = self.client().await?;
-        let (document, user) = (document.to_string(), user.to_string());
-        let row = client
-            .query_opt(
-                "INSERT INTO doc_update (document_id, workspace_id, \"update\", user_id) \
-                 SELECT id, workspace_id, $2, $3::text::uuid FROM document \
-                 WHERE id = $1::text::uuid RETURNING seq",
-                &[&document, &update, &user],
-            )
-            .await
-            .map_err(|e| failure(&e))?;
-        row.map(|row| row.get(0))
-            .ok_or_else(|| StoreError("the document is gone".to_owned()))
+    fn append<'a>(&'a self, document: Uuid, user: Uuid, update: &'a [u8]) -> Answer<'a, i64> {
+        Box::pin(async move {
+            let client = self.client().await?;
+            let (document, user) = (document.to_string(), user.to_string());
+            let row = client
+                .query_opt(
+                    "INSERT INTO doc_update (document_id, workspace_id, \"update\", user_id) \
+                     SELECT id, workspace_id, $2, $3::text::uuid FROM document \
+                     WHERE id = $1::text::uuid RETURNING seq",
+                    &[&document, &update, &user],
+                )
+                .await
+                .map_err(|e| failure(&e))?;
+            row.map(|row| row.get(0))
+                .ok_or_else(|| StoreError("the document is gone".to_owned()))
+        })
     }
 
-    async fn compact(
-        &self,
+    fn compact<'a>(
+        &'a self,
         document: Uuid,
-        snapshot: &[u8],
+        snapshot: &'a [u8],
         up_to: i64,
         schema_version: u32,
-    ) -> Result<(), StoreError> {
-        let client = self.client().await?;
-        let version =
-            i32::try_from(schema_version).map_err(|_| StoreError("schema version".to_owned()))?;
-        // One statement, so one transaction: the snapshot and the deletion appear together.
-        client
-            .execute(
-                "WITH moved AS (UPDATE document SET snapshot = $2, snapshot_seq = $3, \
-                 schema_version = $4 WHERE id = $1::text::uuid RETURNING id) \
-                 DELETE FROM doc_update WHERE document_id = $1::text::uuid AND seq <= $3",
-                &[&document.to_string(), &snapshot, &up_to, &version],
-            )
-            .await
-            .map_err(|e| failure(&e))?;
-        Ok(())
+    ) -> Answer<'a, ()> {
+        Box::pin(async move {
+            let client = self.client().await?;
+            let version = i32::try_from(schema_version)
+                .map_err(|_| StoreError("schema version".to_owned()))?;
+            // One statement, so one transaction: the snapshot and the deletion appear together.
+            client
+                .execute(
+                    "WITH moved AS (UPDATE document SET snapshot = $2, snapshot_seq = $3, \
+                     schema_version = $4 WHERE id = $1::text::uuid RETURNING id) \
+                     DELETE FROM doc_update WHERE document_id = $1::text::uuid AND seq <= $3",
+                    &[&document.to_string(), &snapshot, &up_to, &version],
+                )
+                .await
+                .map_err(|e| failure(&e))?;
+            Ok(())
+        })
     }
 
-    async fn open_session(&self, session: &Session) -> Result<(), StoreError> {
-        let client = self.client().await?;
-        let opened = i64::try_from(session.opened_at).unwrap_or(i64::MAX);
-        client
-            .execute(
-                "INSERT INTO doc_session (id, document_id, user_id, access, opened_at) \
-                 VALUES ($1::text::uuid, $2::text::uuid, $3::text::uuid, $4, to_timestamp($5::bigint::double precision))",
-                &[
-                    &session.id.to_string(),
-                    &session.document.to_string(),
-                    &session.user.to_string(),
-                    &session.access.as_str(),
-                    &opened,
-                ],
-            )
-            .await
-            .map_err(|e| failure(&e))?;
-        Ok(())
+    fn open_session<'a>(&'a self, session: &'a Session) -> Answer<'a, ()> {
+        Box::pin(async move {
+            let client = self.client().await?;
+            let opened = i64::try_from(session.opened_at).unwrap_or(i64::MAX);
+            client
+                .execute(
+                    "INSERT INTO doc_session (id, document_id, user_id, access, opened_at) \
+                     VALUES ($1::text::uuid, $2::text::uuid, $3::text::uuid, $4, to_timestamp($5::bigint::double precision))",
+                    &[
+                        &session.id.to_string(),
+                        &session.document.to_string(),
+                        &session.user.to_string(),
+                        &session.access.as_str(),
+                        &opened,
+                    ],
+                )
+                .await
+                .map_err(|e| failure(&e))?;
+            Ok(())
+        })
     }
 
-    async fn close_session(&self, session: Uuid) -> Result<(), StoreError> {
-        let client = self.client().await?;
-        client
-            .execute(
-                "DELETE FROM doc_session WHERE id = $1::text::uuid",
-                &[&session.to_string()],
-            )
-            .await
-            .map_err(|e| failure(&e))?;
-        Ok(())
+    fn close_session(&self, session: Uuid) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let client = self.client().await?;
+            client
+                .execute(
+                    "DELETE FROM doc_session WHERE id = $1::text::uuid",
+                    &[&session.to_string()],
+                )
+                .await
+                .map_err(|e| failure(&e))?;
+            Ok(())
+        })
     }
 
-    async fn clear_sessions(&self, before: u64) -> Result<(), StoreError> {
-        let client = self.client().await?;
-        let before = i64::try_from(before).unwrap_or(i64::MAX);
-        client
-            .execute("DELETE FROM doc_session WHERE opened_at < to_timestamp($1::bigint::double precision)", &[&before])
-            .await
-            .map_err(|e| failure(&e))?;
-        Ok(())
+    fn clear_sessions(&self, before: u64) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let client = self.client().await?;
+            let before = i64::try_from(before).unwrap_or(i64::MAX);
+            client
+                .execute("DELETE FROM doc_session WHERE opened_at < to_timestamp($1::bigint::double precision)", &[&before])
+                .await
+                .map_err(|e| failure(&e))?;
+            Ok(())
+        })
     }
 
-    async fn record_refusal(&self, refusal: &RefusedToken) -> Result<(), StoreError> {
-        let client = self.client().await?;
-        let mut details =
-            json!({ "reason": refusal.reason, "document_id": refusal.document.to_string() });
-        if let Some(user) = refusal.user {
-            details["user_id"] = json!(user.to_string());
-        }
-        client
-            .execute(
-                "INSERT INTO audit_inbox (id, event, details) \
-                 VALUES ($1::text::uuid, 'document.token_refused', $2::text::jsonb)",
-                &[&Uuid::new_v4().to_string(), &details.to_string()],
-            )
-            .await
-            .map_err(|e| failure(&e))?;
-        Ok(())
+    fn record_refusal<'a>(&'a self, refusal: &'a RefusedToken) -> Answer<'a, ()> {
+        Box::pin(async move {
+            let client = self.client().await?;
+            let mut details =
+                json!({ "reason": refusal.reason, "document_id": refusal.document.to_string() });
+            if let Some(user) = refusal.user {
+                details["user_id"] = json!(user.to_string());
+            }
+            client
+                .execute(
+                    "INSERT INTO audit_inbox (id, event, details) \
+                     VALUES ($1::text::uuid, 'document.token_refused', $2::text::jsonb)",
+                    &[&Uuid::new_v4().to_string(), &details.to_string()],
+                )
+                .await
+                .map_err(|e| failure(&e))?;
+            Ok(())
+        })
     }
 
-    async fn ping(&self) -> Result<(), StoreError> {
-        let client = self.client().await?;
-        client
-            .simple_query("SELECT 1")
-            .await
-            .map_err(|e| failure(&e))?;
-        Ok(())
+    fn ping(&self) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let client = self.client().await?;
+            client
+                .simple_query("SELECT 1")
+                .await
+                .map_err(|e| failure(&e))?;
+            Ok(())
+        })
     }
 
     fn revocations(&self) -> mpsc::Receiver<Revocation> {

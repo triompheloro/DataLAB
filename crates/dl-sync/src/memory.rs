@@ -3,7 +3,7 @@
 //! can be made to fail or to stall, to test what the service does then.
 
 use std::collections::HashMap;
-use std::future::{Future, ready};
+use std::future::ready;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
@@ -11,7 +11,7 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use crate::store::{
-    RefusedToken, Revocation, Session, Store, StoreError, StoredDocument, StoredUpdate,
+    Answer, RefusedToken, Revocation, Session, Store, StoreError, StoredDocument, StoredUpdate,
 };
 
 struct Held {
@@ -314,85 +314,75 @@ impl MemoryStore {
 }
 
 impl Store for MemoryStore {
-    fn signing_keys(
-        &self,
-    ) -> impl Future<Output = Result<Vec<(String, Vec<u8>)>, StoreError>> + Send {
-        ready(self.keys())
+    fn signing_keys(&self) -> Answer<'_, Vec<(String, Vec<u8>)>> {
+        Box::pin(ready(self.keys()))
     }
 
-    fn load(
-        &self,
+    fn load(&self, document: Uuid) -> Answer<'_, Option<StoredDocument>> {
+        Box::pin(ready(self.document(document)))
+    }
+
+    fn append<'a>(&'a self, document: Uuid, _user: Uuid, update: &'a [u8]) -> Answer<'a, i64> {
+        Box::pin(async move {
+            self.check()?;
+            let seq = {
+                let mut inner = self.inner();
+                inner.next_seq += 1;
+                let seq = inner.next_seq;
+                let held = inner
+                    .documents
+                    .get_mut(&document)
+                    .ok_or_else(|| StoreError("the document is gone".to_owned()))?;
+                held.updates.push(StoredUpdate {
+                    seq,
+                    update: update.to_vec(),
+                });
+                seq
+            };
+            if self.stall.load(Ordering::SeqCst) {
+                std::future::pending::<()>().await;
+            }
+            Ok(seq)
+        })
+    }
+
+    fn compact<'a>(
+        &'a self,
         document: Uuid,
-    ) -> impl Future<Output = Result<Option<StoredDocument>, StoreError>> + Send {
-        ready(self.document(document))
-    }
-
-    async fn append(&self, document: Uuid, _user: Uuid, update: &[u8]) -> Result<i64, StoreError> {
-        self.check()?;
-        let seq = {
-            let mut inner = self.inner();
-            inner.next_seq += 1;
-            let seq = inner.next_seq;
-            let held = inner
-                .documents
-                .get_mut(&document)
-                .ok_or_else(|| StoreError("the document is gone".to_owned()))?;
-            held.updates.push(StoredUpdate {
-                seq,
-                update: update.to_vec(),
-            });
-            seq
-        };
-        if self.stall.load(Ordering::SeqCst) {
-            std::future::pending::<()>().await;
-        }
-        Ok(seq)
-    }
-
-    fn compact(
-        &self,
-        document: Uuid,
-        snapshot: &[u8],
+        snapshot: &'a [u8],
         up_to: i64,
         schema_version: u32,
-    ) -> impl Future<Output = Result<(), StoreError>> + Send {
-        ready(self.fold(document, snapshot, up_to, schema_version))
+    ) -> Answer<'a, ()> {
+        Box::pin(ready(self.fold(document, snapshot, up_to, schema_version)))
     }
 
-    fn open_session(
-        &self,
-        session: &Session,
-    ) -> impl Future<Output = Result<(), StoreError>> + Send {
-        ready(
+    fn open_session<'a>(&'a self, session: &'a Session) -> Answer<'a, ()> {
+        Box::pin(ready(
             self.check()
                 .map(|()| self.inner().sessions.push(session.clone())),
-        )
+        ))
     }
 
-    fn close_session(&self, session: Uuid) -> impl Future<Output = Result<(), StoreError>> + Send {
-        ready(
-            self.check()
-                .map(|()| self.inner().sessions.retain(|held| held.id != session)),
-        )
+    fn close_session(&self, session: Uuid) -> Answer<'_, ()> {
+        Box::pin(ready(self.check().map(|()| {
+            self.inner().sessions.retain(|held| held.id != session);
+        })))
     }
 
-    fn clear_sessions(&self, before: u64) -> impl Future<Output = Result<(), StoreError>> + Send {
-        ready(self.check().map(|()| {
+    fn clear_sessions(&self, before: u64) -> Answer<'_, ()> {
+        Box::pin(ready(self.check().map(|()| {
             self.inner()
                 .sessions
                 .retain(|held| held.opened_at >= before);
-        }))
+        })))
     }
 
-    fn record_refusal(
-        &self,
-        refusal: &RefusedToken,
-    ) -> impl Future<Output = Result<(), StoreError>> + Send {
-        ready(self.refuse(refusal))
+    fn record_refusal<'a>(&'a self, refusal: &'a RefusedToken) -> Answer<'a, ()> {
+        Box::pin(ready(self.refuse(refusal)))
     }
 
-    fn ping(&self) -> impl Future<Output = Result<(), StoreError>> + Send {
-        ready(self.check())
+    fn ping(&self) -> Answer<'_, ()> {
+        Box::pin(ready(self.check()))
     }
 
     fn revocations(&self) -> mpsc::Receiver<Revocation> {

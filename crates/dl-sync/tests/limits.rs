@@ -442,14 +442,15 @@ async fn a_slow_reader_is_dropped_and_does_not_hold_the_others_back_fr_collab_00
     let site = site().await;
     let mut ann = site.editor(user(1), "write", 11).await;
     // Bob never reads: his queue fills and he is dropped, and his presence goes with him.
-    let bob = site.editor(user(2), "write", 12).await;
+    let mut bob = site.editor(user(2), "write", 12).await;
     bob.wire.send_binary(awareness(12, 1, &json!({})));
-    for n in 0..1_200 {
+    for n in 0..1_500 {
         ann.set_seed(n);
         ann.acked().await;
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    drop(bob);
+    // What he had queued comes first, then the end: the service dropped him.
+    assert_eq!(bob.wire.closed_with().await, 4500);
     ann.set_seed(5_000);
     assert!(ann.acked().await > 0);
 }

@@ -157,7 +157,8 @@ itself as someone else (#158, decision 10):
   not held (at most every 5 seconds), and at least every 60 seconds.
 - **Refusals by close code.** `auth` missing after 5 seconds: 4401. Not an `auth` message: 4400.
   Invalid, expired, or wrong audience or issuer: 4401. A token for another document: 4403.
-  Unknown document or one whose kind the service does not serve: 4404 or 4500.
+  Unknown document: 4404. A document that cannot be loaded (a kind this build does not serve, a
+  damaged state, a store that does not answer): 4500.
 
 ## Kernel channel
 

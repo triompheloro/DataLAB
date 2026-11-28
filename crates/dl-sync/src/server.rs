@@ -21,9 +21,7 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use uuid::Uuid;
 
-use crate::clock::Clock;
 use crate::service::{Inbound, Io, Outbound, Service};
-use crate::store::Store;
 
 const HANDSHAKE_SECONDS: u64 = 5;
 const REQUEST_LIMIT: usize = 4096;
@@ -54,11 +52,7 @@ fn document_of(request: &Request, origin: &str) -> Result<Uuid, StatusCode> {
 }
 
 /// Carries one WebSocket connection until it ends.
-async fn websocket<S: Store, C: Clock>(
-    service: Arc<Service<S, C>>,
-    stream: TcpStream,
-    origin: String,
-) {
+async fn websocket(service: Arc<Service>, stream: TcpStream, origin: String) {
     let mut document = None;
     // The error type is the handshake callback's, imposed by the WebSocket library.
     #[allow(clippy::result_large_err)]
@@ -143,7 +137,7 @@ fn response(status: &str, content_type: &str, body: &str) -> String {
 }
 
 /// Answers one request of the health endpoint.
-async fn health<S: Store, C: Clock>(service: Arc<Service<S, C>>, mut stream: TcpStream) {
+async fn health(service: Arc<Service>, mut stream: TcpStream) {
     let mut head = Vec::new();
     let mut buffer = [0_u8; 512];
     let complete = |head: &[u8]| head.windows(4).any(|window| window == b"\r\n\r\n");
@@ -186,8 +180,8 @@ async fn health<S: Store, C: Clock>(service: Arc<Service<S, C>>, mut stream: Tcp
 
 /// Accepts connections on both listeners until `shutdown` completes. A WebSocket connection
 /// must come from `https://<hostname>`.
-pub async fn serve<S: Store, C: Clock>(
-    service: Arc<Service<S, C>>,
+pub async fn serve(
+    service: Arc<Service>,
     hostname: &str,
     sockets: TcpListener,
     probes: TcpListener,

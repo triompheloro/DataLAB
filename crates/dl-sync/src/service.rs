@@ -102,9 +102,9 @@ pub(crate) struct Joined {
 }
 
 /// The sync service over a store and a clock.
-pub struct Service<S: Store, C: Clock> {
-    pub(crate) store: Arc<S>,
-    pub(crate) clock: Arc<C>,
+pub struct Service {
+    pub(crate) store: Arc<dyn Store>,
+    pub(crate) clock: Arc<dyn Clock>,
     pub(crate) limits: Limits,
     pub(crate) kinds: &'static [&'static Schema],
     pub(crate) metrics: Metrics,
@@ -125,13 +125,13 @@ fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-impl<S: Store, C: Clock> Service<S, C> {
+impl Service {
     /// Starts the service: reads the keys, forgets the sessions of an earlier run, and listens
     /// for revocations.
     pub async fn start(
         settings: Settings,
-        store: Arc<S>,
-        clock: Arc<C>,
+        store: Arc<dyn Store>,
+        clock: Arc<dyn Clock>,
         logger: Logger,
     ) -> Arc<Self> {
         let service = Arc::new(Self {

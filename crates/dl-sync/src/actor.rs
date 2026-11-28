@@ -20,11 +20,9 @@ use yrs::StateVector;
 use yrs::Update;
 use yrs::updates::decoder::Decode;
 
-use crate::clock::Clock;
 use crate::presence::Presence;
 use crate::protocol::{self, SyncKind};
 use crate::service::Service;
-use crate::store::Store;
 use crate::token::Access;
 
 /// The client id of the service's own replica: it never edits.
@@ -97,8 +95,8 @@ struct Member {
     outbox: mpsc::Sender<Vec<u8>>,
 }
 
-struct Actor<S: Store, C: Clock> {
-    service: Arc<Service<S, C>>,
+struct Actor {
+    service: Arc<Service>,
     id: Uuid,
     schema: &'static Schema,
     document: Document,
@@ -153,8 +151,8 @@ fn rule_code(rule: Rule) -> &'static str {
     }
 }
 
-impl<S: Store, C: Clock> Actor<S, C> {
-    async fn load(service: Arc<Service<S, C>>, id: Uuid) -> Result<Self, Unloadable> {
+impl Actor {
+    async fn load(service: Arc<Service>, id: Uuid) -> Result<Self, Unloadable> {
         let stored = match service.store.load(id).await {
             Ok(Some(stored)) => stored,
             Ok(None) => return Err(Unloadable::NotFound),
@@ -434,8 +432,8 @@ impl<S: Store, C: Clock> Actor<S, C> {
 
 /// The task of one document: loads it, serves the commands, unloads it when the last client
 /// leaves.
-pub(crate) async fn run<S: Store, C: Clock>(
-    service: Arc<Service<S, C>>,
+pub(crate) async fn run(
+    service: Arc<Service>,
     id: Uuid,
     generation: u64,
     mut commands: mpsc::Receiver<Command>,
@@ -481,10 +479,7 @@ async fn refuse_all(
     }
 }
 
-async fn serve<S: Store, C: Clock>(
-    actor: &mut Actor<S, C>,
-    commands: &mut mpsc::Receiver<Command>,
-) {
+async fn serve(actor: &mut Actor, commands: &mut mpsc::Receiver<Command>) {
     let after = std::time::Duration::from_secs(actor.service.limits.compact_after_seconds);
     loop {
         let due = actor.first_uncompacted.map(|first| first + after);

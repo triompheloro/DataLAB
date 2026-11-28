@@ -37,10 +37,7 @@ async fn with_key(database: &TestDatabase) {
         .unwrap();
 }
 
-async fn service(
-    database: &TestDatabase,
-    limits: Limits,
-) -> (Arc<Service<PgStore, ManualClock>>, Arc<ManualClock>) {
+async fn service(database: &TestDatabase, limits: Limits) -> (Arc<Service>, Arc<ManualClock>) {
     let clock = Arc::new(ManualClock::new(START));
     let logger = Logger::new(clock.clone(), Box::new(|_| {}));
     let service = Service::start(
@@ -58,7 +55,7 @@ async fn service(
 }
 
 async fn editor(
-    service: &Arc<Service<PgStore, ManualClock>>,
+    service: &Arc<Service>,
     database: &TestDatabase,
     access: &str,
     client: u64,
@@ -440,8 +437,8 @@ async fn compaction_in_postgres_keeps_what_a_new_editor_loads_fr_collab_001() {
 
 async fn service_after(
     database: &TestDatabase,
-    old: &Arc<Service<PgStore, ManualClock>>,
-) -> (Arc<Service<PgStore, ManualClock>>, Arc<ManualClock>) {
+    old: &Arc<Service>,
+) -> (Arc<Service>, Arc<ManualClock>) {
     old.abort();
     service(database, Limits::default()).await
 }

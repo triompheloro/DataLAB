@@ -9,13 +9,12 @@ use std::time::Duration;
 
 use dl_doc::scratch::SCRATCH;
 use dl_doc::{Document, PartId, Schema};
-use dl_sync::clock::{Clock, ManualClock};
+use dl_sync::clock::ManualClock;
 use dl_sync::config::Limits;
 use dl_sync::log::Logger;
 use dl_sync::memory::MemoryStore;
 use dl_sync::protocol;
 use dl_sync::service::{Inbound, Io, Outbound, Service, Settings};
-use dl_sync::store::Store;
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -100,7 +99,7 @@ pub fn token(user: Uuid, document: Uuid, access: &str) -> String {
 }
 
 pub struct Site {
-    pub service: Arc<Service<MemoryStore, ManualClock>>,
+    pub service: Arc<Service>,
     pub store: Arc<MemoryStore>,
     pub clock: Arc<ManualClock>,
     pub document: Uuid,
@@ -201,7 +200,7 @@ pub struct Wire {
 }
 
 impl Wire {
-    pub fn open<S: Store, C: Clock>(service: &Arc<Service<S, C>>, document: Uuid) -> Self {
+    pub fn open(service: &Arc<Service>, document: Uuid) -> Self {
         let (tx, inbound) = mpsc::channel(1024);
         let (outbound, rx) = mpsc::channel(1024);
         let service = service.clone();

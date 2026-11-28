@@ -13,11 +13,10 @@ use tokio::time::{Instant, interval_at, sleep, sleep_until, timeout};
 use uuid::Uuid;
 
 use crate::actor::{Command, Reply, Request};
-use crate::clock::Clock;
 use crate::limits::TokenBucket;
 use crate::protocol::{self, Frame, Message, Sync};
 use crate::service::{ActorHandle, Inbound, Io, Outbound, Service};
-use crate::store::{Session, Store};
+use crate::store::Session;
 use crate::token::Claims;
 
 /// Why the service ends a connection: the close code and a short reason that holds no data.
@@ -79,11 +78,7 @@ struct State {
 }
 
 /// Serves a connection to `document` until it ends, then cleans up after it.
-pub(crate) async fn serve<S: Store, C: Clock>(
-    service: &Arc<Service<S, C>>,
-    document: Uuid,
-    mut io: Io,
-) {
+pub(crate) async fn serve(service: &Arc<Service>, document: Uuid, mut io: Io) {
     service.metrics.connection(1);
     let mut state = State::default();
     let outcome = run(service, document, &mut io, &mut state).await;
@@ -156,8 +151,8 @@ struct Live {
     ending: oneshot::Receiver<Ending>,
 }
 
-async fn run<S: Store, C: Clock>(
-    service: &Arc<Service<S, C>>,
+async fn run(
+    service: &Arc<Service>,
     document: Uuid,
     io: &mut Io,
     state: &mut State,
@@ -168,8 +163,8 @@ async fn run<S: Store, C: Clock>(
 
 /// Authenticates, records the session, joins the document and sends `ready` and the first
 /// frames of the synchronisation.
-async fn open<S: Store, C: Clock>(
-    service: &Arc<Service<S, C>>,
+async fn open(
+    service: &Arc<Service>,
     document: Uuid,
     io: &mut Io,
     state: &mut State,
@@ -249,8 +244,8 @@ async fn open<S: Store, C: Clock>(
 
 /// The messages in both directions, the heartbeat and the token's expiry, until the connection
 /// ends.
-async fn exchange<S: Store, C: Clock>(
-    service: &Arc<Service<S, C>>,
+async fn exchange(
+    service: &Arc<Service>,
     document: Uuid,
     io: &mut Io,
     mut live: Live,
@@ -318,8 +313,8 @@ fn until(expires: u64, now: u64) -> Duration {
 
 /// A control message after `auth`: only `refresh`, with a token for the same user, document and
 /// access. The new claims.
-async fn control<S: Store, C: Clock>(
-    service: &Arc<Service<S, C>>,
+async fn control(
+    service: &Arc<Service>,
     document: Uuid,
     current: &Claims,
     text: &str,
