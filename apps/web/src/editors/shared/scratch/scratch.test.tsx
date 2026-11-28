@@ -180,12 +180,10 @@ describe("the scratch editor", () => {
     await ready(carol.store);
     const view = show(carol.store);
     expect(
-      (within(view.container).getByRole("textbox", { name: "New item" }) as HTMLInputElement)
-        .readOnly,
+      within(view.container).getByRole<HTMLInputElement>("textbox", { name: "New item" }).readOnly,
     ).toBe(true);
     expect(
-      (within(view.container).getByRole("button", { name: "Add item" }) as HTMLButtonElement)
-        .disabled,
+      within(view.container).getByRole<HTMLButtonElement>("button", { name: "Add item" }).disabled,
     ).toBe(true);
     carol.store.close();
   });

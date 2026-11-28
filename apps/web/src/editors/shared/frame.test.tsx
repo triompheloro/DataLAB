@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { axe } from "../../../tests/axe.js";
 import { json, serve } from "../../../tests/harness.js";
-import type { ConnectionState, DocumentStore } from "../../doc/index.js";
+import type { DocumentStore } from "../../doc/index.js";
 import { EditorFrame } from "./EditorFrame.js";
 import { EditorServicesContext } from "./services.js";
 import { frameProps, object, person, renderIn, SETTLED, WORKSPACE } from "./testing.js";
@@ -27,6 +27,15 @@ afterEach(() => {
   delete document.documentElement.dataset.theme;
 });
 
+// The frame's slots are filled by the editors; these stand in for them.
+const STAND_IN = {
+  share: "Share dialog stand-in",
+  action: "Editor action",
+  switch: "Switch slot",
+  panel: "Panel content",
+  main: "Main area",
+};
+
 function frame(change: Parameters<typeof frameProps>[0] = {}, language: "en" | "fr" = "en") {
   return renderIn(
     <EditorServicesContext.Provider
@@ -38,18 +47,18 @@ function frame(change: Parameters<typeof frameProps>[0] = {}, language: "en" | "
               onClose();
             }}
           >
-            Share dialog stand-in
+            {STAND_IN.share}
           </button>
         ),
       }}
     >
       <EditorFrame
         {...frameProps(change)}
-        toolbar={<button type="button">Editor action</button>}
-        codeSwitch={<span>Switch slot</span>}
-        panels={[{ id: "details", label: "Details", content: <p>Panel content</p> }]}
+        toolbar={<button type="button">{STAND_IN.action}</button>}
+        codeSwitch={<span>{STAND_IN.switch}</span>}
+        panels={[{ id: "details", label: "Details", content: <p>{STAND_IN.panel}</p> }]}
       >
-        <p>Main area</p>
+        <p>{STAND_IN.main}</p>
       </EditorFrame>
     </EditorServicesContext.Provider>,
     language,
@@ -85,10 +94,10 @@ describe("the regions of the frame", () => {
     const states: [Partial<typeof SETTLED>, string][] = [
       [{}, "Saved"],
       [{ saved: false }, "Saving…"],
-      [{ connection: "connecting" as ConnectionState }, "Connecting…"],
-      [{ connection: "reconnecting" as ConnectionState }, "Reconnecting…"],
-      [{ connection: "offline" as ConnectionState, saved: false }, "Offline — changes kept"],
-      [{ connection: "closed" as ConnectionState }, "Disconnected"],
+      [{ connection: "connecting" }, "Connecting…"],
+      [{ connection: "reconnecting" }, "Reconnecting…"],
+      [{ connection: "offline", saved: false }, "Offline — changes kept"],
+      [{ connection: "closed" }, "Disconnected"],
     ];
     for (const [change, text] of states) {
       const view = frame({ status: { ...SETTLED, ...change } });
@@ -190,19 +199,19 @@ describe("the banners of the document's state", () => {
     expect(screen.queryByRole("button", { name: "Copy unsent changes" })).toBeNull();
   });
 
-  it("shows the too-large read-only state with the copy of the unsent changes (#166, decision 8) [FR-COLLAB-006]", () => {
+  it("shows the too-large read-only state with the copy of the unsent changes (issue 166, decision 8) [FR-COLLAB-006]", () => {
     const { store } = fakeStore(new Uint8Array([9]));
     frame({ store, status: { ...SETTLED, readOnly: true, reason: "too_large", saved: false } });
     expect(screen.getByText(/too large to send your changes/u)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy unsent changes" })).toBeTruthy();
   });
 
-  it("says that the document waits for the server's copy after a refused change (#168) [FR-COLLAB-006]", () => {
+  it("says that the document waits for the server's copy after a refused change (issue 168) [FR-COLLAB-006]", () => {
     frame({ status: { ...SETTLED, readOnly: true } });
     expect(screen.getByText(/Waiting for the server's copy/u)).toBeTruthy();
   });
 
-  it("says why changes were discarded, until the user dismisses it (#166, decision 9) [FR-COLLAB-006]", async () => {
+  it("says why changes were discarded, until the user dismisses it (issue 166, decision 9) [FR-COLLAB-006]", async () => {
     const user = userEvent.setup();
     for (const [reason, text] of [
       ["rejected", /server refused your changes/u],
@@ -235,7 +244,7 @@ describe("keyboard and accessibility", () => {
     for (let step = 0; step < 12; step += 1) {
       await user.tab();
       const focused = document.activeElement;
-      order.push(focused?.getAttribute("aria-label") ?? focused?.textContent?.trim() ?? "");
+      order.push(focused?.getAttribute("aria-label") ?? focused?.textContent.trim() ?? "");
     }
     const wanted = [
       "Sales team",

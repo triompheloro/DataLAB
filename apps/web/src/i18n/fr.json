@@ -646,15 +646,11 @@
       "undo": "Annuler",
       "redo": "Rétablir",
       "selectedBy": "Sélectionné par {name}",
-      "select": "Sélectionner {item}",
-      "editing": "{name} modifie",
       "detailsItems": {
         "one": "{count} élément",
         "other": "{count} éléments"
       },
-      "detailsKind": "Document de test",
-      "detailsSelected": "Élément sélectionné",
-      "noneSelected": "Aucun"
+      "detailsKind": "Document de test"
     },
     "notices": "Notifications"
   }

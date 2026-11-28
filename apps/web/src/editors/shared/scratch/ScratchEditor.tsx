@@ -40,12 +40,16 @@ function readContent(store: DocumentStore): Content | null {
     order?: string[];
     items?: Record<string, Partial<Item>>;
   };
-  const found = items.items ?? {};
+  const found = new Map(Object.entries(items.items ?? {}));
   return {
     title: typeof title === "string" ? title : "",
     items: (items.order ?? [])
-      .filter((id, at, all) => id in found && all.indexOf(id) === at)
-      .map((id) => ({ id, text: found[id]?.text ?? "", done: found[id]?.done === true })),
+      .filter((id, at, all) => found.has(id) && all.indexOf(id) === at)
+      .map((id) => ({
+        id,
+        text: found.get(id)?.text ?? "",
+        done: found.get(id)?.done === true,
+      })),
   };
 }
 

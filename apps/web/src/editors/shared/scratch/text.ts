@@ -5,14 +5,14 @@ import type * as Y from "yjs";
 export function setText(text: Y.Text, next: string): void {
   const current = text.toJSON();
   let start = 0;
-  while (start < current.length && start < next.length && current[start] === next[start]) {
+  while (start < current.length && start < next.length && current.at(start) === next.at(start)) {
     start += 1;
   }
   let end = 0;
   while (
     end < current.length - start &&
     end < next.length - start &&
-    current[current.length - 1 - end] === next[next.length - 1 - end]
+    current.at(-1 - end) === next.at(-1 - end)
   ) {
     end += 1;
   }

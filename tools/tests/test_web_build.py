@@ -21,7 +21,7 @@ def build(folder: Path, test_kinds: str | None) -> Path:
         environment["DL_TEST_KINDS"] = test_kinds
     pnpm = shutil.which("pnpm")
     assert pnpm is not None
-    done = subprocess.run(  # noqa: S603 - pnpm with fixed arguments
+    done = subprocess.run(
         [pnpm, "--filter", "@datalab/web", "exec", "vite", "build", "--outDir", str(folder)],
         cwd=ROOT,
         env=environment,
@@ -43,9 +43,7 @@ def text_of(folder: Path) -> str:
 
 
 @pytest.mark.parametrize("test_kinds", [None, "off"])
-def test_a_production_build_holds_no_scratch_editor(
-    tmp_path: Path, test_kinds: str | None
-) -> None:
+def test_a_production_build_holds_no_scratch_editor(tmp_path: Path, test_kinds: str | None) -> None:
     built = build(tmp_path / "dist", test_kinds)
     assert MARKER not in text_of(built)
     assert not [path for path in built.rglob("*") if "ScratchEditor" in path.name]

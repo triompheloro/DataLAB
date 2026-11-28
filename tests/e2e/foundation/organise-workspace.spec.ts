@@ -76,7 +76,7 @@ async function objectSteps(page: Page, keyboard: boolean): Promise<void> {
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "Search" });
   await palette.getByRole("combobox").fill(name.slice(0, 8));
-  const result = palette.getByRole("option", { name: new RegExp(name, "u") });
+  const result = palette.getByRole("option", { name });
   await expect(result).toBeVisible();
   if (keyboard) {
     await palette.getByRole("combobox").press("ArrowDown");
@@ -84,7 +84,11 @@ async function objectSteps(page: Page, keyboard: boolean): Promise<void> {
   } else {
     await result.click();
   }
-  await expect(page).toHaveURL(new RegExp(`/w/${workspace}/sheets/[0-9a-f-]{36}$`, "u"));
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname.startsWith(`/w/${workspace}/sheets/`) &&
+      /^[0-9a-f-]{36}$/u.test(url.pathname.split("/").at(-1) ?? ""),
+  );
   await expect(main.getByRole("heading", { level: 1, name })).toBeVisible();
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
@@ -93,7 +97,7 @@ async function objectSteps(page: Page, keyboard: boolean): Promise<void> {
 
   // Back to its folder, then delete it: it goes to the recycle bin.
   await activate(page, main.getByRole("button", { name: "Back to folder" }), keyboard);
-  await expect(page).toHaveURL(new RegExp(`/w/${workspace}$`, "u"));
+  await expect(page).toHaveURL((url) => url.pathname === `/w/${workspace}`);
   await activate(page, main.getByRole("button", { name: `Actions for ${name}` }), keyboard);
   await choose(page, page.getByRole("menuitem", { name: "Delete" }), keyboard);
   await expect(page.getByText("Moved to the recycle bin.")).toBeVisible();
@@ -109,7 +113,7 @@ async function objectSteps(page: Page, keyboard: boolean): Promise<void> {
     await main.getByRole("tab", { name: "Recycle bin" }).click();
   }
   await expect(page).toHaveURL(/\/settings\/bin$/u);
-  await expect(main.getByRole("row", { name: new RegExp(name, "u") })).toBeVisible();
+  await expect(main.getByRole("row").filter({ hasText: name })).toBeVisible();
   await activate(page, main.getByRole("button", { name: `Restore ${name}` }), keyboard);
   await expect(page.getByText(`${name} is restored.`)).toBeVisible();
   await page.goto(`/w/${workspace}`);

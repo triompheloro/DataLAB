@@ -646,15 +646,11 @@
       "undo": "Undo",
       "redo": "Redo",
       "selectedBy": "Selected by {name}",
-      "select": "Select {item}",
-      "editing": "{name} is editing",
       "detailsItems": {
         "one": "{count} item",
         "other": "{count} items"
       },
-      "detailsKind": "Test document",
-      "detailsSelected": "Selected item",
-      "noneSelected": "None"
+      "detailsKind": "Test document"
     },
     "notices": "Notifications"
   }
