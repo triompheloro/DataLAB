@@ -16,11 +16,12 @@ export interface StoragePort {
   /**
    * Reads the record under `key`, calls `change` with it (null when there is none) and writes
    * what it returns, in one transaction, so that two tabs never overwrite each other. A null
-   * answer writes nothing. Resolves to the record as written, or null.
+   * answer writes nothing; `undefined` deletes the record. Resolves to the record as written,
+   * or null.
    */
   update(
     key: string,
-    change: (current: StoredState | null) => StoredState | null,
+    change: (current: StoredState | null) => StoredState | null | undefined,
   ): Promise<StoredState | null>;
   remove(key: string): Promise<void>;
   /** Removes every record, of every user and document (sign-out, T-NET-02). */
@@ -39,8 +40,9 @@ export function memoryStorage(): StoragePort & { readonly records: Map<string, S
     records,
     update: (key, change) => {
       const next = change(records.get(key) ?? null);
-      if (next !== null) records.set(key, next);
-      return Promise.resolve(next);
+      if (next === undefined) records.delete(key);
+      else if (next !== null) records.set(key, next);
+      return Promise.resolve(next ?? null);
     },
     remove: (key) => {
       records.delete(key);
@@ -97,11 +99,21 @@ export function indexedDbStorage(factory: IDBFactory = indexedDB): StoragePort {
           reject(failure(read));
         };
         read.onsuccess = () => {
-          let next: StoredState | null;
+          let next: StoredState | null | undefined;
           try {
             next = change((read.result as StoredState | undefined) ?? null);
           } catch (error) {
             reject(error instanceof Error ? error : new Error("the change failed"));
+            return;
+          }
+          if (next === undefined) {
+            const removal = store.delete(key);
+            removal.onsuccess = () => {
+              resolve(null);
+            };
+            removal.onerror = () => {
+              reject(failure(removal));
+            };
             return;
           }
           if (next === null) {

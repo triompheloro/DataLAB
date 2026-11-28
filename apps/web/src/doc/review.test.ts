@@ -36,18 +36,25 @@ afterEach(() => {
 });
 
 describe("a reconnection after 4401", () => {
-  it("is not connected and sends nothing before ready, not even presence [FR-COLLAB-004]", async () => {
+  it("is not connected and sends nothing between connect and ready, not even presence [FR-COLLAB-004]", async () => {
     const server = newServer();
     const ada = browser(server, "u-ada");
     await ada.store.start();
     await settle();
+    server.holdAuth = true;
     server.close(4401);
     expect(ada.store.status.connection).toBe("reconnecting");
+    await settle();
+    // The socket is open and its `auth` is sent, but the service has not answered `ready`.
     ada.store.setPresence({ view: { tab: "t_1" } });
     ada.store.activity();
     await vi.advanceTimersByTimeAsync(20_000);
+    expect(ada.store.status.connection).toBe("reconnecting");
     expect(server.closes).toEqual([]);
+    server.release();
+    await settle();
     expect(ada.store.status.connection).toBe("connected");
+    expect(server.closes).toEqual([]);
     ada.store.close();
   });
 
@@ -411,5 +418,143 @@ describe("what the fake service enforces, as dl-sync does", () => {
     expect(sent).not.toContain("update");
     expect(server.closes).toEqual([4403]);
     carol.store.close();
+  });
+});
+
+describe("the framed size", () => {
+  it("counts the frame's header against the 1 MB limit [FR-COLLAB-006]", async () => {
+    const server = newServer();
+    const sizes: number[] = [];
+    const ada = browser(server, "u-ada", {
+      validate: (_state, update) => {
+        sizes.push(update.length);
+        return null;
+      },
+    });
+    await ada.store.start();
+    await settle();
+    const insert = (name: string, length: number) => {
+      ada.store.transact((content) => {
+        const text = new Y.Text();
+        content.set(name, text);
+        text.insert(0, "x".repeat(length));
+      });
+    };
+    // Measured at the same scale as the boundary, so that every length has its final width.
+    insert("a", 1_000_000);
+    const overhead = (sizes.at(-1) ?? 0) - 1_000_000;
+    // The header of a sync update with a payload of this size: channel, kind, type, length.
+    const header = 3 + 3;
+    // The largest text that is accepted: its update plus the header is exactly the limit.
+    const attempt = (length: number): boolean => {
+      try {
+        insert("b", length);
+        return true;
+      } catch (error) {
+        expect((error as InvalidChange).problem.code).toBe("too_large");
+        return false;
+      }
+    };
+    let fits = MAX_MESSAGE_BYTES - header - overhead + 1;
+    while (!attempt(fits)) fits -= 1;
+    expect(sizes.at(-1)).toBe(MAX_MESSAGE_BYTES - header);
+    await settle();
+    expect(server.closes).toEqual([]);
+    expect(attempt(fits + 1)).toBe(false);
+    let caught: unknown;
+    try {
+      insert("c", fits + 1);
+    } catch (error) {
+      caught = error;
+    }
+    expect((caught as InvalidChange).problem.code).toBe("too_large");
+    expect(ada.store.status.reason).toBeNull();
+    ada.store.close();
+  });
+});
+
+describe("tabs and resets", () => {
+  async function twoTabsOffline() {
+    const server = newServer();
+    const storage = memoryStorage();
+    const a = browser(server, "u-ada", { storage });
+    const b = browser(server, "u-ada", { storage });
+    await a.store.start();
+    await b.store.start();
+    await settle();
+    server.cut();
+    await settle();
+    return { server, storage, a, b };
+  }
+
+  it("keeps the offline tab's changes when the other tab is rejected [FR-COLLAB-006]", async () => {
+    const { server, storage, a, b } = await twoTabsOffline();
+    b.store.transact((content) => {
+      (content.get("title") as Y.Text).insert(0, "Bee");
+    });
+    setSeed(a.store, 9);
+    await a.store.flushed();
+    await b.store.flushed();
+    // The service is back; A is first, and refuses its change.
+    server.restore();
+    server.refuseNext = { reason: "out_of_range", path: "settings/seed" };
+    b.store.close();
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(a.store.status.discarded).toBe("rejected");
+    await a.store.flushed();
+    const kept = storage.records.get("u-ada/d1");
+    expect(Object.keys(kept?.unsent ?? {})).toHaveLength(1);
+    a.store.close();
+
+    const reopened = browser(server, "u-ada", { storage });
+    await reopened.store.start();
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect((server.doc.getMap("content").get("title") as Y.Text).toJSON()).toBe("Bee");
+    expect(reopened.store.status.saved).toBe(true);
+    await reopened.store.flushed();
+    expect(Object.keys(storage.records.get("u-ada/d1")?.unsent ?? {})).toEqual([]);
+    reopened.store.close();
+  });
+
+  it("leaves what a new tab adopted in place, even after its own reset [FR-COLLAB-006]", async () => {
+    const { server, storage, a, b } = await twoTabsOffline();
+    b.store.transact((content) => {
+      (content.get("title") as Y.Text).insert(0, "Bee");
+    });
+    await b.store.flushed();
+    a.store.close();
+    b.store.close();
+    const before = Object.keys(storage.records.get("u-ada/d1")?.unsent ?? {});
+    expect(before).toHaveLength(1);
+
+    const c = browser(server, "u-ada", { storage });
+    await c.store.start();
+    expect(c.store.status.saved).toBe(false);
+    expect(Object.keys(storage.records.get("u-ada/d1")?.unsent ?? {})).toEqual(before);
+    // C's own reset (the service is still down: a conflict closes nothing, so force one).
+    server.restore();
+    server.refuseNext = { reason: "out_of_range", path: "x" };
+    c.store.transact((content) => {
+      (content.get("title") as Y.Text).insert(0, "C");
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    await c.store.flushed();
+    expect(c.store.status.discarded).toBe("rejected");
+    expect(Object.keys(storage.records.get("u-ada/d1")?.unsent ?? {})).toEqual(before);
+    c.store.close();
+  });
+
+  it("is saved again after a reset that left nothing unsent [FR-COLLAB-006]", async () => {
+    const server = newServer();
+    const ada = browser(server, "u-ada");
+    await ada.store.start();
+    await settle();
+    server.acknowledging = false;
+    setSeed(ada.store, 5);
+    expect(ada.store.status.saved).toBe(false);
+    server.close(4409);
+    await settle();
+    expect(ada.store.status.saved).toBe(true);
+    ada.store.close();
   });
 });

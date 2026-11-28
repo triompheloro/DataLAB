@@ -148,6 +148,10 @@ function pathOf(shared: unknown, path: readonly (string | number)[]): unknown {
   return node instanceof Y.AbstractType ? (node.toJSON() as unknown) : node;
 }
 
+function same(a: Uint8Array | undefined, b: Uint8Array): boolean {
+  return a !== undefined && a.length === b.length && a.every((byte, at) => byte === b[at]);
+}
+
 function freeze(status: Status): Status {
   return Object.freeze(status);
 }
@@ -163,6 +167,11 @@ export class DocumentStore {
   #started = false;
   #closed = false;
   #unsent: Uint8Array[] = [];
+  /** Entries other tabs left in the browser copy, by session: in this document, still stored
+   * under their own keys, and removed by a save once a step 2 containing them is acknowledged
+   * (#166, decision 13). */
+  #adopted: Record<string, Uint8Array> = {};
+  #settled: Record<string, Uint8Array> = {};
   #inFlight = 0;
   #handshaken = false;
   #failures = 0;
@@ -225,15 +234,15 @@ export class DocumentStore {
     if (this.#started) return;
     this.#started = true;
     try {
-      // The unsent changes of earlier sessions become this session's own.
+      // The record is read, never changed: the entries of other tabs stay where they are.
       const found: { record: StoredState | null } = { record: null };
       await this.#options.storage.update(this.#key, (current) => {
         found.record = current;
-        return current === null ? null : { state: current.state, unsent: {} };
+        return null;
       });
       if (found.record !== null && !this.#isClosed()) {
         Y.applyUpdate(this.#doc, found.record.state, LOADED);
-        this.#unsent = Object.values(found.record.unsent);
+        this.#adopted = { ...found.record.unsent };
         this.#refreshSaved();
       }
     } catch {
@@ -290,7 +299,8 @@ export class DocumentStore {
 
   /** Checks a local update against the document core and the size limit; null when fit. */
   #check(before: Uint8Array, update: Uint8Array): Problem | null {
-    if (update.length > MAX_MESSAGE_BYTES) {
+    // The limit is on the frame: its header counts.
+    if (frames.update(update).length > MAX_MESSAGE_BYTES) {
       return { code: "too_large", node: "", limit: MAX_MESSAGE_BYTES };
     }
     try {
@@ -418,6 +428,11 @@ export class DocumentStore {
 
   /** The local changes the server has not acknowledged, as one update; null when none. */
   unsentChanges(): Uint8Array | null {
+    const all = [...this.#unsent, ...Object.values(this.#adopted)];
+    return all.length === 0 ? null : Y.mergeUpdates(all);
+  }
+
+  #own(): Uint8Array | null {
     return this.#unsent.length === 0 ? null : Y.mergeUpdates(this.#unsent);
   }
 
@@ -490,14 +505,26 @@ export class DocumentStore {
 
   /** The server refused an update: local state is discarded and loaded again from the server. */
   #reset(reason: "rejected" | "conflict"): void {
-    const lost = this.#unsent.length > 0;
+    const lost = this.unsentChanges() !== null;
     this.#unsent = [];
+    this.#adopted = {};
+    this.#settled = {};
     this.#replace(null, false);
     // Edits wait for the server's state: on the empty document nothing can be checked.
     this.#stale = true;
     this.#set({ discarded: lost ? reason : this.#status.discarded });
     this.#refreshReadOnly();
-    void this.#options.storage.remove(this.#key).catch(() => undefined);
+    // Only this tab's own entry goes; the others' stay, and the state shrinks to them.
+    this.#chain(async () => {
+      await this.#options.storage.update(this.#key, (current) => {
+        if (current === null) return null;
+        const others = Object.fromEntries(
+          Object.entries(current.unsent).filter(([session]) => session !== this.#session),
+        );
+        const kept = Object.values(others);
+        return kept.length === 0 ? undefined : { state: Y.mergeUpdates(kept), unsent: others };
+      });
+    });
   }
 
   /** The user has seen that changes were discarded. */
@@ -535,22 +562,35 @@ export class DocumentStore {
   #save(): void {
     if (this.#savePending) return;
     this.#savePending = true;
-    this.#saving = this.#saving.then(async () => {
+    this.#chain(async () => {
       this.#savePending = false;
+      const mine = Y.encodeStateAsUpdate(this.#doc);
+      const unsent = this.#own();
+      const settled = this.#settled;
+      // Merged with what another tab kept, never written over it. This tab's entry is the only
+      // one it replaces; an adopted entry goes once its changes were acknowledged and only if it
+      // is still what was adopted.
+      await this.#options.storage.update(this.#key, (current) => {
+        const others = Object.fromEntries(
+          Object.entries(current?.unsent ?? {}).filter(
+            ([session, entry]) =>
+              session !== this.#session && !(session in settled && same(settled[session], entry)),
+          ),
+        );
+        return {
+          state: current === null ? mine : Y.mergeUpdates([current.state, mine]),
+          unsent: unsent === null ? others : { ...others, [this.#session]: unsent },
+        };
+      });
+      this.#settled = {};
+      if (this.#status.storageFailed) this.#set({ storageFailed: false });
+    });
+  }
+
+  #chain(work: () => Promise<void>): void {
+    this.#saving = this.#saving.then(async () => {
       try {
-        const mine = Y.encodeStateAsUpdate(this.#doc);
-        const unsent = this.unsentChanges();
-        // Merged with what another tab kept, never written over it.
-        await this.#options.storage.update(this.#key, (current) => {
-          const others = Object.fromEntries(
-            Object.entries(current?.unsent ?? {}).filter(([session]) => session !== this.#session),
-          );
-          return {
-            state: current === null ? mine : Y.mergeUpdates([current.state, mine]),
-            unsent: unsent === null ? others : { ...others, [this.#session]: unsent },
-          };
-        });
-        if (this.#status.storageFailed) this.#set({ storageFailed: false });
+        await work();
       } catch {
         this.#set({ storageFailed: true });
       }
@@ -585,7 +625,12 @@ export class DocumentStore {
   }
 
   #refreshSaved(): void {
-    this.#set({ saved: this.#unsent.length === 0 && this.#inFlight === 0 });
+    this.#set({
+      saved:
+        this.#unsent.length === 0 &&
+        Object.keys(this.#adopted).length === 0 &&
+        this.#inFlight === 0,
+    });
   }
 
   // ---- Connection ----
@@ -606,6 +651,7 @@ export class DocumentStore {
     }
     clearTimeout(this.#refresh);
     this.#inFlight = 0;
+    this.#refreshSaved();
     this.#handshaken = false;
     this.#ready = false;
     this.#rejected = false;
@@ -682,6 +728,9 @@ export class DocumentStore {
         this.#inFlight = Math.max(0, this.#inFlight - 1);
         if (this.#inFlight === 0 && this.#handshaken && this.#status.access === "write") {
           this.#unsent = [];
+          // The step 2 contained what other tabs left: their entries can go.
+          this.#settled = { ...this.#settled, ...this.#adopted };
+          this.#adopted = {};
           this.#save();
         }
         this.#refreshSaved();

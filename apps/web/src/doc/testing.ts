@@ -69,6 +69,10 @@ export class FakeServer {
   refuseNext: { reason: string; path: string } | null = null;
   /** The next authentications refused with 4401 before `ready`, as when keys are not loaded. */
   refuseAuth = 0;
+  /** While true, an `auth` is kept and answered by `release()`: the connection is open but not
+   * ready. */
+  holdAuth = false;
+  readonly #held: (() => void)[] = [];
   /** Whether updates are acknowledged. */
   acknowledging = true;
 
@@ -119,6 +123,12 @@ export class FakeServer {
     this.close(1006);
   }
 
+  /** Answers the `auth` messages kept while `holdAuth` was true. */
+  release(): void {
+    this.holdAuth = false;
+    for (const answer of this.#held.splice(0)) answer();
+  }
+
   restore(): void {
     this.down = false;
   }
@@ -164,6 +174,12 @@ export class FakeServer {
     if (typeof message === "string") {
       const control = JSON.parse(message) as { type: string };
       this.texts.push(control);
+      if (control.type === "auth" && this.holdAuth) {
+        this.#held.push(() => {
+          this.#handle(peer, message);
+        });
+        return;
+      }
       if (control.type === "auth" && this.refuseAuth > 0) {
         this.refuseAuth -= 1;
         this.#end(peer, 4401);
