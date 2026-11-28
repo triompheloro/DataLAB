@@ -14,12 +14,15 @@ build-backend = "maturin"
 module-name = "datalab_core"
 # The test-only document kind, for the development and CI builds (#155, decision 5).
 features = ["scratch"]
+locked = true
 
 [tool.uv]
 # Rebuild the extension when its Rust sources or those of the crates it binds change.
 cache-keys = [
     { file = "pyproject.toml" },
     { file = "Cargo.toml" },
+    { file = "../../Cargo.toml" },
+    { file = "../../Cargo.lock" },
     { file = "datalab_core.pyi" },
     { file = "src/**/*.rs" },
     { file = "../dl-doc/Cargo.toml" },
