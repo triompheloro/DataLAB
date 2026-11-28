@@ -11,6 +11,7 @@
 //! | `DL_SYNC_DATABASE_PASSWORD_FILE` | A file holding that role's password; without it, none is sent | none |
 //! | `DL_INTERNAL_TLS` | `on` or `off`: TLS to PostgreSQL with a client certificate | `on` |
 //! | `DL_SECRETS_PATH` | The secrets volume; with TLS on, `tls/ca.pem`, `tls/cert.pem`, `tls/key.pem` are read from it | `/run/secrets/datalab` |
+//! | `DL_INTERNAL_TLS` (listeners) | With `on`, both listeners speak TLS 1.3 and require a client certificate of the accepted callers: `tls/callers.pem` when present (the gateway and the health probe), else `tls/ca.pem` | |
 //! | `DL_LOG_LEVEL` | Not read: the service logs information, warnings and errors | |
 
 use std::net::SocketAddr;
@@ -72,6 +73,21 @@ pub struct TlsFiles {
     pub key: PathBuf,
 }
 
+/// The files of the TLS of the service's own listeners (WebSocket and probes).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListenerTls {
+    /// The service's certificate.
+    pub certificate: PathBuf,
+    /// The service's key.
+    pub key: PathBuf,
+    /// The authority whose certificates the service accepts from its callers.
+    pub callers: PathBuf,
+    /// The authority that verifies the service's own certificate, for the container health check.
+    pub authority: PathBuf,
+    /// The health check's certificate and key: `tls/probe/` when present, else the service's own.
+    pub probe: (PathBuf, PathBuf),
+}
+
 /// Where the database is and how to reach it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DatabaseConfig {
@@ -100,6 +116,8 @@ pub struct Config {
     pub health_listen: SocketAddr,
     /// The database.
     pub database: DatabaseConfig,
+    /// TLS of the two listeners, when `DL_INTERNAL_TLS` is on.
+    pub listeners: Option<ListenerTls>,
     /// The limits.
     pub limits: Limits,
 }
@@ -164,6 +182,29 @@ pub fn from_env(lookup: &dyn Fn(&str) -> Option<String>) -> Result<Config, Confi
         }
         Some(_) => return Err(ConfigError("DL_INTERNAL_TLS is on or off".to_owned())),
     };
+    let listeners = tls.as_ref().map(|files| {
+        let folder = PathBuf::from(
+            lookup("DL_SECRETS_PATH").unwrap_or_else(|| "/run/secrets/datalab".to_owned()),
+        )
+        .join("tls");
+        let own_callers = folder.join("callers.pem");
+        let probe = folder.join("probe");
+        ListenerTls {
+            certificate: files.certificate.clone(),
+            key: files.key.clone(),
+            callers: if own_callers.is_file() {
+                own_callers
+            } else {
+                files.authority.clone()
+            },
+            authority: files.authority.clone(),
+            probe: if probe.is_dir() {
+                (probe.join("cert.pem"), probe.join("key.pem"))
+            } else {
+                (files.certificate.clone(), files.key.clone())
+            },
+        }
+    });
     Ok(Config {
         hostname,
         listen: address(lookup, "DL_SYNC_LISTEN", "0.0.0.0:8081")?,
@@ -177,6 +218,7 @@ pub fn from_env(lookup: &dyn Fn(&str) -> Option<String>) -> Result<Config, Confi
             password,
             tls,
         },
+        listeners,
         limits: Limits::default(),
     })
 }
@@ -186,7 +228,7 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
 
-    fn lookup(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+    fn lookup(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> + use<> {
         let map: HashMap<String, String> = pairs
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
@@ -228,6 +270,29 @@ mod tests {
             (config.database.port, config.database.name.as_str()),
             (6543, "n")
         );
+    }
+
+    #[test]
+    fn the_listeners_use_tls_with_the_accepted_callers_and_the_probe_certificate_t_api_15() {
+        let folder = std::env::temp_dir().join(format!("dl-sync-tls-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join("tls")).unwrap();
+        let secrets = folder.to_str().unwrap();
+        let env = lookup(&[("DL_HOSTNAME", "h"), ("DL_SECRETS_PATH", secrets)]);
+        // Without `callers.pem` the installation's authority is the one accepted, and without a
+        // `probe` folder the probe presents the service's own certificate.
+        let bare = from_env(&env).unwrap().listeners.unwrap();
+        assert!(bare.callers.ends_with("tls/ca.pem"));
+        assert!(bare.probe.0.ends_with("tls/cert.pem"));
+        std::fs::write(folder.join("tls/callers.pem"), "x").unwrap();
+        std::fs::create_dir_all(folder.join("tls/probe")).unwrap();
+        let full = from_env(&env).unwrap().listeners.unwrap();
+        assert!(full.callers.ends_with("tls/callers.pem"));
+        assert!(full.probe.0.ends_with("tls/probe/cert.pem"));
+        assert!(full.probe.1.ends_with("tls/probe/key.pem"));
+        assert!(full.authority.ends_with("tls/ca.pem"));
+        std::fs::remove_dir_all(&folder).unwrap();
+        let off = from_env(&lookup(&[("DL_HOSTNAME", "h"), ("DL_INTERNAL_TLS", "off")])).unwrap();
+        assert_eq!(off.listeners, None);
     }
 
     #[test]

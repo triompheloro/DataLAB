@@ -56,3 +56,13 @@ All notable changes to DataLab are recorded here, in the
   sync service's refusals to the audit log as `document.token_refused` (WP-M1-37).
 - Operators: the PostgreSQL role `datalab_sync` is created at install for the sync service; an
   existing installation creates it before upgrading (WP-M1-37).
+- The sync service: a WebSocket per document at `/sync/v1/{document_id}` behind the gateway, where
+  editors exchange changes and presence. A change is stored before it is acknowledged, so that
+  none that was acknowledged is lost when the service stops; a user who loses access is
+  disconnected (code 4403) within 5 seconds. The gateway and the service both refuse a foreign
+  `Origin`. `datalab install` starts it and `datalab status` reports it; it serves `/healthz`,
+  `/readyz` and Prometheus metrics on an internal port, and writes JSON logs (WP-M1-20, WP-M1-38).
+- Operators: the sync service connects to PostgreSQL as the login role `datalab_sync_login`, a
+  member of `datalab_sync`, with a client certificate and the secret `sync/database_password`;
+  its listeners are TLS 1.3 only, for the gateway. An installation made before this version has
+  neither: create the role and its secrets before upgrading, or reinstall (WP-M1-38).

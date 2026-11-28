@@ -22,6 +22,8 @@ futures-util = { version = "=0.3.34", default-features = false, features = ["sin
 # The `ring` provider only: aws-lc-rs carries the OpenSSL licence, which is not on the allow-list.
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 serde_json = "=1.0.154"
+# Already in the tree through tokio-postgres-rustls; the listeners need its server side. `ring` only.
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal", "io-util"] }
 tokio-postgres = { version = "=0.7.18", default-features = false, features = ["runtime"] }
 tokio-postgres-rustls = "=0.14.0"

@@ -15,7 +15,7 @@ from datalab_common.testing_stack import Stack
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOL = ROOT / "deploy/cli/datalab_operator.py"
-LONG_RUNNING = {"gateway", "api", "postgres", "valkey"}
+LONG_RUNNING = {"gateway", "api", "sync", "postgres", "valkey"}
 
 
 def https(stack: Stack) -> httpx.Client:

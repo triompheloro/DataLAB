@@ -7,11 +7,13 @@ psql --set ON_ERROR_STOP=1 --username postgres --dbname postgres <<'SQL'
 \set owner_password `cat /run/secrets/datalab/owner_password`
 \set services_password `cat /run/secrets/datalab/services_password`
 \set keycloak_password `cat /run/secrets/datalab/keycloak_password`
+\set sync_password `cat /run/secrets/datalab/sync_password`
 CREATE ROLE datalab_owner LOGIN PASSWORD :'owner_password';
 CREATE ROLE datalab_app NOLOGIN;
 CREATE ROLE datalab LOGIN PASSWORD :'services_password' IN ROLE datalab_app;
--- The sync service's role (#158, decision 6); WP-M1-38 adds the login role that is its member.
+-- The sync service's role (#158, decision 6) and the login role that is its member.
 CREATE ROLE datalab_sync NOLOGIN;
+CREATE ROLE datalab_sync_login LOGIN PASSWORD :'sync_password' IN ROLE datalab_sync;
 CREATE DATABASE datalab OWNER datalab_owner;
 -- No temporary objects and no connection for anyone not named (WP-M1-05 sheet).
 REVOKE ALL ON DATABASE datalab FROM PUBLIC;

@@ -28,7 +28,9 @@ def test_the_development_build_has_the_scratch_kind_and_the_image_removes_it() -
 @pytest.mark.req("T-API-08")
 def test_the_image_build_fails_when_the_test_kind_is_still_in() -> None:
     assert "datalab_core.kinds()" in DOCKERFILE
-    assert '= "[]"' in DOCKERFILE
+    assert 'expected="[]"' in DOCKERFILE
+    # The default build is the one without the kind (#158, decision 20).
+    assert "ARG DL_TEST_KINDS=off" in DOCKERFILE
 
 
 @pytest.mark.req("T-API-08")
