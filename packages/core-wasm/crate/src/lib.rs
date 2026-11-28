@@ -108,6 +108,123 @@ pub fn create(kind: &str, client: u64) -> Result<Vec<u8>, Problem> {
 
 #[cfg(test)]
 mod tests {
+    //! The binding's glue, run natively on the cases of the cross-target fixture (#155,
+    //! decision 6). The TypeScript suite runs the built module; these tests measure the glue's
+    //! coverage and fail on a broken conversion (`FR-COLLAB-003`).
+
+    use serde_json::{Value, json};
+
+    use super::{Problem, Stored, create, kinds};
+
+    fn fixture() -> Value {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../crates/dl-py/tests/fixtures/cross_target.json"
+        );
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    fn unhex(text: &str) -> Vec<u8> {
+        (0..text.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&text[at..at + 2], 16).unwrap())
+            .collect()
+    }
+
+    fn stored(kind: &str, state: &Value) -> Stored {
+        let mut stored = Stored::new(kind.to_owned(), unhex(state["root"].as_str().unwrap()));
+        for block in state["blocks"].as_array().unwrap() {
+            stored.add_block(
+                block["path"].as_str().unwrap().to_owned(),
+                u32::try_from(block["index"].as_u64().unwrap()).unwrap(),
+                unhex(block["state"].as_str().unwrap()),
+            );
+        }
+        stored
+    }
+
+    fn as_json(problem: Option<&Problem>) -> Value {
+        problem.map_or(
+            Value::Null,
+            |p| json!({ "code": p.code, "node": p.node, "limit": p.limit }),
+        )
+    }
+
+    #[test]
+    fn the_binding_gives_the_native_results_fr_collab_003() {
+        let cases = fixture();
+        let kind = cases["kind"].as_str().unwrap();
+        let mut base = None;
+        for document in cases["documents"].as_array().unwrap() {
+            let stored = stored(kind, &document["stored"]);
+            let content = stored.materialise().ok().unwrap();
+            assert_eq!(
+                content,
+                document["materialised"].as_str().unwrap().as_bytes()
+            );
+            if document["name"] == cases["base"] {
+                base = Some(stored);
+            }
+        }
+        let base = base.unwrap();
+        for update in cases["updates"].as_array().unwrap() {
+            let block = &update["block"];
+            let verdict = base
+                .validate(
+                    &unhex(update["update"].as_str().unwrap()),
+                    block["path"].as_str().map(str::to_owned),
+                    block["index"].as_u64().map(|i| u32::try_from(i).unwrap()),
+                )
+                .ok()
+                .unwrap();
+            assert_eq!(
+                as_json(verdict.as_ref()),
+                update["problem"],
+                "{}",
+                update["name"]
+            );
+        }
+    }
+
+    #[test]
+    fn a_refusal_is_returned_with_its_problem_fr_collab_003() {
+        let cases = fixture();
+        for refused in cases["refused"].as_array().unwrap() {
+            let root = json!({ "root": refused["root"], "blocks": [] });
+            let problem = stored(refused["kind"].as_str().unwrap(), &root)
+                .materialise()
+                .err()
+                .unwrap();
+            assert_eq!(
+                as_json(Some(&problem)),
+                refused["problem"],
+                "{}",
+                refused["name"]
+            );
+            // A document that cannot be opened refuses an update the same way; one whose
+            // blocks are not given opens, and only its materialisation needs them.
+            let verdict =
+                stored(refused["kind"].as_str().unwrap(), &root).validate(&[0, 0], None, None);
+            if problem.code == "block_not_loaded" {
+                assert!(verdict.is_ok());
+            } else {
+                assert_eq!(
+                    verdict.err().unwrap().code,
+                    problem.code,
+                    "{}",
+                    refused["name"]
+                );
+            }
+        }
+        let created = create("scratch", 7).ok().unwrap();
+        let empty = Stored::new("scratch".to_owned(), created)
+            .materialise()
+            .ok();
+        assert!(empty.is_some());
+        assert_eq!(create("nope", 7).err().unwrap().code, "unknown_kind");
+        assert_eq!(kinds(), vec!["scratch".to_owned()]);
+    }
+
     #[test]
     fn crate_declares_the_project_licence_nfr_mnt_004() {
         assert_eq!(env!("CARGO_PKG_LICENSE"), "AGPL-3.0-or-later");

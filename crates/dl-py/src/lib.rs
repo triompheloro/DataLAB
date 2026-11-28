@@ -113,4 +113,6 @@ fn datalab_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
 }
 
 #[cfg(test)]
+mod embedded;
+#[cfg(test)]
 mod tests;

@@ -113,6 +113,7 @@ name = "dl-wasm"
 version = "0.0.0"
 dependencies = [
  "dl-doc",
+ "serde_json",
  "wasm-bindgen",
 ]
 
