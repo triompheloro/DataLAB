@@ -309,6 +309,22 @@ impl Actor {
         }
     }
 
+    /// A read connection answers the handshake with a step 2 that carries the delete set it
+    /// already shares with the document: that changes nothing and is accepted (never stored nor
+    /// relayed). Anything that changes the state is refused with 4403, and the state is put back.
+    fn read_update(&mut self, bytes: &[u8]) -> Reply {
+        if guarded_decode(bytes).as_ref().is_some_and(Update::is_empty) {
+            return Reply::Nothing;
+        }
+        let before = self.document.encode(&ROOT).unwrap_or_default();
+        let applied = self.document.apply(&ROOT, bytes).is_ok();
+        if applied && self.document.encode(&ROOT).unwrap_or_default() == before {
+            return Reply::Nothing;
+        }
+        self.restore(&before);
+        Reply::Close(4403)
+    }
+
     async fn update(
         &mut self,
         connection: u64,
@@ -317,12 +333,7 @@ impl Actor {
         bytes: Vec<u8>,
     ) -> Reply {
         if access == Access::Read {
-            // A read connection answers the handshake with an empty step 2: that changes nothing.
-            return if bytes == Update::EMPTY_V1 {
-                Reply::Nothing
-            } else {
-                Reply::Close(4403)
-            };
+            return self.read_update(&bytes);
         }
         let decoded = guarded_decode(&bytes);
         if decoded.as_ref().is_some_and(Update::is_empty) {

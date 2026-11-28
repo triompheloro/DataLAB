@@ -197,10 +197,10 @@ async fn a_new_key_is_found_when_a_token_names_it_and_a_stale_one_is_dropped_t_a
     assert_eq!(
         refused_with(&site, &token).await,
         4401,
-        "attempts within 5 seconds reuse the keys"
+        "keys are read at most once a minute"
     );
-    site.clock.advance(6);
-    let fresh = Token::new(user(1), site.document, "write", START + 6, 300)
+    site.clock.advance(61);
+    let fresh = Token::new(user(1), site.document, "write", START + 61, 300)
         .header("kid", json!("aaaaaaaaaaaaaaaa"))
         .sign_with(&rotated);
     let mut wire = site.open();
@@ -316,6 +316,8 @@ async fn a_refresh_with_an_invalid_token_closes_with_4401_and_is_audited_t_api_0
         .send_text(&json!({"type": "refresh", "token": "a.b.c"}));
     assert_eq!(ann.wire.closed_with().await, 4401);
     assert_eq!(reasons(&site), ["malformed"]);
+    // The connection's user is known, whatever the token says: the audit names it.
+    assert_eq!(site.store.refusals()[0].user, Some(user(1)));
 }
 
 #[tokio::test(start_paused = true)]
@@ -506,4 +508,44 @@ async fn keys_that_cannot_be_read_at_start_are_read_at_the_first_connection_t_ap
     assert!(logs.contains("signing keys cannot be read yet"), "{logs}");
     assert!(logs.contains("signing keys cannot be read\""), "{logs}");
     assert!(logs.contains("sessions of an earlier run remain"), "{logs}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_connection_never_outlives_its_token_by_a_fraction_of_a_second_t_api_08() {
+    let site = site().await;
+    // The service's clock reads 0.5 s past the second the token was issued.
+    site.clock.advance_millis(500);
+    let mut ann = site.editor(user(1), "write", 11).await;
+    // The token expires at START + 300 s: 299.5 s from now.
+    for _ in 0..29 {
+        site.idle(&ann.wire, 10).await;
+    }
+    site.clock.advance_millis(9_600);
+    tokio::time::sleep(Duration::from_millis(4_800)).await;
+    ann.wire
+        .tx
+        .try_send(dl_sync::service::Inbound::Alive)
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(4_800)).await;
+    // 299.6 s on: the token has expired for 0.1 s and the connection is already closed.
+    let mut code = None;
+    while let Ok(message) = ann.wire.rx.try_recv() {
+        if let Outbound::Close(found, _) = message {
+            code = Some(found);
+        }
+    }
+    assert_eq!(code, Some(4401));
+}
+
+#[tokio::test(start_paused = true)]
+async fn pings_and_pongs_count_against_the_rate_limit_t_api_08() {
+    let site = site().await;
+    let mut ann = site.editor(user(1), "write", 11).await;
+    for _ in 0..201 {
+        ann.wire
+            .tx
+            .try_send(dl_sync::service::Inbound::Alive)
+            .unwrap();
+    }
+    assert_eq!(ann.wire.closed_with().await, 4429);
 }

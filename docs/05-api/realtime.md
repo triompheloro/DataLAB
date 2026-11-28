@@ -84,7 +84,7 @@ length-prefixed string). A frame with bytes after its message is malformed (4400
 | `auth {token, client_schema}` | → server | First message. `client_schema` is the document schema version the client's build knows (optional); anything else than a text message of this shape closes with 4400 |
 | `ready {schema_version, access, server_time}` | → client | `access` is `write` or `read` (read-only connections receive updates and may send awareness only); `server_time` is seconds since the epoch |
 | `refresh {token}` | → server | New token before expiry. It must carry the same user, document and access as the connection, otherwise the connection closes with 4403; an invalid one closes with 4401. A refused refresh is audited like a refused `auth` |
-| `ack {seq}` | → client | The update is persisted (`NFR-REL-001`); `seq` is the `doc_update.seq` of its row; the editor's "saved" indicator follows it. An update that changes nothing because the document already has it (a resend after reconnection) is acknowledged with the document's latest `seq` and not stored again. A read connection's empty step 2 is not acknowledged |
+| `ack {seq}` | → client | The update is persisted (`NFR-REL-001`); `seq` is the `doc_update.seq` of its row; the editor's "saved" indicator follows it. An update that changes nothing because the document already has it (a resend after reconnection) is acknowledged with the document's latest `seq` and not stored again. A read connection's step 2 that changes nothing (Yjs's step 2 carries the delete set the client already shares) is accepted, neither stored, relayed nor acknowledged |
 | `reject {reason, path}` | → client | The update broke the document schema (`reason` is the stable code of the rule, `path` the node, as `datalab_core` reports them) or a size limit (`too_large`, empty path). The connection then closes with 4409, or 4413 for `too_large`; the client must discard local state and resynchronise. The update is neither stored nor broadcast |
 | `revoked {reason}` | → client | Permission changed (`permission_lost`); the connection closes with 4403 within 5 seconds of the change |
 | `version {number, kind, author_id}` | → client | A version or a publication was recorded |
@@ -126,7 +126,7 @@ itself as someone else (#158, decision 10):
 | Limit | Value | When exceeded |
 |---|---|---|
 | One message | 1 MB (text control messages: 64 KiB) | Close 4413 |
-| Frames per second per client | 60, bursts of 200 (a token bucket; every frame but a ping or pong counts) | Close 4429; other clients are not affected |
+| Frames per second per client | 60, bursts of 200 (a token bucket; every frame counts, a ping or pong included) | Close 4429; other clients are not affected |
 | Clients per document | 50 | The 51st is refused with 4429 |
 | Document size (compacted) | 100 MB for a sheet across blocks; 20 MB for other kinds | `reject {reason: "too_large", path: ""}`, then close 4413; the update is not stored |
 | Awareness state | 4 KiB | Close 4413 |
@@ -137,10 +137,14 @@ itself as someone else (#158, decision 10):
   validated, appended to `doc_update` and compacted one at a time (#160, N2). An update is
   acknowledged and relayed only after its row is stored. If the store fails, the document is
   unloaded, every client of it is closed with 4500, and the next connection loads what is stored.
-- **Read connections.** An update from a read connection (anything but the empty update) closes
-  with 4403.
-- **Slow readers.** A client whose queue of relayed frames is full (256 frames) is closed with
-  4500 and resynchronises when it reconnects.
+- **Read connections.** An update from a read connection that changes the document's state closes
+  with 4403 (the state is not kept); one that changes nothing is ignored.
+- **Slow readers.** A client that does not read is never waited for: when its queue of frames
+  (256) is full the connection closes with 4500, and a write to a socket that takes longer than the
+  45 seconds of silence ends the connection. Its session ends with it, and the document unloads
+  when it was the last client. A client resynchronises when it reconnects.
+- **Expiry.** The connection closes with 4401 at or before the second the token expires, never
+  after.
 - **Compaction.** In one transaction the service writes `snapshot` (the encoded state) and
   `snapshot_seq` (the last folded `seq`) and deletes the updates up to it. It runs after 500
   stored updates, 60 seconds after the first uncompacted update, and when the last client leaves;
@@ -153,8 +157,8 @@ itself as someone else (#158, decision 10):
   (`malformed`, `key`, `signature`, `audience`, `issuer`, `expired`, `document`, `permission`),
   the document and, when the signature was good, the user. At most 20 rows a second are written,
   with a burst of 100: the answer to the client never depends on it.
-- **Keys.** The public keys are read from `token_key` at start, again when a token names a key
-  not held (at most every 5 seconds), and at least every 60 seconds.
+- **Keys.** The public keys are read from `token_key` at start, and again every 60 seconds at most: a
+  key added by a rotation is found within a minute.
 - **Refusals by close code.** `auth` missing after 5 seconds: 4401. Not an `auth` message: 4400.
   Invalid, expired, or wrong audience or issuer: 4401. A token for another document: 4403.
   Unknown document: 4404. A document that cannot be loaded (a kind this build does not serve, a

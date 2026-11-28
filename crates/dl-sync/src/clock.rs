@@ -8,6 +8,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub trait Clock: Send + Sync + 'static {
     /// The current time.
     fn unix_seconds(&self) -> u64;
+
+    /// The current time in milliseconds, for deadlines that must not be late by a second.
+    fn unix_millis(&self) -> u64 {
+        self.unix_seconds().saturating_mul(1000)
+    }
 }
 
 /// The system's clock.
@@ -16,9 +21,15 @@ pub struct SystemClock;
 
 impl Clock for SystemClock {
     fn unix_seconds(&self) -> u64 {
+        self.unix_millis() / 1000
+    }
+
+    fn unix_millis(&self) -> u64 {
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_secs())
+            .map_or(0, |elapsed| {
+                u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+            })
     }
 }
 
@@ -26,21 +37,32 @@ impl Clock for SystemClock {
 #[derive(Debug)]
 pub struct ManualClock(AtomicU64);
 
+// Milliseconds inside; `unix_seconds` is the whole seconds.
+
 impl ManualClock {
     /// A clock showing `start`.
     #[must_use]
     pub fn new(start: u64) -> Self {
-        Self(AtomicU64::new(start))
+        Self(AtomicU64::new(start.saturating_mul(1000)))
     }
 
     /// Moves the clock forward.
     pub fn advance(&self, seconds: u64) {
-        self.0.fetch_add(seconds, Ordering::SeqCst);
+        self.advance_millis(seconds.saturating_mul(1000));
+    }
+
+    /// Moves the clock forward by milliseconds.
+    pub fn advance_millis(&self, milliseconds: u64) {
+        self.0.fetch_add(milliseconds, Ordering::SeqCst);
     }
 }
 
 impl Clock for ManualClock {
     fn unix_seconds(&self) -> u64 {
+        self.unix_millis() / 1000
+    }
+
+    fn unix_millis(&self) -> u64 {
         self.0.load(Ordering::SeqCst)
     }
 }

@@ -530,3 +530,34 @@ async fn the_revocation_listener_ends_when_the_store_stops_notifying_fr_ws_030()
     site.store.revoke(session, "permission_lost");
     assert_eq!(ann.wire.next_json().await["type"], "revoked");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_viewer_whose_step_2_carries_a_delete_set_is_not_closed_fr_collab_001() {
+    let site = site().await;
+    let mut ann = site.editor(user(1), "write", 11).await;
+    ann.add_item("i_aaaaaa", "x");
+    ann.acked().await;
+    ann.edit(|txn, content| {
+        let items = common::map(txn, &content, "items");
+        yrs::Array::remove(&common::array(txn, &items, "order"), txn, 0);
+        yrs::Map::remove(&common::map(txn, &items, "items"), txn, "i_aaaaaa");
+    });
+    ann.acked().await;
+    // Yjs's step 2 always carries the delete set, which a viewer shares with the document.
+    let mut viewer = site.editor(user(2), "read", 12).await;
+    assert!(viewer.wire.is_quiet(500).await);
+    viewer.reconnect(&site, user(2), "read").await;
+    assert!(viewer.wire.is_quiet(500).await);
+    assert_eq!(
+        site.store.stored(site.document).1.len(),
+        2,
+        "nothing of it was stored"
+    );
+    // A change is still refused, and the document is as it was.
+    let before = common::stored_content(&site);
+    viewer.add_item("i_bbbbbb", "not allowed");
+    assert_eq!(viewer.wire.closed_with().await, 4403);
+    assert_eq!(common::stored_content(&site), before);
+    let late = site.editor(user(3), "read", 13).await;
+    assert_eq!(late.item_ids(), Vec::<String>::new());
+}

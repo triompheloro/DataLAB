@@ -7,6 +7,10 @@ mod common;
 
 use std::time::Duration;
 
+async fn settle() {
+    tokio::time::sleep(Duration::from_millis(100)).await;
+}
+
 use common::{Received, add_item, site, user};
 use dl_sync::config::Limits;
 use dl_sync::protocol::{self, Entry};
@@ -442,15 +446,20 @@ async fn a_slow_reader_is_dropped_and_does_not_hold_the_others_back_fr_collab_00
     let site = site().await;
     let mut ann = site.editor(user(1), "write", 11).await;
     // Bob never reads: his queue fills and he is dropped, and his presence goes with him.
-    let mut bob = site.editor(user(2), "write", 12).await;
+    let bob = site.editor(user(2), "write", 12).await;
     bob.wire.send_binary(awareness(12, 1, &json!({})));
     for n in 0..1_500 {
         ann.set_seed(n);
         ann.acked().await;
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    // What he had queued comes first, then the end: the service dropped him.
-    assert_eq!(bob.wire.closed_with().await, 4500);
+    // Without reading anything of what he was sent, his connection has ended and so has his session.
+    settle().await;
+    assert!(
+        bob.wire.task.is_finished(),
+        "his connection ended by itself"
+    );
+    assert_eq!(site.store.sessions().len(), 1, "only Ann's session is left");
     ann.set_seed(5_000);
     assert!(ann.acked().await > 0);
 }
@@ -494,4 +503,27 @@ async fn many_small_updates_that_compact_to_little_are_never_refused_for_size_fr
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert_eq!(ann.seed(), Some(119.0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_clock_beyond_what_a_browser_holds_is_malformed_fr_collab_004() {
+    let site = site().await;
+    for clock in [(1_u64 << 53) + 1, u64::MAX] {
+        let mut ann = site.editor(user(1), "write", 11).await;
+        ann.wire.send_binary(awareness(11, clock, &json!({})));
+        assert_eq!(ann.wire.closed_with().await, 4400, "{clock}");
+    }
+    // The largest clock accepted can still be removed.
+    let ann = site.editor(user(1), "write", 11).await;
+    let mut bob = site.editor(user(2), "write", 12).await;
+    ann.wire.send_binary(awareness(11, 1 << 53, &json!({})));
+    assert!(matches!(bob.receive().await, Received::Awareness(_)));
+    drop(ann);
+    let Received::Awareness(update) = bob.receive().await else {
+        panic!("a removal was expected");
+    };
+    assert_eq!(
+        protocol::decode_awareness(&update).unwrap()[0].clock,
+        (1 << 53) + 1
+    );
 }

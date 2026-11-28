@@ -24,6 +24,9 @@ use uuid::Uuid;
 use crate::service::{Inbound, Io, Outbound, Service};
 
 const HANDSHAKE_SECONDS: u64 = 5;
+/// Frames read ahead of the connection: few, so that a client that sends faster than it is served
+/// waits on the socket (back-pressure) instead of queueing megabytes in memory.
+const INBOUND_FRAMES: usize = 8;
 const REQUEST_LIMIT: usize = 4096;
 
 fn refusal(status: StatusCode) -> ErrorResponse {
@@ -74,12 +77,13 @@ async fn websocket(service: Arc<Service>, stream: TcpStream, origin: String) {
     let (Ok(Ok(mut socket)), Some(document)) = (accepted, document) else {
         return;
     };
-    let (inbound_tx, inbound) = mpsc::channel(256);
+    let (inbound_tx, inbound) = mpsc::channel(INBOUND_FRAMES);
     let (outbound, mut outbound_rx) = mpsc::channel(256);
     let serving = tokio::spawn({
         let service = service.clone();
         async move { service.serve(document, Io { inbound, outbound }).await }
     });
+    let silence = Duration::from_secs(service.limits.silence_seconds);
     let mut inbound_tx = Some(inbound_tx);
     loop {
         tokio::select! {
@@ -94,7 +98,8 @@ async fn websocket(service: Arc<Service>, stream: TcpStream, origin: String) {
                         true,
                     ),
                 };
-                if socket.send(frame).await.is_err() || last {
+                // A peer that does not read cannot hold the connection past the time of silence.
+                if !matches!(timeout(silence, socket.send(frame)).await, Ok(Ok(()))) || last {
                     break;
                 }
             }
@@ -105,10 +110,11 @@ async fn websocket(service: Arc<Service>, stream: TcpStream, origin: String) {
                     Some(Ok(Message::Ping(_) | Message::Pong(_))) => Some(Inbound::Alive),
                     Some(Err(SocketError::Capacity(_))) => {
                         service.metrics.refusal(4413);
-                        let _ = socket.send(Message::Close(Some(CloseFrame {
+                        let close = Message::Close(Some(CloseFrame {
                             code: CloseCode::from(4413),
                             reason: "message too large".into(),
-                        }))).await;
+                        }));
+                        let _ = timeout(silence, socket.send(close)).await;
                         break;
                     }
                     _ => None,
@@ -124,8 +130,10 @@ async fn websocket(service: Arc<Service>, stream: TcpStream, origin: String) {
             }
         }
     }
+    // Both ends of the connection's channels go first, so that it ends whatever the peer does.
     drop(inbound_tx);
-    let _ = socket.close(None).await;
+    drop(outbound_rx);
+    let _ = timeout(silence, socket.close(None)).await;
     let _ = serving.await;
 }
 

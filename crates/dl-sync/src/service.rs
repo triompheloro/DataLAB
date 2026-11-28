@@ -66,10 +66,8 @@ pub struct Settings {
     pub kinds: &'static [&'static Schema],
 }
 
-/// How often the keys are read again, and the shortest time between two reads caused by a key
-/// the service does not know.
+/// The keys are read again when held for this long (at most once a minute, #158 decision 1).
 const KEYS_MAX_AGE: u64 = 60;
-const KEYS_RETRY: u64 = 5;
 const AUDIT_PER_SECOND: u32 = 20;
 const AUDIT_BURST: u32 = 100;
 
@@ -233,7 +231,7 @@ impl Service {
         Ok(())
     }
 
-    async fn current_keys(&self, token: &str) -> Result<Arc<Keys>, StoreError> {
+    async fn current_keys(&self) -> Result<Arc<Keys>, StoreError> {
         let now = self.clock.unix_seconds();
         let reload = {
             let cache = locked(&self.keys);
@@ -241,8 +239,7 @@ impl Service {
                 None => true,
                 Some(at) => {
                     let age = now.saturating_sub(at);
-                    let unknown = token::key_id(token).is_some_and(|id| !cache.keys.contains(&id));
-                    age >= KEYS_MAX_AGE || (unknown && age >= KEYS_RETRY)
+                    age >= KEYS_MAX_AGE
                 }
             }
         };
@@ -260,8 +257,16 @@ impl Service {
     }
 
     /// Verifies a token for a connection to `document`.
-    pub(crate) async fn authenticate(&self, token: &str, document: Uuid) -> Result<Claims, Close> {
-        let keys = self.current_keys(token).await.map_err(|error| {
+    ///
+    /// `known_user` is the connection's user when there is one (a refresh): a refusal names it
+    /// even when the token's own signature could not.
+    pub(crate) async fn authenticate(
+        &self,
+        token: &str,
+        document: Uuid,
+        known_user: Option<Uuid>,
+    ) -> Result<Claims, Close> {
+        let keys = self.current_keys().await.map_err(|error| {
             self.logger.error(
                 "the store cannot give the signing keys",
                 &[("error", error.to_string())],
@@ -276,7 +281,7 @@ impl Service {
                 Err(Close::new(4403))
             }
             Err(reason) => {
-                self.refuse(reason, document, None).await;
+                self.refuse(reason, document, known_user).await;
                 Err(Close::new(4401))
             }
         }

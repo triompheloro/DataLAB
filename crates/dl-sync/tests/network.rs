@@ -490,3 +490,78 @@ async fn the_service_pings_a_websocket_client_fr_collab_001() {
     }
     assert!(pinged, "a ping arrives");
 }
+
+#[tokio::test]
+async fn a_peer_that_never_reads_is_closed_and_leaves_nothing_behind_fr_collab_001() {
+    let running = running_with(dl_sync::config::Limits {
+        silence_seconds: 2,
+        ..dl_sync::config::Limits::default()
+    })
+    .await;
+    // The peer connects, says who it is, and then never reads a byte again.
+    let stalled = authenticated(&running, 1, "write").await;
+    let metrics = || running.site.service.metrics().render();
+    assert!(metrics().contains("dl_sync_connections 1"));
+
+    // Ten busy clients make the document send it megabytes of presence.
+    let mut flooders = Vec::new();
+    for n in 0..10_u8 {
+        let socket = authenticated(&running, n + 2, "write").await;
+        flooders.push(tokio::spawn(async move {
+            let (mut sink, mut stream) = socket.split();
+            tokio::spawn(async move { while stream.next().await.is_some() {} });
+            let field = "x".repeat(3_900);
+            for round in 0..10_u64 {
+                for step in 0..150_u64 {
+                    let frame = protocol::encode_awareness(&[protocol::Entry {
+                        client: 100 + u64::from(n),
+                        clock: round * 150 + step + 1,
+                        state: json!({"editing": {"field": field}}).to_string(),
+                    }]);
+                    if sink.send(Message::binary(frame)).await.is_err() {
+                        return sink;
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(1_100)).await;
+            }
+            sink
+        }));
+    }
+    // Its connection ends by itself, and its session with it.
+    let mut closed = false;
+    for _ in 0..300 {
+        let held = running.site.store.sessions();
+        if held.iter().all(|session| session.user != user(1)) {
+            closed = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(closed, "the connection of a peer that does not read ends");
+    assert!(
+        metrics().contains("dl_sync_refusals_total{code=\"4500\"}"),
+        "{}",
+        metrics()
+    );
+    // The others are unaffected: a new editor joins and has its update acknowledged.
+    let mut other = running.site.editor(user(30), "write", 300).await;
+    other.add_item("i_aaaaaa", "still served");
+    assert!(other.acked().await > 0);
+    drop(other);
+    for flooder in flooders {
+        flooder.abort();
+    }
+    // When everyone is gone the document unloads and no session is left.
+    let mut empty = false;
+    for _ in 0..300 {
+        let text = metrics();
+        if text.contains("dl_sync_connections 0") && text.contains("dl_sync_documents_loaded 0") {
+            empty = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    drop(stalled);
+    assert!(empty, "{}", metrics());
+    assert_eq!(running.site.store.sessions(), []);
+}
