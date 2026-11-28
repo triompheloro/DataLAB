@@ -77,7 +77,7 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M1-35](work-packages/WP-M1-35.md) | Bind the document core to Python and WebAssembly | `FR-COLLAB-003` (across runtimes) | M1-19 | done |
 | [WP-M1-37](work-packages/WP-M1-37.md) | Serve documents and document tokens (#158) | `FR-COLLAB-001` (tokens), `FR-WS-030` (document tokens) | M1-11, M1-13, M1-35 | done |
 | [WP-M1-20](work-packages/WP-M1-20.md) | Build the sync service | `FR-COLLAB-001`, `-002`, `-004` (transport), `NFR-REL-001` | M1-19, M1-37 | done |
-| [WP-M1-38](work-packages/WP-M1-38.md) | Deploy the sync service (#158) | `FR-COLLAB-002` (timed through the stack), `NFR-REL-001` (container killed) | M1-20, M1-37 | in progress |
+| [WP-M1-38](work-packages/WP-M1-38.md) | Deploy the sync service (#158) | `FR-COLLAB-002` (timed through the stack), `NFR-REL-001` (container killed) | M1-20, M1-37 | in review |
 | [WP-M1-21](work-packages/WP-M1-21.md) | Build the web document store and the editor frame | `FR-COLLAB-004`, `-005`, `-006`, `FR-VER-004` (story) | M1-38, M1-16, M1-31, M1-35 | ready |
 | [WP-M1-22](work-packages/WP-M1-22.md) | Add versions, draft and published states, and the history panel | `FR-VER-001`, `-002`, `-003`, `FR-COLLAB-010` (mechanism) | M1-21 | ready |
 | [WP-M1-23](work-packages/WP-M1-23.md) | Build the sandbox launcher and base images | `NFR-SEC-020`, `-021`, `-032`, `NFR-REL-002` (sandboxes) | M1-05, M1-08, M1-11; S4 | ready |
