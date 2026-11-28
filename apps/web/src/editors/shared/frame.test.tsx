@@ -59,7 +59,7 @@ function frame(change: Parameters<typeof frameProps>[0] = {}, language: "en" | "
 describe("the regions of the frame", () => {
   it("holds the way back, the title, the save state, the people, Share, the toolbar, the main area, the right panel and the status bar [NFR-USE-005]", async () => {
     frame({ people: [person("u-ada", "Ada Lovelace"), person("u-bob", undefined, "presence-2")] });
-    const bar = screen.getByRole("banner", { name: "Document" });
+    const bar = screen.getByRole("group", { name: "Document" });
     expect(within(bar).getByRole("button", { name: "Back to folder" })).toBeTruthy();
     expect(within(bar).getByRole("heading", { level: 1, name: "Quarterly plan" })).toBeTruthy();
     expect(within(bar).getByRole("status").textContent).toContain("Saved");
@@ -74,7 +74,7 @@ describe("the regions of the frame", () => {
     expect(screen.getByText("Main area")).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Details" })).toBeTruthy();
     expect(screen.getByText("Panel content")).toBeTruthy();
-    expect(screen.getByRole("contentinfo", { name: "Document status" }).textContent).toContain(
+    expect(screen.getByRole("group", { name: "Document status" }).textContent).toContain(
       "Connected",
     );
     await userEvent.click(within(bar).getByRole("button", { name: "Share" }));
@@ -92,7 +92,7 @@ describe("the regions of the frame", () => {
     ];
     for (const [change, text] of states) {
       const view = frame({ status: { ...SETTLED, ...change } });
-      expect(screen.getByRole("banner", { name: "Document" }).textContent).toContain(text);
+      expect(screen.getByRole("group", { name: "Document" }).textContent).toContain(text);
       view.unmount();
     }
   });
@@ -100,7 +100,7 @@ describe("the regions of the frame", () => {
   it("is in French when the user's language is [NFR-USE-004]", () => {
     frame({ status: { ...SETTLED, connection: "offline" } }, "fr");
     expect(screen.getByRole("button", { name: "Retour au dossier" })).toBeTruthy();
-    expect(screen.getByRole("banner", { name: "Document" }).textContent).toContain(
+    expect(screen.getByRole("group", { name: "Document" }).textContent).toContain(
       "Hors ligne — modifications conservées",
     );
     expect(screen.getByRole("button", { name: "Partager" })).toBeTruthy();

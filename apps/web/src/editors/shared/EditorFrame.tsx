@@ -171,7 +171,7 @@ export function EditorFrame({
   const shown = panels.find((panel) => panel.id === tab) ?? panels[0];
   return (
     <div className="dl-frame">
-      <header className="dl-frame__bar" aria-label={t("editor.bar")}>
+      <div role="group" className="dl-frame__bar" aria-label={t("editor.bar")}>
         <nav className="dl-frame__crumbs" aria-label={t("editor.location")}>
           <ol>
             <li>
@@ -223,7 +223,7 @@ export function EditorFrame({
             </Button>
           )}
         </div>
-      </header>
+      </div>
       <Banners store={store} status={status} notify={notify} />
       <div className="dl-frame__toolbar" role="toolbar" aria-label={t("editor.toolbar")}>
         {toolbar}
@@ -254,9 +254,9 @@ export function EditorFrame({
           </SidePanel>
         )}
       </div>
-      <footer className="dl-frame__status" aria-label={t("editor.connection.label")}>
+      <div role="group" className="dl-frame__status" aria-label={t("editor.connection.label")}>
         <span>{t(CONNECTION_KEYS.get(status.connection) ?? "editor.connection.closed")}</span>
-      </footer>
+      </div>
       <ToastRegion
         label={t("editor.notices")}
         toasts={toasts}
