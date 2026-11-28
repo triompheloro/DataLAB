@@ -114,6 +114,10 @@ https://{$DL_HOSTNAME}:8443 {
 		handle @sync {
 			reverse_proxy https://sync:8081 {
 				header_up X-Forwarded-For {client_ip}
+				# The service authenticates by the document token alone: the session cookie and
+				# any credential of the request stay at the gateway.
+				header_up -Cookie
+				header_up -Authorization
 				transport http {
 					tls_client_auth /run/secrets/datalab/tls/cert.pem /run/secrets/datalab/tls/key.pem
 					tls_trust_pool file /run/secrets/datalab/tls/ca.pem

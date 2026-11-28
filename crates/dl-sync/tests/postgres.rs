@@ -38,7 +38,16 @@ async fn with_key(database: &TestDatabase) {
 }
 
 async fn service(database: &TestDatabase, limits: Limits) -> (Arc<Service>, Arc<ManualClock>) {
-    let clock = Arc::new(ManualClock::new(START));
+    service_at(database, limits, START).await
+}
+
+/// A service whose clock reads `start`: the start-up clear removes the sessions opened before it.
+async fn service_at(
+    database: &TestDatabase,
+    limits: Limits,
+    start: u64,
+) -> (Arc<Service>, Arc<ManualClock>) {
+    let clock = Arc::new(ManualClock::new(start));
     let logger = Logger::new(clock.clone(), Box::new(|_| {}));
     let service = Service::start(
         Settings {
@@ -377,7 +386,10 @@ async fn the_service_keeps_every_acknowledged_update_across_a_restart_nfr_rel_00
     // The service is killed with its client connected: nothing is flushed.
     first.abort();
     drop(ann);
-    let (second, _) = service(&database, Limits::default()).await;
+    // A later start, as a restart is: the second service clears what was opened before it. (With
+    // the same second the clear removes nothing, and the test would depend on the dead
+    // connection's own late deletion winning the race with the count below.)
+    let (second, _) = service_at(&database, Limits::default(), START + 60).await;
     let sessions = admin
         .query_one("SELECT count(*) FROM doc_session", &[])
         .await

@@ -17,8 +17,8 @@ RUN case "$DL_TEST_KINDS" in \
       *) echo "DL_TEST_KINDS: must be off or scratch" >&2; exit 2 ;; \
     esac \
     && cargo build --release --locked --package dl-sync $features \
-    && if [ "$DL_TEST_KINDS" = off ]; then test -z "$(/src/target/release/dl-sync kinds)"; \
-       else test "$(/src/target/release/dl-sync kinds)" = scratch; fi
+    && kinds="$(/src/target/release/dl-sync kinds)" \
+    && if [ "$DL_TEST_KINDS" = off ]; then test -z "$kinds"; else test "$kinds" = scratch; fi
 
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 # One identity for every DataLab container, which owns its part of the secrets volume.

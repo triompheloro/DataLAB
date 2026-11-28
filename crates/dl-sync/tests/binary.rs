@@ -5,6 +5,7 @@
 
 mod cluster;
 mod common;
+mod pki;
 
 use std::net::TcpListener;
 use std::process::Stdio;
@@ -13,10 +14,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use cluster::cluster;
 use common::{KID, Token, signing_key};
 use futures_util::{SinkExt, StreamExt};
+use pki::Pki;
+use rustls::pki_types::ServerName;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::process::{Child, Command};
+use tokio_rustls::TlsConnector;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use uuid::Uuid;
@@ -159,6 +163,9 @@ async fn the_service_is_alive_but_not_ready_without_its_database_nfr_ops_004() {
     let service = started(&found, ws, probes).await;
     let ready = probe(service.probes, "/readyz").await.unwrap();
     assert!(ready.starts_with("HTTP/1.1 503"), "{ready}");
+    // The container's health check says the same, by its exit code.
+    let check = command(&found).arg("healthcheck").output().await.unwrap();
+    assert_eq!(check.status.code(), Some(1));
     let (status, log) = stop(service).await;
     assert!(status.success());
     assert!(log.contains("sync service stopping"), "{log}");
@@ -180,6 +187,8 @@ async fn the_service_starts_answers_refuses_and_stops_on_sigterm_nfr_ops_004() {
     let service = started(&found, ws, probes).await;
     let ready = probe(service.probes, "/readyz").await.unwrap();
     assert!(ready.starts_with("HTTP/1.1 200"), "{ready}");
+    let check = command(&found).arg("healthcheck").output().await.unwrap();
+    assert_eq!(check.status.code(), Some(0));
 
     let unknown = Uuid::new_v4();
     let valid = Token::new(database.user, unknown, "write", now(), 300).sign();
@@ -245,4 +254,62 @@ async fn a_stop_waits_for_open_connections_to_end_fr_collab_001() {
         }
     }
     assert_eq!(code, Some(4401));
+}
+
+#[tokio::test]
+async fn the_kinds_subcommand_lists_what_the_build_serves_t_api_08() {
+    let output = command(&[]).arg("kinds").output().await.unwrap();
+    assert!(output.status.success());
+    let expected = if cfg!(feature = "scratch") {
+        "scratch\n"
+    } else {
+        ""
+    };
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
+}
+
+#[tokio::test]
+async fn the_health_check_of_an_unusable_configuration_exits_with_2_nfr_ops_004() {
+    let output = command(&[]).arg("healthcheck").output().await.unwrap();
+    assert_eq!(output.status.code(), Some(2));
+}
+
+#[tokio::test]
+async fn with_tls_on_the_listeners_serve_callers_and_unusable_files_stop_the_service_t_api_15() {
+    let pki = Pki::new("binary");
+    let secrets = pki.secrets();
+    let (mut found, ws, probes) = variables(1, "none");
+    found.retain(|(name, _)| *name != "DL_INTERNAL_TLS");
+    found.push(("DL_SECRETS_PATH", secrets.to_str().unwrap().to_owned()));
+    let child = command(&found).spawn().unwrap();
+    let service = Service { child, ws, probes };
+    let mut answered = false;
+    for _ in 0..100 {
+        if let Ok(tcp) = TcpStream::connect(("127.0.0.1", probes)).await
+            && let Ok(mut stream) = TlsConnector::from(pki.client(Some("gateway")))
+                .connect(ServerName::try_from("sync").unwrap(), tcp)
+                .await
+        {
+            stream
+                .write_all(b"GET /healthz HTTP/1.1\r\nHost: sync\r\n\r\n")
+                .await
+                .unwrap();
+            let mut answer = String::new();
+            let _ = stream.read_to_string(&mut answer).await;
+            answered = answer.starts_with("HTTP/1.1 200");
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(answered);
+    // Not ready without its database, which the probe's exit code says.
+    let check = command(&found).arg("healthcheck").output().await.unwrap();
+    assert_eq!(check.status.code(), Some(1));
+    let (status, _) = stop(service).await;
+    assert!(status.success());
+
+    std::fs::write(secrets.join("tls/callers.pem"), "").unwrap();
+    let output = command(&found).output().await.unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("listener TLS"));
 }

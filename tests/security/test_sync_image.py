@@ -32,7 +32,9 @@ def test_the_sync_image_is_non_root_has_no_compiler_and_checks_its_kinds() -> No
     assert "HEALTHCHECK" in final
     # The build fails when the production build serves a kind, or the test build does not.
     assert "ARG DL_TEST_KINDS=off" in SYNC
-    assert 'test -z "$(/src/target/release/dl-sync kinds)"' in SYNC
+    # The binary's own failure fails the build too: its output is taken in an assignment of `&&`.
+    assert 'kinds="$(/src/target/release/dl-sync kinds)" \\\n    && if' in SYNC
+    assert 'test -z "$kinds"' in SYNC
     assert "--features scratch" in SYNC
 
 
@@ -79,3 +81,11 @@ def test_a_default_build_serves_no_kind(stack: Stack, dockerfile: str, command: 
     finally:
         stack.docker("image", "rm", "--force", tag, check=False)
     assert shown.strip() in {"", "[]"}
+
+
+@pytest.mark.req("T-API-15")
+def test_the_gateway_keeps_the_session_cookie_and_credentials_from_the_sync_service() -> None:
+    caddyfile = (ROOT / "images/gateway/Caddyfile").read_text(encoding="utf-8")
+    block = caddyfile.split("reverse_proxy https://sync:8081 {", 1)[1].split("transport http", 1)[0]
+    assert "header_up -Cookie" in block
+    assert "header_up -Authorization" in block
