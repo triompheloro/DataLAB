@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The document store as React sees it: opened with the editor and closed with it, its status and
 // the people present as values that re-render the editor (WP-M1-39; #166).
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import {
   type Access,
@@ -17,7 +17,11 @@ export interface OpenedDocument {
   readonly failed: boolean;
 }
 
-/** Opens the document of `kind` while the editor is shown; closes it when the editor goes. */
+/**
+ * Opens the document of `kind` while the editor is shown; closes it when the editor goes. The
+ * access asked for is the one at the time of opening: a permission changed afterwards is the
+ * store's to report (`permissionLost`), and opening the document again would lose that.
+ */
 export function useDocument(
   documentId: string | null,
   kind: string,
@@ -28,11 +32,13 @@ export function useDocument(
     store: null,
     failed: false,
   });
+  const asked = useRef(access);
+  asked.current = access;
   useEffect(() => {
     if (documentId === null) return undefined;
     let wanted = true;
     let store: DocumentStore | null = null;
-    openDocument(documentId, kind, access).then(
+    openDocument(documentId, kind, asked.current).then(
       (found) => {
         if (wanted) {
           store = found;
@@ -49,7 +55,7 @@ export function useDocument(
       wanted = false;
       store?.close();
     };
-  }, [documentId, kind, access]);
+  }, [documentId, kind]);
   // The store of another document is not handed to this one while it opens.
   return opened.id === documentId ? opened : { store: null, failed: false };
 }

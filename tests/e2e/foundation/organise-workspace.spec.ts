@@ -4,6 +4,8 @@
 // once with the pointer and once by keyboard alone. The steps that need an object (favourite,
 // search, delete to the bin and restore) use a document of the test-only `scratch` kind
 // (WP-M1-39): it opens in the editor frame, which the search leads to.
+import { randomBytes } from "node:crypto";
+
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { createScratch } from "../collaboration.js";
@@ -16,6 +18,8 @@ import {
   violations,
   watch,
 } from "../helpers.js";
+
+const RUN = randomBytes(3).toString("hex");
 
 /** The workspace's address once created: `/w/{id}`. */
 const WORKSPACE = /^https:\/\/localhost\/w\/[0-9a-f-]{36}$/u;
@@ -58,7 +62,7 @@ async function choose(page: Page, item: Locator, keyboard: boolean): Promise<voi
  */
 async function objectSteps(page: Page, keyboard: boolean): Promise<void> {
   const workspace = /\/w\/([0-9a-f-]{36})/u.exec(page.url())?.[1] ?? "";
-  const name = keyboard ? "Plan by keyboard" : "Plan by pointer";
+  const name = `${keyboard ? "Plan by keyboard" : "Plan by pointer"} ${RUN}`;
   const main = page.getByRole("main");
   await createScratch(page, workspace, name);
   await page.goto(`/w/${workspace}`);
@@ -75,7 +79,7 @@ async function objectSteps(page: Page, keyboard: boolean): Promise<void> {
   // Search for it: the palette opens on Ctrl+K, and its result opens the document in the frame.
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "Search" });
-  await palette.getByRole("combobox").fill(name.slice(0, 8));
+  await palette.getByRole("combobox").fill(name);
   const result = palette.getByRole("option", { name });
   await expect(result).toBeVisible();
   if (keyboard) {

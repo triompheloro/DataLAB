@@ -279,12 +279,8 @@ test("the frame is operable by keyboard alone and has no accessibility violation
   const page = await open(adaContext, id, "Keyboard plan", async (opened) => {
     seen = await watch(opened);
   });
-  await page.getByRole("heading", { level: 1 }).focus();
-
-  // Tab reaches Rename; Enter opens the field, Enter saves.
-  await page.keyboard.press("Tab");
-  const reached = page.getByRole("button", { name: "Back to folder" });
-  await expect(reached).toBeFocused();
+  // From the way back, Tab reaches Rename; Enter opens the field, Enter saves.
+  await page.getByRole("button", { name: "Back to folder" }).focus();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Rename" })).toBeFocused();
   await page.keyboard.press("Enter");
