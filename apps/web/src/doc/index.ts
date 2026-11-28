@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export { openDocument } from "./open.js";
+export { clearDocumentCopies } from "./storage.js";
 export {
   DocumentStore,
   InvalidChange,

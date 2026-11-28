@@ -2,7 +2,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 
-import { indexedDbStorage, memoryStorage } from "./storage.js";
+import { clearDocumentCopies, indexedDbStorage, memoryStorage, recordKey } from "./storage.js";
 import { webSocketConnect } from "./transport.js";
 
 /** Just enough of IndexedDB for the adapter: one database, one object store, requests that
@@ -31,6 +31,10 @@ function fakeFactory(failOn?: "get"): IDBFactory {
       rows.delete(key);
       return request(undefined);
     },
+    clear: () => {
+      rows.clear();
+      return request(undefined);
+    },
   };
   const database = {
     createObjectStore: vi.fn(),
@@ -49,27 +53,92 @@ function fakeFactory(failOn?: "get"): IDBFactory {
 }
 
 describe("the browser's copy of a document", () => {
-  it("keeps, reads and removes a record in IndexedDB [FR-COLLAB-006]", async () => {
+  const value = {
+    state: new Uint8Array([1, 2]),
+    unsent: { tab: new Uint8Array([3]) },
+  };
+
+  it("reads, writes and removes a record in IndexedDB in one transaction each [FR-COLLAB-006]", async () => {
     const storage = indexedDbStorage(fakeFactory());
-    expect(await storage.load("d1")).toBeNull();
-    const value = { state: new Uint8Array([1, 2]), unsent: new Uint8Array([3]) };
-    await storage.save("d1", value);
-    expect(await storage.load("d1")).toEqual(value);
-    await storage.remove("d1");
-    expect(await storage.load("d1")).toBeNull();
+    expect(await storage.update("u/d1", () => null)).toBeNull();
+    expect(await storage.update("u/d1", () => value)).toEqual(value);
+    const seen: unknown[] = [];
+    await storage.update("u/d1", (current) => {
+      seen.push(current);
+      return null;
+    });
+    expect(seen).toEqual([value]);
+    await storage.remove("u/d1");
+    await storage.update("u/d1", (current) => {
+      seen.push(current);
+      return null;
+    });
+    expect(seen[1]).toBeNull();
   });
 
-  it("reports a request that fails [FR-COLLAB-006]", async () => {
+  it("clears every record, of every user [FR-COLLAB-006]", async () => {
+    const factory = fakeFactory();
+    const storage = indexedDbStorage(factory);
+    await storage.update("ada/d1", () => value);
+    await storage.update("bob/d2", () => value);
+    await storage.clear();
+    expect(await storage.update("ada/d1", () => null)).toBeNull();
+    const seen: unknown[] = [];
+    await storage.update("bob/d2", (current) => {
+      seen.push(current);
+      return null;
+    });
+    expect(seen).toEqual([null]);
+  });
+
+  it("reports a request that fails, and a change that throws [FR-COLLAB-006]", async () => {
     const storage = indexedDbStorage(fakeFactory("get"));
-    await expect(storage.load("d1")).rejects.toThrow("read");
+    await expect(storage.update("u/d1", () => null)).rejects.toThrow("read");
+    const working = indexedDbStorage(fakeFactory());
+    await expect(
+      working.update("u/d1", () => {
+        throw new Error("the change failed");
+      }),
+    ).rejects.toThrow("the change failed");
+    await expect(
+      working.update("u/d1", () => {
+        throw new TypeError("odd");
+      }),
+    ).rejects.toThrow("odd");
   });
 
-  it("keeps a record in memory for tests [FR-COLLAB-006]", async () => {
+  it("keeps and clears records in memory for tests [FR-COLLAB-006]", async () => {
     const storage = memoryStorage();
-    await storage.save("d1", { state: new Uint8Array([1]), unsent: null });
-    expect((await storage.load("d1"))?.state).toEqual(new Uint8Array([1]));
-    await storage.remove("d1");
-    expect(await storage.load("d1")).toBeNull();
+    expect(await storage.update("u/d1", () => value)).toEqual(value);
+    expect(await storage.update("u/d1", () => null)).toBeNull();
+    expect(storage.records.get("u/d1")).toEqual(value);
+    await storage.remove("u/d1");
+    await storage.update("u/d2", () => value);
+    await storage.clear();
+    expect(storage.records.size).toBe(0);
+  });
+
+  it("keys a record by user and document [FR-COLLAB-006]", () => {
+    expect(recordKey("ada", "d1")).toBe("ada/d1");
+  });
+
+  it("clears the browser's copies at sign-out, and has none to clear without IndexedDB [FR-COLLAB-006]", async () => {
+    await clearDocumentCopies();
+    const factory = fakeFactory();
+    vi.stubGlobal("indexedDB", factory);
+    try {
+      await indexedDbStorage(factory).update("ada/d1", () => value);
+      await clearDocumentCopies();
+      expect(await indexedDbStorage(factory).update("ada/d1", () => null)).toBeNull();
+      const seen: unknown[] = [];
+      await indexedDbStorage(factory).update("ada/d1", (current) => {
+        seen.push(current);
+        return null;
+      });
+      expect(seen).toEqual([null]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

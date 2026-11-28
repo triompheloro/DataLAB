@@ -3,6 +3,7 @@
 import type { components } from "@datalab/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { clearDocumentCopies } from "../doc/storage.js";
 import { api, call } from "./api.js";
 import { goTo, setSession } from "./session.js";
 
@@ -37,6 +38,8 @@ export function useChangeProfile() {
  * the user's data leave the page at once. */
 export async function signOut(): Promise<void> {
   const ended = await call(() => api.POST("/api/v1/auth/logout"));
+  // The browser's copies of the user's documents do not outlive their session (T-NET-02).
+  await clearDocumentCopies().catch(() => undefined);
   setSession("signedOut");
   goTo(ended.location);
 }

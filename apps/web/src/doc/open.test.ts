@@ -81,8 +81,10 @@ describe("opening a document in the browser", () => {
     post.mockReturnValue(
       answer(200, { token: "t", expires_at: "2099-01-01T00:00:00Z", access: "write" }),
     );
+    get.mockReturnValue(answer(200, { id: "u1", display_name: "Ada" }));
     const store = await openDocument("d1", "scratch");
     await openDocument("d2", "scratch", "read");
+    expect(get).toHaveBeenCalledWith("/api/v1/me");
     expect(initialise).toHaveBeenCalledTimes(1);
     expect(store.status.storageFailed).toBe(true);
     window.dispatchEvent(new Event("online"));

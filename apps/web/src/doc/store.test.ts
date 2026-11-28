@@ -167,20 +167,59 @@ describe("close codes", () => {
     expect(ada.store.unsentChanges()).toBeNull();
     await vi.advanceTimersByTimeAsync(1000);
     await ada.store.flushed();
-    expect(ada.storage.records.get("d1")?.unsent).toBeNull();
+    expect(ada.storage.records.get("u-ada/d1")?.unsent).toEqual({});
     expect(ada.store.status.connection).toBe("connected");
     expect(seedOf(ada.store)).toBeUndefined();
     ada.store.close();
   });
 
-  it("discards local state after a bare 4409 or 4413 close [FR-COLLAB-006]", async () => {
+  it("keeps the unsent changes after a bare 4413 and reconnects [FR-COLLAB-006]", async () => {
     const server = newServer();
     const ada = browser(server, "u-ada");
     await ada.store.start();
     await settle();
+    server.acknowledging = false;
+    setSeed(ada.store, 5);
     server.close(4413);
     await settle();
-    expect(ada.store.status.epoch).toBe(1);
+    expect(ada.store.status).toMatchObject({ epoch: 0, discarded: null, saved: false });
+    expect(ada.store.unsentChanges()).not.toBeNull();
+    server.acknowledging = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(ada.store.status).toMatchObject({ connection: "connected", saved: true });
+    expect((server.doc.getMap("content").get("settings") as Y.Map<unknown>).get("seed")).toBe(5);
+    ada.store.close();
+  });
+
+  it("discards, says so, and waits for the server's state after a bare 4409 [FR-COLLAB-006]", async () => {
+    const server = newServer();
+    const ada = browser(server, "u-ada");
+    await ada.store.start();
+    await settle();
+    server.acknowledging = false;
+    setSeed(ada.store, 5);
+    server.close(4409);
+    await settle();
+    expect(ada.store.status).toMatchObject({ epoch: 1, discarded: "conflict", readOnly: true });
+    expect(() => {
+      setSeed(ada.store, 1);
+    }).toThrow(ReadOnly);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(ada.store.status.readOnly).toBe(false);
+    ada.store.dismissDiscarded();
+    expect(ada.store.status.discarded).toBeNull();
+    ada.store.close();
+  });
+
+  it("reports changes thrown away by a reject [FR-COLLAB-006]", async () => {
+    const server = newServer();
+    const ada = browser(server, "u-ada");
+    await ada.store.start();
+    await settle();
+    server.refuseNext = { reason: "out_of_range", path: "settings/seed" };
+    setSeed(ada.store, 4);
+    await settle();
+    expect(ada.store.status.discarded).toBe("rejected");
     ada.store.close();
   });
 });

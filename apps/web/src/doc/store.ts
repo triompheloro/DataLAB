@@ -8,7 +8,7 @@ import { Awareness, removeAwarenessStates } from "y-protocols/awareness";
 import * as Y from "yjs";
 
 import * as frames from "./frames.js";
-import type { StoragePort } from "./storage.js";
+import { recordKey, type StoragePort, type StoredState } from "./storage.js";
 import type { Connect, Message, Transport } from "./transport.js";
 
 /** Why a document call is refused by the document core: the rule's code and the node's path. */
@@ -64,7 +64,11 @@ export interface Status {
   /** Every local change is acknowledged by the server. */
   readonly saved: boolean;
   /** The document is gone (404) or its schema is newer than this build (`migrate`). */
-  readonly reason: "not_found" | "reload_required" | null;
+  readonly reason: "not_found" | "reload_required" | "too_large" | null;
+  /** Local changes were thrown away: the server refused them (`rejected`), the document
+   * conflicted with its schema (`conflict`), or a binding wrote something invalid (`invalid`).
+   * Stays until `dismissDiscarded()`. */
+  readonly discarded: "rejected" | "conflict" | "invalid" | null;
   /** The browser's own copy could not be written. */
   readonly storageFailed: boolean;
   /** Changes with each replacement of the Yjs document (after a refused update). */
@@ -92,6 +96,8 @@ export interface LocalPresence {
 
 export interface StoreOptions {
   readonly documentId: string;
+  /** The signed-in user: the browser's copy of the document is theirs alone. */
+  readonly userId: string;
   readonly kind: string;
   /** The access the user wants; `write` falls back to `read` when the permission is lost. */
   readonly access?: Access;
@@ -110,6 +116,10 @@ export interface StoreOptions {
 }
 
 export const REFRESH_MARGIN_MS = 30_000;
+/** A message over this closes the connection with 4413 (realtime.md, "Limits"). */
+export const MAX_MESSAGE_BYTES = 1_048_576;
+/** An awareness state over this closes the connection with 4413. */
+export const MAX_PRESENCE_BYTES = 4096;
 export const BACKOFF_FIRST_MS = 500;
 export const BACKOFF_MAX_MS = 30_000;
 /** Failed attempts after which the state is `offline` rather than `reconnecting`. */
@@ -164,7 +174,17 @@ export class DocumentStore {
   #local: LocalPresence = {};
   #withdrawn = false;
   #rejected = false;
+  #ready = false;
+  #stale = false;
+  #tooLarge = false;
+  /** The state before the transaction in progress, for the check of its update. */
+  #pre: Uint8Array = new Uint8Array();
   #trial: { update: Uint8Array | null } | null = null;
+  #refused: { problem: Problem; pre: Uint8Array } | null = null;
+  /** The difference between the server's clock and the browser's, in milliseconds. */
+  #clockOffset = 0;
+  readonly #session = crypto.randomUUID();
+  readonly #key: string;
   readonly #names = new Map<string, string | undefined>();
   readonly #statusListeners = new Set<() => void>();
   readonly #docListeners = new Set<() => void>();
@@ -172,6 +192,7 @@ export class DocumentStore {
 
   constructor(options: StoreOptions) {
     this.#options = options;
+    this.#key = recordKey(options.userId, options.documentId);
     this.#wanted = options.access ?? "write";
     this.#status = freeze({
       connection: "connecting",
@@ -181,6 +202,7 @@ export class DocumentStore {
       saved: true,
       reason: null,
       storageFailed: false,
+      discarded: null,
       epoch: 0,
     });
     this.#attach();
@@ -203,16 +225,21 @@ export class DocumentStore {
     if (this.#started) return;
     this.#started = true;
     try {
-      const kept = await this.#options.storage.load(this.#options.documentId);
-      if (kept !== null && !this.#closed) {
-        Y.applyUpdate(this.#doc, kept.state, LOADED);
-        this.#unsent = kept.unsent === null ? [] : [kept.unsent];
+      // The unsent changes of earlier sessions become this session's own.
+      const found: { record: StoredState | null } = { record: null };
+      await this.#options.storage.update(this.#key, (current) => {
+        found.record = current;
+        return current === null ? null : { state: current.state, unsent: {} };
+      });
+      if (found.record !== null && !this.#isClosed()) {
+        Y.applyUpdate(this.#doc, found.record.state, LOADED);
+        this.#unsent = Object.values(found.record.unsent);
         this.#refreshSaved();
       }
     } catch {
       this.#set({ storageFailed: true });
     }
-    if (!this.#closed) void this.#attempt();
+    if (!this.#isClosed()) void this.#attempt();
   }
 
   /** Ends the connection and the timers; the browser's copy stays. */
@@ -249,7 +276,6 @@ export class DocumentStore {
    */
   transact(change: (content: Y.Map<unknown>) => void): void {
     if (this.#status.readOnly) throw new ReadOnly();
-    const before = Y.encodeStateAsUpdate(this.#doc);
     this.#trial = { update: null };
     try {
       this.#doc.transact(() => {
@@ -258,12 +284,26 @@ export class DocumentStore {
     } finally {
       const made = this.#trial.update;
       this.#trial = null;
-      if (made !== null) this.#settle(before, made);
+      if (made !== null) this.#settle(this.#pre, made);
+    }
+  }
+
+  /** Checks a local update against the document core and the size limit; null when fit. */
+  #check(before: Uint8Array, update: Uint8Array): Problem | null {
+    if (update.length > MAX_MESSAGE_BYTES) {
+      return { code: "too_large", node: "", limit: MAX_MESSAGE_BYTES };
+    }
+    try {
+      return this.#options.validate(before, update);
+    } catch (error) {
+      // A core that cannot judge (for example on a document it cannot read) refuses.
+      const problem = (error as { problem?: Problem }).problem;
+      return problem ?? { code: "unchecked", node: "", limit: null };
     }
   }
 
   #settle(before: Uint8Array, made: Uint8Array): void {
-    const problem = this.#options.validate(before, made);
+    const problem = this.#check(before, made);
     if (problem === null) {
       this.#kept(made);
       return;
@@ -289,11 +329,22 @@ export class DocumentStore {
   undo(): void {
     if (this.#status.readOnly) throw new ReadOnly();
     this.#undo.undo();
+    this.#afterUndo();
   }
 
   redo(): void {
     if (this.#status.readOnly) throw new ReadOnly();
     this.#undo.redo();
+    this.#afterUndo();
+  }
+
+  /** An undo or a redo is a local change like any other: refused, it is rolled back. */
+  #afterUndo(): void {
+    const refused = this.#refused;
+    if (refused === null) return;
+    this.#refused = null;
+    this.#replace(refused.pre, true);
+    throw new InvalidChange(refused.problem);
   }
 
   canUndo(): boolean {
@@ -313,7 +364,10 @@ export class DocumentStore {
 
   /** Publishes the user's selection, editing position and view; `undefined` keeps a part. */
   setPresence(next: LocalPresence): void {
-    this.#local = { ...this.#local, ...next };
+    const merged = { ...this.#local, ...next };
+    // A state over 4 KiB would close the connection: it is not published (decision 7).
+    if (new TextEncoder().encode(JSON.stringify(merged)).length > MAX_PRESENCE_BYTES) return;
+    this.#local = merged;
     if (!this.#withdrawn) this.#awareness.setLocalState({ ...this.#local });
     this.#restartIdle();
   }
@@ -377,17 +431,38 @@ export class DocumentStore {
   }
 
   #attach(): void {
-    this.#doc.on("update", (bytes: Uint8Array, origin: unknown) => {
+    const doc = this.#doc;
+    doc.on("beforeTransaction", (transaction: Y.Transaction) => {
+      if (transaction.origin !== REMOTE && transaction.origin !== LOADED) {
+        this.#pre = Y.encodeStateAsUpdate(doc);
+      }
+    });
+    doc.on("update", (bytes: Uint8Array, origin: unknown) => {
+      if (origin === REMOTE || origin === LOADED) {
+        this.#save();
+        for (const listener of this.#docListeners) listener();
+        return;
+      }
       if (this.#trial !== null && origin === LOCAL) {
         this.#trial.update = bytes;
         return;
       }
-      if (origin !== REMOTE && origin !== LOADED) {
+      // Any other local origin (an undo, a binding writing to `doc`) is checked too.
+      const pre = this.#pre;
+      const problem = this.#check(pre, bytes);
+      if (problem === null) {
         this.#kept(bytes);
         return;
       }
-      this.#save();
-      for (const listener of this.#docListeners) listener();
+      const refused = { problem, pre };
+      this.#refused = refused;
+      queueMicrotask(() => {
+        if (this.#refused === refused) {
+          this.#refused = null;
+          this.#replace(pre, true);
+          this.#set({ discarded: "invalid" });
+        }
+      });
     });
     this.#awareness.on(
       "update",
@@ -414,10 +489,30 @@ export class DocumentStore {
   }
 
   /** The server refused an update: local state is discarded and loaded again from the server. */
-  #reset(): void {
+  #reset(reason: "rejected" | "conflict"): void {
+    const lost = this.#unsent.length > 0;
     this.#unsent = [];
     this.#replace(null, false);
-    void this.#options.storage.remove(this.#options.documentId).catch(() => undefined);
+    // Edits wait for the server's state: on the empty document nothing can be checked.
+    this.#stale = true;
+    this.#set({ discarded: lost ? reason : this.#status.discarded });
+    this.#refreshReadOnly();
+    void this.#options.storage.remove(this.#key).catch(() => undefined);
+  }
+
+  /** The user has seen that changes were discarded. */
+  dismissDiscarded(): void {
+    this.#set({ discarded: null });
+  }
+
+  #refreshReadOnly(): void {
+    this.#set({
+      readOnly:
+        this.#status.access === "read" ||
+        this.#status.permissionLost ||
+        this.#stale ||
+        this.#tooLarge,
+    });
   }
 
   /** Replaces the Yjs document, by an empty one or by `state`. */
@@ -443,9 +538,17 @@ export class DocumentStore {
     this.#saving = this.#saving.then(async () => {
       this.#savePending = false;
       try {
-        await this.#options.storage.save(this.#options.documentId, {
-          state: Y.encodeStateAsUpdate(this.#doc),
-          unsent: this.unsentChanges(),
+        const mine = Y.encodeStateAsUpdate(this.#doc);
+        const unsent = this.unsentChanges();
+        // Merged with what another tab kept, never written over it.
+        await this.#options.storage.update(this.#key, (current) => {
+          const others = Object.fromEntries(
+            Object.entries(current?.unsent ?? {}).filter(([session]) => session !== this.#session),
+          );
+          return {
+            state: current === null ? mine : Y.mergeUpdates([current.state, mine]),
+            unsent: unsent === null ? others : { ...others, [this.#session]: unsent },
+          };
         });
         if (this.#status.storageFailed) this.#set({ storageFailed: false });
       } catch {
@@ -488,8 +591,8 @@ export class DocumentStore {
   // ---- Connection ----
 
   #send(message: Message, update: boolean): void {
-    if (this.#transport === null || this.#status.connection !== "connected") return;
-    if (update && (!this.#handshaken || this.#status.access !== "write")) return;
+    if (this.#transport === null || !this.#ready) return;
+    if (update && (!this.#handshaken || this.#status.access !== "write" || this.#tooLarge)) return;
     if (update) this.#inFlight += 1;
     this.#transport.send(message);
   }
@@ -504,6 +607,7 @@ export class DocumentStore {
     clearTimeout(this.#refresh);
     this.#inFlight = 0;
     this.#handshaken = false;
+    this.#ready = false;
     this.#rejected = false;
     const others = [...this.#awareness.getStates().keys()].filter((c) => c !== this.#doc.clientID);
     removeAwarenessStates(this.#awareness, others, REMOTE);
@@ -525,7 +629,8 @@ export class DocumentStore {
         this.#lostPermission();
       } else if (error instanceof TokenRefused) {
         // Not even a read token: nothing more can be done with this document.
-        this.#set({ connection: "closed", permissionLost: true, readOnly: true });
+        this.#set({ connection: "closed", permissionLost: true });
+        this.#refreshReadOnly();
       } else {
         this.#failed();
       }
@@ -560,13 +665,14 @@ export class DocumentStore {
     switch (control.type) {
       case "ready": {
         const access = control.access === "read" ? "read" : "write";
+        const serverTime = control.server_time;
+        this.#clockOffset =
+          typeof serverTime === "number" && serverTime > 0 ? serverTime * 1000 - Date.now() : 0;
         this.#failures = 0;
-        this.#set({
-          connection: "connected",
-          access,
-          readOnly: access === "read" || this.#status.permissionLost,
-        });
-        this.#scheduleRefresh(token);
+        this.#ready = true;
+        this.#set({ connection: "connected", access });
+        this.#refreshReadOnly();
+        this.#scheduleRefresh(token, this.#transport);
         this.#transport?.send(frames.step1(this.#doc));
         if (!this.#withdrawn) this.#awareness.setLocalState({ ...this.#local });
         this.#transport?.send(frames.awareness(this.#awareness, [this.#doc.clientID]));
@@ -582,7 +688,7 @@ export class DocumentStore {
         break;
       case "reject":
         this.#rejected = true;
-        this.#reset();
+        this.#reset("rejected");
         break;
       case "revoked":
         this.#lostPermission();
@@ -599,14 +705,26 @@ export class DocumentStore {
       case "step1":
         this.#handshaken = true;
         if (this.#status.access === "write" && !this.#status.permissionLost) {
-          this.#inFlight += 1;
-          this.#transport?.send(frames.step2(this.#doc, frame.vector));
+          const answer = frames.step2(this.#doc, frame.vector);
+          // Too large to send (it would close the connection with 4413): the changes stay,
+          // readable, and the document is read-only (#166, decision 8).
+          this.#tooLarge = answer.length > MAX_MESSAGE_BYTES;
+          this.#set({ reason: this.#tooLarge ? "too_large" : null });
+          this.#refreshReadOnly();
+          if (!this.#tooLarge) {
+            this.#inFlight += 1;
+            this.#transport?.send(answer);
+          }
         }
         break;
       case "step2":
       case "update":
         try {
           Y.applyUpdate(this.#doc, frame.update, REMOTE);
+          if (frame.kind === "step2" && this.#stale) {
+            this.#stale = false;
+            this.#refreshReadOnly();
+          }
         } catch {
           this.#transport?.close();
         }
@@ -618,22 +736,27 @@ export class DocumentStore {
     }
   }
 
-  #scheduleRefresh(token: Token): void {
+  #scheduleRefresh(token: Token, transport: Transport | null): void {
     clearTimeout(this.#refresh);
-    const wait = Math.max(token.expiresAt - Date.now() - REFRESH_MARGIN_MS, 0);
+    // The token's expiry is the server's clock: the browser's may be off (decision on #167).
+    const wait = Math.max(
+      token.expiresAt - (Date.now() + this.#clockOffset) - REFRESH_MARGIN_MS,
+      0,
+    );
     this.#refresh = setTimeout(() => {
-      void this.#renew();
+      void this.#renew(transport);
     }, wait);
   }
 
-  async #renew(): Promise<void> {
+  /** Renews the token of the connection `started` it, and of no other that came since. */
+  async #renew(started: Transport | null): Promise<void> {
     try {
       const fresh = await this.#options.tokens(this.#wanted);
-      if (this.#transport === null) return;
+      if (this.#transport === null || this.#transport !== started) return;
       this.#transport.send(JSON.stringify({ type: "refresh", token: fresh.token }));
-      this.#scheduleRefresh(fresh);
+      this.#scheduleRefresh(fresh, started);
     } catch (error) {
-      if (error instanceof TokenRefused) {
+      if (error instanceof TokenRefused && this.#transport === started) {
         this.#lostPermission();
       }
       // Another failure: the connection ends at the token's expiry (4401) and is reopened.
@@ -643,11 +766,18 @@ export class DocumentStore {
   #ended(transport: Transport, code: number): void {
     if (this.#transport !== transport || this.#closed) return;
     const refused = this.#rejected;
+    const wasReady = this.#ready;
     this.#drop();
     switch (code) {
       case 4401:
-        this.#failures = 0;
-        void this.#attempt();
+        if (wasReady) {
+          // The token expired in use: a fresh one is asked for at once.
+          this.#set({ connection: "reconnecting" });
+          void this.#attempt();
+        } else {
+          // Refused before ready: the service may not know the key yet (#158, decision 21).
+          this.#failed();
+        }
         return;
       case 4403:
         this.#lostPermission();
@@ -656,8 +786,7 @@ export class DocumentStore {
         this.#set({ connection: "closed", reason: "not_found" });
         return;
       case 4409:
-      case 4413:
-        if (!refused) this.#reset();
+        if (!refused) this.#reset("conflict");
         this.#failed();
         return;
       default:
@@ -671,12 +800,8 @@ export class DocumentStore {
     this.#drop();
     clearTimeout(this.#retry);
     this.#wanted = "read";
-    this.#set({
-      permissionLost: true,
-      readOnly: true,
-      access: "read",
-      connection: "reconnecting",
-    });
+    this.#set({ permissionLost: true, access: "read", connection: "reconnecting" });
+    this.#refreshReadOnly();
     void this.#attempt();
   }
 

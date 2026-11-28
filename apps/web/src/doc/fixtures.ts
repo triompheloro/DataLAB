@@ -46,6 +46,7 @@ export function browser(
   const granted: Browser = { access: "write", refused: [] } as unknown as Browser;
   const store = new DocumentStore({
     documentId: "d1",
+    userId: user,
     kind: "scratch",
     connect: server.connect(user, () => (granted.access === "write" ? "write" : "read")),
     tokens: (wanted) => {

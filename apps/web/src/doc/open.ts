@@ -6,6 +6,7 @@ import { initialise, validate } from "@datalab/core-wasm";
 
 import { api, call } from "../data/api.js";
 import { ApiError } from "../data/problem.js";
+import { fetchProfile } from "../data/profile.js";
 import { indexedDbStorage } from "./storage.js";
 import { type Access, DocumentStore, type Problem, type Token, TokenRefused } from "./store.js";
 import { webSocketConnect } from "./transport.js";
@@ -51,9 +52,11 @@ export async function openDocument(
   kind: string,
   access: Access = "write",
 ): Promise<DocumentStore> {
-  await loadCore();
+  // Nothing of the browser's copies is read before the user is known (#166, decision 11).
+  const [, profile] = await Promise.all([loadCore(), fetchProfile()]);
   const store = new DocumentStore({
     documentId,
+    userId: profile.id,
     kind,
     access,
     connect: webSocketConnect(documentId),

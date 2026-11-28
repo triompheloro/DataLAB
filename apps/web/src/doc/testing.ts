@@ -20,6 +20,12 @@ interface Peer {
   clients: Set<number>;
 }
 
+/** What dl-sync enforces (realtime.md, "Limits" and "Presence"). */
+const MESSAGE_LIMIT = 1_048_576;
+const STATE_LIMIT = 4096;
+const CLIENT_IDS = 8;
+const STATE_KEYS = new Set(["user", "selection", "editing", "view"]);
+
 class FakeTransport implements Transport {
   onOpen: (() => void) | null = null;
   onMessage: ((message: Message) => void) | null = null;
@@ -55,8 +61,14 @@ export class FakeServer {
   readonly texts: Record<string, unknown>[] = [];
   down = false;
   seq = 0;
+  /** The close codes the server sent, in order. */
+  readonly closes: number[] = [];
+  /** How far the server's clock is ahead of the test's, in seconds. */
+  clockOffsetSeconds = 0;
   /** When set, the next update is refused with this rule and the connection closes with 4409. */
   refuseNext: { reason: string; path: string } | null = null;
+  /** The next authentications refused with 4401 before `ready`, as when keys are not loaded. */
+  refuseAuth = 0;
   /** Whether updates are acknowledged. */
   acknowledging = true;
 
@@ -82,6 +94,7 @@ export class FakeServer {
         ready: false,
         clients: new Set(),
       };
+      this.#unauthenticated.add(peer);
       this.peers.add(peer);
       queueMicrotask(() => {
         if (this.down) {
@@ -121,21 +134,49 @@ export class FakeServer {
     if (!peer.transport.closed) peer.transport.onMessage?.(message);
   }
 
+  readonly #unauthenticated = new Set<Peer>();
+
+  /** The server ends a connection, as the service does. */
+  #end(peer: Peer, code: number): void {
+    this.closes.push(code);
+    peer.transport.end(code);
+    this.#left(peer);
+  }
+
   #control(peer: Peer, body: Record<string, unknown>): void {
     this.send(peer, JSON.stringify(body));
   }
 
   #handle(peer: Peer, message: Message): void {
+    if (peer.transport.closed) return;
+    if (message.length > MESSAGE_LIMIT) {
+      this.#end(peer, 4413);
+      return;
+    }
+    if (
+      this.#unauthenticated.has(peer) &&
+      !(typeof message === "string" && message.includes('"auth"'))
+    ) {
+      // Anything but `auth` first closes with 4400 (connection.rs).
+      this.#end(peer, 4400);
+      return;
+    }
     if (typeof message === "string") {
       const control = JSON.parse(message) as { type: string };
       this.texts.push(control);
+      if (control.type === "auth" && this.refuseAuth > 0) {
+        this.refuseAuth -= 1;
+        this.#end(peer, 4401);
+        return;
+      }
       if (control.type === "auth") {
+        this.#unauthenticated.delete(peer);
         peer.ready = true;
         this.#control(peer, {
           type: "ready",
           schema_version: 2,
           access: peer.access,
-          server_time: 0,
+          server_time: Math.floor(Date.now() / 1000) + this.clockOffsetSeconds,
         });
         this.send(peer, frames.step1(this.doc));
         const present = [...this.states].filter(([, found]) => found.peer !== peer);
@@ -159,13 +200,13 @@ export class FakeServer {
       const copy = new Y.Doc();
       Y.applyUpdate(copy, before);
       Y.applyUpdate(copy, update);
-      if (Y.encodeStateAsUpdate(copy).length !== before.length) peer.transport.end(4403);
+      if (Y.encodeStateAsUpdate(copy).length !== before.length) this.#end(peer, 4403);
       return;
     }
     if (this.refuseNext !== null) {
       this.#control(peer, { type: "reject", ...this.refuseNext });
       this.refuseNext = null;
-      peer.transport.end(4409);
+      this.#end(peer, 4409);
       return;
     }
     const vector = Y.encodeStateVector(this.doc);
@@ -187,7 +228,20 @@ export class FakeServer {
     for (let at = 0; at < count; at += 1) {
       const client = decoding.readVarUint(decoder);
       const clock = decoding.readVarUint(decoder);
-      const parsed = JSON.parse(decoding.readVarString(decoder)) as Record<string, unknown> | null;
+      const raw = decoding.readVarString(decoder);
+      if (new TextEncoder().encode(raw).length > STATE_LIMIT) {
+        this.#end(peer, 4413);
+        return;
+      }
+      const parsed = JSON.parse(raw) as Record<string, unknown> | null;
+      if (parsed !== null && Object.keys(parsed).some((key) => !STATE_KEYS.has(key))) {
+        this.#end(peer, 4400);
+        return;
+      }
+      if (!peer.clients.has(client) && peer.clients.size >= CLIENT_IDS) {
+        this.#end(peer, 4400);
+        return;
+      }
       const held = this.states.get(client);
       if (held !== undefined && held.clock >= clock && parsed !== null) continue;
       peer.clients.add(client);

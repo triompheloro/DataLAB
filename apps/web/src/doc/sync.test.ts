@@ -225,12 +225,12 @@ describe("offline", () => {
     const ada = browser(server, "u-ada");
     await ada.store.start();
     await settle();
-    const save = ada.storage.save.bind(ada.storage);
-    ada.storage.save = () => Promise.reject(new Error("full"));
+    const update = ada.storage.update.bind(ada.storage);
+    ada.storage.update = () => Promise.reject(new Error("full"));
     setSeed(ada.store, 1);
     await ada.store.flushed();
     expect(ada.store.status.storageFailed).toBe(true);
-    ada.storage.save = save;
+    ada.storage.update = update;
     setSeed(ada.store, 2);
     await ada.store.flushed();
     expect(ada.store.status.storageFailed).toBe(false);
@@ -240,7 +240,7 @@ describe("offline", () => {
   it("starts without the browser's copy when it cannot be read [FR-COLLAB-006]", async () => {
     const server = newServer();
     const ada = browser(server, "u-ada");
-    ada.storage.load = () => Promise.reject(new Error("blocked"));
+    ada.storage.update = () => Promise.reject(new Error("blocked"));
     await ada.store.start();
     expect(ada.store.status.storageFailed).toBe(true);
     await settle();
