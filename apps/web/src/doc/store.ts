@@ -149,7 +149,7 @@ function pathOf(shared: unknown, path: readonly (string | number)[]): unknown {
 }
 
 function same(a: Uint8Array | undefined, b: Uint8Array): boolean {
-  return a !== undefined && a.length === b.length && a.every((byte, at) => byte === b[at]);
+  return a !== undefined && a.length === b.length && a.every((byte, at) => byte === b.at(at));
 }
 
 function freeze(status: Status): Status {
@@ -566,15 +566,14 @@ export class DocumentStore {
       this.#savePending = false;
       const mine = Y.encodeStateAsUpdate(this.#doc);
       const unsent = this.#own();
-      const settled = this.#settled;
+      const settled = new Map(Object.entries(this.#settled));
       // Merged with what another tab kept, never written over it. This tab's entry is the only
       // one it replaces; an adopted entry goes once its changes were acknowledged and only if it
       // is still what was adopted.
       await this.#options.storage.update(this.#key, (current) => {
         const others = Object.fromEntries(
           Object.entries(current?.unsent ?? {}).filter(
-            ([session, entry]) =>
-              session !== this.#session && !(session in settled && same(settled[session], entry)),
+            ([session, entry]) => session !== this.#session && !same(settled.get(session), entry),
           ),
         );
         return {
