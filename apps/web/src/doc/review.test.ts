@@ -424,10 +424,13 @@ describe("what the fake service enforces, as dl-sync does", () => {
 describe("the framed size", () => {
   it("counts the frame's header against the 1 MB limit [FR-COLLAB-006]", async () => {
     const server = newServer();
-    const sizes: number[] = [];
+    // What the check judges: the frame the update goes out in, measured and not computed.
+    const frameSizes: number[] = [];
+    const updateSizes: number[] = [];
     const ada = browser(server, "u-ada", {
       validate: (_state, update) => {
-        sizes.push(update.length);
+        updateSizes.push(update.length);
+        frameSizes.push(frames.update(update).length);
         return null;
       },
     });
@@ -440,27 +443,19 @@ describe("the framed size", () => {
         text.insert(0, "x".repeat(length));
       });
     };
-    // Measured at the same scale as the boundary, so that every length has its final width.
+    // The update's overhead (client id, clock, key) is measured on this very document, with a
+    // clock of the width it has at the boundary, so it does not depend on the random client id.
+    insert("z", 1_000_000);
     insert("a", 1_000_000);
-    const overhead = (sizes.at(-1) ?? 0) - 1_000_000;
-    // The header of a sync update with a payload of this size: channel, kind, type, length.
-    const header = 3 + 3;
-    // The largest text that is accepted: its update plus the header is exactly the limit.
-    const attempt = (length: number): boolean => {
-      try {
-        insert("b", length);
-        return true;
-      } catch (error) {
-        expect((error as InvalidChange).problem.code).toBe("too_large");
-        return false;
-      }
-    };
-    let fits = MAX_MESSAGE_BYTES - header - overhead + 1;
-    while (!attempt(fits)) fits -= 1;
-    expect(sizes.at(-1)).toBe(MAX_MESSAGE_BYTES - header);
+    const overhead = (updateSizes.at(-1) ?? 0) - 1_000_000;
+    const header = (frameSizes.at(-1) ?? 0) - (updateSizes.at(-1) ?? 0);
+    const fits = MAX_MESSAGE_BYTES - header - overhead;
+    insert("b", fits);
+    expect(frameSizes.at(-1)).toBeLessThanOrEqual(MAX_MESSAGE_BYTES);
+    // One more byte of text is one more byte of frame, and is refused.
+    expect(frameSizes.at(-1)).toBe(MAX_MESSAGE_BYTES);
     await settle();
     expect(server.closes).toEqual([]);
-    expect(attempt(fits + 1)).toBe(false);
     let caught: unknown;
     try {
       insert("c", fits + 1);
