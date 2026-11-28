@@ -49,13 +49,13 @@ async fn run(config: Config, clock: Arc<SystemClock>, logger: Logger) -> Result<
         signal(SignalKind::terminate()).map_err(|e| format!("signals: {e}"))?,
         signal(SignalKind::interrupt()).map_err(|e| format!("signals: {e}"))?,
     );
+    let store = Arc::new(PgStore::new(&config.database).map_err(|e| e.to_string())?);
     let sockets = TcpListener::bind(config.listen)
         .await
         .map_err(|e| format!("listen: {e}"))?;
     let probes = TcpListener::bind(config.health_listen)
         .await
         .map_err(|e| format!("health listen: {e}"))?;
-    let store = Arc::new(PgStore::new(&config.database).map_err(|e| e.to_string())?);
     let service = Service::start(
         Settings {
             hostname: config.hostname.clone(),
