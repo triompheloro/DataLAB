@@ -13,10 +13,12 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any, Final
 
+import datalab_core
 import httpx
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from datalab_api.app import build
-from datalab_api.auth import limits, sessions, tokens
+from datalab_api.auth import limits, sessions, signed, tokens
 from datalab_api.auth import service as auth
 from datalab_api.auth.oidc import Provider
 from datalab_api.auth.routes import Authentication
@@ -55,8 +57,11 @@ TOP: Final = uuid.UUID("01900000-0000-7000-8000-000000000005")
 OBJECT: Final = uuid.UUID("01900000-0000-7000-8000-000000000006")
 # The editor's object in the recycle bin: what restore and purge name.
 BINNED: Final = uuid.UUID("01900000-0000-7000-8000-000000000007")
+# A document of the shared workspace, in the same folder, whose owner is the administrator.
+DOCUMENT: Final = uuid.UUID("01900000-0000-7000-8000-000000000008")
 # The query an operation needs, beside its path.
 QUERIES: Final = {
+    ("GET", "/api/v1/documents/{document_id}/content"): {"version": "draft"},
     ("GET", "/api/v1/folders"): {"workspace_id": str(SHARED)},
     ("GET", "/api/v1/search"): {"q": "d"},
 }
@@ -279,6 +284,29 @@ MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
         "viewer": 409,
         "grantee": 409,
     },
+    # Documents (WP-M1-37; #158): creation as for a folder; the draft and a write token need
+    # `edit`, so the viewer knows the document and is refused; a document token is for a session.
+    ("POST", "/api/v1/documents"): {
+        **row(anonymous=401, session=404, deactivated=401, token_write=201),
+        "wadmin": 201,
+        "editor": 201,
+        "viewer": 403,
+        "grantee": 201,
+    },
+    ("GET", "/api/v1/documents/{document_id}/content"): {
+        **row(anonymous=401, session=404, deactivated=401, token_read=200),
+        "wadmin": 200,
+        "editor": 200,
+        "viewer": 403,
+        "grantee": 200,
+    },
+    ("POST", "/api/v1/documents/{document_id}/token"): {
+        **row(anonymous=401, session=404, deactivated=401),
+        "wadmin": 200,
+        "editor": 200,
+        "viewer": 403,
+        "grantee": 200,
+    },
     # By default only platform administrators create workspaces (#57, decision 3).
     ("POST", "/api/v1/workspaces"): {
         **row(anonymous=401, session=403, deactivated=401),
@@ -300,6 +328,13 @@ def bodies(clock: ManualClock) -> dict[tuple[str, str], Any]:
         },
         ("POST", "/api/v1/users/{user_id}/reassign"): {"owner_id": str(OUTSIDER)},
         ("POST", "/api/v1/groups"): {"name": "Matrix"},
+        ("POST", "/api/v1/documents"): {
+            "kind": "scratch",
+            "name": "Matrix",
+            "workspace_id": str(SHARED),
+            "folder_id": str(TOP),
+        },
+        ("POST", "/api/v1/documents/{document_id}/token"): {"access": "write"},
         ("POST", "/api/v1/folders"): {
             "workspace_id": str(SHARED),
             "parent_id": str(TOP),
@@ -401,6 +436,25 @@ async def _people(
         )
         await connection.execute(
             insert(tables.object_).values(
+                id=DOCUMENT,
+                workspace_id=shared,
+                folder_id=top,
+                type="sheet",
+                name="doc",
+                owner_id=ids["wadmin"],
+            )
+        )
+        await connection.execute(
+            insert(tables.document).values(
+                id=DOCUMENT,
+                workspace_id=shared,
+                kind="scratch",
+                schema_version=1,
+                snapshot=datalab_core.create("scratch", 1),
+            )
+        )
+        await connection.execute(
+            insert(tables.object_).values(
                 id=BINNED,
                 workspace_id=shared,
                 type="sheet",
@@ -496,6 +550,7 @@ async def site(
         clock=clock,
         authentication=authentication,
         masters=masters,
+        signing=signed.SigningKeys(current=Ed25519PrivateKey.generate()),
         # The event stream ends at once, so that its row reads a whole answer.
         event_timing=event_stream.Timing(keep_alive=0.01, lifetime=0.01, retry=0.01, block_ms=1),
     )
@@ -523,6 +578,7 @@ def path_of(method: str, template: str) -> str:
         .replace("{token_id}", SOMETHING)
         .replace("{workspace_id}", str(SHARED))
         .replace("{folder_id}", str(TOP))
+        .replace("{document_id}", str(DOCUMENT))
         .replace("{object_id}", str(BINNED if binned else OBJECT))
     )
 
