@@ -36,6 +36,7 @@ duration, not by its SQL.
 | Workspaces | `workspace.created`, `workspace.deleted`, `workspace.member_added`, `workspace.member_removed`, `workspace.role_changed`, `workspace.capability_changed`, `workspace.quota_changed`, `workspace.admin_taken`, `workspace.exported`, `workspace.imported` |
 | Permissions | `permission.granted`, `permission.revoked`, `object.restricted_changed`, `object.shared_outside`, `object.owner_changed`, `admin.view_as_started`, `admin.view_as_ended` |
 | Objects | `object.created`, `object.renamed`, `object.details_changed` (names of the changed fields), `object.moved`, `object.published`, `object.version_restored`, `object.deleted`, `object.restored`, `object.purged` |
+| Documents | `document.token_refused` (a connection refused by the sync service: the reason, from a fixed list, and the document and user ids when known; no token) |
 | Data rules | `rls.rule_created`, `rls.rule_changed`, `rls.rule_deleted`, `dataset.sensitive_changed`, `dataset.access_through_documents_changed`, `dataset.derived_released` |
 | Data access | `data.read` (one entry per user, dataset and 5-minute window, with query count and rows returned), `data.exported`, `data.denied`, `data.written` |
 | Connections and secrets | `connection.created`, `connection.changed`, `connection.used` (per user and window), `connection.tls_verification_disabled`, `secret.created`, `secret.replaced`, `secret.deleted`, `secret.read` |
@@ -54,6 +55,11 @@ if a state-changing endpoint has none.
 ## Writing
 
 - The audit writer is a component of the API service; other services send their events to it.
+  The sync service has no connection to it: it writes each refused `auth` or `refresh` to the
+  database table `audit_inbox`, and the writer moves the rows into the chain as
+  `document.token_refused` within 5 seconds and deletes them. A row is never trusted: the entry
+  gets a reason from the fixed list (`malformed`, `key`, `signature`, `audience`, `issuer`,
+  `expired`, `document`, `permission`; `invalid` for anything else) and identifiers only.
 - The entry is written **in the same database transaction** as the action it records. If the audit
   entry cannot be written, the action fails. For `data.read` windows and denied attempts, which
   have no transaction of their own, entries are written asynchronously within 5 seconds and a loss

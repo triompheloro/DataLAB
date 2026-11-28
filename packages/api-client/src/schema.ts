@@ -157,6 +157,67 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/documents": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Document
+     * @description An empty document of `wanted.kind`, in a folder the caller may edit or at the root of a
+     *     workspace where they are an editor (FR-COLLAB-001).
+     */
+    post: operations["create_document_api_v1_documents_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/documents/{document_id}/content": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Content
+     * @description The draft of the document as plain content, with every update stored so far.
+     */
+    get: operations["read_content_api_v1_documents__document_id__content_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/documents/{document_id}/token": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Issue Token
+     * @description A document token for the sync service: `write` needs `edit`, `read` needs `view`.
+     */
+    post: operations["issue_token_api_v1_documents__document_id__token_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/events": {
     parameters: {
       query?: never;
@@ -1107,6 +1168,81 @@ export interface components {
       next_cursor?: string | null;
     };
     /**
+     * Document
+     * @description A document as it was created: its catalogue object's place and the caller's level.
+     */
+    Document: {
+      /** Folder Id */
+      folder_id: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Kind */
+      kind: string;
+      /**
+       * My Permission
+       * @enum {string}
+       */
+      my_permission: "view" | "edit" | "manage";
+      /** Name */
+      name: string;
+      /**
+       * Workspace Id
+       * Format: uuid
+       */
+      workspace_id: string;
+    };
+    /**
+     * DocumentRequest
+     * @description `POST /documents`: a new, empty document of a kind, in a folder or at the root of a
+     *     workspace.
+     */
+    DocumentRequest: {
+      /** Folder Id */
+      folder_id?: string | null;
+      /** Kind */
+      kind: string;
+      /** Name */
+      name: string;
+      /**
+       * Workspace Id
+       * Format: uuid
+       */
+      workspace_id: string;
+    };
+    /**
+     * DocumentToken
+     * @description A document token for the sync channel (authentication.md, "Tokens"): the signed token, the
+     *     instant it expires, and the access it grants.
+     */
+    DocumentToken: {
+      /**
+       * Access
+       * @enum {string}
+       */
+      access: "read" | "write";
+      /**
+       * Expires At
+       * Format: date-time
+       */
+      expires_at: string;
+      /** Token */
+      token: string;
+    };
+    /**
+     * DocumentTokenRequest
+     * @description `POST /documents/{id}/token`: the access the token is for.
+     */
+    DocumentTokenRequest: {
+      /**
+       * Access
+       * @enum {string}
+       */
+      access: "read" | "write";
+    };
+    /**
      * DuplicateRequest
      * @description `POST /objects/{id}/duplicate`: into a folder of the same workspace, or the root of
      *     another one the caller may edit.
@@ -2009,6 +2145,107 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_document_api_v1_documents_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DocumentRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Document"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  read_content_api_v1_documents__document_id__content_get: {
+    parameters: {
+      query?: {
+        version?: string | null;
+      };
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The materialised content */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  issue_token_api_v1_documents__document_id__token_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DocumentTokenRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentToken"];
+        };
       };
       /** @description Validation Error */
       422: {

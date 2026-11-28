@@ -293,16 +293,17 @@ erDiagram
         uuid[] principals
     }
     DOCUMENT {
-        uuid id PK
+        uuid id PK "the id of its object"
+        uuid workspace_id FK
         text kind "recipe | data_model | sheet | dashboard | notebook | experiment"
         int schema_version
         bytea snapshot "compacted CRDT state"
-        bigint snapshot_seq
-        uuid published_version_id FK
+        bigint snapshot_seq "updates up to this number are in the snapshot"
     }
     DOC_UPDATE {
         bigint seq PK
         uuid document_id FK
+        uuid workspace_id FK
         bytea update "CRDT update"
         uuid user_id FK
         timestamptz at
@@ -327,8 +328,59 @@ erDiagram
 - A **document** is the editable content of a recipe, data model, sheet, dashboard, notebook or
   experiment setup. Its live state is a CRDT ([collaboration.md](collaboration.md)); services read
   the `materialised` JSON of a version, never the CRDT bytes.
+- `DOCUMENT.kind` is any kind `datalab_core.kinds()` lists (`FR-COLLAB-003`); the column has no
+  list of its own, because the build that serves the documents knows its kinds (#158, decision 8).
+  A kind's catalogue object type is the kind's own name, except for the test-only `scratch`, which
+  is a `sheet`. `DOCUMENT.published_version_id` joins the table with `DOC_VERSION`
+  (WP-M1-22).
 - A **dataset** always has a recipe document, even when the recipe is a single source step.
 - `LINEAGE_EDGE` rows are rewritten each time a document is published.
+
+## Metadata schema — document sync
+
+How the API service and the sync service share a database and nothing else (#158, decisions 1 to
+6). The sync service connects as its own role, `datalab_sync`, and holds no private key.
+
+```mermaid
+erDiagram
+    DOCUMENT ||--o{ DOC_SESSION : "open on"
+
+    DOC_SESSION {
+        uuid id PK
+        uuid document_id "no foreign key"
+        uuid user_id "no foreign key"
+        text access "read | write"
+        timestamptz opened_at
+    }
+    TOKEN_KEY {
+        text kid PK "a digest of the public key"
+        bytea public_key "32 bytes, Ed25519"
+        timestamptz created_at
+    }
+    AUDIT_INBOX {
+        uuid id PK
+        text event "document.token_refused"
+        jsonb details "reason, document and user ids; no token, no data value"
+        timestamptz at
+    }
+```
+
+- `DOC_SESSION` is written by the sync service for each authenticated connection; it deletes the
+  row when the connection closes, and all its rows when it starts. The rows have no foreign key,
+  so that a session whose document or user is gone is still found and closed.
+- `TOKEN_KEY` holds the public keys the API service accepts for document tokens. It writes them at
+  start and after `datalab rotate-key signing`, and deletes the ones it no longer accepts.
+- `AUDIT_INBOX` holds the refusals of `auth` and `refresh` the sync service reports; the API
+  service moves each into the audit chain as `document.token_refused` within 5 seconds and deletes
+  the row.
+- `DOCUMENT` and `DOC_UPDATE` are in the `workspace_scope` policy for the services' role. The
+  sync service's role has a policy that reaches every row: the token authorises each connection.
+- The sync service's role has `SELECT` on `DOCUMENT`; `UPDATE` of `snapshot`, `snapshot_seq` and
+  `schema_version` on `DOCUMENT`; `SELECT`, `INSERT` and `DELETE` on `DOC_UPDATE` and `DOC_SESSION`;
+  `SELECT` on `TOKEN_KEY`; `INSERT` on `AUDIT_INBOX`. It is a member of no other role.
+- A change that can reduce someone's access runs `pg_notify('datalab_permissions', '')` in its own
+  transaction: a trigger on grants, workspace members, group members, a user's status or deletion,
+  an object's folder, owner, deletion or removal, and a folder's parent, deletion or removal.
 
 ## Metadata schema — jobs, machine learning, audit
 
@@ -463,8 +515,8 @@ erDiagram
 - Every table that belongs to a workspace carries `workspace_id`, and PostgreSQL row-level security
   policies restrict the application role to the workspaces of the current request as a second
   line of defence behind the authorisation component. The policy `workspace_scope` (migration
-  `0007`) covers `FOLDER`, `OBJECT`, `PERMISSION`, `WORKSPACE_PERMISSION` and `SECRET`, for reads
-  and writes: a row is reached when its `workspace_id` is in the transaction setting
+  `0007`; `0011` for `DOCUMENT` and `DOC_UPDATE`) covers `FOLDER`, `OBJECT`, `PERMISSION`,
+  `WORKSPACE_PERMISSION`, `SECRET`, `DOCUMENT` and `DOC_UPDATE`, for reads and writes: a row is reached when its `workspace_id` is in the transaction setting
   `datalab.workspaces`, set by `authz` from the security context (the workspaces of the caller's
   roles, grants and owned objects, narrowed to a token's workspace), or when `authz` reads across workspaces for
   itself (`datalab.all_workspaces = on`, while it builds a context). With neither, no row.

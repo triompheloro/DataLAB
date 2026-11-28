@@ -101,6 +101,24 @@ fn materialise<'py>(
     Ok(PyBytes::new(py, &content))
 }
 
+/// Several updates of one part (the root state, then the updates stored after it) merged into
+/// one: the state the services read.
+#[pyfunction]
+// pyo3 extracts a Python list into an owned `Vec`; there is no borrowed form of its argument.
+#[allow(clippy::needless_pass_by_value)]
+fn merge_updates(py: Python<'_>, updates: Vec<Vec<u8>>) -> PyResult<Bound<'_, PyBytes>> {
+    let updates: Vec<&[u8]> = updates.iter().map(Vec::as_slice).collect();
+    let merged = dl_doc::merge_updates(&updates).map_err(|rejection| {
+        let (code, limit) = shared::rule_code(rejection.rule);
+        refused(shared::Problem {
+            code,
+            node: rejection.node,
+            limit,
+        })
+    })?;
+    Ok(PyBytes::new(py, &merged))
+}
+
 #[pymodule]
 fn datalab_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("DocumentError", module.py().get_type::<DocumentError>())?;
@@ -109,6 +127,7 @@ fn datalab_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(create, module)?)?;
     module.add_function(wrap_pyfunction!(validate, module)?)?;
     module.add_function(wrap_pyfunction!(materialise, module)?)?;
+    module.add_function(wrap_pyfunction!(merge_updates, module)?)?;
     Ok(())
 }
 

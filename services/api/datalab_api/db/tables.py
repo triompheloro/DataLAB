@@ -15,6 +15,7 @@ from sqlalchemy import (
     Column,
     ForeignKey,
     ForeignKeyConstraint,
+    Identity,
     Index,
     Integer,
     LargeBinary,
@@ -481,4 +482,72 @@ audit_checkpoint = Table(
     timestamp("time", nullable=False),
     Column("key_id", Text, nullable=False),
     Column("mac", LargeBinary, nullable=False),
+)
+
+
+# --- Documents and the sync service (data-model.md, "Metadata schema - document sync"; #158) ---
+
+# The editable content of an object (data-model.md, "Metadata schema - data and documents"). The
+# kinds are those `datalab_core.kinds()` lists, so no constraint lists them here. A document goes
+# with its object.
+document = Table(
+    "document",
+    metadata,
+    Column("id", UUID(as_uuid=True), ForeignKey("object.id", ondelete="CASCADE"), primary_key=True),
+    fk("workspace_id", "workspace.id"),
+    Column("kind", Text, nullable=False),
+    Column("schema_version", Integer, nullable=False),
+    # The compacted state; the updates after `snapshot_seq` are in `doc_update`.
+    Column("snapshot", LargeBinary, nullable=False),
+    Column("snapshot_seq", BigInteger, nullable=False, server_default="0"),
+    Index("ix_document_workspace_id", "workspace_id"),
+)
+
+doc_update = Table(
+    "doc_update",
+    metadata,
+    Column("seq", BigInteger, Identity(always=True), primary_key=True),
+    fk("document_id", "document.id"),
+    fk("workspace_id", "workspace.id"),
+    Column("update", LargeBinary, nullable=False),
+    Column("user_id", UUID(as_uuid=True), ForeignKey("user.id", ondelete="SET NULL")),
+    timestamp("at", nullable=False, now=True),
+    Index("ix_doc_update_document_id_seq", "document_id", "seq"),
+    Index("ix_doc_update_workspace_id", "workspace_id"),
+)
+
+# A connection to the sync service. Rows have no foreign key: a session whose document, user or
+# access is gone must stay to be found and closed (#158, decision 3).
+doc_session = Table(
+    "doc_session",
+    metadata,
+    uuid_pk(),
+    Column("document_id", UUID(as_uuid=True), nullable=False),
+    Column("user_id", UUID(as_uuid=True), nullable=False),
+    Column("access", Text, nullable=False),
+    timestamp("opened_at", nullable=False),
+    CheckConstraint(one_of("access", ("read", "write")), name="access"),
+    Index("ix_doc_session_document_id", "document_id"),
+)
+
+# The public keys that verify document tokens, written by the API service (#158, decision 1).
+token_key = Table(
+    "token_key",
+    metadata,
+    Column("kid", Text, primary_key=True),
+    Column("public_key", LargeBinary, nullable=False),
+    timestamp("created_at", nullable=False, now=True),
+    CheckConstraint("octet_length(public_key) = 32", name="public_key"),
+)
+
+# What the sync service reports for the audit log; the API service moves it into the chain
+# (#158, decision 5).
+audit_inbox = Table(
+    "audit_inbox",
+    metadata,
+    uuid_pk(),
+    Column("event", Text, nullable=False),
+    Column("details", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    timestamp("at", nullable=False, now=True),
+    CheckConstraint(one_of("event", ("document.token_refused",)), name="event"),
 )

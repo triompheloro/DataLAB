@@ -17,7 +17,7 @@ from datalab_api.db import migrate, tables
 from datalab_api.documents import service as documents
 from datalab_common.clock import ManualClock, SystemClock
 from datalab_common.testing_postgres import ScratchDatabase
-from sqlalchemy import delete, func, insert, select, text, update
+from sqlalchemy import TextClause, delete, func, insert, select, text, update
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 
 pytestmark = pytest.mark.anyio
@@ -102,9 +102,8 @@ async def privileges(database: ScratchDatabase, role: str) -> dict[str, set[str]
 
 @pytest.mark.req("T-API-08")
 async def test_the_sync_role_has_exactly_the_privileges_of_decision_6(site: Site) -> None:
-    assert await privileges(site.database, "datalab_sync") == SYNC_TABLES | {
-        "document": {"SELECT", "UPDATE"}
-    }
+    # `UPDATE` of three columns is a column privilege: it is checked below.
+    assert await privileges(site.database, "datalab_sync") == SYNC_TABLES
     async with site.database.transaction() as connection:
         columns = {
             column: (
@@ -186,32 +185,34 @@ async def test_the_sync_role_does_what_it_is_for(site: Site) -> None:
 @pytest.mark.parametrize(
     "statement",
     [
-        "UPDATE document SET kind = 'sheet'",
-        "UPDATE document SET workspace_id = workspace_id",
-        "DELETE FROM document",
-        "INSERT INTO document (id, workspace_id, kind, schema_version, snapshot) "
-        "VALUES (gen_random_uuid(), gen_random_uuid(), 'scratch', 1, ''::bytea)",
-        "UPDATE doc_update SET update = ''::bytea",
-        "SELECT * FROM audit_inbox",
-        "DELETE FROM audit_inbox",
-        "UPDATE doc_session SET access = 'read'",
-        "INSERT INTO token_key (kid, public_key) VALUES ('k', ''::bytea)",
-        "DELETE FROM token_key",
-        "SELECT * FROM object",
-        'SELECT * FROM "user"',
-        "SELECT * FROM audit_event",
-        "INSERT INTO audit_event (seq) VALUES (1)",
-        "SELECT * FROM session",
-        "SELECT * FROM secret",
-        "SELECT * FROM permission",
-        "TRUNCATE doc_update",
-        "CREATE TABLE evil (x int)",
+        text("UPDATE document SET kind = 'sheet'"),
+        text("UPDATE document SET workspace_id = workspace_id"),
+        text("DELETE FROM document"),
+        text(
+            "INSERT INTO document (id, workspace_id, kind, schema_version, snapshot) "
+            "VALUES (gen_random_uuid(), gen_random_uuid(), 'scratch', 1, ''::bytea)"
+        ),
+        text("UPDATE doc_update SET update = ''::bytea"),
+        text("SELECT * FROM audit_inbox"),
+        text("DELETE FROM audit_inbox"),
+        text("UPDATE doc_session SET access = 'read'"),
+        text("INSERT INTO token_key (kid, public_key) VALUES ('k', ''::bytea)"),
+        text("DELETE FROM token_key"),
+        text("SELECT * FROM object"),
+        text('SELECT * FROM "user"'),
+        text("SELECT * FROM audit_event"),
+        text("INSERT INTO audit_event (seq) VALUES (1)"),
+        text("SELECT * FROM session"),
+        text("SELECT * FROM secret"),
+        text("SELECT * FROM permission"),
+        text("TRUNCATE doc_update"),
+        text("CREATE TABLE evil (x int)"),
     ],
 )
-async def test_the_sync_role_cannot_do_anything_else(site: Site, statement: str) -> None:
+async def test_the_sync_role_cannot_do_anything_else(site: Site, statement: TextClause) -> None:
     with pytest.raises(ProgrammingError, match="permission denied"):
         async with site.database.sync().transaction() as connection:
-            await connection.execute(text(statement))
+            await connection.execute(statement)
 
 
 @pytest.mark.req("T-API-08", "NFR-SEC-004")
@@ -365,14 +366,14 @@ async def test_a_refusal_of_the_sync_service_becomes_an_entry_of_the_chain(site:
 async def test_a_refusal_that_carries_more_than_it_may_is_written_without_it(site: Site) -> None:
     """Whatever the inbox holds, the chain gets a reason from a fixed vocabulary and identifiers
     only: no token, no data value."""
-    await refuse(
-        site,
-        reason=TOKEN_LIKE,
-        document_id="not-a-uuid",
-        user_id=str(site.user_id),
-        token=TOKEN_LIKE,
-        text="secret cell value",
-    )
+    hostile: dict[str, object] = {
+        "reason": TOKEN_LIKE,
+        "document_id": "not-a-uuid",
+        "user_id": str(site.user_id),
+        "token": TOKEN_LIKE,
+        "text": "secret cell value",
+    }
+    await refuse(site, **hostile)
     await refuse(site)
     await documents.drain_inbox(site.database.runtime(), ManualClock(SystemClock().now()))
     assert [details for _, details, _, _ in await chain(site)] == [
