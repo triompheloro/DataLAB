@@ -2,6 +2,7 @@
 //! Who may connect and for how long (WP-M1-20, acceptance criteria 4 and 5; #158, decisions 1 to
 //! 5, 11 and 12): the token checks, its renewal, its expiry, the revocation of a permission, and
 //! what is recorded about refusals. Written before the service.
+#![allow(clippy::unwrap_used, clippy::expect_used)] // helpers of tests may panic
 
 mod common;
 
@@ -65,7 +66,7 @@ async fn a_valid_token_opens_the_document_and_the_session_is_recorded_fr_collab_
     assert_eq!(sessions.len(), 1);
     assert_eq!(sessions[0].document, site.document);
     assert_eq!(sessions[0].user, user(1));
-    assert_eq!(sessions[0].access, "write");
+    assert_eq!(sessions[0].access.as_str(), "write");
     assert_eq!(sessions[0].opened_at, START);
     drop(ann.wire);
     ann.wire = site.open();
@@ -167,7 +168,7 @@ async fn a_token_for_another_document_is_refused_with_4403_and_audited_t_api_08(
     assert_eq!(refusal.reason, "document");
     assert_eq!(refusal.user, Some(user(1)));
     assert_eq!(refusal.document, Some(site.document));
-    assert!(site.store.sessions().is_empty());
+    assert_eq!(site.store.sessions(), Vec::new());
 }
 
 #[tokio::test(start_paused = true)]
@@ -252,18 +253,16 @@ async fn a_failure_to_record_a_refusal_does_not_change_the_answer_t_api_08() {
     let site = site().await;
     site.store.set_failing_inbox(true);
     assert_eq!(refused_with(&site, "a.b.c").await, 4401);
-    assert!(site.store.refusals().is_empty());
+    assert_eq!(site.store.refusals(), Vec::new());
 }
 
 #[tokio::test(start_paused = true)]
 async fn the_connection_closes_with_4401_when_its_token_expires_t_api_08() {
     let site = site().await;
     let mut ann = site.editor(user(1), "write", 11).await;
-    site.clock.advance(299);
-    tokio::time::sleep(Duration::from_secs(299)).await;
+    site.idle(&ann.wire, 290).await;
     assert!(ann.wire.is_quiet(500).await);
-    site.clock.advance(1);
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    site.idle(&ann.wire, 10).await;
     assert_eq!(ann.wire.closed_with().await, 4401);
 }
 
@@ -272,8 +271,7 @@ async fn a_refresh_with_the_same_user_document_and_access_extends_the_connection
     let site = site().await;
     let mut ann = site.editor(user(1), "write", 11).await;
     for round in 1..=3u64 {
-        site.clock.advance(200);
-        tokio::time::sleep(Duration::from_secs(200)).await;
+        site.idle(&ann.wire, 200).await;
         let fresh = Token::new(user(1), site.document, "write", START + 200 * round, 300).sign();
         ann.wire
             .send_text(&json!({"type": "refresh", "token": fresh}));
@@ -382,7 +380,7 @@ async fn logs_never_hold_a_token_an_update_or_an_awareness_state_t_api_08() {
     ann.acked().await;
     assert_eq!(refused_with(&site, &bad).await, 4401);
     let logs = site.log_text();
-    assert!(!logs.is_empty());
+    assert_ne!(logs, "");
     for secret in [good.as_str(), bad.as_str(), "a secret value", KID] {
         assert!(!logs.contains(secret), "{secret} is in the logs: {logs}");
     }

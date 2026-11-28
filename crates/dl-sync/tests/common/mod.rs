@@ -2,6 +2,7 @@
 //! Helpers of the sync service's tests: signed tokens, an in-process client of the service that
 //! speaks the protocol of realtime.md through channels, and an editor with a Yjs document.
 #![allow(dead_code)] // each test file uses a part of these helpers
+#![allow(clippy::unwrap_used, clippy::expect_used)] // helpers of tests may panic
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -176,6 +177,16 @@ impl Site {
         editor
     }
 
+    /// Lets `seconds` pass for the service's clock and its timers together, with the client
+    /// answering pings.
+    pub async fn idle(&self, wire: &Wire, seconds: u64) {
+        for _ in 0..seconds / 10 {
+            self.clock.advance(10);
+            tokio::time::sleep(Duration::from_secs(10)).await;
+            let _ = wire.tx.try_send(Inbound::Alive);
+        }
+    }
+
     pub fn log_text(&self) -> String {
         self.logs.lock().unwrap().join("\n")
     }
@@ -221,6 +232,14 @@ impl Wire {
         self.send_text(&json!({"type": "auth", "token": token, "client_schema": SCRATCH.version}));
     }
 
+    /// Waits `seconds` of virtual time, answering the service's pings as a client does.
+    pub async fn idle(&self, seconds: u64) {
+        for _ in 0..seconds / 10 {
+            tokio::time::sleep(Duration::from_secs(10)).await;
+            let _ = self.tx.try_send(Inbound::Alive);
+        }
+    }
+
     /// The next message, or a panic after ten virtual seconds.
     pub async fn next(&mut self) -> Outbound {
         tokio::time::timeout(Duration::from_secs(10), self.rx.recv())
@@ -256,9 +275,8 @@ impl Wire {
     /// The close code the connection ends with; messages before it are dropped.
     pub async fn closed_with(&mut self) -> u16 {
         loop {
-            match self.next().await {
-                Outbound::Close(code, _) => return code,
-                _ => {}
+            if let Outbound::Close(code, _) = self.next().await {
+                return code;
             }
         }
     }
@@ -302,13 +320,20 @@ impl Editor {
         assert_eq!(self.ready["type"], "ready", "{}", self.ready);
         let step1 = protocol::encode_sync(protocol::SyncKind::Step1, &self.state_vector());
         self.wire.send_binary(step1);
+        // The service's step 1 (answered at once), its step 2, and the acknowledgement of the
+        // answer, which is a step 2 as well.
+        // A read connection's step 2 changes nothing and is not acknowledged.
         let (mut step1_seen, mut step2_seen) = (false, false);
-        while !(step1_seen && step2_seen) {
+        let mut ack_seen = self.ready["access"] == "read";
+        while !(step1_seen && step2_seen && ack_seen) {
             match self.receive().await {
                 Received::Step1 => step1_seen = true,
                 Received::Update => step2_seen = true,
                 Received::Awareness(_) => {}
-                Received::Control(message) => panic!("unexpected {message}"),
+                Received::Control(message) => {
+                    assert_eq!(message["type"], "ack", "{message}");
+                    ack_seen = true;
+                }
             }
         }
     }
@@ -344,7 +369,7 @@ impl Editor {
         let txn = self.doc.transact();
         let content = txn.get_map("content")?;
         match map(&txn, &content, "settings").get(&txn, "seed") {
-            Some(Out::Any(Any::Number(value))) => Some(value),
+            Some(Out::Any(Any::Number(value))) => value.as_f64(),
             _ => None,
         }
     }

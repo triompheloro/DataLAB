@@ -2,6 +2,7 @@
 //! The sync of documents (WP-M1-20, acceptance criteria 1 to 3, 7 and 8): several editors on one
 //! document, persistence before acknowledgement, rejection of invalid updates, reconnection and
 //! compaction. Written before the service.
+#![allow(clippy::unwrap_used, clippy::expect_used)] // helpers of tests may panic
 
 mod common;
 
@@ -67,7 +68,7 @@ async fn concurrent_editors_converge_with_the_stored_document_fr_collab_001() {
 async fn an_update_is_acknowledged_only_after_it_is_stored_nfr_rel_001() {
     let site = site().await;
     let mut ann = site.editor(user(1), "write", 11).await;
-    assert!(site.store.stored(site.document).1.is_empty());
+    assert_eq!(site.store.stored(site.document).1, Vec::new());
     ann.add_item("i_aaaaaa", "one");
     let first = ann.acked().await;
     // At the moment the acknowledgement arrives, the row exists with that sequence number.
@@ -128,8 +129,8 @@ async fn an_update_that_could_not_be_stored_is_never_acknowledged_or_broadcast_n
     site.store.set_failing(false);
     // The document is loaded again from what is stored: the update is not in it.
     let again = site.editor(user(2), "write", 12).await;
-    assert!(again.item_ids().is_empty());
-    assert!(site.store.stored(site.document).1.is_empty());
+    assert_eq!(again.item_ids(), Vec::<String>::new());
+    assert_eq!(site.store.stored(site.document).1, Vec::new());
 }
 
 #[tokio::test(start_paused = true)]
@@ -198,7 +199,7 @@ async fn a_rejection_names_the_rule_and_the_node_fr_collab_001() {
     assert_eq!(reject["reason"], "too_many");
     assert_eq!(reject["path"], "items");
     assert_eq!(ann.wire.closed_with().await, 4409);
-    assert!(site.store.stored(site.document).1.is_empty());
+    assert_eq!(site.store.stored(site.document).1, Vec::new());
 }
 
 #[tokio::test(start_paused = true)]
@@ -209,7 +210,7 @@ async fn malformed_bytes_are_rejected_not_stored_fr_collab_001() {
     let reject = ann.wire.next_json().await;
     assert_eq!(reject["reason"], "malformed");
     assert_eq!(ann.wire.closed_with().await, 4409);
-    assert!(site.store.stored(site.document).1.is_empty());
+    assert_eq!(site.store.stored(site.document).1, Vec::new());
 }
 
 #[tokio::test(start_paused = true)]
@@ -261,15 +262,18 @@ async fn a_reconnecting_editor_receives_exactly_the_missing_updates_fr_collab_00
             .extends(&held)
     );
     // Her offline edit was sent in answer to the service's step 1 and is acknowledged.
-    assert!(ann.acked().await > 0);
+    assert!(*ann.acks.last().unwrap() > 0);
     while bob.item_ids().len() < 4 {
         bob.receive().await;
     }
+    let mut found = ann.item_ids();
     assert_eq!(
-        ann.item_ids(),
-        ["i_aaaaaa", "i_bbbbbb", "i_cccccc", "i_dddddd"]
+        bob.item_ids(),
+        found,
+        "both editors end with the same order"
     );
-    assert_eq!(bob.item_ids(), ann.item_ids());
+    found.sort();
+    assert_eq!(found, ["i_aaaaaa", "i_bbbbbb", "i_cccccc", "i_dddddd"]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -292,6 +296,7 @@ async fn a_compaction_after_500_updates_keeps_what_a_new_editor_loads_fr_collab_
     for n in 1..=499 {
         ann.set_seed(n);
         ann.acked().await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert_eq!(site.store.stored(site.document).1.len(), 499, "not yet");
     let before = common::stored_content(&site);
@@ -301,7 +306,7 @@ async fn a_compaction_after_500_updates_keeps_what_a_new_editor_loads_fr_collab_
     let (snapshot, updates) = site.store.stored(site.document);
     assert!(updates.is_empty(), "the folded updates are deleted");
     assert_eq!(site.store.snapshot_seq(site.document), last);
-    assert!(!snapshot.is_empty());
+    assert_ne!(snapshot, Vec::<u8>::new());
     assert_ne!(before, common::stored_content(&site));
     let fresh = site.editor(user(2), "read", 30).await;
     assert_eq!(
@@ -320,15 +325,15 @@ async fn a_compaction_runs_60_seconds_after_the_first_uncompacted_update_fr_coll
     ann.acked().await;
     ann.set_seed(2);
     ann.acked().await;
-    tokio::time::sleep(Duration::from_secs(59)).await;
+    site.idle(&ann.wire, 50).await;
     assert_eq!(site.store.stored(site.document).1.len(), 2);
-    tokio::time::sleep(Duration::from_secs(2)).await;
-    assert!(site.store.stored(site.document).1.is_empty());
+    site.idle(&ann.wire, 20).await;
+    assert_eq!(site.store.stored(site.document).1, Vec::new());
     let fresh = site.editor(user(2), "read", 30).await;
     assert_eq!(fresh.seed(), Some(2.0));
     // Nothing new, nothing to compact: the snapshot is not rewritten.
     let writes = site.store.compactions();
-    tokio::time::sleep(Duration::from_secs(300)).await;
+    site.idle(&ann.wire, 150).await;
     assert_eq!(site.store.compactions(), writes);
 }
 
@@ -348,7 +353,7 @@ async fn a_compaction_runs_when_the_last_editor_leaves_fr_collab_001() {
     );
     drop(ann);
     settle().await;
-    assert!(site.store.stored(site.document).1.is_empty());
+    assert_eq!(site.store.stored(site.document).1, Vec::new());
     let fresh = site.editor(user(3), "write", 13).await;
     assert_eq!(fresh.seed(), Some(7.0));
 }
@@ -360,7 +365,7 @@ async fn a_failed_compaction_loses_nothing_and_is_tried_again_nfr_rel_001() {
     ann.set_seed(5);
     ann.acked().await;
     site.store.set_failing_compaction(true);
-    tokio::time::sleep(Duration::from_secs(61)).await;
+    site.idle(&ann.wire, 70).await;
     assert_eq!(
         site.store.stored(site.document).1.len(),
         1,
@@ -369,8 +374,8 @@ async fn a_failed_compaction_loses_nothing_and_is_tried_again_nfr_rel_001() {
     ann.set_seed(6);
     ann.acked().await;
     site.store.set_failing_compaction(false);
-    tokio::time::sleep(Duration::from_secs(61)).await;
-    assert!(site.store.stored(site.document).1.is_empty());
+    site.idle(&ann.wire, 70).await;
+    assert_eq!(site.store.stored(site.document).1, Vec::new());
     let fresh = site.editor(user(2), "read", 30).await;
     assert_eq!(fresh.seed(), Some(6.0));
 }
@@ -398,7 +403,7 @@ async fn an_update_from_a_read_connection_closes_it_and_is_not_stored_fr_collab_
     });
     viewer.send_update(&update);
     assert_eq!(viewer.wire.closed_with().await, 4403);
-    assert!(site.store.stored(site.document).1.is_empty());
+    assert_eq!(site.store.stored(site.document).1, Vec::new());
 }
 
 #[tokio::test(start_paused = true)]

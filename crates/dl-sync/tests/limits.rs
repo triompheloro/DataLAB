@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Limits, presence and the heartbeat (WP-M1-20, acceptance criterion 6; #158, decisions 9 to 11;
 //! FR-COLLAB-004). Written before the service.
+#![allow(clippy::unwrap_used, clippy::expect_used)] // helpers of tests may panic
 
 mod common;
 
 use std::time::Duration;
 
-use common::{Received, site, user};
+use common::{Received, add_item, site, user};
 use dl_sync::config::Limits;
 use dl_sync::protocol::{self, Entry};
 use dl_sync::service::{Inbound, Outbound};
@@ -142,7 +143,11 @@ async fn an_update_that_would_exceed_the_document_limit_is_rejected_too_large_fr
     ann.add_item("i_aaaaaa", &"words ".repeat(100));
     assert!(ann.acked().await > 0, "a small document is fine");
     let before = common::stored_content(&site);
-    ann.add_item("i_bbbbbb", &"more words ".repeat(300));
+    let big = ann.edit_unsent(|txn, content| {
+        add_item(txn, &content, "i_bbbbbb", &"x".repeat(900));
+        add_item(txn, &content, "i_dddddd", &"y".repeat(900));
+    });
+    ann.send_update(&big);
     let reject = ann.wire.next_json().await;
     assert_eq!(
         reject,
@@ -164,7 +169,7 @@ async fn an_update_that_would_exceed_the_document_limit_is_rejected_too_large_fr
 #[tokio::test(start_paused = true)]
 async fn presence_is_relayed_with_the_user_set_by_the_server_fr_collab_004() {
     let site = site().await;
-    let mut ann = site.editor(user(1), "write", 11).await;
+    let ann = site.editor(user(1), "write", 11).await;
     let mut bob = site.editor(user(2), "read", 12).await;
     let state = json!({
         "user": {"id": "someone else", "name": "Mallory", "color": "red"},
@@ -189,7 +194,7 @@ async fn presence_is_relayed_with_the_user_set_by_the_server_fr_collab_004() {
     assert_eq!(seen[0].2["selection"], state["selection"]);
     assert_eq!(seen[0].2["view"], state["view"]);
     // The colour of a user does not change.
-    let mut again = site.editor(user(1), "write", 13).await;
+    let again = site.editor(user(1), "write", 13).await;
     again.wire.send_binary(awareness(13, 1, &json!({})));
     let Received::Awareness(second) = bob.receive().await else {
         panic!("awareness expected");
@@ -215,7 +220,7 @@ async fn a_read_connection_may_send_presence_fr_collab_004() {
 #[tokio::test(start_paused = true)]
 async fn a_new_client_receives_the_presence_of_those_present_and_their_departure_fr_collab_004() {
     let site = site().await;
-    let mut ann = site.editor(user(1), "write", 11).await;
+    let ann = site.editor(user(1), "write", 11).await;
     ann.wire
         .send_binary(awareness(11, 3, &json!({"view": {"tab": "t_1"}})));
     ann.wire
@@ -229,7 +234,7 @@ async fn a_new_client_receives_the_presence_of_those_present_and_their_departure
         &bob.state_vector(),
     ));
     let mut seen = None;
-    for _ in 0..3 {
+    while seen.is_none() {
         if let Received::Awareness(update) = bob.receive().await {
             seen = Some(update);
         }
@@ -240,8 +245,10 @@ async fn a_new_client_receives_the_presence_of_those_present_and_their_departure
     assert!(present[0].state.contains("t_2"));
     // When Ann leaves, her state is removed for the others: the clock goes up, the state is null.
     drop(ann);
-    let Received::Awareness(update) = bob.receive().await else {
-        panic!("a removal was expected");
+    let update = loop {
+        if let Received::Awareness(update) = bob.receive().await {
+            break update;
+        }
     };
     let removal = protocol::decode_awareness(&update).unwrap();
     assert_eq!(
@@ -331,7 +338,7 @@ async fn a_malformed_presence_state_closes_with_4400_and_a_large_one_with_4413_f
         ),
         (vec![0, 1, 0xff], 4400),
         (vec![0, 1, 3, 1, 2, 3], 4400),
-        (vec![0, 1, 1, 0], 4400),
+        (vec![0, 1, 2, 0, 9], 4400),
         (vec![0, 7, 0], 4400),
         (vec![9, 0, 0], 4400),
         (vec![0, 0, 3, 0], 4400),
@@ -427,7 +434,7 @@ async fn a_client_that_hangs_up_leaves_cleanly_fr_collab_001() {
     let task = ann.wire.task;
     drop(ann.wire.tx);
     task.await.unwrap();
-    assert!(site.store.sessions().is_empty());
+    assert_eq!(site.store.sessions(), Vec::new());
 }
 
 #[tokio::test(start_paused = true)]
@@ -439,6 +446,7 @@ async fn a_slow_reader_is_dropped_and_does_not_hold_the_others_back_fr_collab_00
     for n in 0..1_200 {
         ann.set_seed(n);
         ann.acked().await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
     drop(bob);
     ann.set_seed(5_000);

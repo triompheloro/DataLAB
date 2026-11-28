@@ -1,0 +1,381 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! The store in PostgreSQL, connected as a login role that is a member of `datalab_sync`: it
+//! runs only the statements that role is granted (#158, decision 6). One connection carries all
+//! statements; each is one transaction (an update is appended, and a compaction is one
+//! statement), so nothing interleaves. A lost connection is opened again at the next call.
+//!
+//! The connection uses TLS with a client certificate when configured (`DL_INTERNAL_TLS`).
+
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures_util::stream::{self, Stream, StreamExt};
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+use rustls::{ClientConfig, RootCertStore};
+use serde_json::{Value, json};
+use tokio::sync::{Mutex, mpsc};
+use tokio_postgres::config::SslMode;
+use tokio_postgres::{AsyncMessage, Client, NoTls};
+use tokio_postgres_rustls::MakeRustlsConnect;
+use uuid::Uuid;
+
+use crate::config::{DatabaseConfig, TlsFiles};
+use crate::store::{
+    RefusedToken, Revocation, Session, Store, StoreError, StoredDocument, StoredUpdate,
+};
+
+/// The channel the API service notifies when a session lost its permission.
+pub const REVOKE_CHANNEL: &str = "datalab_sync_revoke";
+
+type Driver = Pin<Box<dyn Stream<Item = Result<AsyncMessage, tokio_postgres::Error>> + Send>>;
+
+fn failure(error: &tokio_postgres::Error) -> StoreError {
+    // The SQLSTATE says what happened; the message of the server may quote a value.
+    StoreError(format!(
+        "postgresql: {}",
+        error.code().map_or("connection", |code| code.code())
+    ))
+}
+
+fn tls_error(what: &str) -> StoreError {
+    StoreError(format!("TLS files: {what}"))
+}
+
+/// The TLS client configuration: the installation's authority and the service's certificate.
+fn tls_connector(files: &TlsFiles) -> Result<MakeRustlsConnect, StoreError> {
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let mut roots = RootCertStore::empty();
+    for certificate in CertificateDer::pem_file_iter(&files.authority)
+        .map_err(|_| tls_error("the authority cannot be read"))?
+    {
+        let certificate = certificate.map_err(|_| tls_error("the authority is not PEM"))?;
+        roots
+            .add(certificate)
+            .map_err(|_| tls_error("the authority is not a certificate"))?;
+    }
+    let chain: Vec<CertificateDer<'static>> = CertificateDer::pem_file_iter(&files.certificate)
+        .map_err(|_| tls_error("the certificate cannot be read"))?
+        .collect::<Result<_, _>>()
+        .map_err(|_| tls_error("the certificate is not PEM"))?;
+    let key = PrivateKeyDer::from_pem_file(&files.key)
+        .map_err(|_| tls_error("the key cannot be read"))?;
+    let config = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|_| tls_error("no protocol version"))?
+        .with_root_certificates(roots)
+        .with_client_auth_cert(chain, key)
+        .map_err(|_| tls_error("the key does not match the certificate"))?;
+    Ok(MakeRustlsConnect::new(config))
+}
+
+/// The store in PostgreSQL.
+pub struct PgStore {
+    config: tokio_postgres::Config,
+    tls: Option<MakeRustlsConnect>,
+    client: Mutex<Option<Arc<Client>>>,
+}
+
+impl PgStore {
+    /// A store that connects when first used.
+    ///
+    /// # Errors
+    /// The TLS files cannot be used.
+    pub fn new(database: &DatabaseConfig) -> Result<Self, StoreError> {
+        let mut config = tokio_postgres::Config::new();
+        config
+            .host(&database.host)
+            .port(database.port)
+            .dbname(&database.name)
+            .user(&database.user)
+            .application_name("dl-sync")
+            .connect_timeout(Duration::from_secs(5));
+        if let Some(password) = &database.password {
+            config.password(password);
+        }
+        let tls = database.tls.as_ref().map(tls_connector).transpose()?;
+        config.ssl_mode(if tls.is_some() {
+            SslMode::Require
+        } else {
+            SslMode::Disable
+        });
+        Ok(Self {
+            config,
+            tls,
+            client: Mutex::new(None),
+        })
+    }
+
+    /// A new connection and the stream that drives it.
+    async fn open(&self) -> Result<(Client, Driver), StoreError> {
+        if let Some(tls) = &self.tls {
+            let (client, mut connection) = self
+                .config
+                .connect(tls.clone())
+                .await
+                .map_err(|e| failure(&e))?;
+            return Ok((
+                client,
+                Box::pin(stream::poll_fn(move |cx| connection.poll_message(cx))),
+            ));
+        }
+        let (client, mut connection) = self.config.connect(NoTls).await.map_err(|e| failure(&e))?;
+        Ok((
+            client,
+            Box::pin(stream::poll_fn(move |cx| connection.poll_message(cx))),
+        ))
+    }
+
+    async fn client(&self) -> Result<Arc<Client>, StoreError> {
+        let mut held = self.client.lock().await;
+        if let Some(client) = held.as_ref().filter(|client| !client.is_closed()) {
+            return Ok(client.clone());
+        }
+        let (client, mut driver) = self.open().await?;
+        tokio::spawn(
+            async move { while driver.next().await.is_some_and(|message| message.is_ok()) {} },
+        );
+        let client = Arc::new(client);
+        *held = Some(client.clone());
+        Ok(client)
+    }
+
+    async fn listen(&self, notifications: &mpsc::Sender<Revocation>) -> Result<(), StoreError> {
+        let (client, mut driver) = self.open().await?;
+        let forward = notifications.clone();
+        let reader = tokio::spawn(async move {
+            while let Some(Ok(message)) = driver.next().await {
+                if let AsyncMessage::Notification(notification) = message
+                    && let Some(revocation) = parse_revocation(notification.payload())
+                {
+                    let _ = forward.send(revocation).await;
+                }
+            }
+        });
+        client
+            .batch_execute(&format!("LISTEN {REVOKE_CHANNEL}"))
+            .await
+            .map_err(|e| failure(&e))?;
+        // Until the connection ends.
+        let _ = reader.await;
+        Err(StoreError("the notification connection ended".to_owned()))
+    }
+}
+
+/// `{"session": "<uuid>", "reason": "…"}`, as the API service notifies.
+fn parse_revocation(payload: &str) -> Option<Revocation> {
+    let value: Value = serde_json::from_str(payload).ok()?;
+    Some(Revocation {
+        session: Uuid::parse_str(value.get("session")?.as_str()?).ok()?,
+        reason: value.get("reason")?.as_str()?.to_owned(),
+    })
+}
+
+impl Store for PgStore {
+    async fn signing_keys(&self) -> Result<Vec<(String, Vec<u8>)>, StoreError> {
+        let client = self.client().await?;
+        let rows = client
+            .query("SELECT kid, public_key FROM token_key", &[])
+            .await
+            .map_err(|e| failure(&e))?;
+        Ok(rows.iter().map(|row| (row.get(0), row.get(1))).collect())
+    }
+
+    async fn load(&self, document: Uuid) -> Result<Option<StoredDocument>, StoreError> {
+        let client = self.client().await?;
+        let id = document.to_string();
+        let Some(row) = client
+            .query_opt(
+                "SELECT kind, schema_version, snapshot, snapshot_seq FROM document \
+                 WHERE id = $1::text::uuid",
+                &[&id],
+            )
+            .await
+            .map_err(|e| failure(&e))?
+        else {
+            return Ok(None);
+        };
+        let (kind, version, snapshot, snapshot_seq): (String, i32, Vec<u8>, i64) =
+            (row.get(0), row.get(1), row.get(2), row.get(3));
+        let updates = client
+            .query(
+                "SELECT seq, \"update\" FROM doc_update \
+                 WHERE document_id = $1::text::uuid AND seq > $2 ORDER BY seq",
+                &[&id, &snapshot_seq],
+            )
+            .await
+            .map_err(|e| failure(&e))?
+            .iter()
+            .map(|row| StoredUpdate {
+                seq: row.get(0),
+                update: row.get(1),
+            })
+            .collect();
+        Ok(Some(StoredDocument {
+            kind,
+            schema_version: u32::try_from(version)
+                .map_err(|_| StoreError("schema version".to_owned()))?,
+            snapshot,
+            snapshot_seq,
+            updates,
+        }))
+    }
+
+    async fn append(&self, document: Uuid, user: Uuid, update: &[u8]) -> Result<i64, StoreError> {
+        let client = self.client().await?;
+        let (document, user) = (document.to_string(), user.to_string());
+        let row = client
+            .query_opt(
+                "INSERT INTO doc_update (document_id, workspace_id, \"update\", user_id) \
+                 SELECT id, workspace_id, $2, $3::text::uuid FROM document \
+                 WHERE id = $1::text::uuid RETURNING seq",
+                &[&document, &update, &user],
+            )
+            .await
+            .map_err(|e| failure(&e))?;
+        row.map(|row| row.get(0))
+            .ok_or_else(|| StoreError("the document is gone".to_owned()))
+    }
+
+    async fn compact(
+        &self,
+        document: Uuid,
+        snapshot: &[u8],
+        up_to: i64,
+        schema_version: u32,
+    ) -> Result<(), StoreError> {
+        let client = self.client().await?;
+        let version =
+            i32::try_from(schema_version).map_err(|_| StoreError("schema version".to_owned()))?;
+        // One statement, so one transaction: the snapshot and the deletion appear together.
+        client
+            .execute(
+                "WITH moved AS (UPDATE document SET snapshot = $2, snapshot_seq = $3, \
+                 schema_version = $4 WHERE id = $1::text::uuid RETURNING id) \
+                 DELETE FROM doc_update WHERE document_id = $1::text::uuid AND seq <= $3",
+                &[&document.to_string(), &snapshot, &up_to, &version],
+            )
+            .await
+            .map_err(|e| failure(&e))?;
+        Ok(())
+    }
+
+    async fn open_session(&self, session: &Session) -> Result<(), StoreError> {
+        let client = self.client().await?;
+        let opened = i64::try_from(session.opened_at).unwrap_or(i64::MAX);
+        client
+            .execute(
+                "INSERT INTO doc_session (id, document_id, user_id, access, opened_at) \
+                 VALUES ($1::text::uuid, $2::text::uuid, $3::text::uuid, $4, to_timestamp($5::bigint::double precision))",
+                &[
+                    &session.id.to_string(),
+                    &session.document.to_string(),
+                    &session.user.to_string(),
+                    &session.access.as_str(),
+                    &opened,
+                ],
+            )
+            .await
+            .map_err(|e| failure(&e))?;
+        Ok(())
+    }
+
+    async fn close_session(&self, session: Uuid) -> Result<(), StoreError> {
+        let client = self.client().await?;
+        client
+            .execute(
+                "DELETE FROM doc_session WHERE id = $1::text::uuid",
+                &[&session.to_string()],
+            )
+            .await
+            .map_err(|e| failure(&e))?;
+        Ok(())
+    }
+
+    async fn clear_sessions(&self, before: u64) -> Result<(), StoreError> {
+        let client = self.client().await?;
+        let before = i64::try_from(before).unwrap_or(i64::MAX);
+        client
+            .execute("DELETE FROM doc_session WHERE opened_at < to_timestamp($1::bigint::double precision)", &[&before])
+            .await
+            .map_err(|e| failure(&e))?;
+        Ok(())
+    }
+
+    async fn record_refusal(&self, refusal: &RefusedToken) -> Result<(), StoreError> {
+        let client = self.client().await?;
+        let mut details =
+            json!({ "reason": refusal.reason, "document_id": refusal.document.to_string() });
+        if let Some(user) = refusal.user {
+            details["user_id"] = json!(user.to_string());
+        }
+        client
+            .execute(
+                "INSERT INTO audit_inbox (id, event, details) \
+                 VALUES ($1::text::uuid, 'document.token_refused', $2::text::jsonb)",
+                &[&Uuid::new_v4().to_string(), &details.to_string()],
+            )
+            .await
+            .map_err(|e| failure(&e))?;
+        Ok(())
+    }
+
+    async fn ping(&self) -> Result<(), StoreError> {
+        let client = self.client().await?;
+        client
+            .simple_query("SELECT 1")
+            .await
+            .map_err(|e| failure(&e))?;
+        Ok(())
+    }
+
+    fn revocations(&self) -> mpsc::Receiver<Revocation> {
+        let (sender, receiver) = mpsc::channel(256);
+        let store = Self {
+            config: self.config.clone(),
+            tls: self.tls.clone(),
+            client: Mutex::new(None),
+        };
+        tokio::spawn(async move {
+            // The API service repeats a notification the listener missed, so losing the
+            // connection for a moment loses nothing for good.
+            loop {
+                let _ = store.listen(&sender).await;
+                if sender.is_closed() {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        });
+        receiver
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_notification_is_read_only_when_it_is_what_the_api_service_sends_fr_ws_030() {
+        let id = Uuid::new_v4();
+        let good = format!(r#"{{"session":"{id}","reason":"permission_lost"}}"#);
+        assert_eq!(
+            parse_revocation(&good),
+            Some(Revocation {
+                session: id,
+                reason: "permission_lost".to_owned()
+            })
+        );
+        for bad in [
+            "",
+            "{",
+            "[]",
+            r#"{"session":"x","reason":"r"}"#,
+            r#"{"session":3,"reason":"r"}"#,
+            &format!(r#"{{"session":"{id}"}}"#),
+        ] {
+            assert_eq!(parse_revocation(bad), None, "{bad}");
+        }
+    }
+}

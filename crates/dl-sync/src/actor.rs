@@ -1,0 +1,534 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! One loaded document: the single writer of its updates (#158, decision 13; #160, N2). Its task
+//! owns the document, the connected clients and their presence, and handles one command at a
+//! time, so that updates are appended and compacted one at a time and in order.
+//!
+//! An update is applied to the document (which validates it), appended to the store, and only
+//! then acknowledged and relayed (`NFR-REL-001`). When the store fails after the document took
+//! the update, the document in memory is no longer what is stored: the task ends, its clients
+//! are closed, and the next connection loads the stored state again.
+
+use std::collections::HashMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
+
+use dl_doc::{Document, PartId, Rule, Schema, merge_updates};
+use tokio::sync::{mpsc, oneshot};
+use tokio::time::{Instant, sleep_until};
+use uuid::Uuid;
+use yrs::StateVector;
+use yrs::Update;
+use yrs::updates::decoder::Decode;
+
+use crate::clock::Clock;
+use crate::presence::Presence;
+use crate::protocol::{self, SyncKind};
+use crate::service::Service;
+use crate::store::Store;
+use crate::token::Access;
+
+/// The client id of the service's own replica: it never edits.
+const REPLICA: u64 = 0;
+const ROOT: PartId = PartId::Root;
+
+/// What a connection asks of its document.
+pub(crate) enum Request {
+    /// A client's state vector: answer with what it lacks.
+    Step1(Vec<u8>),
+    /// A change, from a step 2 or an update.
+    Update(Vec<u8>),
+    /// An awareness update.
+    Awareness(Vec<u8>),
+}
+
+/// The answer to a request.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Reply {
+    /// Nothing to send back.
+    Nothing,
+    /// A frame for the asker alone.
+    Frame(Vec<u8>),
+    /// The update is stored, with this sequence number.
+    Ack(i64),
+    /// The update broke a rule: tell why, then close with `close`.
+    Reject {
+        reason: String,
+        path: String,
+        close: u16,
+    },
+    /// Close the connection.
+    Close(u16),
+}
+
+/// How a join ended.
+pub(crate) enum JoinResult {
+    Joined {
+        schema_version: u32,
+        initial: Vec<Vec<u8>>,
+    },
+    Full,
+    NotFound,
+    Failed,
+    /// The document unloaded meanwhile: ask again.
+    Gone,
+}
+
+pub(crate) enum Command {
+    Join {
+        connection: u64,
+        user: Uuid,
+        access: Access,
+        outbox: mpsc::Sender<Vec<u8>>,
+        reply: oneshot::Sender<JoinResult>,
+    },
+    Request {
+        connection: u64,
+        request: Request,
+        reply: oneshot::Sender<Reply>,
+    },
+    Leave {
+        connection: u64,
+    },
+}
+
+struct Member {
+    user: Uuid,
+    access: Access,
+    outbox: mpsc::Sender<Vec<u8>>,
+}
+
+struct Actor<S: Store, C: Clock> {
+    service: Arc<Service<S, C>>,
+    id: Uuid,
+    schema: &'static Schema,
+    document: Document,
+    last_seq: i64,
+    uncompacted: u32,
+    first_uncompacted: Option<Instant>,
+    /// An upper bound of the compacted size: the last known size plus what was added since.
+    approx_bytes: usize,
+    limit: usize,
+    members: HashMap<u64, Member>,
+    presence: Presence,
+    broken: bool,
+}
+
+enum Unloadable {
+    NotFound,
+    Failed,
+}
+
+/// The largest compacted document of a kind: 5 times the base for a sheet (realtime.md).
+fn limit_for(kind: &str, base: usize) -> usize {
+    if kind == "sheet" { base * 5 } else { base }
+}
+
+fn guarded_decode(bytes: &[u8]) -> Option<Update> {
+    catch_unwind(AssertUnwindSafe(|| Update::decode_v1(bytes).ok()))
+        .ok()
+        .flatten()
+}
+
+/// The stable code of a rule of the schema; the same as the bindings give (`dl-py`).
+fn rule_code(rule: Rule) -> &'static str {
+    match rule {
+        Rule::Malformed => "malformed",
+        Rule::MissingDependencies => "missing_dependencies",
+        Rule::NotLoaded => "not_loaded",
+        Rule::NotIndexed => "not_indexed",
+        Rule::IndexRemoved => "index_removed",
+        Rule::UnknownPart => "unknown_part",
+        Rule::UnknownField => "unknown_field",
+        Rule::Missing => "missing",
+        Rule::WrongType => "wrong_type",
+        Rule::BadIdentifier => "bad_identifier",
+        Rule::Duplicate => "duplicate",
+        Rule::TooMany { .. } => "too_many",
+        Rule::TooLong { .. } => "too_long",
+        Rule::OutOfRange => "out_of_range",
+        Rule::NotFinite => "not_finite",
+        Rule::NotAllowed => "not_allowed",
+        Rule::OutsideBlock => "outside_block",
+        Rule::Header => "header",
+    }
+}
+
+impl<S: Store, C: Clock> Actor<S, C> {
+    async fn load(service: Arc<Service<S, C>>, id: Uuid) -> Result<Self, Unloadable> {
+        let stored = match service.store.load(id).await {
+            Ok(Some(stored)) => stored,
+            Ok(None) => return Err(Unloadable::NotFound),
+            Err(error) => {
+                service.logger.error(
+                    "a document cannot be loaded",
+                    &[
+                        ("error", error.to_string()),
+                        ("document_id", id.to_string()),
+                    ],
+                );
+                return Err(Unloadable::Failed);
+            }
+        };
+        let fail = |what: &str| {
+            service
+                .logger
+                .error(what, &[("document_id", id.to_string())]);
+            Unloadable::Failed
+        };
+        let schema = service
+            .kinds
+            .iter()
+            .find(|schema| schema.kind == stored.kind)
+            .copied()
+            .ok_or_else(|| fail("a document is of a kind this build does not serve"))?;
+        let merged = if stored.updates.is_empty() {
+            stored.snapshot.clone()
+        } else {
+            let mut states: Vec<&[u8]> = vec![&stored.snapshot];
+            states.extend(stored.updates.iter().map(|stored| stored.update.as_slice()));
+            merge_updates(&states).map_err(|_| fail("stored updates cannot be merged"))?
+        };
+        let document = Document::open(schema, REPLICA, &merged, &[])
+            .map_err(|_| fail("a stored document cannot be opened"))?;
+        let migrated = document.migrated_from().is_some();
+        let pending = u32::try_from(stored.updates.len()).unwrap_or(u32::MAX);
+        let mut actor = Self {
+            limit: limit_for(&stored.kind, service.limits.document_bytes),
+            last_seq: stored
+                .updates
+                .last()
+                .map_or(stored.snapshot_seq, |last| last.seq),
+            uncompacted: pending,
+            first_uncompacted: (pending > 0).then(Instant::now),
+            approx_bytes: merged.len(),
+            service,
+            id,
+            schema,
+            document,
+            members: HashMap::new(),
+            presence: Presence::default(),
+            broken: false,
+        };
+        if migrated {
+            // The migrated state replaces the stored one at once, under the new version.
+            actor.uncompacted = actor.uncompacted.max(1);
+            actor.compact().await;
+        }
+        Ok(actor)
+    }
+
+    fn join(
+        &mut self,
+        connection: u64,
+        user: Uuid,
+        access: Access,
+        outbox: mpsc::Sender<Vec<u8>>,
+    ) -> JoinResult {
+        if self.members.len() >= self.service.limits.clients_per_document {
+            return JoinResult::Full;
+        }
+        let Ok(vector) = self.document.state_vector(&ROOT) else {
+            return JoinResult::Failed;
+        };
+        self.members.insert(
+            connection,
+            Member {
+                user,
+                access,
+                outbox,
+            },
+        );
+        let mut initial = vec![protocol::encode_sync(SyncKind::Step1, &vector)];
+        let present = self.presence.present();
+        if !present.is_empty() {
+            initial.push(protocol::encode_awareness(&present));
+        }
+        JoinResult::Joined {
+            schema_version: self.schema.version,
+            initial,
+        }
+    }
+
+    fn leave(&mut self, connection: u64) {
+        self.members.remove(&connection);
+        let removals = self.presence.leave(connection);
+        if !removals.is_empty() {
+            self.broadcast(connection, &protocol::encode_awareness(&removals));
+        }
+    }
+
+    /// Sends a frame to every member but `except`. A member whose queue is full is dropped: its
+    /// connection closes, and it resynchronises when it comes back.
+    fn broadcast(&mut self, except: u64, frame: &[u8]) {
+        let slow: Vec<u64> = self
+            .members
+            .iter()
+            .filter(|(connection, _)| **connection != except)
+            .filter(|(_, member)| member.outbox.try_send(frame.to_vec()).is_err())
+            .map(|(connection, _)| *connection)
+            .collect();
+        for connection in slow {
+            self.members.remove(&connection);
+            // The presence of a client that is gone is removed for the others at its leave.
+            let removals = self.presence.leave(connection);
+            if !removals.is_empty() {
+                self.broadcast(except, &protocol::encode_awareness(&removals));
+            }
+        }
+    }
+
+    async fn request(&mut self, connection: u64, request: Request) -> Reply {
+        let Some(member) = self.members.get(&connection) else {
+            return Reply::Close(4500);
+        };
+        let (user, access) = (member.user, member.access);
+        match request {
+            Request::Step1(vector) => match self.document.diff(&ROOT, &vector) {
+                Ok(update) => Reply::Frame(protocol::encode_sync(SyncKind::Step2, &update)),
+                Err(_) => Reply::Close(4400),
+            },
+            Request::Update(update) => self.update(connection, user, access, update).await,
+            Request::Awareness(update) => {
+                let Ok(entries) = protocol::decode_awareness(&update) else {
+                    return Reply::Close(4400);
+                };
+                match self.presence.accept(connection, &user.to_string(), entries) {
+                    Err(fault) => Reply::Close(fault.close_code()),
+                    Ok(relayed) => {
+                        if !relayed.is_empty() {
+                            self.broadcast(connection, &protocol::encode_awareness(&relayed));
+                        }
+                        Reply::Nothing
+                    }
+                }
+            }
+        }
+    }
+
+    fn restore(&mut self, state: &[u8]) {
+        match Document::open(self.schema, REPLICA, state, &[]) {
+            Ok(document) => self.document = document,
+            Err(_) => self.broken = true,
+        }
+    }
+
+    async fn update(
+        &mut self,
+        connection: u64,
+        user: Uuid,
+        access: Access,
+        bytes: Vec<u8>,
+    ) -> Reply {
+        if access == Access::Read {
+            // A read connection answers the handshake with an empty step 2: that changes nothing.
+            return if bytes == Update::EMPTY_V1 {
+                Reply::Nothing
+            } else {
+                Reply::Close(4403)
+            };
+        }
+        let decoded = guarded_decode(&bytes);
+        if decoded.as_ref().is_some_and(Update::is_empty) {
+            return Reply::Ack(self.last_seq);
+        }
+        // An update that adds no structure may still carry deletions, or be a resend: apply it
+        // and compare the states to know.
+        let repeats = match (&decoded, self.document.state_vector(&ROOT)) {
+            (Some(update), Ok(vector)) => {
+                StateVector::decode_v1(&vector).is_ok_and(|vector| !update.extends(&vector))
+            }
+            _ => false,
+        };
+        let near_limit = self.approx_bytes + bytes.len() > self.limit;
+        let before = (repeats || near_limit)
+            .then(|| self.document.encode(&ROOT).ok())
+            .flatten();
+        if let Err(rejection) = self.document.apply(&ROOT, &bytes) {
+            return Reply::Reject {
+                reason: rule_code(rejection.rule).to_owned(),
+                path: rejection.node,
+                close: 4409,
+            };
+        }
+        let after = (repeats || near_limit)
+            .then(|| self.document.encode(&ROOT).ok())
+            .flatten();
+        if near_limit {
+            let size = after.as_ref().map_or(usize::MAX, Vec::len);
+            if size > self.limit {
+                if let Some(before) = before {
+                    self.restore(&before);
+                } else {
+                    self.broken = true;
+                }
+                return Reply::Reject {
+                    reason: "too_large".to_owned(),
+                    path: String::new(),
+                    close: 4413,
+                };
+            }
+            self.approx_bytes = size;
+        }
+        if repeats && before == after {
+            return Reply::Ack(self.last_seq);
+        }
+        match self.service.store.append(self.id, user, &bytes).await {
+            Ok(seq) => {
+                self.last_seq = seq;
+                self.uncompacted += 1;
+                self.first_uncompacted.get_or_insert_with(Instant::now);
+                self.approx_bytes += bytes.len();
+                self.service.metrics.update_stored();
+                self.broadcast(connection, &protocol::encode_sync(SyncKind::Update, &bytes));
+                Reply::Ack(seq)
+            }
+            Err(error) => {
+                // The document in memory has the update and the store does not.
+                self.service.logger.error(
+                    "an update cannot be stored",
+                    &[
+                        ("error", error.to_string()),
+                        ("document_id", self.id.to_string()),
+                    ],
+                );
+                self.broken = true;
+                Reply::Close(4500)
+            }
+        }
+    }
+
+    /// Folds the stored updates into the snapshot. A failure leaves everything stored; the
+    /// next attempt comes after the usual delay.
+    async fn compact(&mut self) {
+        if self.uncompacted == 0 {
+            return;
+        }
+        let Ok(state) = self.document.encode(&ROOT) else {
+            self.broken = true;
+            return;
+        };
+        match self
+            .service
+            .store
+            .compact(self.id, &state, self.last_seq, self.schema.version)
+            .await
+        {
+            Ok(()) => {
+                self.uncompacted = 0;
+                self.first_uncompacted = None;
+                self.approx_bytes = state.len();
+            }
+            Err(error) => {
+                self.service.logger.error(
+                    "a document cannot be compacted",
+                    &[
+                        ("error", error.to_string()),
+                        ("document_id", self.id.to_string()),
+                    ],
+                );
+                self.first_uncompacted = Some(Instant::now());
+            }
+        }
+    }
+}
+
+/// The task of one document: loads it, serves the commands, unloads it when the last client
+/// leaves.
+pub(crate) async fn run<S: Store, C: Clock>(
+    service: Arc<Service<S, C>>,
+    id: Uuid,
+    generation: u64,
+    mut commands: mpsc::Receiver<Command>,
+) {
+    match Actor::load(service.clone(), id).await {
+        Err(unloadable) => {
+            commands.close();
+            let answer = |reply: oneshot::Sender<JoinResult>| {
+                let _ = reply.send(match unloadable {
+                    Unloadable::NotFound => JoinResult::NotFound,
+                    Unloadable::Failed => JoinResult::Failed,
+                });
+            };
+            refuse_all(&mut commands, answer).await;
+        }
+        Ok(mut actor) => {
+            service.metrics.document(1);
+            serve(&mut actor, &mut commands).await;
+            commands.close();
+            refuse_all(&mut commands, |reply| {
+                let _ = reply.send(JoinResult::Gone);
+            })
+            .await;
+            service.metrics.document(-1);
+        }
+    }
+    service.forget(id, generation);
+}
+
+/// Answers what is left in the queue of a task that ends: joins are told to ask again.
+async fn refuse_all(
+    commands: &mut mpsc::Receiver<Command>,
+    answer: impl Fn(oneshot::Sender<JoinResult>),
+) {
+    while let Some(command) = commands.recv().await {
+        match command {
+            Command::Join { reply, .. } => answer(reply),
+            Command::Request { reply, .. } => {
+                let _ = reply.send(Reply::Close(4500));
+            }
+            Command::Leave { .. } => {}
+        }
+    }
+}
+
+async fn serve<S: Store, C: Clock>(
+    actor: &mut Actor<S, C>,
+    commands: &mut mpsc::Receiver<Command>,
+) {
+    let after = std::time::Duration::from_secs(actor.service.limits.compact_after_seconds);
+    loop {
+        let due = actor.first_uncompacted.map(|first| first + after);
+        let command = tokio::select! {
+            command = commands.recv() => command,
+            () = async { sleep_until(due.unwrap_or_else(Instant::now)).await }, if due.is_some() => {
+                actor.compact().await;
+                continue;
+            }
+        };
+        let Some(command) = command else { return };
+        match command {
+            Command::Join {
+                connection,
+                user,
+                access,
+                outbox,
+                reply,
+            } => {
+                let _ = reply.send(actor.join(connection, user, access, outbox));
+            }
+            Command::Request {
+                connection,
+                request,
+                reply,
+            } => {
+                let answer = actor.request(connection, request).await;
+                let _ = reply.send(answer);
+                if actor.uncompacted >= actor.service.limits.compact_after_updates {
+                    actor.compact().await;
+                }
+            }
+            Command::Leave { connection } => {
+                actor.leave(connection);
+                if actor.members.is_empty() {
+                    actor.compact().await;
+                    return;
+                }
+            }
+        }
+        if actor.broken {
+            // Clients see their queue close and reconnect to a document loaded from the store.
+            actor.members.clear();
+            return;
+        }
+    }
+}
