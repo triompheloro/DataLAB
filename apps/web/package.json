@@ -10,11 +10,15 @@
   },
   "dependencies": {
     "@datalab/api-client": "workspace:*",
+    "@datalab/core-wasm": "workspace:*",
     "@datalab/ui": "workspace:*",
     "@tanstack/react-query": "5.107.1",
+    "lib0": "0.2.120",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-router": "8.5.1"
+    "react-router": "8.5.1",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.33"
   },
   "devDependencies": {
     "@testing-library/dom": "10.4.2",
