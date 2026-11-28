@@ -281,6 +281,16 @@ async def test_others_are_refused_a_token_as_the_rules_say(api_site: ApiSite) ->
 
 
 @pytest.mark.req("FR-WS-030")
+async def test_without_a_usable_signing_key_no_token_is_issued(api_site: ApiSite) -> None:
+    workspace_id, people = await team(api_site)
+    document_id = await a_document(api_site, workspace_id, people["ada"])
+    api_site.transport.app.state.signing.keys = None  # type: ignore[attr-defined]
+    async with await api_site.session("bob") as bob:
+        answer = await bob.post(f"/api/v1/documents/{document_id}/token", json={"access": "write"})
+    assert answer.status_code == 503
+
+
+@pytest.mark.req("FR-WS-030")
 async def test_the_token_follows_the_object_it_belongs_to(api_site: ApiSite) -> None:
     workspace_id, people = await team(api_site)
     document_id = await a_document(api_site, workspace_id, people["ada"])
