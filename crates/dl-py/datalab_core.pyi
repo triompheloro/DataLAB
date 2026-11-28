@@ -46,3 +46,7 @@ def validate(
 
 def materialise(kind: str, root: bytes, blocks: list[StoredBlock]) -> bytes:
     """The materialised content as JSON bytes: keys sorted, no spaces."""
+
+def merge_updates(updates: list[bytes]) -> bytes:
+    """Several updates of one part, such as a stored state and the updates after it, merged into
+    one state."""

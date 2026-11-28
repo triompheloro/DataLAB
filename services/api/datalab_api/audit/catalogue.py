@@ -79,6 +79,8 @@ EVENTS: Final[dict[str, frozenset[str]]] = {
     **_events("object.details_changed", fields=frozenset({"fields"})),
     **_events("object.published", "object.version_restored", fields=frozenset({"version"})),
     **_events("object.opened", fields=frozenset({"day"})),
+    # A connection the sync service refused: the reason (a fixed vocabulary) and identifiers.
+    **_events("document.token_refused", fields=frozenset({"reason", "document_id", "user_id"})),
     # Data rules
     **_events(
         "rls.rule_created",

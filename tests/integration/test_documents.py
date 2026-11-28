@@ -22,7 +22,7 @@ from .test_catalogue_objects import events, team
 pytestmark = pytest.mark.anyio
 
 # An update, from a client of its own, that sets `settings.seed` of a scratch document to 0.5: the
-# settings record is the item (7, 3) of an empty document.
+# settings record is the item (7, 3) of an empty document made by client 7.
 SET_SEED = (
     bytes([1, 1, 99, 0, 0x28, 0, 7, 3, 4])
     + b"seed"
@@ -54,7 +54,7 @@ async def a_document(
                 workspace_id=workspace_id,
                 kind="scratch",
                 schema_version=2,
-                snapshot=datalab_core.create("scratch", 1),
+                snapshot=datalab_core.create("scratch", 7),
             )
         )
     return document_id
@@ -172,7 +172,7 @@ async def test_a_viewer_cannot_create_a_document_and_the_refusal_is_audited(
 async def test_a_folder_of_another_workspace_or_a_wrong_body_is_refused(
     api_site: ApiSite,
 ) -> None:
-    workspace_id, people = await team(api_site)
+    workspace_id, _ = await team(api_site)
     async with await api_site.session("bob") as bob:
         assert (
             await bob.post(
@@ -181,7 +181,7 @@ async def test_a_folder_of_another_workspace_or_a_wrong_body_is_refused(
         ).status_code == 404
         for wrong in ({"name": ""}, {"name": "x" * 201}, {"extra": 1}, {"workspace_id": "nope"}):
             answer = await bob.post("/api/v1/documents", json=request(workspace_id) | wrong)
-            assert answer.status_code == 422, (wrong, answer.text)
+            assert answer.status_code == 400, (wrong, answer.text)
 
 
 # --- Criterion 2: document tokens ---------------------------------------------------------
@@ -274,7 +274,7 @@ async def test_others_are_refused_a_token_as_the_rules_say(api_site: ApiSite) ->
         ).status_code == 404
     async with await api_site.session("bob") as bob:
         for wrong in ({}, {"access": "admin"}, {"access": "write", "extra": 1}):
-            assert (await bob.post(path, json=wrong)).status_code == 422
+            assert (await bob.post(path, json=wrong)).status_code == 400
     async with await api_site.token("bob", ["read", "write"]) as script:
         # A token for the sync channel is for a browser session only.
         assert (await script.post(path, json={"access": "read"})).status_code == 403

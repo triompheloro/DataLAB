@@ -333,6 +333,122 @@
         "title": "DirectoryUsers",
         "type": "object"
       },
+      "Document": {
+        "description": "A document as it was created: its catalogue object's place and the caller's level.",
+        "properties": {
+          "folder_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "my_permission": {
+            "enum": ["view", "edit", "manage"],
+            "title": "My Permission",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": ["id", "kind", "name", "workspace_id", "folder_id", "my_permission"],
+        "title": "Document",
+        "type": "object"
+      },
+      "DocumentRequest": {
+        "additionalProperties": false,
+        "description": "`POST /documents`: a new, empty document of a kind, in a folder or at the root of a\nworkspace.",
+        "properties": {
+          "folder_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id"
+          },
+          "kind": {
+            "maxLength": 100,
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": ["kind", "name", "workspace_id"],
+        "title": "DocumentRequest",
+        "type": "object"
+      },
+      "DocumentToken": {
+        "description": "A document token for the sync channel (authentication.md, \"Tokens\"): the signed token, the\ninstant it expires, and the access it grants.",
+        "properties": {
+          "access": {
+            "enum": ["read", "write"],
+            "title": "Access",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": ["token", "expires_at", "access"],
+        "title": "DocumentToken",
+        "type": "object"
+      },
+      "DocumentTokenRequest": {
+        "additionalProperties": false,
+        "description": "`POST /documents/{id}/token`: the access the token is for.",
+        "properties": {
+          "access": {
+            "enum": ["read", "write"],
+            "title": "Access",
+            "type": "string"
+          }
+        },
+        "required": ["access"],
+        "title": "DocumentTokenRequest",
+        "type": "object"
+      },
       "DuplicateRequest": {
         "additionalProperties": false,
         "description": "`POST /objects/{id}/duplicate`: into a folder of the same workspace, or the root of\nanother one the caller may edit.",
@@ -2217,6 +2333,161 @@
         "summary": "Start",
         "tags": ["auth"],
         "x-datalab-requires": "—",
+        "x-datalab-scope": "none"
+      }
+    },
+    "/api/v1/documents": {
+      "post": {
+        "description": "An empty document of `wanted.kind`, in a folder the caller may edit or at the root of a\nworkspace where they are an editor (FR-COLLAB-001).",
+        "operationId": "create_document_api_v1_documents_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Document",
+        "tags": ["documents"],
+        "x-datalab-requires": "editor",
+        "x-datalab-scope": "write"
+      }
+    },
+    "/api/v1/documents/{document_id}/content": {
+      "get": {
+        "description": "The draft of the document as plain content, with every update stored so far.",
+        "operationId": "read_content_api_v1_documents__document_id__content_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "The materialised content"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Content",
+        "tags": ["documents"],
+        "x-datalab-requires": "view (published) / edit (draft, history)",
+        "x-datalab-scope": "read"
+      }
+    },
+    "/api/v1/documents/{document_id}/token": {
+      "post": {
+        "description": "A document token for the sync service: `write` needs `edit`, `read` needs `view`.",
+        "operationId": "issue_token_api_v1_documents__document_id__token_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentToken"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Issue Token",
+        "tags": ["documents"],
+        "x-datalab-requires": "view (read token) / edit (write token)",
         "x-datalab-scope": "none"
       }
     },

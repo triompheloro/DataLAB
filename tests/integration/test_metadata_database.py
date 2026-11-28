@@ -404,6 +404,14 @@ EXPECTED_PRIVILEGES = {
     **{name: {"SELECT", "INSERT"} for name in APPEND_ONLY},
     # Written once at the start of a sign-in, deleted at its callback, never changed.
     "sign_in_request": {"SELECT", "INSERT", "DELETE"},
+    # Documents (#158): the API service creates a document and reads what the sync service
+    # writes; it publishes the token keys and moves the inbox into the chain, and deletes nothing
+    # else (a document goes with its object by the foreign key).
+    "document": {"SELECT", "INSERT"},
+    "doc_update": {"SELECT"},
+    "doc_session": {"SELECT"},
+    "token_key": {"SELECT", "INSERT", "DELETE"},
+    "audit_inbox": {"SELECT", "DELETE"},
     # A setting is set and changed, never removed: absent means its default (#57).
     "platform_setting": {"SELECT", "INSERT", "UPDATE"},
     "alembic_version": {"SELECT"},

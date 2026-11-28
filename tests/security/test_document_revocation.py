@@ -20,7 +20,7 @@ from datalab_api.documents import service as documents
 from datalab_common import listen
 from datalab_common.clock import SystemClock
 from datalab_common.testing_postgres import ScratchDatabase
-from sqlalchemy import delete, insert, update
+from sqlalchemy import Delete, Update, delete, insert, update
 
 pytestmark = pytest.mark.anyio
 
@@ -58,7 +58,7 @@ async def open_session(room: Room, name: str, access: str, key: str | None = Non
 
 
 @pytest.fixture
-async def room(database: ScratchDatabase) -> AsyncIterator[Room]:
+async def room(database: ScratchDatabase) -> Room:
     await migrate.upgrade(database.engine)
     people = {name: uuid.uuid7() for name in ("ada", "bob", "carol", "dan", "erin")}
     workspace_id, object_id, group_id = uuid.uuid7(), uuid.uuid7(), uuid.uuid7()
@@ -337,23 +337,30 @@ async def test_a_change_is_announced_only_when_it_commits(room: Room) -> None:
         assert await asyncio.wait_for(seen.payloads.get(), 5.0) == ""
 
 
+def reduction(room: Room, change: str) -> Delete | Update:
+    """A statement that reduces someone's access, by the table it changes."""
+    if change == "workspace_member":
+        return delete(tables.workspace_member).where(
+            tables.workspace_member.c.principal_id == room.people["carol"]
+        )
+    if change == "group_member":
+        return delete(tables.group_member)
+    if change == "permission":
+        return delete(tables.permission)
+    return (
+        update(tables.user)
+        .where(tables.user.c.id == room.people["bob"])
+        .values(status="deactivated")
+    )
+
+
 @pytest.mark.req("FR-WS-030", "T-API-08")
 @pytest.mark.parametrize("change", ["workspace_member", "group_member", "permission", "user"])
 async def test_every_change_that_reduces_access_is_announced(room: Room, change: str) -> None:
     seen = Heard()
-    statements = {
-        "workspace_member": delete(tables.workspace_member).where(
-            tables.workspace_member.c.principal_id == room.people["carol"]
-        ),
-        "group_member": delete(tables.group_member),
-        "permission": delete(tables.permission),
-        "user": update(tables.user)
-        .where(tables.user.c.id == room.people["bob"])
-        .values(status="deactivated"),
-    }
     async with listen.listening(room.database.runtime(), PERMISSIONS, seen.payloads.put_nowait):
         async with room.database.transaction() as connection:
-            await connection.execute(statements[change])
+            await connection.execute(reduction(room, change))
         assert await asyncio.wait_for(seen.payloads.get(), 5.0) == ""
 
 

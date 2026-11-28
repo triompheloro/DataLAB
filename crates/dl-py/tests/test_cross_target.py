@@ -75,3 +75,19 @@ def test_a_problem_compares_by_value_and_shows_its_fields() -> None:
     two = datalab_core.validate(KIND, root, blocks, b"\xff\x01")
     assert one == two
     assert repr(one) == 'Problem(code="malformed", node="", limit=None)'
+
+
+@pytest.mark.req("FR-COLLAB-003")
+def test_updates_merge_into_the_state_the_native_core_reads() -> None:
+    """A stored state and the updates after it, merged, materialise as the edited document."""
+    root, blocks = stored(DOCUMENTS[FIXTURE["base"]])
+    edit = next(case for case in FIXTURE["updates"] if case["name"] == "title_insert")
+    merged = datalab_core.merge_updates([root, bytes.fromhex(edit["update"])])
+    edited = datalab_core.materialise(KIND, merged, blocks)
+    assert edited != datalab_core.materialise(KIND, root, blocks)
+    assert datalab_core.materialise(KIND, datalab_core.merge_updates([root]), blocks) == (
+        datalab_core.materialise(KIND, root, blocks)
+    )
+    with pytest.raises(datalab_core.DocumentError) as raised:
+        datalab_core.merge_updates([b"\xff"])
+    assert raised.value.args[0].code == "malformed"
