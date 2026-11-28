@@ -23,7 +23,7 @@ services is one reviewed commit and development agents see the whole system.
 │   ├── charts/                  chart specification and ECharts renderer
 │   ├── grid/                    data grid and sheet grid (canvas)
 │   ├── api-client/              TypeScript client generated from OpenAPI
-│   ├── core-wasm/               WebAssembly build of the Rust core + TypeScript wrapper
+│   ├── core-wasm/               WebAssembly build of the Rust core (crate/) + TypeScript wrapper
 │   └── client-python/           the `datalab` library used inside sandboxes
 ├── services/
 │   ├── api/                     FastAPI application
@@ -48,7 +48,7 @@ services is one reviewed commit and development agents see the whole system.
 │   ├── dl-sheet/                spreadsheet engine
 │   ├── dl-doc/                  document schemas and file format
 │   ├── dl-sync/                 sync service
-│   └── dl-py/                   PyO3 bindings exposing dl-expr, dl-sheet, dl-doc to Python
+│   └── dl-py/                   PyO3 bindings exposing dl-expr, dl-sheet, dl-doc to Python (`datalab_core`)
 ├── images/
 │   ├── sandbox-base/            data science base image
 │   ├── sandbox-parser/          minimal image for file parsing
@@ -117,7 +117,11 @@ These rules are enforced by import-linting in continuous integration.
    `dl-sync` depends on `dl-doc`.
 2. `dl-expr`, `dl-sheet` and `dl-doc` compile to both native and `wasm32` targets; no file system
    or network access in them.
-3. `unsafe` is forbidden in all crates except `dl-py` where the binding layer requires it.
+3. `unsafe` is forbidden in all crates except the binding layers, which require it: `dl-py` and
+   the WebAssembly crate `dl-wasm` (`packages/core-wasm/crate`, whose own code denies it).
+4. The two bindings expose the same functions from one source file, `crates/dl-py/src/shared.rs`,
+   which the WebAssembly crate includes; a cross-target test checks that native Rust, Python and
+   WebAssembly give byte-identical results (#155).
 
 ## Where a feature lives
 

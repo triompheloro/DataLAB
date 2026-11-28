@@ -30,6 +30,13 @@ setup:
     python3 tools/setup/install_binaries.py
     pnpm install --frozen-lockfile
     cargo fetch --locked
+    just bindings
+
+# Build the bindings of the Rust core (#155): the Python extension `datalab_core` into .venv,
+# rebuilt by uv when its sources change, and the WebAssembly module into target/core-wasm/pkg
+bindings:
+    uv sync --all-packages --locked
+    wasm-pack --quiet build packages/core-wasm/crate --target web --release --no-pack --out-dir {{ justfile_directory() }}/target/core-wasm/pkg --out-name core -- --locked --features scratch
 
 # Format all code
 fmt:
@@ -47,14 +54,14 @@ fmt-check:
 # Linters, type checkers, module boundaries, translations, specification, and their negative tests
 lint: lint-python lint-typescript lint-rust lint-repository lint-translations spec lint-selftest
 
-lint-python:
+lint-python: bindings
     uv run --locked ruff check .
     uv run --locked mypy
     uv run --locked python tools/lint/python_boundaries.py
     uv run --locked python tools/lint/sql_strings.py
     uv run --locked python tools/lint/network_clients.py
 
-lint-typescript:
+lint-typescript: bindings
     pnpm exec eslint --max-warnings 0 .
     pnpm --recursive run typecheck
     pnpm exec tsc --project tests/e2e/tsconfig.json
@@ -83,7 +90,7 @@ spec:
     uv run --locked python tools/spec_check.py
 
 # Unit, property, component and contract tests; results go to target/test-results
-test:
+test: bindings
     uv run --locked python tools/lint/skipped_tests.py
     mkdir -p {{ results }}
     uv run --locked pytest --junitxml={{ results }}/python.xml

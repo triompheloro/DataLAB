@@ -10,6 +10,7 @@ workflow files.
 | Command | Does |
 |---|---|
 | `just setup` | Installs pinned toolchains and dependencies from lock files |
+| `just bindings` | Builds the bindings of the Rust core: the Python extension `datalab_core` into the environment and the WebAssembly module into `target/core-wasm/pkg` (#155); `lint` and `test` run it first |
 | `just fmt` | Formats all code (`ruff format`, `prettier`, `rustfmt`) |
 | `just lint` | Linters, type checkers, import boundaries, translation keys, Markdown links |
 | `just test` | Unit, property, component and contract tests |

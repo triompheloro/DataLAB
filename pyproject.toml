@@ -4,7 +4,7 @@
 required-version = "==0.13.8"
 
 [tool.uv.workspace]
-members = ["services/*", "packages/client-python"]
+members = ["services/*", "packages/client-python", "crates/dl-py"]
 
 [dependency-groups]
 dev = [
@@ -41,12 +41,12 @@ max-complexity = 10
 [tool.mypy]
 python_version = "3.14"
 strict = true
-files = ["services", "packages/client-python", "tools", "tests", "deploy"]
+files = ["services", "packages/client-python", "crates/dl-py", "tools", "tests", "deploy"]
 exclude = ["^tools/lint/fixtures/", "^tools/tests/fixtures/"]
 mypy_path = "tools:tools/ci:tools/lint"
 
 [tool.pytest.ini_options]
-testpaths = ["services", "packages/client-python", "tools/tests"]
+testpaths = ["services", "packages/client-python", "crates/dl-py/tests", "tools/tests"]
 addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config"]
 norecursedirs = ["fixtures", ".*", "node_modules"]
 markers = ["req(identifier): the requirement, threat or user story the test verifies"]
