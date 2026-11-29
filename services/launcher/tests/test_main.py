@@ -19,14 +19,13 @@ from datalab_launcher.settings import LauncherSettings
 from datalab_launcher.templates import CreateRequest
 from datalab_launcher.testing import FakeRuntime, environment, request_body
 
-pytestmark = pytest.mark.req("NFR-SEC-020")
-
 
 def start_environment(monkeypatch: pytest.MonkeyPatch, secrets: Path, **changes: str) -> None:
     for name, value in {**environment(), "DL_SECRETS_PATH": str(secrets), **changes}.items():
         monkeypatch.setenv(name, value)
 
 
+@pytest.mark.req("NFR-SEC-020")
 def test_a_bad_configuration_stops_the_start(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -34,6 +33,7 @@ def test_a_bad_configuration_stops_the_start(
     assert launcher_main.main() == 2
 
 
+@pytest.mark.req("NFR-SEC-020")
 def test_without_the_callers_authority_the_launcher_does_not_start(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -41,6 +41,7 @@ def test_without_the_callers_authority_the_launcher_does_not_start(
     assert launcher_main.main() == 1
 
 
+@pytest.mark.req("NFR-SEC-020")
 def test_development_mode_starts_with_a_visible_warning(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -65,6 +66,7 @@ def test_development_mode_starts_with_a_visible_warning(
 
 
 @pytest.mark.anyio
+@pytest.mark.req("NFR-SEC-020")
 async def test_the_server_runs_with_the_reaper_and_the_reaper_ends_with_it(
     monkeypatch: pytest.MonkeyPatch, settings: LauncherSettings, clock: ManualClock
 ) -> None:
@@ -80,6 +82,7 @@ async def test_the_server_runs_with_the_reaper_and_the_reaper_ends_with_it(
 
 
 @pytest.mark.anyio
+@pytest.mark.req("NFR-SEC-020")
 async def test_the_reaper_keeps_going_when_the_engine_fails(
     monkeypatch: pytest.MonkeyPatch, settings: LauncherSettings, clock: ManualClock
 ) -> None:
@@ -103,6 +106,7 @@ async def test_the_reaper_keeps_going_when_the_engine_fails(
 
 
 @pytest.mark.anyio
+@pytest.mark.req("NFR-SEC-020")
 async def test_the_reaper_logs_what_it_removes(
     monkeypatch: pytest.MonkeyPatch, settings: LauncherSettings, clock: ManualClock
 ) -> None:
@@ -128,6 +132,7 @@ class Answering:
         return self
 
 
+@pytest.mark.req("NFR-SEC-020")
 def test_the_health_check_reports_the_readiness_it_is_given(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -143,6 +148,7 @@ def test_the_health_check_reports_the_readiness_it_is_given(
     Answering.status = 200
 
 
+@pytest.mark.req("NFR-SEC-020")
 def test_the_settings_refuse_an_unknown_runtime_and_a_bad_network_name() -> None:
     for name, value in (("DL_LAUNCHER_RUNTIME", "docker"), ("DL_LAUNCHER_NETWORK", "a b")):
         with pytest.raises(config.ConfigurationError, match=name):
