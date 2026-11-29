@@ -6,6 +6,7 @@ import load, {
   Problem as WasmProblem,
   Stored,
   create as wasmCreate,
+  diff as wasmDiff,
   initSync,
   kinds as wasmKinds,
   type InitInput,
@@ -108,4 +109,36 @@ export function validate(
 /** The materialised content as JSON bytes: keys sorted, no spaces. */
 export function materialise(kind: string, document: StoredDocument): Uint8Array {
   return withStored(kind, document, (stored) => stored.materialise());
+}
+
+/** How an element differs between two documents. */
+export type ChangeKind = "added" | "removed" | "changed";
+
+/** One difference: the anchor of the element (field names and element ids joined by `/`, such as
+ * `items/i_abc123/text` or `grid/12:3`) and how it differs. */
+export interface Change {
+  readonly path: string;
+  readonly change: ChangeKind;
+}
+
+/**
+ * The update that turns the stored root state into the document holding `content` (JSON bytes,
+ * as `materialise` gives them), written as `client`, an id the state never used. Applied to the
+ * state it gives exactly that content, as one update on the same root. Refused with `not_loaded`
+ * when the content has cells or the state names a block, and with `header` when the state is of
+ * an older schema version.
+ */
+export function replace(
+  kind: string,
+  document: StoredDocument,
+  content: Uint8Array,
+  client: bigint,
+): Uint8Array {
+  return withStored(kind, document, (stored) => stored.replace(content, client));
+}
+
+/** What differs between two materialised contents (JSON bytes), sorted by anchor. */
+export function diff(kind: string, a: Uint8Array, b: Uint8Array): Change[] {
+  const bytes = guarded(() => wasmDiff(kind, a, b));
+  return JSON.parse(new TextDecoder().decode(bytes)) as Change[];
 }

@@ -11,7 +11,7 @@ use yrs::{Any, Doc, Map, MapPrelim, Text, TextPrelim, Transact, WriteTxn};
 
 use super::{Client, add_item, content, delete_item, index_block, item, new_document, text};
 use crate::scratch::{SCRATCH, SCRATCH_V1_FAILS};
-use crate::{Document, LoadError, PartId, Rule, replace};
+use crate::{Document, LoadError, PartId, replace};
 
 pub fn doc_of(content: &Value) -> Document {
     Document::from_content(&SCRATCH, 1, content).unwrap()
@@ -27,6 +27,7 @@ pub fn normal(content: &Value) -> Value {
     doc_of(content).materialise().unwrap()
 }
 
+#[allow(clippy::needless_pass_by_value)]
 fn whole(body: Value) -> Value {
     json!({ "kind": "scratch", "schema_version": 2, "content": body })
 }

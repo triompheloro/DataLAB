@@ -62,13 +62,13 @@ appear below.
 | `FR-COLLAB-007` | `SCR-NB-01` | `api/notebooks`, `images/sandbox-agent` | M5-02 |
 | `FR-COLLAB-008` | `SCR-SHELL-07` | `api/documents`, `web/editors/shared` | M7-11 |
 | `FR-COLLAB-009` | Shell (notifications) | `api/jobs`, `web/shell` | M7-10 |
-| `FR-COLLAB-010` | Frame (publish), viewers | `api/documents` | M1-22, M7-11 |
+| `FR-COLLAB-010` | Frame (publish), viewers | `api/documents` | M1-40, M1-42, M7-11 |
 
 ## Platform — versions (`FR-VER`)
 
 | Requirement | Screen | Component | Work package |
 |---|---|---|---|
-| `FR-VER-001`…`-003` | `SCR-SHELL-06`, Frame | `api/documents`, `crates/dl-doc` | M1-22 |
+| `FR-VER-001`…`-003` | `SCR-SHELL-06`, Frame | `api/documents`, `crates/dl-doc` | M1-22 (core `replace`, `diff`), M1-40 (versions, publication), M1-41 (restore, discard), M1-42 (screen) |
 | `FR-VER-004` | `SCR-ADM-01` (recycle bin tab) | `api/catalogue` | M1-13, M1-31, M1-39 |
 | `FR-VER-005` | Object menu (export, import) | `crates/dl-doc`, `api/documents` | M7-14 |
 

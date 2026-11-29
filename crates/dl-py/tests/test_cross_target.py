@@ -91,3 +91,34 @@ def test_updates_merge_into_the_state_the_native_core_reads() -> None:
     with pytest.raises(datalab_core.DocumentError) as raised:
         datalab_core.merge_updates([b"\xff"])
     assert raised.value.args[0].code == "malformed"
+
+
+@pytest.mark.req("FR-VER-002")
+@pytest.mark.parametrize("case", FIXTURE["replacements"], ids=lambda c: c["name"])
+def test_replacements_are_the_native_updates(case: dict[str, Any]) -> None:
+    """The update turning a state into a content is the same bytes as natively, and applied to the
+    state it materialises to exactly that content; a refusal names the same rule and node."""
+    root, blocks = stored(DOCUMENTS[case["from"]])
+    content = case["content"].encode("utf-8")
+    if case["problem"] is not None:
+        with pytest.raises(datalab_core.DocumentError) as raised:
+            datalab_core.replace(KIND, root, content, case["client"])
+        assert as_dict(raised.value.args[0]) == case["problem"]
+        return
+    update = datalab_core.replace(KIND, root, content, case["client"])
+    assert update == bytes.fromhex(case["update"])
+    merged = datalab_core.merge_updates([root, update])
+    assert datalab_core.materialise(KIND, merged, blocks) == case["materialised"].encode("utf-8")
+    assert datalab_core.validate(KIND, root, blocks, update) is None
+
+
+@pytest.mark.req("FR-VER-002")
+@pytest.mark.parametrize("case", FIXTURE["diffs"], ids=lambda c: c["name"])
+def test_differences_are_the_native_ones(case: dict[str, Any]) -> None:
+    a, b = case["a"].encode("utf-8"), case["b"].encode("utf-8")
+    if case["problem"] is not None:
+        with pytest.raises(datalab_core.DocumentError) as raised:
+            datalab_core.diff(KIND, a, b)
+        assert as_dict(raised.value.args[0]) == case["problem"]
+        return
+    assert datalab_core.diff(KIND, a, b) == case["changes"].encode("utf-8")

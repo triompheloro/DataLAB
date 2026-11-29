@@ -119,6 +119,27 @@ fn merge_updates(py: Python<'_>, updates: Vec<Vec<u8>>) -> PyResult<Bound<'_, Py
     Ok(PyBytes::new(py, &merged))
 }
 
+/// The update that turns a stored root state into the document holding `content` (JSON bytes),
+/// made with the client id `client`.
+#[pyfunction]
+fn replace<'py>(
+    py: Python<'py>,
+    kind: &str,
+    root: &[u8],
+    content: &[u8],
+    client: u64,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let update = shared::replace(kind, root, content, client).map_err(refused)?;
+    Ok(PyBytes::new(py, &update))
+}
+
+/// The differences between two materialised contents, as JSON bytes.
+#[pyfunction]
+fn diff<'py>(py: Python<'py>, kind: &str, a: &[u8], b: &[u8]) -> PyResult<Bound<'py, PyBytes>> {
+    let changes = shared::diff(kind, a, b).map_err(refused)?;
+    Ok(PyBytes::new(py, &changes))
+}
+
 #[pymodule]
 fn datalab_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("DocumentError", module.py().get_type::<DocumentError>())?;
@@ -128,6 +149,8 @@ fn datalab_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(validate, module)?)?;
     module.add_function(wrap_pyfunction!(materialise, module)?)?;
     module.add_function(wrap_pyfunction!(merge_updates, module)?)?;
+    module.add_function(wrap_pyfunction!(replace, module)?)?;
+    module.add_function(wrap_pyfunction!(diff, module)?)?;
     Ok(())
 }
 

@@ -6,9 +6,11 @@ use proptest::prelude::*;
 use serde_json::{Value, json};
 
 use super::replacing::contents;
+use crate::ChangeKind::{Added, Changed, Removed};
 use crate::scratch::SCRATCH;
 use crate::{Change, ChangeKind, LoadError, diff};
 
+#[allow(clippy::needless_pass_by_value)]
 fn whole(body: Value) -> Value {
     json!({ "kind": "scratch", "schema_version": 2, "content": body })
 }
@@ -65,7 +67,7 @@ fn documents_that_materialise_alike_are_identical_fr_ver_002() {
         "items": [{ "id": "i_aaaaaa", "text": "" }],
         "tags": {},
     }));
-    assert!(between(&a, &b).is_empty());
+    assert_eq!(between(&a, &b), Vec::new());
 }
 
 #[test]
@@ -91,7 +93,6 @@ fn it_lists_exactly_what_was_added_removed_and_changed_fr_ver_002() {
         "tags": { "g_1": { "name": "a" }, "g_3": {} },
         "grid": [[0, 0, "a"], [1, 1, "B"], [3, 3, "d"]],
     }));
-    use ChangeKind::{Added, Changed, Removed};
     let mut expected = vec![
         ("title", Changed),
         ("settings/seed", Changed),
@@ -158,7 +159,7 @@ fn an_older_document_is_compared_in_the_current_schema_fr_ver_002() {
         "content": { "items": [{ "id": "i_aaaaaa", "name": "n" }] },
     });
     let new = whole(json!({ "items": [{ "id": "i_aaaaaa", "label": "n" }] }));
-    assert!(between(&old, &new).is_empty());
+    assert_eq!(between(&old, &new), Vec::new());
 }
 
 #[test]

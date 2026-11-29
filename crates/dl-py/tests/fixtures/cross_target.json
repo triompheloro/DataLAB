@@ -1,5 +1,71 @@
 {
   "base": "rich",
+  "diffs": [
+    {
+      "a": "{\"content\":{\"grid\":[],\"items\":[],\"settings\":{},\"tags\":{},\"title\":\"\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "b": "{\"content\":{\"grid\":[[0,0,\"a\"],[3,7,\"b\"],[13,2,\"c — ω\"],[61,0,\"last\"]],\"items\":[{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"},{\"done\":false,\"id\":\"i_bbbbbb\",\"label\":\"\",\"props\":{},\"rank\":1000000.0,\"status\":\"closed\",\"text\":\"\"},{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 = 0.333…\"}],\"settings\":{\"seed\":0.1},\"tags\":{\"g_1\":{\"name\":\"alpha\"},\"g_zz\":{\"name\":\"β\"}},\"title\":\"Café ☕ 𝔘nicode — \\\"quoted\\\"\\n\\ttabs\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "changes": "[{\"change\":\"added\",\"path\":\"grid/0:0\"},{\"change\":\"added\",\"path\":\"grid/13:2\"},{\"change\":\"added\",\"path\":\"grid/3:7\"},{\"change\":\"added\",\"path\":\"grid/61:0\"},{\"change\":\"added\",\"path\":\"items/i_aaaaaa\"},{\"change\":\"added\",\"path\":\"items/i_bbbbbb\"},{\"change\":\"added\",\"path\":\"items/i_cccccc\"},{\"change\":\"changed\",\"path\":\"settings/seed\"},{\"change\":\"added\",\"path\":\"tags/g_1\"},{\"change\":\"added\",\"path\":\"tags/g_zz\"},{\"change\":\"changed\",\"path\":\"title\"}]",
+      "kind": "scratch",
+      "name": "empty_to_rich",
+      "problem": null
+    },
+    {
+      "a": "{\"content\":{\"grid\":[],\"items\":[{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"},{\"done\":false,\"id\":\"i_bbbbbb\",\"label\":\"\",\"props\":{},\"rank\":1000000.0,\"status\":\"closed\",\"text\":\"\"},{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 = 0.333…\"}],\"settings\":{\"seed\":0.1},\"tags\":{\"g_1\":{\"name\":\"alpha\"},\"g_zz\":{\"name\":\"β\"}},\"title\":\"Café ☕ 𝔘nicode — \\\"quoted\\\"\\n\\ttabs\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "b": "{\"content\":{\"grid\":[],\"items\":[{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 ≈ 0.333\"},{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"}],\"settings\":{},\"tags\":{\"g_1\":{\"name\":\"ALPHA\"},\"g_new\":{}},\"title\":\"Café, ☕ 𝔘nicode\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "changes": "[{\"change\":\"changed\",\"path\":\"items/i_aaaaaa\"},{\"change\":\"removed\",\"path\":\"items/i_bbbbbb\"},{\"change\":\"changed\",\"path\":\"items/i_cccccc\"},{\"change\":\"changed\",\"path\":\"items/i_cccccc/text\"},{\"change\":\"changed\",\"path\":\"settings/seed\"},{\"change\":\"changed\",\"path\":\"tags/g_1/name\"},{\"change\":\"added\",\"path\":\"tags/g_new\"},{\"change\":\"removed\",\"path\":\"tags/g_zz\"},{\"change\":\"changed\",\"path\":\"title\"}]",
+      "kind": "scratch",
+      "name": "plain_to_changed",
+      "problem": null
+    },
+    {
+      "a": "{\"content\":{\"grid\":[[0,0,\"a\"],[3,7,\"b\"],[13,2,\"c — ω\"],[61,0,\"last\"]],\"items\":[{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"},{\"done\":false,\"id\":\"i_bbbbbb\",\"label\":\"\",\"props\":{},\"rank\":1000000.0,\"status\":\"closed\",\"text\":\"\"},{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 = 0.333…\"}],\"settings\":{\"seed\":0.1},\"tags\":{\"g_1\":{\"name\":\"alpha\"},\"g_zz\":{\"name\":\"β\"}},\"title\":\"Café ☕ 𝔘nicode — \\\"quoted\\\"\\n\\ttabs\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "b": "{\"content\":{\"grid\":[[0,0,\"a\"],[1,4,\"new cell\"],[3,7,\"b\"],[13,2,\"c — ω\"],[61,0,\"last\"]],\"items\":[{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"},{\"done\":false,\"id\":\"i_bbbbbb\",\"label\":\"\",\"props\":{},\"rank\":1000000.0,\"status\":\"closed\",\"text\":\"\"},{\"done\":true,\"id\":\"i_cccccc\",\"props\":{},\"rank\":0.0025,\"status\":\"closed\",\"text\":\"1/3 = 0.333…\"},{\"id\":\"i_dddddd\",\"props\":{},\"text\":\"new\"}],\"settings\":{\"seed\":0.1},\"tags\":{\"g_1\":{\"name\":\"alpha\"},\"g_zz\":{\"name\":\"β\"}},\"title\":\"» Café ☕ 𝔘nicode — \\\"quoted\\\"\\n\\ttabs\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "changes": "[{\"change\":\"added\",\"path\":\"grid/1:4\"},{\"change\":\"changed\",\"path\":\"items/i_cccccc/done\"},{\"change\":\"changed\",\"path\":\"items/i_cccccc/rank\"},{\"change\":\"changed\",\"path\":\"items/i_cccccc/status\"},{\"change\":\"added\",\"path\":\"items/i_dddddd\"},{\"change\":\"changed\",\"path\":\"title\"}]",
+      "kind": "scratch",
+      "name": "rich_to_edited",
+      "problem": null
+    },
+    {
+      "a": "{\"content\":{\"grid\":[[0,0,\"a\"],[3,7,\"b\"],[13,2,\"c — ω\"],[61,0,\"last\"]],\"items\":[{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"},{\"done\":false,\"id\":\"i_bbbbbb\",\"label\":\"\",\"props\":{},\"rank\":1000000.0,\"status\":\"closed\",\"text\":\"\"},{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 = 0.333…\"}],\"settings\":{\"seed\":0.1},\"tags\":{\"g_1\":{\"name\":\"alpha\"},\"g_zz\":{\"name\":\"β\"}},\"title\":\"Café ☕ 𝔘nicode — \\\"quoted\\\"\\n\\ttabs\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "b": "{\"content\":{\"grid\":[[0,0,\"a\"],[3,7,\"b\"],[13,2,\"c — ω\"],[61,0,\"last\"]],\"items\":[{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"},{\"done\":false,\"id\":\"i_bbbbbb\",\"label\":\"\",\"props\":{},\"rank\":1000000.0,\"status\":\"closed\",\"text\":\"\"},{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 = 0.333…\"}],\"settings\":{\"seed\":0.1},\"tags\":{\"g_1\":{\"name\":\"alpha\"},\"g_zz\":{\"name\":\"β\"}},\"title\":\"Café ☕ 𝔘nicode — \\\"quoted\\\"\\n\\ttabs\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "changes": "[]",
+      "kind": "scratch",
+      "name": "rich_to_itself",
+      "problem": null
+    },
+    {
+      "a": "{\"content\":{\"grid\":[],\"items\":[{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 ≈ 0.333\"},{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"}],\"settings\":{},\"tags\":{\"g_1\":{\"name\":\"ALPHA\"},\"g_new\":{}},\"title\":\"Café, ☕ 𝔘nicode\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "b": "{\"content\":{\"grid\":[],\"items\":[{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"},{\"done\":false,\"id\":\"i_bbbbbb\",\"label\":\"\",\"props\":{},\"rank\":1000000.0,\"status\":\"closed\",\"text\":\"\"},{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 = 0.333…\"}],\"settings\":{\"seed\":0.1},\"tags\":{\"g_1\":{\"name\":\"alpha\"},\"g_zz\":{\"name\":\"β\"}},\"title\":\"Café ☕ 𝔘nicode — \\\"quoted\\\"\\n\\ttabs\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "changes": "[{\"change\":\"changed\",\"path\":\"items/i_aaaaaa\"},{\"change\":\"added\",\"path\":\"items/i_bbbbbb\"},{\"change\":\"changed\",\"path\":\"items/i_cccccc\"},{\"change\":\"changed\",\"path\":\"items/i_cccccc/text\"},{\"change\":\"changed\",\"path\":\"settings/seed\"},{\"change\":\"changed\",\"path\":\"tags/g_1/name\"},{\"change\":\"removed\",\"path\":\"tags/g_new\"},{\"change\":\"added\",\"path\":\"tags/g_zz\"},{\"change\":\"changed\",\"path\":\"title\"}]",
+      "kind": "scratch",
+      "name": "changed_to_plain",
+      "problem": null
+    },
+    {
+      "a": "{",
+      "b": "{\"content\":{\"grid\":[[0,0,\"a\"],[3,7,\"b\"],[13,2,\"c — ω\"],[61,0,\"last\"]],\"items\":[{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"},{\"done\":false,\"id\":\"i_bbbbbb\",\"label\":\"\",\"props\":{},\"rank\":1000000.0,\"status\":\"closed\",\"text\":\"\"},{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 = 0.333…\"}],\"settings\":{\"seed\":0.1},\"tags\":{\"g_1\":{\"name\":\"alpha\"},\"g_zz\":{\"name\":\"β\"}},\"title\":\"Café ☕ 𝔘nicode — \\\"quoted\\\"\\n\\ttabs\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "changes": null,
+      "kind": "scratch",
+      "name": "not_json",
+      "problem": {
+        "code": "malformed",
+        "limit": null,
+        "node": ""
+      }
+    },
+    {
+      "a": "{\"content\":{\"grid\":[],\"items\":[{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"},{\"done\":false,\"id\":\"i_bbbbbb\",\"label\":\"\",\"props\":{},\"rank\":1000000.0,\"status\":\"closed\",\"text\":\"\"},{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 = 0.333…\"}],\"settings\":{\"seed\":0.1},\"tags\":{\"g_1\":{\"name\":\"alpha\"},\"g_zz\":{\"name\":\"β\"}},\"title\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "b": "{\"content\":{\"grid\":[[0,0,\"a\"],[3,7,\"b\"],[13,2,\"c — ω\"],[61,0,\"last\"]],\"items\":[{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"},{\"done\":false,\"id\":\"i_bbbbbb\",\"label\":\"\",\"props\":{},\"rank\":1000000.0,\"status\":\"closed\",\"text\":\"\"},{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 = 0.333…\"}],\"settings\":{\"seed\":0.1},\"tags\":{\"g_1\":{\"name\":\"alpha\"},\"g_zz\":{\"name\":\"β\"}},\"title\":\"Café ☕ 𝔘nicode — \\\"quoted\\\"\\n\\ttabs\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "changes": null,
+      "kind": "scratch",
+      "name": "breaks_kind",
+      "problem": {
+        "code": "too_long",
+        "limit": 200,
+        "node": "title"
+      }
+    }
+  ],
   "documents": [
     {
       "materialised": "{\"content\":{\"grid\":[],\"items\":[],\"settings\":{},\"tags\":{},\"title\":\"\"},\"kind\":\"scratch\",\"schema_version\":2}",
@@ -31,6 +97,14 @@
           }
         ],
         "root": "012a01002801046d657461046b696e64017707736372617463682801046d6574610e736368656d615f76657273696f6e017c40000000270107636f6e74656e74057469746c65020400010227436166c3a920e2989520f09d94986e69636f646520e28094202271756f746564220a0974616273270107636f6e74656e740873657474696e677301280001230473656564017b3fb999999999999a270107636f6e74656e74056974656d730127000125056f726465720027000125056974656d730108000126017708695f6161616161612700012708695f61616161616101270001290474657874020400012a0566697273742800012904646f6e650178280001290472616e6b017cc050000028000129056c6162656c017705c3bc6ec3af28000129067374617475730177046f70656e270001290570726f7073012800013406636f6c6f7572017703726564880128017708695f6262626262622700012708695f62626262626201270001370474657874022800013704646f6e650179280001370472616e6b017c4974240028000137056c6162656c0177002800013706737461747573017706636c6f736564270001370570726f707301880136017708695f6363636363632700012708695f636363636363012700013f047465787402040001400e312f33203d20302e333333e280a62800013f0472616e6b017b3eb0c6f7a0b5ed8d2700013f0570726f707301270107636f6e74656e740474616773012700014f03675f310128000150046e616d65017705616c7068612700014f04675f7a7a0128000152046e616d65017702ceb2270107636f6e74656e740467726964012800015401300178280001540133017828000154023135017800"
+      }
+    },
+    {
+      "materialised": "{\"content\":{\"grid\":[],\"items\":[{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"},{\"done\":false,\"id\":\"i_bbbbbb\",\"label\":\"\",\"props\":{},\"rank\":1000000.0,\"status\":\"closed\",\"text\":\"\"},{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 = 0.333…\"}],\"settings\":{\"seed\":0.1},\"tags\":{\"g_1\":{\"name\":\"alpha\"},\"g_zz\":{\"name\":\"β\"}},\"title\":\"Café ☕ 𝔘nicode — \\\"quoted\\\"\\n\\ttabs\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "name": "plain",
+      "stored": {
+        "blocks": [],
+        "root": "012701002801046d657461046b696e64017707736372617463682801046d6574610e736368656d615f76657273696f6e017c40000000270107636f6e74656e74057469746c65020400010227436166c3a920e2989520f09d94986e69636f646520e28094202271756f746564220a0974616273270107636f6e74656e740873657474696e677301280001230473656564017b3fb999999999999a270107636f6e74656e74056974656d730127000125056f726465720027000125056974656d730108000126017708695f6161616161612700012708695f61616161616101270001290474657874020400012a0566697273742800012904646f6e650178280001290472616e6b017cc050000028000129056c6162656c017705c3bc6ec3af28000129067374617475730177046f70656e270001290570726f7073012800013406636f6c6f7572017703726564880128017708695f6262626262622700012708695f62626262626201270001370474657874022800013704646f6e650179280001370472616e6b017c4974240028000137056c6162656c0177002800013706737461747573017706636c6f736564270001370570726f707301880136017708695f6363636363632700012708695f636363636363012700013f047465787402040001400e312f33203d20302e333333e280a62800013f0472616e6b017b3eb0c6f7a0b5ed8d2700013f0570726f707301270107636f6e74656e740474616773012700014f03675f310128000150046e616d65017705616c7068612700014f04675f7a7a0128000152046e616d65017702ceb2270107636f6e74656e7404677269640100"
       }
     },
     {
@@ -89,6 +163,104 @@
         "node": ""
       },
       "root": "fffe"
+    }
+  ],
+  "replacements": [
+    {
+      "client": 91,
+      "content": "{\"content\":{\"grid\":[],\"items\":[{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 ≈ 0.333\"},{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"}],\"settings\":{},\"tags\":{\"g_1\":{\"name\":\"ALPHA\"},\"g_new\":{}},\"title\":\"Café, ☕ 𝔘nicode\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "from": "plain",
+      "kind": "scratch",
+      "materialised": "{\"content\":{\"grid\":[],\"items\":[{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 ≈ 0.333\"},{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"}],\"settings\":{},\"tags\":{\"g_1\":{\"name\":\"ALPHA\"},\"g_new\":{}},\"title\":\"Café, ☕ 𝔘nicode\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "name": "to_changed",
+      "problem": null,
+      "update": "01055b00840122102c20e2989520f09d94986e69636f646584014c09e2898820302e33333388013e027708695f6363636363637708695f616161616161a80151017705414c5048412700014f05675f6e657701010106071c24012801360945085103"
+    },
+    {
+      "client": 91,
+      "content": "{\"content\":{\"grid\":[],\"items\":[{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"},{\"done\":false,\"id\":\"i_bbbbbb\",\"label\":\"\",\"props\":{},\"rank\":1000000.0,\"status\":\"closed\",\"text\":\"\"},{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 = 0.333…\"}],\"settings\":{\"seed\":0.1},\"tags\":{\"g_1\":{\"name\":\"alpha\"},\"g_zz\":{\"name\":\"β\"}},\"title\":\"Café ☕ 𝔘nicode — \\\"quoted\\\"\\n\\ttabs\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "from": "plain",
+      "kind": "scratch",
+      "materialised": "{\"content\":{\"grid\":[],\"items\":[{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"},{\"done\":false,\"id\":\"i_bbbbbb\",\"label\":\"\",\"props\":{},\"rank\":1000000.0,\"status\":\"closed\",\"text\":\"\"},{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 = 0.333…\"}],\"settings\":{\"seed\":0.1},\"tags\":{\"g_1\":{\"name\":\"alpha\"},\"g_zz\":{\"name\":\"β\"}},\"title\":\"Café ☕ 𝔘nicode — \\\"quoted\\\"\\n\\ttabs\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "name": "to_itself",
+      "problem": null,
+      "update": "0000"
+    },
+    {
+      "client": 91,
+      "content": "{\"content\":{\"grid\":[],\"items\":[{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"},{\"done\":false,\"id\":\"i_bbbbbb\",\"label\":\"\",\"props\":{},\"rank\":1000000.0,\"status\":\"closed\",\"text\":\"\"},{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 = 0.333…\"}],\"settings\":{\"seed\":0.1},\"tags\":{\"g_1\":{\"name\":\"alpha\"},\"g_zz\":{\"name\":\"β\"}},\"title\":\"Café ☕ 𝔘nicode — \\\"quoted\\\"\\n\\ttabs\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "from": "empty",
+      "kind": "scratch",
+      "materialised": "{\"content\":{\"grid\":[],\"items\":[{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"},{\"done\":false,\"id\":\"i_bbbbbb\",\"label\":\"\",\"props\":{},\"rank\":1000000.0,\"status\":\"closed\",\"text\":\"\"},{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 = 0.333…\"}],\"settings\":{\"seed\":0.1},\"tags\":{\"g_1\":{\"name\":\"alpha\"},\"g_zz\":{\"name\":\"β\"}},\"title\":\"Café ☕ 𝔘nicode — \\\"quoted\\\"\\n\\ttabs\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "name": "from_empty",
+      "problem": null,
+      "update": "011c5b000400070227436166c3a920e2989520f09d94986e69636f646520e28094202271756f746564220a0974616273280007030473656564017b3fb999999999999a2700070608695f6161616161610127005b2104746578740227005b210570726f70730104005b2205666972737428005b2104646f6e65017828005b210472616e6b017cc050000028005b21056c6162656c017705c3bc6ec3af28005b21067374617475730177046f70656e28005b2306636f6c6f75720177037265642700070608695f6262626262620127005b2e04746578740227005b2e0570726f70730128005b2e04646f6e65017928005b2e0472616e6b017c4974240028005b2e056c6162656c01770028005b2e06737461747573017706636c6f7365642700070608695f6363636363630127005b3504746578740227005b350570726f70730104005b360e312f33203d20302e333333e280a628005b350472616e6b017b3eb0c6f7a0b5ed8d08000705037708695f6161616161617708695f6262626262627708695f6363636363632700070703675f310128005b48046e616d65017705616c7068612700070704675f7a7a0128005b4a046e616d65017702ceb200"
+    },
+    {
+      "client": 91,
+      "content": "{\"content\":{\"grid\":[],\"items\":[],\"settings\":{},\"tags\":{},\"title\":\"\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "from": "plain",
+      "kind": "scratch",
+      "materialised": "{\"content\":{\"grid\":[],\"items\":[],\"settings\":{},\"tags\":{},\"title\":\"\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "name": "to_empty",
+      "problem": null,
+      "update": "000101040320240128275004"
+    },
+    {
+      "client": 91,
+      "content": "{\"content\":{\"grid\":[],\"items\":[{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"},{\"done\":false,\"id\":\"i_bbbbbb\",\"label\":\"\",\"props\":{},\"rank\":1000000.0,\"status\":\"closed\",\"text\":\"\"},{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 = 0.333…\"}],\"settings\":{\"seed\":0.1},\"tags\":{\"g_1\":{\"name\":\"alpha\"},\"g_zz\":{\"name\":\"β\"}},\"title\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "from": "plain",
+      "kind": "scratch",
+      "materialised": null,
+      "name": "content_breaks_kind",
+      "problem": {
+        "code": "too_long",
+        "limit": 200,
+        "node": "title"
+      },
+      "update": null
+    },
+    {
+      "client": 91,
+      "content": "{\"content\":{\"grid\":[[0,0,\"a\"],[3,7,\"b\"],[13,2,\"c — ω\"],[61,0,\"last\"]],\"items\":[{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"},{\"done\":false,\"id\":\"i_bbbbbb\",\"label\":\"\",\"props\":{},\"rank\":1000000.0,\"status\":\"closed\",\"text\":\"\"},{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 = 0.333…\"}],\"settings\":{\"seed\":0.1},\"tags\":{\"g_1\":{\"name\":\"alpha\"},\"g_zz\":{\"name\":\"β\"}},\"title\":\"Café ☕ 𝔘nicode — \\\"quoted\\\"\\n\\ttabs\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "from": "plain",
+      "kind": "scratch",
+      "materialised": null,
+      "name": "content_has_cells",
+      "problem": {
+        "code": "not_loaded",
+        "limit": null,
+        "node": "grid"
+      },
+      "update": null
+    },
+    {
+      "client": 91,
+      "content": "{\"content\":{\"grid\":[],\"items\":[],\"settings\":{},\"tags\":{},\"title\":\"\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "from": "rich",
+      "kind": "scratch",
+      "materialised": null,
+      "name": "state_names_blocks",
+      "problem": {
+        "code": "not_loaded",
+        "limit": null,
+        "node": "grid"
+      },
+      "update": null
+    },
+    {
+      "client": 91,
+      "content": "{",
+      "from": "plain",
+      "kind": "scratch",
+      "materialised": null,
+      "name": "not_json",
+      "problem": {
+        "code": "malformed",
+        "limit": null,
+        "node": ""
+      },
+      "update": null
     }
   ],
   "updates": [

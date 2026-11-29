@@ -50,3 +50,15 @@ def materialise(kind: str, root: bytes, blocks: list[StoredBlock]) -> bytes:
 def merge_updates(updates: list[bytes]) -> bytes:
     """Several updates of one part, such as a stored state and the updates after it, merged into
     one state."""
+
+def replace(kind: str, root: bytes, content: bytes, client: int) -> bytes:
+    """The update that turns the stored root state into the document holding `content` (JSON
+    bytes, as `materialise` gives them), written as `client`, an id the state never used. Applied
+    to the state, it gives exactly that content, as one update on the same root. Refused with
+    `not_loaded` when the content has cells or the state names a block, and with `header` when the
+    state is of an older schema version."""
+
+def diff(kind: str, a: bytes, b: bytes) -> bytes:
+    """What differs between two materialised contents, as JSON bytes: a list sorted by anchor of
+    `{"path": ..., "change": "added" | "removed" | "changed"}`. An anchor is field names and
+    element ids joined by `/`, such as `items/i_abc123/text` or `grid/12:3`."""

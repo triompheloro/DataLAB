@@ -16,11 +16,11 @@ scratch = ["dl-doc/scratch"]
 [dependencies]
 dl-doc = { path = "../../../crates/dl-doc" }
 wasm-bindgen = "=0.2.130"
+serde_json = "=1.0.154"
 
 [dev-dependencies]
 # The shared functions see the `scratch` kind in test builds.
 dl-doc = { path = "../../../crates/dl-doc", features = ["scratch"] }
-serde_json = "=1.0.154"
 
 # No wasm-opt: wasm-pack would download it at build time (#155, decision 3).
 [package.metadata.wasm-pack.profile.release]

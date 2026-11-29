@@ -20,7 +20,7 @@ fn empty_array() -> ArrayPrelim {
 }
 
 /// The shared form of a scalar's materialised value, checked.
-fn any(kind: &Scalar, value: &Value) -> Result<Any, Rule> {
+pub(crate) fn any(kind: &Scalar, value: &Value) -> Result<Any, Rule> {
     let any = match value {
         Value::Bool(flag) => Any::Bool(*flag),
         Value::Number(n) => Any::from(n.as_f64().ok_or(Rule::OutOfRange)?),

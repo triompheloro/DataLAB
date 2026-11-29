@@ -12,9 +12,11 @@ import {
   DocumentError,
   type StoredDocument,
   create,
+  diff,
   initialiseSync,
   kinds,
   materialise,
+  replace,
   validate,
 } from "../src/index.js";
 
@@ -33,6 +35,15 @@ interface Fixture {
     problem: unknown;
   }[];
   refused: { name: string; kind: string; root: string; problem: unknown }[];
+  replacements: {
+    name: string;
+    from: string;
+    content: string;
+    client: number;
+    update: string | null;
+    problem: unknown;
+  }[];
+  diffs: { name: string; a: string; b: string; changes: string | null; problem: unknown }[];
 }
 
 const root = join(import.meta.dirname, "..", "..", "..");
@@ -99,5 +110,46 @@ describe("the WebAssembly build gives the native results", () => {
     );
     expect(kinds()).toEqual([fixture.kind]);
     expect(() => create("nope", 7n)).toThrow(DocumentError);
+  });
+
+  it("writes the native update for every replacement [FR-VER-002]", () => {
+    for (const replacement of fixture.replacements) {
+      const content = encoder.encode(replacement.content);
+      const client = BigInt(replacement.client);
+      if (replacement.problem !== null) {
+        let thrown: unknown;
+        try {
+          replace(fixture.kind, stored(replacement.from), content, client);
+        } catch (error) {
+          thrown = error;
+        }
+        expect(thrown, replacement.name).toBeInstanceOf(DocumentError);
+        expect((thrown as DocumentError).problem, replacement.name).toEqual(replacement.problem);
+      } else {
+        const update = replace(fixture.kind, stored(replacement.from), content, client);
+        expect(update, replacement.name).toEqual(bytes(replacement.update ?? ""));
+      }
+    }
+  });
+
+  it("lists the native differences for every comparison [FR-VER-002]", () => {
+    for (const comparison of fixture.diffs) {
+      const a = encoder.encode(comparison.a);
+      const b = encoder.encode(comparison.b);
+      if (comparison.problem !== null) {
+        let thrown: unknown;
+        try {
+          diff(fixture.kind, a, b);
+        } catch (error) {
+          thrown = error;
+        }
+        expect(thrown, comparison.name).toBeInstanceOf(DocumentError);
+        expect((thrown as DocumentError).problem, comparison.name).toEqual(comparison.problem);
+      } else {
+        expect(diff(fixture.kind, a, b), comparison.name).toEqual(
+          JSON.parse(comparison.changes ?? "null"),
+        );
+      }
+    }
   });
 });
