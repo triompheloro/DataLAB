@@ -18,12 +18,20 @@ import {
   ToastRegion,
 } from "@datalab/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, type SyntheticEvent, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type SyntheticEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useNavigate } from "react-router";
 
 import type { ConnectionState, DocumentStore, Person, Status } from "../../doc/index.js";
 import type { MessageKey } from "../../i18n/catalogue.js";
 import { useI18n } from "../../i18n/context.js";
+import type { Translate } from "../../i18n/translate.js";
 import { Banners, type Notify } from "./Banners.js";
 import "./Frame.css";
 import { HistoryPanel, VersionBanner, type Viewing } from "./History.js";
@@ -164,11 +172,20 @@ function Title({ object, notify }: { object: EditorObject; notify: Notify }) {
   );
 }
 
+/** A stable function: it is a dependency of an effect whose timer a re-render must not cancel. */
+function restoreMessage(error: unknown, t: Translate): string {
+  if (error instanceof CommandFailed) {
+    if (error.pending) return t("editor.history.restorePending");
+    if (error.reason === "too_large") return t("editor.history.restoreTooLarge");
+  }
+  return t("editor.history.restoreFailed");
+}
+
 function useRefreshState(id: string): () => void {
   const client = useQueryClient();
-  return () => {
+  return useCallback(() => {
     void client.invalidateQueries({ queryKey: ["document", id, "state"] });
-  };
+  }, [client, id]);
 }
 
 interface ViewedProps {
@@ -245,7 +262,10 @@ export function EditorFrame({
   };
   const editable = may(object, "edit");
   const [viewing, setViewing] = useState<Viewing | null>(null);
-  const state = useDraftState(object.id, editable);
+  const served = useDraftState(object.id, editable);
+  // Changes not yet saved, or kept only in this browser, are not in what the server compared.
+  const unsaved = !status.saved || (store?.unsentChanges() ?? null) !== null;
+  const state = served === "published" && unsaved ? "unpublished" : served;
   const restore = useRestore(object.id);
   const refreshState = useRefreshState(object.id);
   // The draft changes as people type: its state is read again shortly after the last change.
@@ -295,11 +315,7 @@ export function EditorFrame({
       onError: (error) => {
         notify({
           kind: "error",
-          text: t(
-            error instanceof CommandFailed && error.reason === "too_large"
-              ? "editor.history.restoreTooLarge"
-              : "editor.history.restoreFailed",
-          ),
+          text: restoreMessage(error, t),
         });
       },
     });

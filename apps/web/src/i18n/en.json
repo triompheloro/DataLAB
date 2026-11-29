@@ -681,7 +681,8 @@
       "changeChanged": "Different",
       "restored": "Version restored. The previous state is kept in the history.",
       "restoreFailed": "The version was not restored. The document is unchanged.",
-      "restoreTooLarge": "This version is too large to restore. The document is unchanged."
+      "restoreTooLarge": "This version is too large to restore. The document is unchanged.",
+      "restorePending": "The restore is still in progress. The document will update when it is done."
     },
     "publish": {
       "draft": "Draft",
@@ -703,7 +704,8 @@
       "cancel": "Cancel",
       "done": "Changes discarded. The document shows the published version.",
       "nothing": "There is no published version to return to.",
-      "failed": "The changes were not discarded."
+      "failed": "The changes were not discarded.",
+      "pending": "The discard is still in progress. The document will update when it is done."
     },
     "unpublished": "This document is not published yet."
   }

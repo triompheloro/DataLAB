@@ -270,6 +270,17 @@ interface Materialised {
   content?: { title?: unknown; items?: { id?: unknown; text?: unknown; done?: unknown }[] };
 }
 
+/** How the element at `anchor` differs: the diff names the element itself (it moved, was added or
+ * removed) or one of its fields (`items/<id>/text`), which also outlines the element. */
+export function changeOf(version: VersionView, anchor: string): string | undefined {
+  const own = version.changes.get(anchor);
+  if (own !== undefined) return own;
+  for (const [path] of version.changes) {
+    if (path.startsWith(`${anchor}/`)) return "changed";
+  }
+  return undefined;
+}
+
 /** A version of the document, read-only; what differs from the current one is outlined
  * (SCR-SHELL-06). */
 export function ScratchVersion({ version }: { version: VersionView }) {
@@ -279,7 +290,7 @@ export function ScratchVersion({ version }: { version: VersionView }) {
   const items = Array.isArray(content.items) ? content.items : [];
   return (
     <div className="dl-scratch" data-editor={SCRATCH_MARKER}>
-      <h2 className="dl-scratch__heading" data-change={version.changes.get("title")}>
+      <h2 className="dl-scratch__heading" data-change={changeOf(version, "title")}>
         {title}
       </h2>
       {items.length === 0 ? (
@@ -293,7 +304,7 @@ export function ScratchVersion({ version }: { version: VersionView }) {
               <li
                 key={id}
                 className="dl-scratch__item"
-                data-change={version.changes.get(`items/${id}`)}
+                data-change={changeOf(version, `items/${id}`)}
               >
                 <Checkbox
                   label={t("editor.scratch.done", { item: text })}

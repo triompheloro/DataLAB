@@ -6,12 +6,13 @@
 // publishing with its problems, the draft indicator and discarding after a confirmation.
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { axe } from "../../../tests/axe.js";
 import { json, problem, serve } from "../../../tests/harness.js";
+import type { DocumentStore } from "../../doc/index.js";
 import { EditorFrame } from "./EditorFrame.js";
-import { frameProps, object, renderIn } from "./testing.js";
+import { frameProps, object, renderIn, SETTLED } from "./testing.js";
 
 const ID = object().id;
 const DOCUMENT = `/api/v1/documents/${ID}`;
@@ -54,11 +55,18 @@ const USERS = {
   ],
 };
 
+// The times of the history are shown in the time zone of the machine: pinned, so that the days
+// they fall on do not depend on where the test runs.
+beforeAll(() => {
+  process.env["TZ"] = "UTC";
+});
+
 beforeEach(() => {
   document.cookie = "__Host-dl_csrf=forgery-token; Secure; Path=/";
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   delete document.documentElement.dataset.theme;
 });
@@ -202,6 +210,7 @@ describe("a version, read-only", () => {
   });
 
   it("restores a version: asks the server, follows the command, then shows the document [FR-VER-002]", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     let polls = 0;
     const server = stub({
       [`POST ${DOCUMENT}/versions/2/restore`]: () =>
@@ -221,10 +230,36 @@ describe("a version, read-only", () => {
     const user = await openHistory();
     await user.click(await screen.findByRole("button", { name: /Before the review/u }));
     await user.click(await screen.findByRole("button", { name: "Restore this version" }));
-    expect(await screen.findByText(/Version restored/u, undefined, { timeout: 3000 })).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(await screen.findByText(/Version restored/u)).toBeTruthy();
     expect(screen.getByText(STAND_IN.main)).toBeTruthy();
     expect(polls).toBe(2);
     expect(server.requests.filter((request) => request.method === "POST")).toHaveLength(1);
+  });
+
+  it("says the restore is still in progress, not that the document is unchanged, when the command does not answer in time [FR-VER-002]", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const server = stub({
+      [`POST ${DOCUMENT}/versions/2/restore`]: () =>
+        json({ id: "c4", kind: "restore", state: "pending", version: null, reason: null }, 202),
+      [`GET ${DOCUMENT}/commands/c4`]: () =>
+        json({ id: "c4", kind: "restore", state: "pending", version: null, reason: null }),
+    });
+    frame();
+    const user = await openHistory();
+    await user.click(await screen.findByRole("button", { name: /Before the review/u }));
+    await user.click(await screen.findByRole("button", { name: "Restore this version" }));
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(await screen.findByText(/restore is still in progress/u)).toBeTruthy();
+    expect(screen.queryByText(/The document is unchanged/u)).toBeNull();
+    // The history is read again later: the command may have landed.
+    const before = server.requests.filter((request) =>
+      request.url.endsWith("/versions?limit=50"),
+    ).length;
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(
+      server.requests.filter((request) => request.url.includes("/versions?limit=50")).length,
+    ).toBeGreaterThan(before);
   });
 
   it("keeps the version open and says so when the restore fails [FR-VER-002]", async () => {
@@ -380,6 +415,96 @@ describe("publishing and discarding", () => {
     expect(
       server.requests.filter((request) => request.url.endsWith("/discard-changes")),
     ).toHaveLength(1);
+  });
+
+  it("says the changes were not discarded when the command failed, not that nothing is published [FR-VER-003]", async () => {
+    stub({
+      ...state(3, 2),
+      [`POST ${DOCUMENT}/discard-changes`]: () =>
+        json(
+          { id: "c5", kind: "discard", state: "failed", version: null, reason: "too_large" },
+          202,
+        ),
+    });
+    frame();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Discard changes" }));
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Discard changes" }),
+    );
+    expect(await screen.findByText("The changes were not discarded.")).toBeTruthy();
+    expect(screen.queryByText(/no published version/u)).toBeNull();
+  });
+
+  it("says the discard is still in progress when the command does not answer in time [FR-VER-003]", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    stub({
+      ...state(3, 2),
+      [`POST ${DOCUMENT}/discard-changes`]: () =>
+        json({ id: "c6", kind: "discard", state: "pending", version: null, reason: null }, 202),
+      [`GET ${DOCUMENT}/commands/c6`]: () =>
+        json({ id: "c6", kind: "discard", state: "pending", version: null, reason: null }),
+    });
+    frame();
+    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+    await user.click(await screen.findByRole("button", { name: "Discard changes" }));
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Discard changes" }),
+    );
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(await screen.findByText(/discard is still in progress/u)).toBeTruthy();
+    expect(screen.queryByText(/no published version/u)).toBeNull();
+  });
+
+  it("shows Unpublished changes when the server says Published but edits are unsaved or kept offline [FR-VER-003]", async () => {
+    stub(state(3, 0));
+    frame({ status: { ...SETTLED, saved: false, connection: "offline" } });
+    expect(await screen.findByText("Unpublished changes")).toBeTruthy();
+    cleanup();
+    const store = {
+      unsentChanges: () => new Uint8Array([1]),
+      observe: () => () => undefined,
+    } as unknown as DocumentStore;
+    frame({ store });
+    expect(await screen.findByText("Unpublished changes")).toBeTruthy();
+  });
+
+  it("reads the state again two seconds after the last change, whatever re-renders in between [FR-VER-003]", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let changes = 0;
+    stub({
+      ...state(3, 0),
+      [`GET ${DOCUMENT}/versions/3/diff`]: () =>
+        json({
+          changes: Array.from({ length: changes }, (_, at) => ({
+            path: `t${String(at)}`,
+            change: "changed",
+          })),
+        }),
+    });
+    let notify: () => void = () => undefined;
+    const store = {
+      unsentChanges: () => null,
+      observe: (listener: () => void) => {
+        notify = listener;
+        return () => undefined;
+      },
+    } as unknown as DocumentStore;
+    frame({ store });
+    const bar = () => within(screen.getByRole("group", { name: "Document" }));
+    await waitFor(() => {
+      expect(bar().getByText("Published")).toBeTruthy();
+    });
+    changes = 1;
+    notify();
+    await vi.advanceTimersByTimeAsync(1000);
+    notify();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(bar().queryByText("Unpublished changes")).toBeNull();
+    await vi.advanceTimersByTimeAsync(1100);
+    await waitFor(() => {
+      expect(bar().getByText("Unpublished changes")).toBeTruthy();
+    });
   });
 
   it("says that nothing is published when there is no version to return to [FR-VER-003]", async () => {

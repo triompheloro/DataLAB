@@ -21,6 +21,7 @@ const PAGE = 50;
 const REFRESH_MS = 10_000;
 const POLL_MS = 250;
 const POLL_LIMIT = 120;
+const LATER_MS = [10_000, 30_000];
 
 const keys = {
   all: (id: string) => ["document", id] as const,
@@ -160,21 +161,39 @@ async function settled(id: string, started: Command): Promise<Command> {
     );
   }
   if (command.state === "failed" || command.state === "pending") {
-    throw new CommandFailed(command.reason ?? "pending");
+    throw new CommandFailed(command.reason ?? "pending", command.state === "pending");
   }
   return command;
 }
 
-/** A restore or a discard the sync service could not carry out; the draft is unchanged. */
+/** A restore or a discard the sync service could not carry out (the draft is then unchanged), or
+ * had not answered when the wait ended (`pending`: it may still be carried out). */
 export class CommandFailed extends Error {
-  constructor(readonly reason: string) {
+  /** `pending`: the sync service has not answered yet; the command may still land. */
+  constructor(
+    readonly reason: string,
+    readonly pending = false,
+  ) {
     super(reason);
     this.name = "CommandFailed";
   }
 }
 
+/** After a command whose wait ended: it may still land, so what is shown is read again later. */
+function useLaterRefresh(id: string) {
+  const refresh = useRefreshVersions(id);
+  return (error: unknown) => {
+    if (error instanceof CommandFailed && error.pending) {
+      for (const delay of LATER_MS) {
+        setTimeout(() => void refresh(), delay);
+      }
+    }
+  };
+}
+
 export function useRestore(id: string) {
   const refresh = useRefreshVersions(id);
+  const later = useLaterRefresh(id);
   return useMutation({
     mutationFn: async (number: number) =>
       settled(
@@ -185,12 +204,14 @@ export function useRestore(id: string) {
           }),
         ),
       ),
+    onError: later,
     onSettled: refresh,
   });
 }
 
 export function useDiscard(id: string) {
   const refresh = useRefreshVersions(id);
+  const later = useLaterRefresh(id);
   return useMutation({
     mutationFn: async () =>
       settled(
@@ -201,6 +222,7 @@ export function useDiscard(id: string) {
           }),
         ),
       ),
+    onError: later,
     onSettled: refresh,
   });
 }

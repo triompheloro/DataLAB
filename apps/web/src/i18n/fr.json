@@ -681,7 +681,8 @@
       "changeChanged": "Différent",
       "restored": "Version restaurée. L’état précédent reste dans l’historique.",
       "restoreFailed": "La version n’a pas été restaurée. Le document est inchangé.",
-      "restoreTooLarge": "Cette version est trop volumineuse pour être restaurée. Le document est inchangé."
+      "restoreTooLarge": "Cette version est trop volumineuse pour être restaurée. Le document est inchangé.",
+      "restorePending": "La restauration est encore en cours. Le document sera mis à jour quand elle sera terminée."
     },
     "publish": {
       "draft": "Brouillon",
@@ -703,7 +704,8 @@
       "cancel": "Annuler",
       "done": "Modifications abandonnées. Le document affiche la version publiée.",
       "nothing": "Il n’y a pas de version publiée à retrouver.",
-      "failed": "Les modifications n’ont pas été abandonnées."
+      "failed": "Les modifications n’ont pas été abandonnées.",
+      "pending": "L’abandon est encore en cours. Le document sera mis à jour quand il sera terminé."
     },
     "unpublished": "Ce document n’est pas encore publié."
   }

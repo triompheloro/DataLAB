@@ -85,6 +85,11 @@ test("publishing shows viewers the published content only [FR-VER-003] [FR-COLLA
   await expect(page.getByRole("heading", { level: 1, name: "Plan to publish" })).toBeVisible();
   await expect(bar(page).getByText("Draft")).toBeVisible();
 
+  // Before the first publication a viewer is told there is nothing to read yet.
+  const early = await open(carolContext, id, "Plan to publish");
+  await expect(early.getByText("This document is not published yet.")).toBeVisible();
+  await early.close();
+
   await add(page, "First item");
   await saved(page);
   await page.getByRole("button", { name: "Publish" }).click();
@@ -99,7 +104,15 @@ test("publishing shows viewers the published content only [FR-VER-003] [FR-COLLA
 
   await add(page, "Second item");
   await saved(page);
-  await expect(bar(page).getByText("Unpublished changes")).toBeVisible({ timeout: 20_000 });
+  // The state is read again two seconds after the last change.
+  await expect(bar(page).getByText("Unpublished changes")).toBeVisible({ timeout: 5000 });
+  // The viewer polls the published content every 5 seconds: after one poll that began once the
+  // draft was saved, it still shows the published content only.
+  await viewer.waitForResponse(
+    (answer) => answer.url().includes(`/documents/${id}/content`) && answer.status() === 200,
+    { timeout: 15_000 },
+  );
+  await expect(viewer.getByText("First item", { exact: true })).toBeVisible();
   await expect(viewer.getByText("Second item", { exact: true })).toHaveCount(0);
 
   expect(seen.requests.filter((url) => !url.startsWith(ORIGIN))).toEqual([]);
@@ -149,12 +162,12 @@ test("the history lists, opens, compares and restores; discarding asks first [FR
   await expect(page.getByText(/Version restored/u)).toBeVisible();
   await expect(item(page, "Alpha")).toBeVisible();
   await expect(item(page, "Beta")).toHaveCount(0);
-  await expect(bar(page).getByText("Published")).toBeVisible({ timeout: 20_000 });
+  await expect(bar(page).getByText("Published")).toBeVisible({ timeout: 5000 });
 
   // Discard asks first, then returns the draft to the published version.
   await add(page, "Gamma");
   await saved(page);
-  await expect(bar(page).getByText("Unpublished changes")).toBeVisible({ timeout: 20_000 });
+  await expect(bar(page).getByText("Unpublished changes")).toBeVisible({ timeout: 5000 });
   await bar(page).getByRole("button", { name: "Discard changes" }).click();
   const dialog = page.getByRole("dialog", { name: "Discard the changes?" });
   await dialog.getByRole("button", { name: "Cancel" }).click();

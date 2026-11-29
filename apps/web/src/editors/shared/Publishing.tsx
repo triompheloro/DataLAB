@@ -66,15 +66,13 @@ export function PublishControls({ documentId, state, notify }: PublishingProps) 
         notify({ kind: "success", text: t("editor.discard.done") });
       },
       onError: (error) => {
-        const nothing = error instanceof ApiError && error.problem.status === 404;
-        notify({
-          kind: "error",
-          text: t(
-            nothing || error instanceof CommandFailed
-              ? "editor.discard.nothing"
-              : "editor.discard.failed",
-          ),
-        });
+        if (error instanceof ApiError && error.problem.status === 404) {
+          notify({ kind: "error", text: t("editor.discard.nothing") });
+        } else if (error instanceof CommandFailed && error.pending) {
+          notify({ kind: "info", text: t("editor.discard.pending") });
+        } else {
+          notify({ kind: "error", text: t("editor.discard.failed") });
+        }
       },
     });
   };
