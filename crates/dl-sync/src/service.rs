@@ -262,7 +262,7 @@ impl Service {
         };
         for command in pending {
             let outcome = match self.dispatch(&command).await {
-                Applied::Done => Outcome::Done,
+                Applied::Done(version) => Outcome::Done(version),
                 Applied::Failed(reason) => Outcome::Failed(reason),
                 // Left pending: the next wake-up handles it again, and what it stored is not
                 // stored twice.
@@ -288,7 +288,7 @@ impl Service {
                 let held = locked(&self.registry).get(&command.document).cloned();
                 match held {
                     Some(handle) => handle,
-                    None => return Applied::Done,
+                    None => return Applied::Done(command.version),
                 }
             } else {
                 self.handle_for(command.document)

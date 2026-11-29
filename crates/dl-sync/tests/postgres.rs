@@ -18,7 +18,7 @@ use dl_sync::log::Logger;
 use dl_sync::postgres::PgStore;
 use dl_sync::service::{Service, Settings};
 use dl_sync::store::{
-    CommandKind, NewVersion, Outcome, RestoredVersion, PendingCommand, RefusedToken, Session, Store,
+    CommandKind, NewVersion, Outcome, PendingCommand, RefusedToken, RestoredVersion, Session, Store,
 };
 use dl_sync::token::Access;
 use uuid::Uuid;
@@ -1038,7 +1038,10 @@ async fn commands_are_read_applied_once_and_answered_in_postgres_fr_ver_002() {
         .unwrap();
     assert_eq!(version.get::<_, i64>(0), 1);
     assert_eq!(version.get::<_, i64>(1), applied.seq);
-    assert_eq!(version.get::<_, String>(2), format!("{{{}}}", database.user));
+    assert_eq!(
+        version.get::<_, String>(2),
+        format!("{{{}}}", database.user)
+    );
     assert_eq!(version.get::<_, String>(3), "automatic");
     assert_eq!(version.get::<_, Vec<u8>>(4), restored.materialised);
     let pending = store.pending_commands().await.unwrap();

@@ -290,7 +290,12 @@ async fn a_command_handled_twice_after_a_restart_changes_the_draft_once_fr_ver_0
         "the version reported is the restored content, not the draft since"
     );
     let stored: Value = serde_json::from_str(&stored_content(&site)).unwrap();
-    assert_eq!(stored["content"]["settings"]["seed"], 9.0, "the typing stays");
+    assert_eq!(
+        stored["content"]["settings"]["seed"], 9.0,
+        "the typing stays"
+    );
+    drain(&mut ann).await;
+    assert_eq!(ann.seed(), Some(9.0), "the editor's typing is not replaced again");
 }
 
 #[tokio::test(start_paused = true)]
@@ -330,10 +335,8 @@ async fn a_broken_document_never_writes_the_restore_it_could_not_store_fr_ver_00
         &serde_json::from_slice(&content("draft", 1, &[])).unwrap(),
     )
     .unwrap();
-    site.store.add_raw_update(
-        site.document,
-        &draft.encode(&dl_doc::PartId::Root).unwrap(),
-    );
+    site.store
+        .add_raw_update(site.document, &draft.encode(&dl_doc::PartId::Root).unwrap());
     let before = stored_content(&site);
     let wanted = content("kept", 5, &[]);
     let number = site
@@ -346,9 +349,17 @@ async fn a_broken_document_never_writes_the_restore_it_could_not_store_fr_ver_00
     site.store.add_command(command.clone());
     settle().await;
     assert_eq!(state_of(&site, &command).0, "pending");
-    assert_eq!(site.store.compactions(), 0, "nothing is folded after a failure");
+    assert_eq!(
+        site.store.compactions(),
+        0,
+        "nothing is folded after a failure"
+    );
     assert_eq!(site.store.snapshot_seq(site.document), 0);
-    assert_eq!(stored_content(&site), before, "the unstored restore is nowhere");
+    assert_eq!(
+        stored_content(&site),
+        before,
+        "the unstored restore is nowhere"
+    );
     // The next attempt restores correctly.
     site.store.set_failing_apply(false);
     tokio::time::sleep(Duration::from_secs(31)).await;

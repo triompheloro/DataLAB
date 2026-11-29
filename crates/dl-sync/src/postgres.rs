@@ -24,8 +24,9 @@ use uuid::Uuid;
 
 use crate::config::{DatabaseConfig, TlsFiles};
 use crate::store::{
-    Answer, CommandKind, CutVersion, NewVersion, Outcome, PendingCommand, RefusedToken, Revocation,
-    Session, Store, StoreError, StoredDocument, StoredUpdate,
+    Answer, CommandApplied, CommandKind, CutVersion, NewVersion, Outcome, PendingCommand,
+    RefusedToken, RestoredVersion, Revocation, Session, Store, StoreError, StoredDocument,
+    StoredUpdate,
 };
 
 /// The channel the API service notifies when a session lost its permission.
@@ -480,7 +481,7 @@ impl Store for PgStore {
             let rows = client
                 .query(
                     "SELECT id::text, document_id::text, kind, version_number, \
-                     requested_by::text, applied_seq FROM doc_command \
+                     requested_by::text, applied_seq, result_version FROM doc_command \
                      WHERE status = 'pending' ORDER BY created_at, id",
                     &[],
                 )
@@ -501,6 +502,7 @@ impl Store for PgStore {
                             .get::<_, Option<String>>(4)
                             .and_then(|user| Uuid::parse_str(&user).ok()),
                         applied_seq: row.get(5),
+                        result_version: row.get(6),
                     })
                 })
                 .collect()
@@ -526,34 +528,70 @@ impl Store for PgStore {
         &'a self,
         command: &'a PendingCommand,
         update: &'a [u8],
-    ) -> Answer<'a, i64> {
+        version: &'a RestoredVersion<'a>,
+    ) -> Answer<'a, CommandApplied> {
         Box::pin(async move {
             let client = self.client().await?;
             let user = command.requested_by.map(|user| user.to_string());
-            // One statement, so one transaction: the update and the mark on the command appear
-            // together, and a command that has its sequence number stores nothing again.
-            let row = client
-                .query_one(
-                    "WITH cmd AS (SELECT id, applied_seq FROM doc_command \
-                     WHERE id = $1::text::uuid AND status = 'pending' FOR UPDATE), \
-                     ins AS (INSERT INTO doc_update (document_id, workspace_id, \"update\", user_id) \
-                     SELECT d.id, d.workspace_id, $3, $4::text::uuid FROM document d, cmd \
-                     WHERE d.id = $2::text::uuid AND cmd.applied_seq IS NULL RETURNING seq), \
-                     mark AS (UPDATE doc_command SET applied_seq = ins.seq FROM ins \
-                     WHERE doc_command.id = $1::text::uuid RETURNING applied_seq) \
-                     SELECT coalesce((SELECT applied_seq FROM mark), \
-                     (SELECT applied_seq FROM cmd))",
-                    &[
-                        &command.id.to_string(),
-                        &command.document.to_string(),
-                        &update,
-                        &user,
-                    ],
-                )
-                .await
-                .map_err(|e| failure(&e))?;
-            row.get::<_, Option<i64>>(0)
-                .ok_or_else(|| StoreError("an unknown command or document".to_owned()))
+            let at = i64::try_from(version.at).unwrap_or(i64::MAX);
+            // One statement, so one transaction: the update, the version that records the draft
+            // after it and the mark on the command appear together, and a command that has its
+            // sequence number stores nothing again. The number is the next one of the document;
+            // a writer that took it meanwhile makes the statement fail on the unique index, and
+            // it starts again.
+            for _ in 0..3 {
+                let result = client
+                    .query_one(
+                        "WITH cmd AS (SELECT id, applied_seq, result_version FROM doc_command \
+                         WHERE id = $1::text::uuid AND status = 'pending' FOR UPDATE), \
+                         ins AS (INSERT INTO doc_update (document_id, workspace_id, \"update\", \
+                         user_id) SELECT d.id, d.workspace_id, $3, $4::text::uuid \
+                         FROM document d, cmd WHERE d.id = $2::text::uuid \
+                         AND cmd.applied_seq IS NULL RETURNING seq), \
+                         ver AS (INSERT INTO doc_version (id, document_id, workspace_id, number, \
+                         state, materialised, covered_seq, authors, kind, at) \
+                         SELECT $5::text::uuid, d.id, d.workspace_id, \
+                         (SELECT coalesce(max(number), 0) + 1 FROM doc_version \
+                         WHERE document_id = d.id), $6, $7, ins.seq, \
+                         coalesce((SELECT array_agg(DISTINCT w.user_id ORDER BY w.user_id) \
+                         FROM (SELECT u.user_id FROM doc_update u WHERE u.document_id = d.id \
+                         AND u.seq > (SELECT coalesce(max(covered_seq), 0) FROM doc_version \
+                         WHERE document_id = d.id) AND u.seq <= ins.seq \
+                         UNION SELECT $4::text::uuid) w WHERE w.user_id IS NOT NULL), '{}'), \
+                         'automatic', to_timestamp($8::bigint::double precision) \
+                         FROM document d, ins WHERE d.id = $2::text::uuid RETURNING number), \
+                         mark AS (UPDATE doc_command SET applied_seq = ins.seq, \
+                         result_version = ver.number FROM ins, ver \
+                         WHERE doc_command.id = $1::text::uuid RETURNING applied_seq, \
+                         result_version) \
+                         SELECT coalesce((SELECT applied_seq FROM mark), \
+                         (SELECT applied_seq FROM cmd)), \
+                         coalesce((SELECT result_version FROM mark), \
+                         (SELECT result_version FROM cmd))",
+                        &[
+                            &command.id.to_string(),
+                            &command.document.to_string(),
+                            &update,
+                            &user,
+                            &Uuid::new_v4().to_string(),
+                            &version.state,
+                            &version.materialised,
+                            &at,
+                        ],
+                    )
+                    .await;
+                match result {
+                    Ok(row) => {
+                        return match (row.get::<_, Option<i64>>(0), row.get::<_, Option<i32>>(1)) {
+                            (Some(seq), Some(version)) => Ok(CommandApplied { seq, version }),
+                            _ => Err(StoreError("an unknown command or document".to_owned())),
+                        };
+                    }
+                    Err(error) if error.code() == Some(&SqlState::UNIQUE_VIOLATION) => {}
+                    Err(error) => return Err(failure(&error)),
+                }
+            }
+            Err(StoreError("the version numbers collide".to_owned()))
         })
     }
 
@@ -562,18 +600,12 @@ impl Store for PgStore {
             let client = self.client().await?;
             let id = command.to_string();
             let result = match outcome {
-                Outcome::Done => {
+                Outcome::Done(number) => {
                     client
                         .execute(
-                            "UPDATE doc_command c SET status = 'done', handled_at = now(), \
-                             result_version = CASE WHEN c.kind = 'announce' THEN c.version_number \
-                             ELSE coalesce((SELECT min(v.number) FROM doc_version v \
-                             WHERE v.document_id = c.document_id AND c.applied_seq IS NOT NULL \
-                             AND v.covered_seq >= c.applied_seq), \
-                             (SELECT max(v.number) FROM doc_version v \
-                             WHERE v.document_id = c.document_id)) END \
-                             WHERE c.id = $1::text::uuid AND c.status = 'pending'",
-                            &[&id],
+                            "UPDATE doc_command SET status = 'done', result_version = $2, \
+                             handled_at = now() WHERE id = $1::text::uuid AND status = 'pending'",
+                            &[&id, number],
                         )
                         .await
                 }

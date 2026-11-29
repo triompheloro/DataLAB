@@ -24,7 +24,7 @@ use yrs::updates::decoder::Decode;
 use crate::presence::Presence;
 use crate::protocol::{self, SyncKind};
 use crate::service::Service;
-use crate::store::{CommandKind, NewVersion, PendingCommand};
+use crate::store::{CommandKind, NewVersion, PendingCommand, RestoredVersion};
 use crate::token::Access;
 
 /// The client id of the service's own replica: it never edits.
@@ -83,8 +83,8 @@ pub(crate) enum JoinResult {
 /// How a command ended in the document's task.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Applied {
-    /// The draft is as the command asked.
-    Done,
+    /// The draft is as the command asked; the number of the version that holds that content.
+    Done(i32),
     /// The command cannot be done; the stable code of the reason. The draft is unchanged.
     Failed(String),
     /// A statement failed: the command stays pending and is handled again later.
@@ -485,45 +485,39 @@ impl Actor {
                     "author_id": command.requested_by.map(|user| user.to_string()),
                 });
                 self.send_to_all(u64::MAX, &Frame::Text(message.to_string()));
-                Applied::Done
+                Applied::Done(command.version)
             }
-            CommandKind::Restore | CommandKind::Discard => {
-                // A command that has its update stored (a restart between storing and marking)
-                // is not applied again: the loaded draft holds it already.
-                if command.applied_seq.is_none()
-                    && let Err(ended) = self.replace_with(&command).await
-                {
-                    return ended;
-                }
-                // The result is a version of its own, if the update is not covered yet.
-                if self.cut_version().await {
-                    Applied::Done
-                } else {
-                    Applied::Retry
-                }
-            }
+            CommandKind::Restore | CommandKind::Discard => match command.applied_seq {
+                // Its change and its version were stored together (a restart between storing and
+                // marking): the loaded draft holds the change already, and the version is the
+                // one stored with it, whatever was typed since.
+                Some(_) => command.result_version.map_or(Applied::Retry, Applied::Done),
+                None => self.replace_with(&command).await,
+            },
         }
     }
 
     /// Turns the draft into the content of the command's version: the draft as it is goes into a
-    /// version first, so that nothing the editors typed is lost, then one update on the same root
-    /// is stored, broadcast and acknowledged to nobody (it has no author on the wire).
-    async fn replace_with(&mut self, command: &PendingCommand) -> Result<(), Applied> {
+    /// version first, so that nothing the editors typed is lost; then one update on the same root
+    /// is stored together with the version that records the draft after it, in one statement, so
+    /// that the version the command reports holds exactly the restored content. The update is
+    /// then broadcast and the version announced.
+    async fn replace_with(&mut self, command: &PendingCommand) -> Applied {
         let store = self.service.store.clone();
         let content = match store.version_content(self.id, command.version).await {
             Ok(Some(content)) => content,
-            Ok(None) => return Err(Applied::Failed("version_not_found".to_owned())),
-            Err(error) => return Err(self.command_trouble("a version cannot be read", &error)),
+            Ok(None) => return Applied::Failed("version_not_found".to_owned()),
+            Err(error) => return self.command_trouble("a version cannot be read", &error),
         };
         let Ok(wanted) = serde_json::from_slice::<serde_json::Value>(&content) else {
-            return Err(Applied::Failed("malformed".to_owned()));
+            return Applied::Failed("malformed".to_owned());
         };
         if !self.cut_version().await {
-            return Err(Applied::Retry);
+            return Applied::Retry;
         }
         let Ok(state) = self.document.encode(&ROOT) else {
             self.broken = true;
-            return Err(Applied::Retry);
+            return Applied::Retry;
         };
         let mut update = Err(Applied::Failed("client_used".to_owned()));
         for _ in 0..8 {
@@ -533,45 +527,62 @@ impl Actor {
                     break;
                 }
                 Err(LoadError::Rejected(rejection)) if rejection.rule == Rule::ClientUsed => {}
-                Err(error) => return Err(Applied::Failed(reason_of(&error))),
+                Err(error) => return Applied::Failed(reason_of(&error)),
             }
         }
-        let update = update?;
-        if guarded_decode(&update)
-            .as_ref()
-            .is_some_and(Update::is_empty)
-        {
-            // The draft is the version already.
-            return Ok(());
-        }
+        let update = match update {
+            Ok(update) => update,
+            Err(ended) => return ended,
+        };
         if let Err(rejection) = self.document.apply(&ROOT, &update) {
             self.restore(&state);
-            return Err(Applied::Failed(rule_code(rejection.rule).to_owned()));
+            return Applied::Failed(rule_code(rejection.rule).to_owned());
         }
-        let size = self
-            .document
-            .encode(&ROOT)
-            .map_or(usize::MAX, |bytes| bytes.len());
-        if size > self.limit {
+        let (Ok(after), Ok(materialised)) = (
+            self.document.encode(&ROOT),
+            self.document.materialise_bytes(),
+        ) else {
             self.restore(&state);
-            return Err(Applied::Failed("too_large".to_owned()));
+            return Applied::Failed("unreadable".to_owned());
+        };
+        if after == state {
+            // The draft is the version already (an update can carry the deletions the state
+            // holds and change nothing): that version holds the content asked for.
+            return Applied::Done(command.version);
         }
-        match store.apply_command(command, &update).await {
-            Ok(seq) => {
-                self.last_seq = seq;
+        if after.len() > self.limit {
+            self.restore(&state);
+            return Applied::Failed("too_large".to_owned());
+        }
+        let recorded = RestoredVersion {
+            state: &after,
+            materialised: &materialised,
+            at: self.service.clock.unix_seconds(),
+        };
+        match store.apply_command(command, &update, &recorded).await {
+            Ok(applied) => {
+                self.last_seq = applied.seq;
+                self.covered_seq = applied.seq;
+                self.dirty_since = None;
                 self.uncompacted += 1;
                 self.first_uncompacted.get_or_insert_with(Instant::now);
-                self.dirty_since.get_or_insert_with(Instant::now);
                 self.last_author = command.requested_by;
-                self.approx_bytes = size;
+                self.approx_bytes = after.len();
                 self.service.metrics.update_stored();
                 self.broadcast(u64::MAX, &protocol::encode_sync(SyncKind::Update, &update));
-                Ok(())
+                let message = json!({
+                    "type": "version",
+                    "number": applied.version,
+                    "kind": "automatic",
+                    "author_id": command.requested_by.map(|user| user.to_string()),
+                });
+                self.send_to_all(u64::MAX, &Frame::Text(message.to_string()));
+                Applied::Done(applied.version)
             }
             Err(error) => {
                 // The document in memory has the update and the store does not.
                 self.broken = true;
-                Err(self.command_trouble("a command cannot be stored", &error))
+                self.command_trouble("a command cannot be stored", &error)
             }
         }
     }
@@ -591,6 +602,10 @@ impl Actor {
     /// tells the clients. False when it could not be recorded; the next attempt comes after the
     /// usual delay.
     async fn cut_version(&mut self) -> bool {
+        if self.broken {
+            // What is in memory is not what is stored: nothing of it is recorded.
+            return false;
+        }
         if self.last_seq <= self.covered_seq {
             self.dirty_since = None;
             return true;
@@ -645,7 +660,7 @@ impl Actor {
     /// authors are kept there, and nothing else keeps them. A failure leaves everything stored;
     /// the next attempt comes after the usual delay.
     async fn compact(&mut self) {
-        if self.uncompacted == 0 {
+        if self.uncompacted == 0 || self.broken {
             return;
         }
         if !self.cut_version().await {

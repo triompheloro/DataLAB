@@ -11,8 +11,8 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use crate::store::{
-    Answer, CommandKind, CutVersion, NewVersion, Outcome, PendingCommand, RefusedToken, Revocation,
-    Session, Store, StoreError, StoredDocument, StoredUpdate,
+    Answer, CommandApplied, CutVersion, NewVersion, Outcome, PendingCommand, RefusedToken,
+    RestoredVersion, Revocation, Session, Store, StoreError, StoredDocument, StoredUpdate,
 };
 
 /// A version as the store holds it.
@@ -91,6 +91,7 @@ pub struct MemoryStore {
     failing_load: AtomicBool,
     failing_versions: AtomicBool,
     failing_finish: AtomicBool,
+    failing_apply: AtomicBool,
     stall: AtomicBool,
     compactions: AtomicUsize,
     applied: AtomicUsize,
@@ -119,6 +120,7 @@ impl MemoryStore {
             failing_load: AtomicBool::new(false),
             failing_versions: AtomicBool::new(false),
             failing_finish: AtomicBool::new(false),
+            failing_apply: AtomicBool::new(false),
             stall: AtomicBool::new(false),
             compactions: AtomicUsize::new(0),
             applied: AtomicUsize::new(0),
@@ -280,6 +282,11 @@ impl MemoryStore {
     /// Marking a command fails while set: the service stopped between storing and marking.
     pub fn set_failing_finish(&self, failing: bool) {
         self.failing_finish.store(failing, Ordering::SeqCst);
+    }
+
+    /// Storing a command's change fails while set.
+    pub fn set_failing_apply(&self, failing: bool) {
+        self.failing_apply.store(failing, Ordering::SeqCst);
     }
 
     /// Adds a command, as the API service inserts it, and wakes the service. A command that is
@@ -533,31 +540,80 @@ impl MemoryStore {
         }))
     }
 
-    fn apply(&self, command: &PendingCommand, update: &[u8]) -> Result<i64, StoreError> {
+    fn apply(
+        &self,
+        command: &PendingCommand,
+        update: &[u8],
+        version: &RestoredVersion<'_>,
+    ) -> Result<CommandApplied, StoreError> {
         self.check()?;
+        if self.failing_apply.load(Ordering::SeqCst) {
+            return Err(StoreError("storing a command fails".to_owned()));
+        }
         let mut inner = self.inner();
         let index = inner
             .commands
             .iter()
             .position(|row| row.command.id == command.id && row.state.status == "pending")
             .ok_or_else(|| StoreError("an unknown command".to_owned()))?;
-        if let Some(seq) = inner.commands[index].command.applied_seq {
-            return Ok(seq);
+        let held = &inner.commands[index].command;
+        if let (Some(seq), Some(number)) = (held.applied_seq, held.result_version) {
+            return Ok(CommandApplied {
+                seq,
+                version: number,
+            });
         }
         inner.next_seq += 1;
         let seq = inner.next_seq;
-        let held = inner
+        let document = inner
             .documents
             .get_mut(&command.document)
             .ok_or_else(|| StoreError("the document is gone".to_owned()))?;
-        held.updates.push(StoredUpdate {
+        document.updates.push(StoredUpdate {
             seq,
             update: update.to_vec(),
             user: command.requested_by,
         });
+        // The version in the same step: the users of the updates it covers that no version
+        // covered yet, and the user who asked.
+        let previous = document
+            .versions
+            .iter()
+            .map(|v| v.covered_seq)
+            .max()
+            .unwrap_or(0);
+        let mut authors: Vec<Uuid> = document
+            .updates
+            .iter()
+            .filter(|stored| stored.seq > previous && stored.seq <= seq)
+            .filter_map(|stored| stored.user)
+            .collect();
+        authors.sort();
+        authors.dedup();
+        let number = document
+            .versions
+            .iter()
+            .map(|v| v.number)
+            .max()
+            .unwrap_or(0)
+            + 1;
+        document.versions.push(Version {
+            number,
+            kind: "automatic".to_owned(),
+            covered_seq: seq,
+            authors,
+            state: version.state.to_vec(),
+            materialised: version.materialised.to_vec(),
+            at: version.at,
+            published: false,
+        });
         inner.commands[index].command.applied_seq = Some(seq);
+        inner.commands[index].command.result_version = Some(number);
         self.applied.fetch_add(1, Ordering::SeqCst);
-        Ok(seq)
+        Ok(CommandApplied {
+            seq,
+            version: number,
+        })
     }
 
     fn finish(&self, command: Uuid, outcome: &Outcome) -> Result<(), StoreError> {
@@ -566,46 +622,23 @@ impl MemoryStore {
             return Err(StoreError("marking a command fails".to_owned()));
         }
         let mut inner = self.inner();
-        let index = inner
+        let row = inner
             .commands
-            .iter()
-            .position(|row| row.command.id == command)
+            .iter_mut()
+            .find(|row| row.command.id == command)
             .ok_or_else(|| StoreError("an unknown command".to_owned()))?;
-        let row = &inner.commands[index].command;
-        let state = match outcome {
+        row.state = match outcome {
             Outcome::Failed(reason) => CommandState {
                 status: "failed".to_owned(),
                 version: None,
                 reason: Some(reason.clone()),
             },
-            Outcome::Done if row.kind == CommandKind::Announce => CommandState {
+            Outcome::Done(number) => CommandState {
                 status: "done".to_owned(),
-                version: Some(row.version),
+                version: Some(*number),
                 reason: None,
             },
-            Outcome::Done => {
-                let versions = inner
-                    .documents
-                    .get(&row.document)
-                    .map_or(&[][..], |held| held.versions.as_slice());
-                let covering = row
-                    .applied_seq
-                    .and_then(|seq| {
-                        versions
-                            .iter()
-                            .filter(|version| version.covered_seq >= seq)
-                            .map(|version| version.number)
-                            .min()
-                    })
-                    .or_else(|| versions.iter().map(|version| version.number).max());
-                CommandState {
-                    status: "done".to_owned(),
-                    version: covering,
-                    reason: None,
-                }
-            }
         };
-        inner.commands[index].state = state;
         Ok(())
     }
 
@@ -687,8 +720,9 @@ impl Store for MemoryStore {
         &'a self,
         command: &'a PendingCommand,
         update: &'a [u8],
-    ) -> Answer<'a, i64> {
-        Box::pin(ready(self.apply(command, update)))
+        version: &'a RestoredVersion<'a>,
+    ) -> Answer<'a, CommandApplied> {
+        Box::pin(ready(self.apply(command, update, version)))
     }
 
     fn finish_command<'a>(&'a self, command: Uuid, outcome: &'a Outcome) -> Answer<'a, ()> {
