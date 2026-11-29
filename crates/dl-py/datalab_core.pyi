@@ -56,7 +56,8 @@ def replace(kind: str, root: bytes, content: bytes, client: int) -> bytes:
     bytes, as `materialise` gives them), written as `client`, an id the state never used. Applied
     to the state, it gives exactly that content, as one update on the same root. Refused with
     `not_loaded` when the content has cells or the state names a block, and with `header` when the
-    state is of an older schema version."""
+    state is of an older schema version, with `client_used` when `client` already wrote to the
+    state and with `client_range` when it is above 2^53 - 1 (as Yjs ids are)."""
 
 def diff(kind: str, a: bytes, b: bytes) -> bytes:
     """What differs between two materialised contents, as JSON bytes: a list sorted by anchor of

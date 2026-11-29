@@ -62,7 +62,7 @@ appear below.
 | `FR-COLLAB-007` | `SCR-NB-01` | `api/notebooks`, `images/sandbox-agent` | M5-02 |
 | `FR-COLLAB-008` | `SCR-SHELL-07` | `api/documents`, `web/editors/shared` | M7-11 |
 | `FR-COLLAB-009` | Shell (notifications) | `api/jobs`, `web/shell` | M7-10 |
-| `FR-COLLAB-010` | Frame (publish), viewers | `api/documents` | M1-40, M1-42, M7-11 |
+| `FR-COLLAB-010` | Frame (publish), viewers | `api/documents` | M1-40, M1-41, M7-11 |
 
 ## Platform — versions (`FR-VER`)
 

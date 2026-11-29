@@ -148,6 +148,8 @@ fn rule_code(rule: Rule) -> &'static str {
         Rule::NotAllowed => "not_allowed",
         Rule::OutsideBlock => "outside_block",
         Rule::Header => "header",
+        Rule::ClientRange => "client_range",
+        Rule::ClientUsed => "client_used",
     }
 }
 
@@ -565,6 +567,8 @@ mod tests {
             (Rule::NotAllowed, "not_allowed"),
             (Rule::OutsideBlock, "outside_block"),
             (Rule::Header, "header"),
+            (Rule::ClientRange, "client_range"),
+            (Rule::ClientUsed, "client_used"),
         ];
         for (rule, code) in codes {
             assert_eq!(rule_code(rule), code);

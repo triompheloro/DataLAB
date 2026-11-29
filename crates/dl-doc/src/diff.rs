@@ -66,6 +66,17 @@ pub fn diff(schema: &'static Schema, a: &Value, b: &Value) -> Result<Vec<Change>
     Ok(changes)
 }
 
+/// Whether two materialised values are the same, exactly: numbers by their bits, so that `-0.0`
+/// and `0.0` differ, as their materialised bytes do.
+pub(crate) fn same(a: Option<&Value>, b: Option<&Value>) -> bool {
+    match (a, b) {
+        (Some(Value::Number(x)), Some(Value::Number(y))) => {
+            x.as_f64().map(f64::to_bits) == y.as_f64().map(f64::to_bits)
+        }
+        _ => a == b,
+    }
+}
+
 fn push(changes: &mut Vec<Change>, path: &str, kind: ChangeKind) {
     changes.push(Change {
         path: path.to_owned(),
@@ -88,7 +99,7 @@ fn record(
         );
         match &field.node {
             Node::Scalar(_) | Node::Text { .. } => {
-                if a != b {
+                if !same(a, b) {
                     push(changes, &at, ChangeKind::Changed);
                 }
             }
@@ -189,7 +200,7 @@ fn cells(a: Option<&Value>, b: Option<&Value>, path: &str, changes: &mut Vec<Cha
         let at = join(path, key);
         match after.get(key) {
             None => push(changes, &at, ChangeKind::Removed),
-            Some(new) if new != old => push(changes, &at, ChangeKind::Changed),
+            Some(new) if !same(Some(new), Some(old)) => push(changes, &at, ChangeKind::Changed),
             Some(_) => {}
         }
     }

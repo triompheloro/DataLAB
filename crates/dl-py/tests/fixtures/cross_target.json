@@ -42,6 +42,14 @@
       "problem": null
     },
     {
+      "a": "{\"content\":{\"items\":[{\"id\":\"i_aaaaaa\",\"rank\":0.0}]},\"kind\":\"scratch\",\"schema_version\":2}",
+      "b": "{\"content\":{\"items\":[{\"id\":\"i_aaaaaa\",\"rank\":-0.0}]},\"kind\":\"scratch\",\"schema_version\":2}",
+      "changes": "[{\"change\":\"changed\",\"path\":\"items/i_aaaaaa/rank\"}]",
+      "kind": "scratch",
+      "name": "signed_zero",
+      "problem": null
+    },
+    {
       "a": "{",
       "b": "{\"content\":{\"grid\":[[0,0,\"a\"],[3,7,\"b\"],[13,2,\"c — ω\"],[61,0,\"last\"]],\"items\":[{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"},{\"done\":false,\"id\":\"i_bbbbbb\",\"label\":\"\",\"props\":{},\"rank\":1000000.0,\"status\":\"closed\",\"text\":\"\"},{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 = 0.333…\"}],\"settings\":{\"seed\":0.1},\"tags\":{\"g_1\":{\"name\":\"alpha\"},\"g_zz\":{\"name\":\"β\"}},\"title\":\"Café ☕ 𝔘nicode — \\\"quoted\\\"\\n\\ttabs\"},\"kind\":\"scratch\",\"schema_version\":2}",
       "changes": null,
@@ -245,6 +253,34 @@
         "code": "not_loaded",
         "limit": null,
         "node": "grid"
+      },
+      "update": null
+    },
+    {
+      "client": 1,
+      "content": "{\"content\":{\"grid\":[],\"items\":[{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 ≈ 0.333\"},{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"}],\"settings\":{},\"tags\":{\"g_1\":{\"name\":\"ALPHA\"},\"g_new\":{}},\"title\":\"Café, ☕ 𝔘nicode\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "from": "plain",
+      "kind": "scratch",
+      "materialised": null,
+      "name": "client_used",
+      "problem": {
+        "code": "client_used",
+        "limit": null,
+        "node": ""
+      },
+      "update": null
+    },
+    {
+      "client": 9007199254740992,
+      "content": "{\"content\":{\"grid\":[],\"items\":[{\"id\":\"i_cccccc\",\"props\":{},\"rank\":1e-6,\"text\":\"1/3 ≈ 0.333\"},{\"done\":true,\"id\":\"i_aaaaaa\",\"label\":\"ünï\",\"props\":{\"colour\":\"red\"},\"rank\":-3.25,\"status\":\"open\",\"text\":\"first\"}],\"settings\":{},\"tags\":{\"g_1\":{\"name\":\"ALPHA\"},\"g_new\":{}},\"title\":\"Café, ☕ 𝔘nicode\"},\"kind\":\"scratch\",\"schema_version\":2}",
+      "from": "plain",
+      "kind": "scratch",
+      "materialised": null,
+      "name": "client_range",
+      "problem": {
+        "code": "client_range",
+        "limit": null,
+        "node": ""
       },
       "update": null
     },

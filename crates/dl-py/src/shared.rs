@@ -75,6 +75,8 @@ pub fn rule_code(rule: Rule) -> (&'static str, Option<u32>) {
         Rule::NotAllowed => ("not_allowed", None),
         Rule::OutsideBlock => ("outside_block", None),
         Rule::Header => ("header", None),
+        Rule::ClientRange => ("client_range", None),
+        Rule::ClientUsed => ("client_used", None),
     }
 }
 

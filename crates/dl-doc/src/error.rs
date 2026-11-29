@@ -60,6 +60,10 @@ pub enum Rule {
     OutsideBlock,
     /// A change to the document's header (kind and schema version).
     Header,
+    /// A client id wider than 53 bits, which Yjs clients cannot take.
+    ClientRange,
+    /// A client id the state already holds changes of.
+    ClientUsed,
 }
 
 impl fmt::Display for Rule {
@@ -85,6 +89,8 @@ impl fmt::Display for Rule {
             Self::NotAllowed => f.write_str("the value is not one of the allowed values"),
             Self::OutsideBlock => f.write_str("the element is outside its block"),
             Self::Header => f.write_str("the header cannot be changed"),
+            Self::ClientRange => f.write_str("the client id is wider than 53 bits"),
+            Self::ClientUsed => f.write_str("the client id has already written to the state"),
         }
     }
 }

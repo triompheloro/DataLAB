@@ -11,7 +11,8 @@
 //! removes concurrently with another client's edit of the same element is removed (the element's
 //! record goes; a text edit inside it goes with it).
 //!
-//! `client` must be a client id the state has never used, as every writer of a state needs.
+//! `client` must be a client id the state has never used, as every writer of a state needs, and
+//! at most 2^53 - 1; otherwise the call is refused (`client_used`, `client_range`).
 //! Blocks are not replaced: a target with cells, or a state that names a block, is refused with
 //! `not_loaded` until a work package gives replacement the block parts (M4).
 
@@ -22,11 +23,15 @@ use yrs::{
     Any, Array, Doc, Map, MapRef, Out, ReadTxn, Text, Transact, TransactionMut, Update, WriteTxn,
 };
 
+use crate::diff::same;
 use crate::error::reject;
 use crate::read::scalar;
 use crate::schema::{Collection, Field, Node};
 use crate::write::{any, create, empty_map};
 use crate::{Document, LoadError, PartId, Rule, Schema};
+
+/// The widest client id Yjs clients can take (2^53 - 1).
+const MAX_CLIENT: u64 = (1 << 53) - 1;
 
 /// The update that turns `state`, the root state of a document of `schema`, into the document
 /// holding `content`. It is empty of changes when they already are the same.
@@ -41,11 +46,15 @@ pub fn replace(
     state: &[u8],
     content: &Value,
 ) -> Result<Vec<u8>, LoadError> {
+    if client > MAX_CLIENT {
+        return Err(reject("", Rule::ClientRange).into());
+    }
     let target = Document::from_content(schema, client, content)?;
     if let Some(block) = target.indexed_blocks().first() {
         return Err(reject(&block.path, Rule::NotLoaded).into());
     }
     let wanted = target.materialise()?;
+    let wanted_bytes = target.materialise_bytes()?;
     let mut current = Document::open(schema, client, state, &[])?;
     if current.migrated_from().is_some() {
         return Err(reject("meta/schema_version", Rule::Header).into());
@@ -56,7 +65,9 @@ pub fn replace(
     let update = write_changes(schema, client, state, wanted.get("content"))?;
     // What was written must be accepted as any update is, and give exactly the target.
     current.apply(&PartId::Root, &update)?;
-    if current.materialise()? != wanted {
+    // Compared as bytes, as versions are stored and compared: a value that only compares equal
+    // (`-0.0` and `0.0`) is not the content.
+    if current.materialise_bytes()? != wanted_bytes {
         return Err(reject("", Rule::Malformed).into());
     }
     Ok(update)
@@ -75,6 +86,9 @@ fn write_changes(
         .apply_update(decoded)
         .map_err(|_| malformed())?;
     let before = doc.transact().state_vector();
+    if before.get(&yrs::block::ClientID::new(client)) > 0 {
+        return Err(reject("", Rule::ClientUsed).into());
+    }
     {
         let mut txn = doc.transact_mut();
         let root = txn.get_or_insert_map("content");
@@ -95,7 +109,7 @@ fn record(txn: &mut TransactionMut, fields: &[Field], map: &MapRef, wanted: Opti
                     _ => None,
                 };
                 match value {
-                    Some(value) if current.as_ref() != Some(value) => {
+                    Some(value) if !same(current.as_ref(), Some(value)) => {
                         if let Ok(any) = any(kind, value) {
                             map.insert(txn, field.name, any);
                         }

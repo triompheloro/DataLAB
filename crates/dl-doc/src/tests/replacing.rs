@@ -211,7 +211,7 @@ fn make(txn: &mut yrs::TransactionMut, c: &yrs::MapRef, op: &Op) {
         Op::TitleInsert(words, end) => {
             let title = text(txn, c, "title");
             let at = if *end {
-                title.get_string(txn).len() as u32
+                u32::try_from(title.get_string(txn).len()).unwrap()
             } else {
                 0
             };
@@ -220,7 +220,7 @@ fn make(txn: &mut yrs::TransactionMut, c: &yrs::MapRef, op: &Op) {
         Op::TitleDeleteFirst => {
             let title = text(txn, c, "title");
             if let Some(first) = title.get_string(txn).chars().next() {
-                title.remove_range(txn, 0, first.len_utf8() as u32);
+                title.remove_range(txn, 0, u32::try_from(first.len_utf8()).unwrap());
             }
         }
         Op::AddItem(k, words) if !here(*k) => {

@@ -188,22 +188,22 @@ const REPLACER: u64 = 91;
 
 /// What `replace` gives natively for `content` on the stored root, and what the document then
 /// materialises to.
-fn replacement(name: &str, from: &str, root: &[u8], content: &[u8]) -> Value {
-    match shared::replace("scratch", root, content, REPLACER) {
+fn replacement(name: &str, from: &str, root: &[u8], content: &[u8], client: u64) -> Value {
+    match shared::replace("scratch", root, content, client) {
         Ok(update) => {
             let mut document = Document::open(&SCRATCH, 5, root, &[]).unwrap();
             document.apply(&PartId::Root, &update).unwrap();
             json!({
                 "name": name, "kind": "scratch", "from": from,
                 "content": String::from_utf8(content.to_vec()).unwrap(),
-                "client": REPLACER, "update": hex(&update),
+                "client": client, "update": hex(&update),
                 "materialised": String::from_utf8(document.materialise_bytes().unwrap()).unwrap(),
                 "problem": null,
             })
         }
         Err(refused) => json!({
             "name": name, "kind": "scratch", "from": from,
-            "content": String::from_utf8_lossy(content), "client": REPLACER,
+            "content": String::from_utf8_lossy(content), "client": client,
             "update": null, "materialised": null, "problem": problem(Some(refused)),
         }),
     }
@@ -231,24 +231,52 @@ fn operations(documents: &[(&str, Stored)]) -> (Vec<Value>, Vec<Value>) {
     });
     let too_long = target(&|t| t["content"]["title"] = json!("x".repeat(201)));
     let replacements = vec![
-        replacement("to_changed", "plain", root("plain"), &changed),
-        replacement("to_itself", "plain", root("plain"), &content("plain")),
-        replacement("from_empty", "empty", root("empty"), &content("plain")),
-        replacement("to_empty", "plain", root("plain"), &content("empty")),
-        replacement("content_breaks_kind", "plain", root("plain"), &too_long),
+        replacement("to_changed", "plain", root("plain"), &changed, REPLACER),
+        replacement(
+            "to_itself",
+            "plain",
+            root("plain"),
+            &content("plain"),
+            REPLACER,
+        ),
+        replacement(
+            "from_empty",
+            "empty",
+            root("empty"),
+            &content("plain"),
+            REPLACER,
+        ),
+        replacement(
+            "to_empty",
+            "plain",
+            root("plain"),
+            &content("empty"),
+            REPLACER,
+        ),
+        replacement(
+            "content_breaks_kind",
+            "plain",
+            root("plain"),
+            &too_long,
+            REPLACER,
+        ),
         replacement(
             "content_has_cells",
             "plain",
             root("plain"),
             &content("rich"),
+            REPLACER,
         ),
         replacement(
             "state_names_blocks",
             "rich",
             root("rich"),
             &content("empty"),
+            REPLACER,
         ),
-        replacement("not_json", "plain", root("plain"), b"{"),
+        replacement("client_used", "plain", root("plain"), &changed, 1),
+        replacement("client_range", "plain", root("plain"), &changed, 1 << 53),
+        replacement("not_json", "plain", root("plain"), b"{", REPLACER),
     ];
     let pair = |name: &str, a: &[u8], b: &[u8]| match shared::diff("scratch", a, b) {
         Ok(found) => json!({
@@ -268,6 +296,11 @@ fn operations(documents: &[(&str, Stored)]) -> (Vec<Value>, Vec<Value>) {
         pair("rich_to_edited", &content("rich"), &content("rich_edited")),
         pair("rich_to_itself", &content("rich"), &content("rich")),
         pair("changed_to_plain", &changed, &content("plain")),
+        pair(
+            "signed_zero",
+            br#"{"content":{"items":[{"id":"i_aaaaaa","rank":0.0}]},"kind":"scratch","schema_version":2}"#,
+            br#"{"content":{"items":[{"id":"i_aaaaaa","rank":-0.0}]},"kind":"scratch","schema_version":2}"#,
+        ),
         pair("not_json", b"{", &content("rich")),
         pair("breaks_kind", &too_long, &content("rich")),
     ];
