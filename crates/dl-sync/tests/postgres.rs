@@ -405,6 +405,30 @@ async fn the_service_keeps_every_acknowledged_update_across_a_restart_nfr_rel_00
     assert_eq!(again.item_ids(), ["i_aaaaaa", "i_bbbbbb"]);
 }
 
+/// A NUL in a text is content the core accepts: the bytes are stored as they are (#172, 12).
+async fn stores_a_nul_as_it_is(
+    store: &PgStore,
+    admin: &tokio_postgres::Client,
+    database: &TestDatabase,
+    base: &NewVersion<'_>,
+) {
+    let with_nul = NewVersion {
+        materialised: br#"{"content":{"title":"a\u0000b"}}"#,
+        ..*base
+    };
+    store
+        .cut_version(database.document, &with_nul)
+        .await
+        .unwrap()
+        .unwrap();
+    let stored: Vec<u8> = admin
+        .query_one("SELECT materialised FROM doc_version WHERE number = 4", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(stored, with_nul.materialised);
+}
+
 #[tokio::test]
 async fn versions_are_numbered_and_name_their_authors_in_postgres_fr_ver_001() {
     let database = cluster().database();
@@ -500,22 +524,7 @@ async fn versions_are_numbered_and_name_their_authors_in_postgres_fr_ver_001() {
             .await,
         Ok(None)
     );
-    // A NUL in a text is content the core accepts: the bytes are stored as they are (#172, 12).
-    let with_nul = NewVersion {
-        materialised: br#"{"content":{"title":"a\u0000b"}}"#,
-        ..version(fourth + 1)
-    };
-    store
-        .cut_version(database.document, &with_nul)
-        .await
-        .unwrap()
-        .unwrap();
-    let stored: Vec<u8> = admin
-        .query_one("SELECT materialised FROM doc_version WHERE number = 4", &[])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(stored, with_nul.materialised);
+    stores_a_nul_as_it_is(&store, &admin, &database, &version(fourth + 1)).await;
 }
 
 #[tokio::test]

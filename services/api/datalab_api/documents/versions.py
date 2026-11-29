@@ -355,7 +355,8 @@ async def write_version(
         problems = hooks.problems_of(draft.kind, content)
         if problems:
             raise ValidationFailedError(problems=tuple(problems))
-    row = {
+    now = clock.now()
+    row: dict[str, Any] = {
         "id": uuid.uuid7(),
         "document_id": document_id,
         "workspace_id": draft.workspace_id,
@@ -367,7 +368,7 @@ async def write_version(
         "kind": "named",
         "name": name,
         "is_published": published,
-        "at": clock.now(),
+        "at": now,
     }
     await connection.execute(insert(doc_version).values(**row))
     if published:
@@ -396,7 +397,7 @@ async def write_version(
         name=name,
         is_published=published,
         authors=draft.authors,
-        at=row["at"],
+        at=now,
     )
     return version, draft.kind
 
