@@ -1,0 +1,223 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Real sandboxes started by the launcher on the local container engine, in development mode
+(runc, default seccomp profile) as #185 decision 5 says: the limits stop the sandbox, a restart
+removes what has no owner (WP-M1-23, criteria 4 and 6; NFR-SEC-020, NFR-SEC-032, NFR-REL-002).
+"""
+
+import subprocess
+import time
+import uuid
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from datalab_common import config
+from datalab_common.clock import ManualClock
+from datalab_common.testing import START
+from datalab_launcher.runtime import Docker
+from datalab_launcher.service import Launcher
+from datalab_launcher.settings import LauncherSettings
+from datalab_launcher.templates import CreateRequest, build
+
+ROOT = Path(__file__).resolve().parents[2]
+SOCKET = Path("/var/run/docker.sock")
+RUN = uuid.uuid4().hex[:8]
+
+
+def docker_cli(*arguments: str) -> str:
+    done = subprocess.run(  # noqa: S603, S607 - fixed docker commands of the tests
+        ["docker", *arguments], capture_output=True, text=True, check=True, timeout=300
+    )
+    return done.stdout.strip() + done.stderr.strip()
+
+
+@pytest.fixture(scope="module")
+def image() -> Iterator[str]:
+    tag = f"datalab/sandbox-base:test-{RUN}"
+    docker_cli("build", "-q", "-f", "images/sandbox-base/Dockerfile", "-t", tag, str(ROOT))
+    yield docker_cli("image", "inspect", "--format", "{{.Id}}", tag).split("\n")[0]
+    subprocess.run(["docker", "rmi", "-f", tag], capture_output=True, check=False)  # noqa: S603, S607
+
+
+@pytest.fixture(scope="module")
+def network() -> Iterator[str]:
+    name = f"datalab-test-sandbox-{RUN}"
+    docker_cli("network", "create", "--internal", name)
+    yield name
+    subprocess.run(["docker", "network", "rm", name], capture_output=True, check=False)  # noqa: S603, S607
+
+
+@pytest.fixture
+def settings(image: str, network: str) -> LauncherSettings:
+    return config.load(
+        LauncherSettings,
+        {
+            "DL_LAUNCHER_RUNTIME": "development",
+            "DL_LAUNCHER_ALLOW_DEVELOPMENT": "on",
+            "DL_LAUNCHER_IMAGES": f"base={image}",
+            "DL_LAUNCHER_NETWORK": network,
+        },
+    )
+
+
+@pytest.fixture
+def launcher(settings: LauncherSettings) -> Iterator[Launcher]:
+    clock = ManualClock(START)
+    yield Launcher(Docker(SOCKET), settings, clock)
+    names = docker_cli("ps", "-aq", "--filter", "label=datalab.sandbox").split()
+    if names:
+        subprocess.run(["docker", "rm", "-f", *names], capture_output=True, check=False)  # noqa: S603, S607
+
+
+def body(image: str, **changes: Any) -> CreateRequest:
+    return CreateRequest.model_validate(
+        {
+            "kind": "task",
+            "image": image,
+            "workspace_id": "ws-1",
+            "user_id": "user-1",
+            "object_id": "task-1",
+            **changes,
+        }
+    )
+
+
+async def start(
+    launcher: Launcher, settings: LauncherSettings, image: str, command: list[str], **resources: int
+) -> str:
+    """A sandbox of the launcher's template running `command` instead of the image's task. The
+    test sets the command on the container's configuration; no request can."""
+    sandbox_id = uuid.uuid4().hex
+    name = f"datalab-sandbox-{sandbox_id}"
+    expires = launcher.clock.now().timestamp()
+    spec = build(body(image, resources=resources), sandbox_id, settings, expires)
+    spec["Cmd"] = command
+    launcher.runtime.create(name, spec)
+    launcher.runtime.start(name)
+    launcher.owned.add(sandbox_id)
+    return sandbox_id
+
+
+def wait_until_it_ends(launcher: Launcher, sandbox_id: str) -> None:
+    for _ in range(300):
+        found = launcher.runtime.get(f"datalab-sandbox-{sandbox_id}")
+        if found is None or found.status == "exited":
+            return
+        time.sleep(0.1)
+
+
+def logs(sandbox_id: str) -> str:
+    return docker_cli("logs", f"datalab-sandbox-{sandbox_id}")
+
+
+@pytest.mark.anyio
+@pytest.mark.req("NFR-SEC-020")
+@pytest.mark.req("NFR-SEC-032")
+async def test_the_built_in_task_runs_in_a_labelled_hardened_container(
+    launcher: Launcher, image: str, settings: LauncherSettings
+) -> None:
+    created = await launcher.create(body(image))
+    sandbox = created.sandbox_id
+    wait_until_it_ends(launcher, sandbox)
+    assert logs(sandbox) == '{"result": "pong"}'
+    name = f"datalab-sandbox-{sandbox}"
+    inspected = docker_cli(
+        "inspect",
+        "--format",
+        "{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} "
+        "{{.HostConfig.SecurityOpt}} {{.HostConfig.Privileged}} {{.HostConfig.NetworkMode}} "
+        "{{index .Config.Labels \"datalab.workspace\"}} {{index .Config.Labels \"datalab.kind\"}}",
+        name,
+    )
+    assert inspected == (
+        f"10001:10001 true [ALL] [no-new-privileges:true] false {settings.network} ws-1 task"
+    )
+    state = await launcher.status(sandbox)
+    assert state.state == "exited"
+    assert state.cpu_seconds >= 0
+    await launcher.stop(sandbox)
+    assert launcher.runtime.get(name) is None
+
+
+@pytest.mark.anyio
+@pytest.mark.req("NFR-SEC-020")
+@pytest.mark.req("NFR-REL-002")
+async def test_a_task_that_exhausts_memory_is_stopped_and_a_neighbour_is_not(
+    launcher: Launcher, image: str, settings: LauncherSettings
+) -> None:
+    neighbour = await start(launcher, settings, image, SLEEP)
+    hog = await start(
+        launcher, settings, image, ["python", "-c", "x = bytearray(400 * 1024 * 1024)"], memory_mb=64
+    )
+    wait_until_it_ends(launcher, hog)
+    assert await launcher.reap() == [(hog, "resource_limit")]
+    assert (await launcher.status(hog)).reason == "resource_limit"
+    assert (await launcher.status(neighbour)).state == "running"
+
+
+SLEEP = ["python", "-c", "import time; time.sleep(120)"]
+FORK = (
+    "import os, time\n"
+    "n = 0\n"
+    "try:\n"
+    "    while n < 200:\n"
+    "        if os.fork() == 0:\n"
+    "            time.sleep(3)\n"
+    "            os._exit(0)\n"
+    "        n += 1\n"
+    "except OSError:\n"
+    "    pass\n"
+    "print(n)\n"
+)
+
+
+@pytest.mark.anyio
+@pytest.mark.req("T-SBX-07")
+@pytest.mark.req("NFR-REL-002")
+async def test_a_fork_bomb_is_held_to_the_process_limit(
+    launcher: Launcher, image: str, settings: LauncherSettings
+) -> None:
+    sandbox = await start(launcher, settings, image, ["python", "-c", FORK], pids=16)
+    wait_until_it_ends(launcher, sandbox)
+    assert 0 < int(logs(sandbox)) < 16
+
+
+@pytest.mark.anyio
+@pytest.mark.req("T-SBX-07")
+async def test_a_task_cannot_fill_more_than_its_scratch_volume(
+    launcher: Launcher, image: str, settings: LauncherSettings
+) -> None:
+    script = (
+        "try:\n"
+        "    open('/scratch/f', 'wb').write(bytes(64 * 1024 * 1024))\n"
+        "    print('written')\n"
+        "except OSError:\n"
+        "    print('full')\n"
+    )
+    sandbox = await start(launcher, settings, image, ["python", "-c", script], scratch_mb=4)
+    wait_until_it_ends(launcher, sandbox)
+    assert logs(sandbox) == "full"
+
+
+@pytest.mark.anyio
+@pytest.mark.req("NFR-SEC-020")
+async def test_a_task_past_its_time_limit_is_removed(
+    launcher: Launcher, image: str, settings: LauncherSettings
+) -> None:
+    sandbox = await start(launcher, settings, image, SLEEP, seconds=5)
+    assert await launcher.reap() == []
+    launcher.clock.advance(6)  # type: ignore[attr-defined]
+    assert await launcher.reap() == [(sandbox, "time_limit")]
+    assert launcher.runtime.get(f"datalab-sandbox-{sandbox}") is None
+
+
+@pytest.mark.anyio
+@pytest.mark.req("NFR-SEC-020")
+async def test_after_a_launcher_restart_sandboxes_without_an_owner_are_removed(
+    launcher: Launcher, image: str, settings: LauncherSettings
+) -> None:
+    first = await start(launcher, settings, image, SLEEP)
+    restarted = Launcher(Docker(SOCKET), settings, launcher.clock)
+    assert await restarted.reap() == [(first, "orphaned")]
+    assert launcher.runtime.get(f"datalab-sandbox-{first}") is None
