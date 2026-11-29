@@ -2,12 +2,12 @@
 """Create, stop, status, list and reaping (NFR-SEC-020, NFR-REL-002, T-LCH-01)."""
 
 import pytest
-from conftest import PARSER, FakeRuntime, request_body
 from datalab_common.clock import ManualClock
 from datalab_common.errors import NotFoundError, ValidationFailedError
 from datalab_launcher.service import Launcher
 from datalab_launcher.settings import LauncherSettings
 from datalab_launcher.templates import CreateRequest
+from datalab_launcher.testing import PARSER, FakeRuntime, request_body
 
 
 def made(body: dict[str, object]) -> CreateRequest:
@@ -15,9 +15,7 @@ def made(body: dict[str, object]) -> CreateRequest:
 
 
 @pytest.fixture
-def launcher(
-    runtime: FakeRuntime, settings: LauncherSettings, clock: ManualClock
-) -> Launcher:
+def launcher(runtime: FakeRuntime, settings: LauncherSettings, clock: ManualClock) -> Launcher:
     return Launcher(runtime, settings, clock)
 
 

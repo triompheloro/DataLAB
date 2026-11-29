@@ -4,6 +4,7 @@
 removes what has no owner (WP-M1-23, criteria 4 and 6; NFR-SEC-020, NFR-SEC-032, NFR-REL-002).
 """
 
+import shutil
 import subprocess
 import time
 import uuid
@@ -25,9 +26,12 @@ SOCKET = Path("/var/run/docker.sock")
 RUN = uuid.uuid4().hex[:8]
 
 
-def docker_cli(*arguments: str) -> str:
-    done = subprocess.run(  # noqa: S603, S607 - fixed docker commands of the tests
-        ["docker", *arguments], capture_output=True, text=True, check=True, timeout=300
+DOCKER = shutil.which("docker") or "docker"
+
+
+def docker_cli(*arguments: str, check: bool = True) -> str:
+    done = subprocess.run(  # noqa: S603 - fixed docker commands of the tests
+        [DOCKER, *arguments], capture_output=True, text=True, check=check, timeout=300
     )
     return done.stdout.strip() + done.stderr.strip()
 
@@ -37,7 +41,7 @@ def image() -> Iterator[str]:
     tag = f"datalab/sandbox-base:test-{RUN}"
     docker_cli("build", "-q", "-f", "images/sandbox-base/Dockerfile", "-t", tag, str(ROOT))
     yield docker_cli("image", "inspect", "--format", "{{.Id}}", tag).split("\n")[0]
-    subprocess.run(["docker", "rmi", "-f", tag], capture_output=True, check=False)  # noqa: S603, S607
+    docker_cli("rmi", "-f", tag, check=False)
 
 
 @pytest.fixture(scope="module")
@@ -45,7 +49,7 @@ def network() -> Iterator[str]:
     name = f"datalab-test-sandbox-{RUN}"
     docker_cli("network", "create", "--internal", name)
     yield name
-    subprocess.run(["docker", "network", "rm", name], capture_output=True, check=False)  # noqa: S603, S607
+    docker_cli("network", "rm", name, check=False)
 
 
 @pytest.fixture
@@ -67,7 +71,7 @@ def launcher(settings: LauncherSettings) -> Iterator[Launcher]:
     yield Launcher(Docker(SOCKET), settings, clock)
     names = docker_cli("ps", "-aq", "--filter", "label=datalab.sandbox").split()
     if names:
-        subprocess.run(["docker", "rm", "-f", *names], capture_output=True, check=False)  # noqa: S603, S607
+        docker_cli("rm", "-f", *names, check=False)
 
 
 def body(image: str, **changes: Any) -> CreateRequest:
@@ -127,7 +131,7 @@ async def test_the_built_in_task_runs_in_a_labelled_hardened_container(
         "--format",
         "{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} "
         "{{.HostConfig.SecurityOpt}} {{.HostConfig.Privileged}} {{.HostConfig.NetworkMode}} "
-        "{{index .Config.Labels \"datalab.workspace\"}} {{index .Config.Labels \"datalab.kind\"}}",
+        '{{index .Config.Labels "datalab.workspace"}} {{index .Config.Labels "datalab.kind"}}',
         name,
     )
     assert inspected == (
@@ -148,7 +152,11 @@ async def test_a_task_that_exhausts_memory_is_stopped_and_a_neighbour_is_not(
 ) -> None:
     neighbour = await start(launcher, settings, image, SLEEP)
     hog = await start(
-        launcher, settings, image, ["python", "-c", "x = bytearray(400 * 1024 * 1024)"], memory_mb=64
+        launcher,
+        settings,
+        image,
+        ["python", "-c", "x = bytearray(400 * 1024 * 1024)"],
+        memory_mb=64,
     )
     wait_until_it_ends(launcher, hog)
     assert await launcher.reap() == [(hog, "resource_limit")]

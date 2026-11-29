@@ -4,12 +4,14 @@
 from typing import Any
 
 import pytest
-from conftest import BASE, OTHER, PARSER, request_body
 from datalab_launcher.settings import LauncherSettings
-from datalab_launcher.templates import CreateRequest, Refusal, build
+from datalab_launcher.templates import CreateRequest, RefusalError, build
+from datalab_launcher.testing import BASE, OTHER, PARSER, request_body
 from pydantic import ValidationError
 
 SANDBOX = "0123456789abcdef0123456789abcdef"
+TOKEN_VALUE = "abc.def-ghi_1"  # noqa: S105 - a test value
+WITH_TOKEN = {"token": "abc"}
 
 
 def spec(settings: LauncherSettings, **changes: Any) -> dict[str, Any]:
@@ -39,8 +41,7 @@ def test_a_task_sandbox_is_unprivileged_read_only_and_limited(settings: Launcher
 @pytest.mark.req("NFR-SEC-020")
 def test_the_gvisor_runtime_is_the_default() -> None:
     from datalab_common import config
-
-    from conftest import environment
+    from datalab_launcher.testing import environment
 
     values = environment(DL_LAUNCHER_RUNTIME="gvisor")
     values.pop("DL_LAUNCHER_ALLOW_DEVELOPMENT")
@@ -62,7 +63,7 @@ def test_a_container_is_labelled_for_accounting_and_reaping(settings: LauncherSe
 @pytest.mark.req("NFR-SEC-021")
 def test_the_token_is_the_only_secret_of_the_environment(settings: LauncherSettings) -> None:
     assert spec(settings)["Env"] == []
-    body = spec(settings, token="abc.def-ghi_1")
+    body = spec(settings, **{"token": TOKEN_VALUE})
     assert body["Env"] == ["DL_SANDBOX_TOKEN=abc.def-ghi_1"]
     assert "abc.def" not in str(body["Labels"])
 
@@ -71,8 +72,8 @@ def test_the_token_is_the_only_secret_of_the_environment(settings: LauncherSetti
 def test_a_parser_sandbox_has_no_network_and_no_token(settings: LauncherSettings) -> None:
     body = spec(settings, kind="parser", image=PARSER)
     assert body["HostConfig"]["NetworkMode"] == "none"
-    with pytest.raises(Refusal):
-        spec(settings, kind="parser", image=PARSER, token="abc")
+    with pytest.raises(RefusalError):
+        spec(settings, kind="parser", image=PARSER, **WITH_TOKEN)
 
 
 @pytest.mark.req("T-LCH-03")
@@ -92,7 +93,7 @@ def test_an_image_outside_the_registry_or_the_kind_is_refused(
         request = CreateRequest.model_validate(request_body(**changes))
     except ValidationError:
         return  # a reference that is not a digest never gets that far
-    with pytest.raises(Refusal):
+    with pytest.raises(RefusalError):
         build(request, SANDBOX, settings, 0.0)
 
 

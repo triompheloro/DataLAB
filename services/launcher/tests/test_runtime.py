@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from datalab_launcher.runtime import Docker, RuntimeFailure
+from datalab_launcher.runtime import Docker, RuntimeFailureError
 
 CALLS: list[tuple[str, str, bytes]] = []
 ANSWERS: dict[tuple[str, str], tuple[int, Any]] = {}
@@ -30,7 +30,7 @@ class Handler(BaseHTTPRequestHandler):
 
     do_GET = do_POST = do_DELETE = handle_one  # noqa: N815
 
-    def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+    def log_message(self, format: str, *args: object) -> None:
         return
 
 
@@ -85,7 +85,11 @@ def test_get_and_list_read_state_and_labels(docker: Docker) -> None:
         [{"Names": ["/datalab-sandbox-1"], "State": "running", "Labels": {"datalab.sandbox": "1"}}],
     )
     (listed,) = docker.containers("datalab.sandbox")
-    assert (listed.name, listed.status, listed.oom_killed) == ("datalab-sandbox-1", "running", False)
+    assert (listed.name, listed.status, listed.oom_killed) == (
+        "datalab-sandbox-1",
+        "running",
+        False,
+    )
     assert "filters=" in CALLS[-1][1]
 
 
@@ -109,12 +113,12 @@ def test_usage_is_cpu_seconds_and_the_highest_memory_the_engine_reports(docker: 
 @pytest.mark.req("T-LCH-02")
 def test_an_engine_error_is_a_failure_without_its_message(docker: Docker) -> None:
     ANSWERS[("POST", "/containers/create")] = (500, {"message": "secret detail"})
-    with pytest.raises(RuntimeFailure) as raised:
+    with pytest.raises(RuntimeFailureError) as raised:
         docker.create("n", {})
     assert "secret detail" not in str(raised.value)
 
 
 @pytest.mark.req("T-LCH-02")
 def test_a_missing_socket_is_a_failure(tmp_path: Path) -> None:
-    with pytest.raises(RuntimeFailure):
+    with pytest.raises(RuntimeFailureError):
         Docker(tmp_path / "none.sock").start("n")
