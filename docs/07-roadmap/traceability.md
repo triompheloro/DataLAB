@@ -176,7 +176,7 @@ appear below.
 | `FR-NB-026` | `SCR-NB-02`, `SCR-ML-01` | `steps/python` | M6-11 |
 | `FR-NB-040`, `-041` | `SCR-NB-01` | `images/sandbox-base`, `images/sandbox-agent`, `services/launcher` | M5-01 |
 | `FR-NB-042`, `-044` | `SCR-ADM-05` (environments, network) | `services/launcher`, `api/admin` | M5-12 |
-| `FR-NB-043`, `-045` | `SCR-NB-01` | `api/sandbox_api`, `packages/client-python` | M5-03 |
+| `FR-NB-043`, `-045` | `SCR-NB-01` | `api/sandbox_api`, `packages/client-python` | M5-03 (with checks 7 and 8 of the sandbox hardening checklist) |
 | `FR-NB-046` | `SCR-ADM-01` (secrets), `SCR-NB-01` | `api/admin`, `api/sandbox_api` | M1-12 (storage), M5-03 (use) |
 | `FR-NB-047` | `SCR-NB-01` | `api/notebooks` | M5-02 |
 | `FR-NB-049` | `SCR-NB-01` | `services/launcher`, `services/worker` | M6-09 |
@@ -272,11 +272,11 @@ Each target is first measured by the work package that builds the feature, then 
 | `NFR-SEC-008` | — | `services/common`, `api/db` | M1-04 (parameterised queries), M1-14 (validation) |
 | `NFR-SEC-009` | `SCR-PREP-02` | `images/sandbox-parser`, `services/launcher` | M2-03 |
 | `NFR-SEC-010` | `SCR-NB-01` (outputs), rich text | `services/common` (sanitiser), `apps/web` | M1-14 (sanitiser), M5-06 (output frame) |
-| `NFR-SEC-020`, `-021` | — | `services/launcher`, `images/sandbox-*`, `api/sandbox_api` | M1-23; S4 |
+| `NFR-SEC-020`, `-021` | — | `services/launcher`, `images/sandbox-*`, `api/sandbox_api` | M1-23 (launcher, images), M1-43 (tokens, listener, task), M1-44 (escape suite); S4 |
 | `NFR-SEC-022` | `SCR-ADM-05` (network) | `services/common` (outgoing guard) | M1-14 |
 | `NFR-SEC-030` | — | `.github/`, `tools/` | M1-02 (pin, scan), M8-08 (bill of materials) |
 | `NFR-SEC-031`, `-033` | — | `.github/` (release), root `SECURITY.md` | M8-08 |
-| `NFR-SEC-032` | — | `images/` | M1-05, M1-23, then each image |
+| `NFR-SEC-032` | — | `images/` | M1-05, M1-23 (sandbox images), then each image |
 | `NFR-SEC-034` | — | `docs/04-security/threat-model.md` | M1-24, each milestone report, M8-11 |
 | `NFR-SEC-035`, `-036` | — | `deploy/` | M1-05 |
 | `NFR-SEC-037` | `SCR-ADM-05` (health) | `deploy/cli` (doctor), administrator guide | M8-10 |
@@ -290,7 +290,7 @@ Each target is first measured by the work package that builds the feature, then 
 | Requirement | Screen | Component | Work package |
 |---|---|---|---|
 | `NFR-REL-001` | Frame (save state) | `crates/dl-sync` | M1-20, M8-04 |
-| `NFR-REL-002` | — | `services/launcher`, `query/executor` | M1-23 (sandboxes), M2-01 (queries), M8-04 |
+| `NFR-REL-002` | — | `services/launcher`, `query/executor` | M1-23 (sandboxes), M1-44 (escape suite), M2-01 (queries), M8-04 |
 | `NFR-REL-003` | `SCR-ADM-03` | `services/worker`, `deploy/compose` | M2-18, M8-04 |
 | `NFR-REL-004`, `-005` | — | `deploy/cli` (backup, restore) | M8-03 |
 | `NFR-REL-006` | — | `deploy/cli` (upgrade), `api/db` | M8-04 |
