@@ -351,7 +351,7 @@ impl Service {
         document: Uuid,
         connection: u64,
         claims: &Claims,
-        outbox: mpsc::Sender<Vec<u8>>,
+        outbox: mpsc::Sender<actor::Frame>,
     ) -> Result<Joined, Close> {
         for _ in 0..3 {
             let handle = self.handle_for(document);

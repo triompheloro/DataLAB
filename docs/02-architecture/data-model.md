@@ -299,6 +299,7 @@ erDiagram
         int schema_version
         bytea snapshot "compacted CRDT state"
         bigint snapshot_seq "updates up to this number are in the snapshot"
+        uuid published_version_id FK "the version viewers read; empty until the first publication"
     }
     DOC_UPDATE {
         bigint seq PK
@@ -311,11 +312,15 @@ erDiagram
     DOC_VERSION {
         uuid id PK
         uuid document_id FK
+        uuid workspace_id FK
+        int number "1, 2, 3 ... in the document's history; unique per document"
         bytea state "CRDT state at this version"
-        jsonb materialised "plain JSON for services"
-        text name
-        bool is_published
-        uuid[] authors
+        bytea materialised "the content as the core materialises it: JSON bytes, exactly"
+        bigint covered_seq "the last doc_update this version covers"
+        uuid[] authors "users of the updates since the previous version"
+        text kind "automatic | named"
+        text name "set when the user names the version"
+        bool is_published "the version was published"
         timestamptz at
     }
     LINEAGE_EDGE {
@@ -332,7 +337,17 @@ erDiagram
   list of its own, because the build that serves the documents knows its kinds (#158, decision 8).
   A kind's catalogue object type is the kind's own name, except for the test-only `scratch`, which
   is a `sheet`. `DOCUMENT.published_version_id` joins the table with `DOC_VERSION`
-  (WP-M1-22).
+  (WP-M1-40).
+- A **version** is immutable: the services' role and the sync service's role may read and insert
+  `DOC_VERSION` rows, never change or delete them. The sync service cuts the `automatic` ones
+  (#172, decision 1): when changes exist since the last version and 10 minutes have passed since
+  the first of them (the "10 minutes of activity" of collaboration.md) or the last editor leaves,
+  and always before a compaction folds updates that no version covers, so that `authors` never
+  depend on rows compaction deletes. The API service writes the `named` ones: a version the user names, and each publication, which also sets `is_published`
+  and `DOCUMENT.published_version_id`. `number` is the next one of the document; two writers
+  that race on it are told by the unique index, and the loser starts again. A publication is a
+  `named` version with no name. `materialised` is bytes, not `jsonb`: the core accepts a NUL in
+  text and `jsonb` does not (#172, decision 12); a service that needs structure parses it.
 - A **dataset** always has a recipe document, even when the recipe is a single source step.
 - `LINEAGE_EDGE` rows are rewritten each time a document is published.
 
@@ -376,7 +391,7 @@ erDiagram
 - `DOCUMENT` and `DOC_UPDATE` are in the `workspace_scope` policy for the services' role. The
   sync service's role has a policy that reaches every row: the token authorises each connection.
 - The sync service's role has `SELECT` on `DOCUMENT`; `UPDATE` of `snapshot`, `snapshot_seq` and
-  `schema_version` on `DOCUMENT`; `SELECT`, `INSERT` and `DELETE` on `DOC_UPDATE` and `DOC_SESSION`;
+  `schema_version` on `DOCUMENT`; `SELECT` and `INSERT` on `DOC_VERSION`; `SELECT`, `INSERT` and `DELETE` on `DOC_UPDATE` and `DOC_SESSION`;
   `SELECT` on `TOKEN_KEY`; `INSERT` on `AUDIT_INBOX`. It is a member of no other role.
 - A change that can reduce someone's access runs `pg_notify('datalab_permissions', '')` in its own
   transaction: a trigger on grants, workspace members, group members, a user's status or deletion,

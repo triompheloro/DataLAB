@@ -31,6 +31,8 @@ pub struct StoredUpdate {
     pub seq: i64,
     /// The update, as the editor sent it.
     pub update: Vec<u8>,
+    /// Who sent it; `None` once the user is deleted.
+    pub user: Option<Uuid>,
 }
 
 /// A document as it is stored: a snapshot and the updates after it.
@@ -46,6 +48,28 @@ pub struct StoredDocument {
     pub snapshot_seq: i64,
     /// The updates after it, oldest first.
     pub updates: Vec<StoredUpdate>,
+    /// The last update the versions cover: 0 when there is none.
+    pub covered_seq: i64,
+}
+
+/// A version to cut: the state of the document and its content at a sequence number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NewVersion<'a> {
+    /// The CRDT state, which holds every update up to `up_to`.
+    pub state: &'a [u8],
+    /// The materialised content of that state, as JSON bytes.
+    pub materialised: &'a [u8],
+    /// The last update the state holds.
+    pub up_to: i64,
+    /// The time, in seconds since the epoch.
+    pub at: u64,
+}
+
+/// A version the store recorded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CutVersion {
+    /// Its number among the document's versions.
+    pub number: i32,
 }
 
 /// A notification that a session lost its permission (`datalab_sync_revoke`).
@@ -108,6 +132,15 @@ pub trait Store: Send + Sync + 'static {
         up_to: i64,
         schema_version: u32,
     ) -> Answer<'a, ()>;
+
+    /// Records an automatic version, in one statement: its number, and the users of the updates
+    /// after the previous version up to `up_to`. `None` when the versions already cover `up_to`
+    /// (the API service may have cut one since).
+    fn cut_version<'a>(
+        &'a self,
+        document: Uuid,
+        version: &'a NewVersion<'a>,
+    ) -> Answer<'a, Option<CutVersion>>;
 
     /// Records an open connection in `doc_session`.
     fn open_session<'a>(&'a self, session: &'a Session) -> Answer<'a, ()>;

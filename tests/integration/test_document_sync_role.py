@@ -25,6 +25,7 @@ pytestmark = pytest.mark.anyio
 # A signed token has three dot-separated parts; it is built here, never written out whole.
 TOKEN_LIKE = ".".join(["eyJhbGciOiJF" + "ZERTQSJ9", "eyJzdWIiOiJ4" + "In0", "c2lnbmF0" + "dXJl"])
 SYNC_TABLES = {
+    "doc_version": {"SELECT", "INSERT"},
     "document": {"SELECT"},
     "doc_update": {"SELECT", "INSERT", "DELETE"},
     "doc_session": {"SELECT", "INSERT", "DELETE"},

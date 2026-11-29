@@ -11,10 +11,31 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use crate::store::{
-    Answer, RefusedToken, Revocation, Session, Store, StoreError, StoredDocument, StoredUpdate,
+    Answer, CutVersion, NewVersion, RefusedToken, Revocation, Session, Store, StoreError,
+    StoredDocument, StoredUpdate,
 };
 
+/// A version as the store holds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Version {
+    /// Its number among the document's versions.
+    pub number: i32,
+    /// `automatic` for the ones the sync service cuts.
+    pub kind: String,
+    /// The last update it covers.
+    pub covered_seq: i64,
+    /// The users of the updates since the previous version, in order.
+    pub authors: Vec<Uuid>,
+    /// The CRDT state.
+    pub state: Vec<u8>,
+    /// The content, as JSON bytes.
+    pub materialised: Vec<u8>,
+    /// When it was cut, in seconds since the epoch.
+    pub at: u64,
+}
+
 struct Held {
+    versions: Vec<Version>,
     kind: String,
     schema_version: u32,
     snapshot: Vec<u8>,
@@ -49,6 +70,7 @@ pub struct MemoryStore {
     failing_compaction: AtomicBool,
     failing_inbox: AtomicBool,
     failing_load: AtomicBool,
+    failing_versions: AtomicBool,
     stall: AtomicBool,
     compactions: AtomicUsize,
     key_reads: AtomicUsize,
@@ -72,6 +94,7 @@ impl MemoryStore {
             failing_compaction: AtomicBool::new(false),
             failing_inbox: AtomicBool::new(false),
             failing_load: AtomicBool::new(false),
+            failing_versions: AtomicBool::new(false),
             stall: AtomicBool::new(false),
             compactions: AtomicUsize::new(0),
             key_reads: AtomicUsize::new(0),
@@ -108,6 +131,7 @@ impl MemoryStore {
         self.inner().documents.insert(
             id,
             Held {
+                versions: Vec::new(),
                 kind: kind.to_owned(),
                 schema_version,
                 snapshot,
@@ -216,6 +240,37 @@ impl MemoryStore {
         self.failing_load.store(failing, Ordering::SeqCst);
     }
 
+    /// Cutting a version fails while set.
+    pub fn set_failing_versions(&self, failing: bool) {
+        self.failing_versions.store(failing, Ordering::SeqCst);
+    }
+
+    /// A document's versions, oldest first.
+    #[must_use]
+    pub fn versions(&self, document: Uuid) -> Vec<Version> {
+        self.inner()
+            .documents
+            .get(&document)
+            .map_or_else(Vec::new, |held| held.versions.clone())
+    }
+
+    /// Adds a version over the updates up to `covered_seq`, as the API service does when it
+    /// publishes.
+    pub fn add_version_covering(&self, document: Uuid, covered_seq: i64) {
+        if let Some(held) = self.inner().documents.get_mut(&document) {
+            let number = held.versions.last().map_or(1, |last| last.number + 1);
+            held.versions.push(Version {
+                number,
+                kind: "named".to_owned(),
+                covered_seq,
+                authors: Vec::new(),
+                state: Vec::new(),
+                materialised: Vec::new(),
+                at: 0,
+            });
+        }
+    }
+
     /// Adds an update row as it is, without any check: what a damaged store could hold.
     pub fn add_raw_update(&self, document: Uuid, update: &[u8]) {
         let mut inner = self.inner();
@@ -225,6 +280,7 @@ impl MemoryStore {
             held.updates.push(StoredUpdate {
                 seq,
                 update: update.to_vec(),
+                user: None,
             });
         }
     }
@@ -272,6 +328,12 @@ impl MemoryStore {
                 snapshot: held.snapshot.clone(),
                 snapshot_seq: held.snapshot_seq,
                 updates: held.updates.clone(),
+                covered_seq: held
+                    .versions
+                    .iter()
+                    .map(|v| v.covered_seq)
+                    .max()
+                    .unwrap_or(0),
             }))
     }
 
@@ -299,6 +361,50 @@ impl MemoryStore {
         Ok(())
     }
 
+    fn cut(
+        &self,
+        document: Uuid,
+        version: &NewVersion<'_>,
+    ) -> Result<Option<CutVersion>, StoreError> {
+        self.check()?;
+        if self.failing_versions.load(Ordering::SeqCst) {
+            return Err(StoreError("cutting a version fails".to_owned()));
+        }
+        let mut inner = self.inner();
+        let held = inner
+            .documents
+            .get_mut(&document)
+            .ok_or_else(|| StoreError("the document is gone".to_owned()))?;
+        let previous = held
+            .versions
+            .iter()
+            .map(|v| v.covered_seq)
+            .max()
+            .unwrap_or(0);
+        if version.up_to <= previous {
+            return Ok(None);
+        }
+        let mut authors: Vec<Uuid> = held
+            .updates
+            .iter()
+            .filter(|stored| stored.seq > previous && stored.seq <= version.up_to)
+            .filter_map(|stored| stored.user)
+            .collect();
+        authors.sort();
+        authors.dedup();
+        let number = held.versions.iter().map(|v| v.number).max().unwrap_or(0) + 1;
+        held.versions.push(Version {
+            number,
+            kind: "automatic".to_owned(),
+            covered_seq: version.up_to,
+            authors,
+            state: version.state.to_vec(),
+            materialised: version.materialised.to_vec(),
+            at: version.at,
+        });
+        Ok(Some(CutVersion { number }))
+    }
+
     fn refuse(&self, refusal: &RefusedToken) -> Result<(), StoreError> {
         self.check()?;
         if self.failing_inbox.load(Ordering::SeqCst) {
@@ -322,7 +428,7 @@ impl Store for MemoryStore {
         Box::pin(ready(self.document(document)))
     }
 
-    fn append<'a>(&'a self, document: Uuid, _user: Uuid, update: &'a [u8]) -> Answer<'a, i64> {
+    fn append<'a>(&'a self, document: Uuid, user: Uuid, update: &'a [u8]) -> Answer<'a, i64> {
         Box::pin(async move {
             self.check()?;
             let seq = {
@@ -336,6 +442,7 @@ impl Store for MemoryStore {
                 held.updates.push(StoredUpdate {
                     seq,
                     update: update.to_vec(),
+                    user: Some(user),
                 });
                 seq
             };
@@ -354,6 +461,14 @@ impl Store for MemoryStore {
         schema_version: u32,
     ) -> Answer<'a, ()> {
         Box::pin(ready(self.fold(document, snapshot, up_to, schema_version)))
+    }
+
+    fn cut_version<'a>(
+        &'a self,
+        document: Uuid,
+        version: &'a NewVersion<'a>,
+    ) -> Answer<'a, Option<CutVersion>> {
+        Box::pin(ready(self.cut(document, version)))
     }
 
     fn open_session<'a>(&'a self, session: &'a Session) -> Answer<'a, ()> {

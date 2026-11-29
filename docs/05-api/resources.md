@@ -88,14 +88,14 @@ Common to recipes, data models, sheets, dashboards, notebooks and experiments.
 | Operation | Purpose | Requires | Audit |
 |---|---|---|---|
 | `POST /documents` | Create a document of a kind in a folder, optionally from a template or a source object | editor | `object.created` |
-| `GET /documents/{id}/content` | Materialised content; `version=published` (default for viewers), `draft`, or a number. Until versions exist (WP-M1-22) only `draft` is served, and any other version answers 404 | view (published) / edit (draft, history) | — |
+| `GET /documents/{id}/content` | Materialised content; `version=published` (the default, and all a viewer may read), `draft`, or a version number. Before the first publication, and for a number that does not exist, 404 | view (published) / edit (draft, history) | — |
 | `PUT /documents/{id}/content` | Replace the draft from a script; validated, merged as one change | edit | — |
 | `POST /documents/{id}/token` | Document token for the sync channel ([realtime.md](realtime.md)); the body names the access, `read` or `write`; a browser session only | view (read token) / edit (write token) | — |
-| `GET /documents/{id}/versions`, `POST /documents/{id}/versions` | History; name a version (`FR-VER-001`) | edit | — |
-| `GET /documents/{id}/versions/{n}/diff?against=m` | Structured comparison (`FR-VER-002`) | edit | — |
+| `GET /documents/{id}/versions`, `POST /documents/{id}/versions` | History, newest first, paged, with each version's number, kind (`automatic` cut by the sync service, `named`), name, authors and time, and the number of the published version; `POST {name}` records the draft as it is now as a named version, 201 (`FR-VER-001`) | edit | `object.details_changed` (`fields: [version_name]`) for the `POST` |
+| `GET /documents/{id}/versions/{n}/diff?against=m` | Structured comparison: what differs from `m` (a number, `draft` or `published`) to version `n`, as `{changes: [{path, change}]}` with `change` one of `added`, `removed`, `changed` and `path` an anchor (`FR-VER-002`) | edit | — |
 | `POST /documents/{id}/versions/{n}/restore` | Restore as a new version (`FR-VER-002`) | edit | `object.version_restored` |
-| `POST /documents/{id}/validate` | Problems that would block publishing | edit | — |
-| `POST /documents/{id}/publish` | Publish the current draft (`FR-VER-003`); may return 202 when it starts a refresh | edit | `object.published` |
+| `POST /documents/{id}/validate` | Problems that would block publishing, as `{problems: [{path, code}]}`; the kind's own check, none in M1 | edit | — |
+| `POST /documents/{id}/publish` | Publish the current draft (`FR-VER-003`): a new version marked published that viewers and dependent documents read, the draft untouched; 422 with the problems when the kind's validation fails; 202 when the kind's effect started a refresh that is not finished. The event `document.published` follows the commit | edit | `object.published` |
 | `POST /documents/{id}/discard-changes` | Return the draft to the published version | edit | — |
 | `GET /documents/{id}/files` | Export in the text file format, as an archive ([file-format.md](file-format.md), `FR-VER-005`) | edit, and `data.export` if data is included | `data.exported` when data is included |
 | `POST /documents/import` | Import from the text file format | editor | `object.created` |

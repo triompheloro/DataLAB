@@ -459,6 +459,9 @@ impl Editor {
                 if message["type"] == "ack" {
                     return message["seq"].as_i64().unwrap();
                 }
+                if message["type"] == "version" {
+                    continue;
+                }
                 panic!("unexpected control message {message}");
             }
         }

@@ -12,7 +12,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, interval_at, sleep, sleep_until, timeout};
 use uuid::Uuid;
 
-use crate::actor::{Command, Reply, Request};
+use crate::actor::{self, Command, Reply, Request};
 use crate::clock::Clock;
 use crate::limits::TokenBucket;
 use crate::protocol::{self, Frame, Message, Sync};
@@ -155,7 +155,7 @@ struct Live {
     claims: Claims,
     connection: u64,
     handle: ActorHandle,
-    outbox: mpsc::Receiver<Vec<u8>>,
+    outbox: mpsc::Receiver<actor::Frame>,
     ending: oneshot::Receiver<Ending>,
 }
 
@@ -213,7 +213,7 @@ async fn open(
     }
 
     let connection = service.next_connection_id();
-    let (outbox_tx, outbox) = mpsc::channel::<Vec<u8>>(256);
+    let (outbox_tx, outbox) = mpsc::channel::<actor::Frame>(256);
     let joined = service
         .join(document, connection, &claims, outbox_tx)
         .await?;
@@ -298,7 +298,10 @@ async fn exchange(
             frame = live.outbox.recv() => {
                 // The document dropped this connection: unloaded after a fault, or too slow.
                 let Some(frame) = frame else { return Err(Close::fault().into()) };
-                send(io, Outbound::Binary(frame))?;
+                send(io, match frame {
+                    actor::Frame::Binary(bytes) => Outbound::Binary(bytes),
+                    actor::Frame::Text(text) => Outbound::Text(text),
+                })?;
             }
             ending = &mut live.ending => {
                 if ending == Ok(Ending::Revoked) {

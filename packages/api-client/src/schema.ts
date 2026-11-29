@@ -187,11 +187,33 @@ export interface paths {
     };
     /**
      * Read Content
-     * @description The draft of the document as plain content, with every update stored so far.
+     * @description The content of the published version, of the draft with every update stored so far, or of
+     *     a numbered version. A viewer is served the published content only (FR-COLLAB-010).
      */
     get: operations["read_content_api_v1_documents__document_id__content_get"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/documents/{document_id}/publish": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Publish Document
+     * @description Publish the draft as it is now: viewers read this version from now on (FR-VER-003,
+     *     FR-COLLAB-010). Refused with the problems of the kind's validation, if any.
+     */
+    post: operations["publish_document_api_v1_documents__document_id__publish_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -212,6 +234,71 @@ export interface paths {
      * @description A document token for the sync service: `write` needs `edit`, `read` needs `view`.
      */
     post: operations["issue_token_api_v1_documents__document_id__token_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/documents/{document_id}/validate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Validate Document
+     * @description What would block publishing the draft as it is now: nothing when it can be published.
+     */
+    post: operations["validate_document_api_v1_documents__document_id__validate_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/documents/{document_id}/versions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Versions
+     * @description The history of a document, newest first (FR-VER-001).
+     */
+    get: operations["list_versions_api_v1_documents__document_id__versions_get"];
+    put?: never;
+    /**
+     * Name Version
+     * @description A version, with a name, of the draft as it is now (FR-VER-001).
+     */
+    post: operations["name_version_api_v1_documents__document_id__versions_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/documents/{document_id}/versions/{number}/diff": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Compare Versions
+     * @description What differs from `against` (a number, `draft` or `published`) to version `number`
+     *     (FR-VER-002).
+     */
+    get: operations["compare_versions_api_v1_documents__document_id__versions__number__diff_get"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -1138,6 +1225,27 @@ export interface components {
       next_cursor?: string | null;
     };
     /**
+     * Change
+     * @description What differs at one anchor between two versions (`dl-doc` `diff`).
+     */
+    Change: {
+      /**
+       * Change
+       * @enum {string}
+       */
+      change: "added" | "removed" | "changed";
+      /** Path */
+      path: string;
+    };
+    /**
+     * Comparison
+     * @description What `GET .../versions/{n}/diff` returns: the changes from `against` to the version.
+     */
+    Comparison: {
+      /** Changes */
+      changes: components["schemas"]["Change"][];
+    };
+    /**
      * DirectoryUser
      * @description A person of the directory: what others may know of them (privacy.md).
      */
@@ -1541,6 +1649,16 @@ export interface components {
       /** Theme */
       theme?: ("light" | "dark" | "system") | null;
     };
+    /**
+     * Problem
+     * @description Something that blocks publishing: where and why, as stable words.
+     */
+    Problem: {
+      /** Code */
+      code: string;
+      /** Path */
+      path: string;
+    };
     /** Profile */
     Profile: {
       /** Display Name */
@@ -1794,6 +1912,14 @@ export interface components {
         [key: string]: string | null;
       } | null;
     };
+    /**
+     * Validation
+     * @description What `POST .../validate` returns: no problem means the draft can be published.
+     */
+    Validation: {
+      /** Problems */
+      problems: components["schemas"]["Problem"][];
+    };
     /** ValidationError */
     ValidationError: {
       /** Context */
@@ -1806,6 +1932,50 @@ export interface components {
       msg: string;
       /** Error Type */
       type: string;
+    };
+    /**
+     * Version
+     * @description One entry of a document's history (FR-VER-001).
+     */
+    Version: {
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string;
+      /** Authors */
+      authors: string[];
+      /** Is Published */
+      is_published: boolean;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "automatic" | "named";
+      /** Name */
+      name: string | null;
+      /** Number */
+      number: number;
+    };
+    /**
+     * VersionPage
+     * @description A page of the history, newest first; `published_number` is the version viewers read.
+     */
+    VersionPage: {
+      /** Items */
+      items: components["schemas"]["Version"][];
+      /** Next Cursor */
+      next_cursor?: string | null;
+      /** Published Number */
+      published_number: number | null;
+    };
+    /**
+     * VersionRequest
+     * @description `POST /documents/{id}/versions`: name the draft as it is now.
+     */
+    VersionRequest: {
+      /** Name */
+      name: string;
     };
     /** Workspace */
     Workspace: {
@@ -2223,6 +2393,44 @@ export interface operations {
       };
     };
   };
+  publish_document_api_v1_documents__document_id__publish_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Version"];
+        };
+      };
+      /** @description Published; the kind started a refresh that is not finished */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   issue_token_api_v1_documents__document_id__token_post: {
     parameters: {
       query?: never;
@@ -2245,6 +2453,140 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DocumentToken"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  validate_document_api_v1_documents__document_id__validate_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Validation"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_versions_api_v1_documents__document_id__versions_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        cursor?: string | null;
+      };
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VersionPage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  name_version_api_v1_documents__document_id__versions_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["VersionRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Version"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  compare_versions_api_v1_documents__document_id__versions__number__diff_get: {
+    parameters: {
+      query: {
+        against: string;
+      };
+      header?: never;
+      path: {
+        document_id: string;
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Comparison"];
         };
       };
       /** @description Validation Error */

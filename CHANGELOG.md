@@ -77,3 +77,9 @@ All notable changes to DataLab are recorded here, in the
   building it takes longer. The stack of the end-to-end and stack tests builds it, and the web
   application, with the test-only `scratch` editor (`DL_TEST_KINDS=scratch`); an operator's build
   holds neither (WP-M1-39).
+- Version history and publication of documents: the sync service cuts an automatic version after
+  10 minutes of editing, when the last editor leaves and before it compacts, and records each
+  version's authors; the API lists the history, names a version, compares two versions, validates
+  and publishes. Viewers read the published content only, editors the draft or any version.
+  Operators: migration 0012 adds the `doc_version` table and `document.published_version_id`; the
+  sync service's database role gains `SELECT` and `INSERT` on `doc_version` (WP-M1-40).

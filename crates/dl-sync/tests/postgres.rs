@@ -17,7 +17,7 @@ use dl_sync::config::Limits;
 use dl_sync::log::Logger;
 use dl_sync::postgres::PgStore;
 use dl_sync::service::{Service, Settings};
-use dl_sync::store::{RefusedToken, Session, Store};
+use dl_sync::store::{NewVersion, RefusedToken, Session, Store};
 use dl_sync::token::Access;
 use uuid::Uuid;
 
@@ -266,6 +266,8 @@ async fn the_sync_role_has_exactly_the_grants_of_decision_6_t_api_08() {
         "SELECT * FROM object",
         "UPDATE doc_update SET \"update\" = ''",
         "TRUNCATE doc_update",
+        "UPDATE doc_version SET name = 'x'",
+        "DELETE FROM doc_version",
     ] {
         let error = client.batch_execute(forbidden).await.unwrap_err();
         assert_eq!(
@@ -401,6 +403,219 @@ async fn the_service_keeps_every_acknowledged_update_across_a_restart_nfr_rel_00
     );
     let again = editor(&second, &database, "read", 12).await;
     assert_eq!(again.item_ids(), ["i_aaaaaa", "i_bbbbbb"]);
+}
+
+/// A NUL in a text is content the core accepts: the bytes are stored as they are (#172, 12).
+async fn stores_a_nul_as_it_is(
+    store: &PgStore,
+    admin: &tokio_postgres::Client,
+    database: &TestDatabase,
+    base: &NewVersion<'_>,
+) {
+    let with_nul = NewVersion {
+        materialised: br#"{"content":{"title":"a\u0000b"}}"#,
+        ..*base
+    };
+    store
+        .cut_version(database.document, &with_nul)
+        .await
+        .unwrap()
+        .unwrap();
+    let stored: Vec<u8> = admin
+        .query_one("SELECT materialised FROM doc_version WHERE number = 4", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(stored, with_nul.materialised);
+}
+
+#[tokio::test]
+async fn versions_are_numbered_and_name_their_authors_in_postgres_fr_ver_001() {
+    let database = cluster().database();
+    let store = store(&database);
+    let admin = database.admin().await;
+    let version = |up_to: i64| NewVersion {
+        state: b"state",
+        materialised: br#"{"content":{}}"#,
+        up_to,
+        at: START,
+    };
+    // Nothing is stored yet: nothing to cover.
+    assert_eq!(
+        store.cut_version(database.document, &version(0)).await,
+        Ok(None)
+    );
+    let first = store
+        .append(database.document, database.user, b"one")
+        .await
+        .unwrap();
+    let second = store
+        .append(database.document, database.user, b"two")
+        .await
+        .unwrap();
+    let cut = store
+        .cut_version(database.document, &version(second))
+        .await
+        .unwrap();
+    assert_eq!(cut.map(|cut| cut.number), Some(1));
+    let row = admin
+        .query_one(
+            "SELECT covered_seq, authors::text, kind, is_published, name, state FROM doc_version",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(row.get::<_, i64>(0), second);
+    assert_eq!(row.get::<_, String>(1), format!("{{{}}}", database.user));
+    assert_eq!(row.get::<_, String>(2), "automatic");
+    assert!(!row.get::<_, bool>(3));
+    assert_eq!(row.get::<_, Option<String>>(4), None);
+    assert_eq!(row.get::<_, Vec<u8>>(5), b"state");
+    // The same updates are not covered twice, whoever covered them.
+    assert_eq!(
+        store.cut_version(database.document, &version(second)).await,
+        Ok(None)
+    );
+    assert!(first < second);
+    // The loaded document says what the versions cover.
+    let loaded = store.load(database.document).await.unwrap().unwrap();
+    assert_eq!(loaded.covered_seq, second);
+    assert_eq!(loaded.updates[0].user, Some(database.user));
+    // The API service published a version over a later update: the next one counts from there.
+    let third = store
+        .append(database.document, database.user, b"three")
+        .await
+        .unwrap();
+    admin
+        .execute(
+            "INSERT INTO doc_version (id, document_id, workspace_id, number, state, materialised, \
+             covered_seq, kind, is_published) SELECT gen_random_uuid(), id, workspace_id, 2, \
+             '\\x00', '\\x7b7d', $1, 'named', true FROM document",
+            &[&third],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        store.cut_version(database.document, &version(third)).await,
+        Ok(None)
+    );
+    let fourth = store
+        .append(database.document, database.user, b"four")
+        .await
+        .unwrap();
+    let cut = store
+        .cut_version(database.document, &version(fourth))
+        .await
+        .unwrap();
+    assert_eq!(cut.map(|cut| cut.number), Some(3));
+    let authors: String = admin
+        .query_one(
+            "SELECT authors::text FROM doc_version WHERE number = 3",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(authors, format!("{{{}}}", database.user));
+    // A document that is gone, or content that is not text, is an error.
+    assert_eq!(
+        store
+            .cut_version(Uuid::new_v4(), &version(fourth + 1))
+            .await,
+        Ok(None)
+    );
+    stores_a_nul_as_it_is(&store, &admin, &database, &version(fourth + 1)).await;
+}
+
+#[tokio::test]
+async fn compaction_in_postgres_cuts_a_version_first_fr_ver_001() {
+    let database = cluster().database();
+    with_key(&database).await;
+    let limits = Limits {
+        compact_after_updates: 2,
+        ..Limits::default()
+    };
+    let (service, _) = service(&database, limits).await;
+    let mut ann = editor(&service, &database, "write", 11).await;
+    for n in 1..=2 {
+        ann.set_seed(n);
+        ann.acked().await;
+    }
+    let admin = database.admin().await;
+    for _ in 0..50 {
+        let row = admin
+            .query_one(
+                "SELECT (SELECT count(*) FROM doc_update), \
+                 (SELECT count(*) FROM doc_version) FROM document",
+                &[],
+            )
+            .await
+            .unwrap();
+        if row.get::<_, i64>(0) == 0 {
+            assert_eq!(
+                row.get::<_, i64>(1),
+                1,
+                "the version was cut before the compaction"
+            );
+            let version = admin
+                .query_one(
+                    "SELECT authors::text, convert_from(materialised, 'UTF8') FROM doc_version",
+                    &[],
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                version.get::<_, String>(0),
+                format!("{{{}}}", database.user)
+            );
+            assert!(version.get::<_, String>(1).contains("\"seed\":2"));
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the second update triggers the compaction");
+}
+
+#[tokio::test]
+async fn a_nul_in_a_text_does_not_stop_versions_or_compaction_fr_ver_001() {
+    let database = cluster().database();
+    with_key(&database).await;
+    let limits = Limits {
+        compact_after_updates: 1,
+        ..Limits::default()
+    };
+    let (service, _) = service(&database, limits).await;
+    let mut ann = editor(&service, &database, "write", 11).await;
+    ann.edit(|txn, content| common::type_title(txn, &content, 0, "a\u{0}b"));
+    ann.acked().await;
+    let admin = database.admin().await;
+    for _ in 0..50 {
+        let row = admin
+            .query_one(
+                "SELECT (SELECT count(*) FROM doc_update), \
+                 (SELECT count(*) FROM doc_version) FROM document",
+                &[],
+            )
+            .await
+            .unwrap();
+        if row.get::<_, i64>(0) == 0 {
+            assert_eq!(
+                row.get::<_, i64>(1),
+                1,
+                "the version was cut before the compaction"
+            );
+            let content: Vec<u8> = admin
+                .query_one("SELECT materialised FROM doc_version", &[])
+                .await
+                .unwrap()
+                .get(0);
+            let text = String::from_utf8(content).unwrap();
+            assert!(text.contains("a\\u0000b"), "{text}");
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the update triggers the compaction");
 }
 
 #[tokio::test]

@@ -34,6 +34,7 @@ REQUIREMENTS: Final = frozenset(
         "platform admin",
         "platform admin to change",
         "view",
+        "edit",
         "editor",
         "manage",
         "edit; manage for move, owner and restricted",

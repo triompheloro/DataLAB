@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from datalab_api.catalogue import schemas as catalogue
 
@@ -51,3 +51,56 @@ class DocumentToken(BaseModel):
     token: str
     expires_at: datetime
     access: Access
+
+
+class Version(BaseModel):
+    """One entry of a document's history (FR-VER-001)."""
+
+    number: int
+    kind: Literal["automatic", "named"]
+    name: str | None
+    is_published: bool
+    authors: list[uuid.UUID]
+    at: datetime
+
+
+class VersionPage(BaseModel):
+    """A page of the history, newest first; `published_number` is the version viewers read."""
+
+    items: list[Version]
+    published_number: int | None
+    next_cursor: str | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
+class VersionRequest(BaseModel):
+    """`POST /documents/{id}/versions`: name the draft as it is now."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: catalogue.Name
+
+
+class Change(BaseModel):
+    """What differs at one anchor between two versions (`dl-doc` `diff`)."""
+
+    path: str
+    change: Literal["added", "removed", "changed"]
+
+
+class Comparison(BaseModel):
+    """What `GET .../versions/{n}/diff` returns: the changes from `against` to the version."""
+
+    changes: list[Change]
+
+
+class Problem(BaseModel):
+    """Something that blocks publishing: where and why, as stable words."""
+
+    path: str
+    code: str
+
+
+class Validation(BaseModel):
+    """What `POST .../validate` returns: no problem means the draft can be published."""
+
+    problems: list[Problem]

@@ -500,7 +500,39 @@ document = Table(
     # The compacted state; the updates after `snapshot_seq` are in `doc_update`.
     Column("snapshot", LargeBinary, nullable=False),
     Column("snapshot_seq", BigInteger, nullable=False, server_default="0"),
+    # The version viewers and dependent documents read (FR-VER-003); none before the first
+    # publication.
+    Column(
+        "published_version_id",
+        UUID(as_uuid=True),
+        ForeignKey("doc_version.id", ondelete="SET NULL", use_alter=True),
+    ),
     Index("ix_document_workspace_id", "workspace_id"),
+)
+
+# The history of a document (FR-VER-001): cut by the sync service as `automatic`, written by the
+# API service as `named` (a name, or a publication). A row never changes (migration 0012).
+doc_version = Table(
+    "doc_version",
+    metadata,
+    uuid_pk(),
+    fk("document_id", "document.id"),
+    fk("workspace_id", "workspace.id"),
+    Column("number", Integer, nullable=False),
+    Column("state", LargeBinary, nullable=False),
+    Column("materialised", LargeBinary, nullable=False),
+    Column("covered_seq", BigInteger, nullable=False),
+    Column(
+        "authors", ARRAY(UUID(as_uuid=True)), nullable=False, server_default=text("'{}'::uuid[]")
+    ),
+    Column("kind", Text, nullable=False),
+    Column("name", Text),
+    Column("is_published", Boolean, nullable=False, server_default="false"),
+    timestamp("at", nullable=False, now=True),
+    CheckConstraint(one_of("kind", ("automatic", "named")), name="kind"),
+    CheckConstraint("number > 0", name="number"),
+    UniqueConstraint("document_id", "number", name="uq_doc_version_document_number"),
+    Index("ix_doc_version_workspace_id", "workspace_id"),
 )
 
 doc_update = Table(

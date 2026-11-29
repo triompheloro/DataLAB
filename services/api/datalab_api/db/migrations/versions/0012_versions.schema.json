@@ -1,0 +1,19 @@
+{
+  "doc_version": {
+    "id": "uuid",
+    "document_id": "uuid",
+    "workspace_id": "uuid",
+    "number": "int4",
+    "state": "bytea",
+    "materialised": "bytea",
+    "covered_seq": "int8",
+    "authors": "_uuid",
+    "kind": "text",
+    "name": "text null",
+    "is_published": "bool",
+    "at": "timestamptz"
+  },
+  "document": {
+    "published_version_id": "uuid null"
+  }
+}
