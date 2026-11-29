@@ -39,9 +39,7 @@ from datalab_api.audit import service as audit
 from datalab_api.audit.schemas import Actor, Entry
 from datalab_api.auth import service as auth
 from datalab_api.authz import service as authz
-from datalab_api.catalogue import access, live, paging
 from datalab_api.catalogue import service as catalogue
-from datalab_api.catalogue.workspaces import refusals_audited
 from datalab_api.db.tables import doc_update, doc_version, document, object_
 from datalab_api.documents import hooks, schemas
 
@@ -198,11 +196,11 @@ async def list_versions(
     who: Security,
     caller: auth.AnyCaller,
     document_id: uuid.UUID,
-    limit: paging.Limit = paging.DEFAULT_LIMIT,
-    cursor: paging.Cursor = None,
+    limit: catalogue.Limit = catalogue.DEFAULT_LIMIT,
+    cursor: catalogue.Cursor = None,
 ) -> schemas.VersionPage:
     """The history of a document, newest first (FR-VER-001)."""
-    after = paging.decode_cursor(cursor)
+    after = catalogue.decode_cursor(cursor)
     await authz.check(
         context.database,
         who,
@@ -236,7 +234,7 @@ async def list_versions(
     return schemas.VersionPage(
         items=[listed(row) for row in page],
         published_number=published,
-        next_cursor=paging.encode_cursor(page[-1].id) if len(rows) > limit else None,
+        next_cursor=catalogue.encode_cursor(page[-1].id) if len(rows) > limit else None,
     )
 
 
@@ -315,7 +313,9 @@ async def write_version(
     publication, the problems of its kind first, and the document's pointer to it after. Also
     the document's kind."""
     await authz.scope(connection, who)
-    await access.require(connection, who, "edit", authz.Target.object(document_id), scope="write")
+    await catalogue.require(
+        connection, who, "edit", authz.Target.object(document_id), scope="write"
+    )
     draft = await read_draft(connection, document_id)
     content = await asyncio.to_thread(content_bytes, draft.kind, draft.state)
     if published:
@@ -381,7 +381,7 @@ async def written(
     for attempt in range(1, ATTEMPTS + 1):
         try:
             async with (
-                refusals_audited(context, who, event, None, address),
+                catalogue.refusals_audited(context, who, event, None, address),
                 consistent(context.database) as connection,
             ):
                 return await write_version(
@@ -450,7 +450,7 @@ async def publish_document(
                 response.status_code = 202
         except Exception as error:  # the publication stands; the operator reads the log
             log.error("document.publish_hook_failed", "A publish effect failed", error=error)
-    await live.publish(
+    await catalogue.publish_events(
         request,
         Event(
             "document.published",

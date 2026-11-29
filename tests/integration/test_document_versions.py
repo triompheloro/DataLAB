@@ -5,7 +5,7 @@ crates/dl-sync; here its rows are written as its role would."""
 
 import json
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import datalab_core
@@ -61,7 +61,7 @@ async def edit(
         "scratch", state, json.dumps(content).encode(), next(CLIENTS)
     )
     async with site.database.sync().transaction() as connection:
-        return (
+        seq: int = (
             await connection.execute(
                 insert(tables.doc_update)
                 .values(
@@ -74,6 +74,7 @@ async def edit(
                 .returning(tables.doc_update.c.seq)
             )
         ).scalar_one()
+    return seq
 
 
 def title(words: str) -> Callable[[dict[str, Any]], None]:
@@ -328,7 +329,7 @@ async def test_a_version_is_read_by_number_and_is_what_the_core_gives_for_its_st
         assert answer.status_code == 200
         assert answer.content == datalab_core.materialise("scratch", bytes(first.state), [])
         assert (await bob.get(path, params={"version": "2"})).json()["content"]["title"] == "Two"
-        for missing in ("3", "0", "latest", "-1", "1.5", "١", "9" * 12, ""):
+        for missing in ("3", "0", "latest", "-1", "1.5", "\u0661", "9" * 12, ""):
             assert (await bob.get(path, params={"version": missing})).status_code == 404, missing
     async with await api_site.token("bob", ["read"]) as script:
         assert (await script.get(path, params={"version": "1"})).status_code == 200
@@ -622,12 +623,12 @@ async def test_publishing_is_refused_with_the_problems_when_the_kind_does_not_va
 
 
 @pytest.mark.req("FR-VER-003")
-async def test_a_publication_that_starts_a_refresh_answers_202_and_a_failing_effect_does_not_undo_it(
+async def test_a_refreshing_publication_answers_202_and_a_failing_effect_keeps_it(
     api_site: ApiSite, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     workspace_id, people = await team(api_site)
     document_id = await a_document(api_site, workspace_id, people["ada"])
-    outcomes = iter([True, RuntimeError("the effect failed")])
+    outcomes: Iterator[bool | Exception] = iter([True, RuntimeError("the effect failed")])
 
     async def publisher(identifier: uuid.UUID, number: int) -> bool:
         outcome = next(outcomes)
