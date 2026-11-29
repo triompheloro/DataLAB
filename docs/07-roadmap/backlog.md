@@ -79,8 +79,8 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M1-20](work-packages/WP-M1-20.md) | Build the sync service | `FR-COLLAB-001`, `-002`, `-004` (transport), `NFR-REL-001` | M1-19, M1-37 | done |
 | [WP-M1-38](work-packages/WP-M1-38.md) | Deploy the sync service (#158) | `FR-COLLAB-002` (timed through the stack), `NFR-REL-001` (container killed) | M1-20, M1-37 | done |
 | [WP-M1-21](work-packages/WP-M1-21.md) | Build the web document store | `FR-COLLAB-004`, `-005`, `-006` (mechanism) | M1-38, M1-16, M1-35 | done |
-| [WP-M1-39](work-packages/WP-M1-39.md) | Build the editor frame, the scratch editor and the stories (#166) | `FR-COLLAB-004`, `-005`, `-006` (end to end), `FR-VER-004` (story) | M1-21, M1-31 | in review |
-| [WP-M1-22](work-packages/WP-M1-22.md) | Add versions, draft and published states, and the history panel | `FR-VER-001`, `-002`, `-003`, `FR-COLLAB-010` (mechanism) | M1-39 | ready |
+| [WP-M1-39](work-packages/WP-M1-39.md) | Build the editor frame, the scratch editor and the stories (#166) | `FR-COLLAB-004`, `-005`, `-006` (end to end), `FR-VER-004` (story) | M1-21, M1-31 | done |
+| [WP-M1-22](work-packages/WP-M1-22.md) | Add versions, draft and published states, and the history panel | `FR-VER-001`, `-002`, `-003`, `FR-COLLAB-010` (mechanism) | M1-39 | in progress |
 | [WP-M1-23](work-packages/WP-M1-23.md) | Build the sandbox launcher and base images | `NFR-SEC-020`, `-021`, `-032`, `NFR-REL-002` (sandboxes) | M1-05, M1-08, M1-11; S4 | ready |
 | [WP-M1-24](work-packages/WP-M1-24.md) | Verify milestone M1 and write its report | US-011 (install part), `NFR-OPS-001` (timed), `NFR-SEC-034`, `-039` (file populated for M1 controls) | all of M1 | ready |
 | [WP-M1-25](work-packages/WP-M1-25.md) | Write the sheets of milestone M2 | — | M1-24 | ready |
