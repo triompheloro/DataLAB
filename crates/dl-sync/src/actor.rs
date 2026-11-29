@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
-use dl_doc::{Document, PartId, Rule, Schema, merge_updates};
+use dl_doc::{Document, LoadError, PartId, Rule, Schema, merge_updates, replace};
 use serde_json::json;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, sleep_until};
@@ -24,7 +24,7 @@ use yrs::updates::decoder::Decode;
 use crate::presence::Presence;
 use crate::protocol::{self, SyncKind};
 use crate::service::Service;
-use crate::store::NewVersion;
+use crate::store::{CommandKind, NewVersion, PendingCommand};
 use crate::token::Access;
 
 /// The client id of the service's own replica: it never edits.
@@ -80,7 +80,24 @@ pub(crate) enum JoinResult {
     Gone,
 }
 
+/// How a command ended in the document's task.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Applied {
+    /// The draft is as the command asked.
+    Done,
+    /// The command cannot be done; the stable code of the reason. The draft is unchanged.
+    Failed(String),
+    /// A statement failed: the command stays pending and is handled again later.
+    Retry,
+    /// The document unloaded meanwhile: ask again.
+    Gone,
+}
+
 pub(crate) enum Command {
+    Apply {
+        command: PendingCommand,
+        reply: oneshot::Sender<Applied>,
+    },
     Join {
         connection: u64,
         user: Uuid,
@@ -166,6 +183,30 @@ fn rule_code(rule: Rule) -> &'static str {
         Rule::ClientRange => "client_range",
         Rule::ClientUsed => "client_used",
     }
+}
+
+/// Why `replace` refused: the code of its rule, or one word for what is not a rule.
+fn reason_of(error: &LoadError) -> String {
+    match error {
+        LoadError::Rejected(rejection) => rule_code(rejection.rule),
+        LoadError::WrongKind { .. } => "wrong_kind",
+        LoadError::NewerSchema { .. } => "newer_schema",
+        LoadError::UnknownSchema { .. } => "unknown_schema",
+        LoadError::Migration { .. } => "migration",
+        LoadError::BlockNotLoaded(_) => "not_loaded",
+    }
+    .to_owned()
+}
+
+/// A client id for one command: drawn at random above 2^32 and below 2^53, so that it collides
+/// neither with a browser, which Yjs draws on 32 bits, nor, but for a chance of one in 2^52, with
+/// an earlier command (#172, decision 2). `replace` refuses an id the state has used, and the
+/// caller draws again.
+fn command_client() -> u64 {
+    const FIRST: u64 = 1 << 32;
+    const SPAN: u64 = (1 << 53) - FIRST;
+    let drawn = u64::try_from(Uuid::new_v4().as_u128() & u128::from(u64::MAX)).unwrap_or(0);
+    FIRST + drawn % SPAN
 }
 
 impl Actor {
@@ -433,6 +474,119 @@ impl Actor {
         }
     }
 
+    /// Handles a command in the single writer (#172, decisions 2 and 10).
+    async fn command(&mut self, command: PendingCommand) -> Applied {
+        match command.kind {
+            CommandKind::Announce => {
+                let message = json!({
+                    "type": "version",
+                    "number": command.version,
+                    "kind": "named",
+                    "author_id": command.requested_by.map(|user| user.to_string()),
+                });
+                self.send_to_all(u64::MAX, &Frame::Text(message.to_string()));
+                Applied::Done
+            }
+            CommandKind::Restore | CommandKind::Discard => {
+                // A command that has its update stored (a restart between storing and marking)
+                // is not applied again: the loaded draft holds it already.
+                if command.applied_seq.is_none()
+                    && let Err(ended) = self.replace_with(&command).await
+                {
+                    return ended;
+                }
+                // The result is a version of its own, if the update is not covered yet.
+                if self.cut_version().await {
+                    Applied::Done
+                } else {
+                    Applied::Retry
+                }
+            }
+        }
+    }
+
+    /// Turns the draft into the content of the command's version: the draft as it is goes into a
+    /// version first, so that nothing the editors typed is lost, then one update on the same root
+    /// is stored, broadcast and acknowledged to nobody (it has no author on the wire).
+    async fn replace_with(&mut self, command: &PendingCommand) -> Result<(), Applied> {
+        let store = self.service.store.clone();
+        let content = match store.version_content(self.id, command.version).await {
+            Ok(Some(content)) => content,
+            Ok(None) => return Err(Applied::Failed("version_not_found".to_owned())),
+            Err(error) => return Err(self.command_trouble("a version cannot be read", &error)),
+        };
+        let Ok(wanted) = serde_json::from_slice::<serde_json::Value>(&content) else {
+            return Err(Applied::Failed("malformed".to_owned()));
+        };
+        if !self.cut_version().await {
+            return Err(Applied::Retry);
+        }
+        let Ok(state) = self.document.encode(&ROOT) else {
+            self.broken = true;
+            return Err(Applied::Retry);
+        };
+        let mut update = Err(Applied::Failed("client_used".to_owned()));
+        for _ in 0..8 {
+            match replace(self.schema, command_client(), &state, &wanted) {
+                Ok(bytes) => {
+                    update = Ok(bytes);
+                    break;
+                }
+                Err(LoadError::Rejected(rejection)) if rejection.rule == Rule::ClientUsed => {}
+                Err(error) => return Err(Applied::Failed(reason_of(&error))),
+            }
+        }
+        let update = update?;
+        if guarded_decode(&update)
+            .as_ref()
+            .is_some_and(Update::is_empty)
+        {
+            // The draft is the version already.
+            return Ok(());
+        }
+        if let Err(rejection) = self.document.apply(&ROOT, &update) {
+            self.restore(&state);
+            return Err(Applied::Failed(rule_code(rejection.rule).to_owned()));
+        }
+        let size = self
+            .document
+            .encode(&ROOT)
+            .map_or(usize::MAX, |bytes| bytes.len());
+        if size > self.limit {
+            self.restore(&state);
+            return Err(Applied::Failed("too_large".to_owned()));
+        }
+        match store.apply_command(command, &update).await {
+            Ok(seq) => {
+                self.last_seq = seq;
+                self.uncompacted += 1;
+                self.first_uncompacted.get_or_insert_with(Instant::now);
+                self.dirty_since.get_or_insert_with(Instant::now);
+                self.last_author = command.requested_by;
+                self.approx_bytes = size;
+                self.service.metrics.update_stored();
+                self.broadcast(u64::MAX, &protocol::encode_sync(SyncKind::Update, &update));
+                Ok(())
+            }
+            Err(error) => {
+                // The document in memory has the update and the store does not.
+                self.broken = true;
+                Err(self.command_trouble("a command cannot be stored", &error))
+            }
+        }
+    }
+
+    fn command_trouble(&self, what: &str, error: &crate::store::StoreError) -> Applied {
+        self.service.logger.error(
+            what,
+            &[
+                ("error", error.to_string()),
+                ("document_id", self.id.to_string()),
+            ],
+        );
+        Applied::Retry
+    }
+
     /// Records the state as an automatic version when updates exist that no version covers, and
     /// tells the clients. False when it could not be recorded; the next attempt comes after the
     /// usual delay.
@@ -538,36 +692,38 @@ pub(crate) async fn run(
     match Actor::load(service.clone(), id).await {
         Err(unloadable) => {
             commands.close();
-            let answer = |reply: oneshot::Sender<JoinResult>| {
-                let _ = reply.send(match unloadable {
-                    Unloadable::NotFound => JoinResult::NotFound,
-                    Unloadable::Failed => JoinResult::Failed,
-                });
-            };
-            refuse_all(&mut commands, answer).await;
+            refuse_all(&mut commands, Some(unloadable)).await;
         }
         Ok(mut actor) => {
             service.metrics.document(1);
             serve(&mut actor, &mut commands).await;
             commands.close();
-            refuse_all(&mut commands, |reply| {
-                let _ = reply.send(JoinResult::Gone);
-            })
-            .await;
+            refuse_all(&mut commands, None).await;
             service.metrics.document(-1);
         }
     }
     service.forget(id, generation);
 }
 
-/// Answers what is left in the queue of a task that ends: joins are told to ask again.
-async fn refuse_all(
-    commands: &mut mpsc::Receiver<Command>,
-    answer: impl Fn(oneshot::Sender<JoinResult>),
-) {
+/// Answers what is left in the queue of a task that ends: joins and commands are told to ask
+/// again, or why the document cannot be loaded.
+async fn refuse_all(commands: &mut mpsc::Receiver<Command>, unloadable: Option<Unloadable>) {
     while let Some(command) = commands.recv().await {
         match command {
-            Command::Join { reply, .. } => answer(reply),
+            Command::Join { reply, .. } => {
+                let _ = reply.send(match unloadable {
+                    Some(Unloadable::NotFound) => JoinResult::NotFound,
+                    Some(Unloadable::Failed) => JoinResult::Failed,
+                    None => JoinResult::Gone,
+                });
+            }
+            Command::Apply { reply, .. } => {
+                let _ = reply.send(match unloadable {
+                    Some(Unloadable::NotFound) => Applied::Failed("document_not_found".to_owned()),
+                    Some(Unloadable::Failed) => Applied::Retry,
+                    None => Applied::Gone,
+                });
+            }
             Command::Request { reply, .. } => {
                 let _ = reply.send(Reply::Close(4500));
             }
@@ -595,6 +751,18 @@ async fn serve(actor: &mut Actor, commands: &mut mpsc::Receiver<Command>) {
         };
         let Some(command) = command else { return };
         match command {
+            Command::Apply { command, reply } => {
+                let applied = actor.command(command).await;
+                let _ = reply.send(applied);
+                if actor.uncompacted >= actor.service.limits.compact_after_updates {
+                    actor.compact().await;
+                }
+                if actor.members.is_empty() {
+                    // Nobody holds the document: it was loaded for the command alone.
+                    actor.compact().await;
+                    return;
+                }
+            }
             Command::Join {
                 connection,
                 user,

@@ -244,6 +244,7 @@ erDiagram
     DATASET }o--o| CONNECTION : "reads from"
     DOCUMENT ||--o{ DOC_UPDATE : "edited by"
     DOCUMENT ||--o{ DOC_VERSION : has
+    DOCUMENT ||--o{ DOC_COMMAND : receives
     DOCUMENT ||--o{ COMMENT_THREAD : has
     COMMENT_THREAD ||--o{ COMMENT : has
     OBJECT ||--o{ LINEAGE_EDGE : "depends on"
@@ -323,6 +324,20 @@ erDiagram
         bool is_published "the version was published"
         timestamptz at
     }
+    DOC_COMMAND {
+        uuid id PK
+        uuid document_id FK
+        uuid workspace_id FK
+        text kind "restore | discard | announce"
+        int version_number "the version to restore; the published one for a discard; the one announced"
+        uuid requested_by FK "the user who asked; null once deleted"
+        text status "pending | done | failed"
+        bigint applied_seq "the doc_update that holds the change, once stored"
+        int result_version "the number of the version the command made"
+        text reason "why it failed: a stable code"
+        timestamptz created_at
+        timestamptz handled_at
+    }
     LINEAGE_EDGE {
         uuid from_id "upstream object, or source"
         uuid to_id "downstream object"
@@ -348,6 +363,19 @@ erDiagram
   that race on it are told by the unique index, and the loser starts again. A publication is a
   `named` version with no name. `materialised` is bytes, not `jsonb`: the core accepts a NUL in
   text and `jsonb` does not (#172, decision 12); a service that needs structure parses it.
+- A **command** is how the API service changes a draft, which only the sync service writes
+  (#172, decision 2): it inserts a `DOC_COMMAND` row and `pg_notify('datalab_sync_command', id)`
+  fires with the insert. The sync service handles the row in the document's single writer, loading
+  the document if needed, and answers in place: `applied_seq` is set in the statement that stores
+  the update, so that a command handled twice (a restart between storing and marking) changes the
+  draft once; then `status` is `done` with `result_version`, or `failed` with a `reason`. A
+  `restore` and a `discard` (a restore to the published version, resolved by the API service when
+  it inserts the row) first record the draft as an `automatic` version, so that nothing is lost,
+  then replace its content with that of the version and record the result as a new version. An
+  `announce` makes the sync service send the `version` frame of a named version or a publication
+  (#172, decision 10) and changes nothing. The API service reads and inserts commands, the sync
+  service reads them and changes only the five columns of its answer; no row is removed but
+  with its document.
 - A **dataset** always has a recipe document, even when the recipe is a single source step.
 - `LINEAGE_EDGE` rows are rewritten each time a document is published.
 

@@ -857,6 +857,17 @@ async fn every_statement_reports_a_failure_instead_of_panicking_nfr_rel_001() {
         user: Some(id),
     };
     assert!(store.record_refusal(&refusal).await.is_err());
+    let command = PendingCommand::new(id, CommandKind::Restore, 1, Some(id));
+    assert!(store.pending_commands().await.is_err());
+    assert!(store.version_content(id, 1).await.is_err());
+    assert!(store.apply_command(&command, b"x").await.is_err());
+    assert!(store.finish_command(id, &Outcome::Done).await.is_err());
+    assert!(
+        store
+            .finish_command(id, &Outcome::Failed("x".to_owned()))
+            .await
+            .is_err()
+    );
     store.ping().await.unwrap();
 }
 
@@ -921,8 +932,14 @@ async fn insert_command(
         .await
         .execute(
             "INSERT INTO doc_command (id, document_id, workspace_id, kind, version_number, \
-             requested_by) SELECT $1, id, workspace_id, $2, $3, $4 FROM document",
-            &[&id, &kind, &version, &by],
+             requested_by) SELECT $1::text::uuid, id, workspace_id, $2, $3, $4::text::uuid \
+             FROM document",
+            &[
+                &id.to_string(),
+                &kind,
+                &version,
+                &by.map(|user| user.to_string()),
+            ],
         )
         .await
         .unwrap();
@@ -930,7 +947,12 @@ async fn insert_command(
 }
 
 /// A version as the API service writes it: named, with the content it was given.
-async fn insert_version(database: &TestDatabase, number: i32, materialised: &[u8], published: bool) {
+async fn insert_version(
+    database: &TestDatabase,
+    number: i32,
+    materialised: &[u8],
+    published: bool,
+) {
     database
         .admin()
         .await
@@ -964,7 +986,10 @@ async fn commands_are_read_applied_once_and_answered_in_postgres_fr_ver_002() {
         store.version_content(database.document, 1).await.unwrap(),
         Some(br#"{"content":{}}"#.to_vec())
     );
-    assert_eq!(store.version_content(database.document, 9).await.unwrap(), None);
+    assert_eq!(
+        store.version_content(database.document, 9).await.unwrap(),
+        None
+    );
     // The update is stored once, however often the command is applied.
     let seq = store.apply_command(&command, b"change").await.unwrap();
     assert_eq!(store.apply_command(&command, b"change").await.unwrap(), seq);
@@ -973,7 +998,10 @@ async fn commands_are_read_applied_once_and_answered_in_postgres_fr_ver_002() {
         .await
         .unwrap();
     assert_eq!(rows.get::<_, i64>(0), 1);
-    assert_eq!(rows.get::<_, Option<String>>(1), Some(database.user.to_string()));
+    assert_eq!(
+        rows.get::<_, Option<String>>(1),
+        Some(database.user.to_string())
+    );
     let pending = store.pending_commands().await.unwrap();
     assert_eq!(pending[0].applied_seq, Some(seq));
     // Marked done, the command is answered with the version that covers its update.
@@ -999,8 +1027,8 @@ async fn commands_are_read_applied_once_and_answered_in_postgres_fr_ver_002() {
         .unwrap();
     let row = admin
         .query_one(
-            "SELECT status, result_version, reason FROM doc_command WHERE id = $1",
-            &[&failing],
+            "SELECT status, result_version, reason FROM doc_command WHERE id = $1::text::uuid",
+            &[&failing.to_string()],
         )
         .await
         .unwrap();
@@ -1008,7 +1036,10 @@ async fn commands_are_read_applied_once_and_answered_in_postgres_fr_ver_002() {
     assert_eq!(row.get::<_, Option<i32>>(1), None);
     assert_eq!(row.get::<_, String>(2), "version_not_found");
     let ghost = PendingCommand::new(database.document, CommandKind::Restore, 1, None);
-    assert!(store.apply_command(&ghost, b"x").await.is_err(), "an unknown command");
+    assert!(
+        store.apply_command(&ghost, b"x").await.is_err(),
+        "an unknown command"
+    );
 }
 
 async fn insert_version_covering(database: &TestDatabase, number: i32, covered: i64) {
@@ -1027,7 +1058,7 @@ async fn insert_version_covering(database: &TestDatabase, number: i32, covered: 
 
 #[tokio::test]
 async fn a_command_inserted_by_the_api_service_restores_the_draft_for_connected_editors_fr_ver_002()
- {
+{
     let database = cluster().database();
     with_key(&database).await;
     let (service, _) = service(&database, Limits::default()).await;
@@ -1060,7 +1091,10 @@ async fn a_command_inserted_by_the_api_service_restores_the_draft_for_connected_
     let mut state = String::new();
     for _ in 0..50 {
         state = admin
-            .query_one("SELECT status FROM doc_command WHERE id = $1", &[&id])
+            .query_one(
+                "SELECT status FROM doc_command WHERE id = $1::text::uuid",
+                &[&id.to_string()],
+            )
             .await
             .unwrap()
             .get(0);
@@ -1075,7 +1109,10 @@ async fn a_command_inserted_by_the_api_service_restores_the_draft_for_connected_
         .await
         .unwrap()
         .get(0);
-    assert_eq!(versions, 3, "the draft before, and the restored one, beside version 1");
+    assert_eq!(
+        versions, 3,
+        "the draft before, and the restored one, beside version 1"
+    );
     // A new editor loads the restored draft.
     let late = editor(&service, &database, "read", 12).await;
     assert_eq!(late.seed(), Some(8.0));

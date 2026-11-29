@@ -11,8 +11,8 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use crate::store::{
-    Answer, CutVersion, NewVersion, RefusedToken, Revocation, Session, Store, StoreError,
-    StoredDocument, StoredUpdate,
+    Answer, CommandKind, CutVersion, NewVersion, Outcome, PendingCommand, RefusedToken, Revocation,
+    Session, Store, StoreError, StoredDocument, StoredUpdate,
 };
 
 /// A version as the store holds it.
@@ -32,6 +32,24 @@ pub struct Version {
     pub materialised: Vec<u8>,
     /// When it was cut, in seconds since the epoch.
     pub at: u64,
+    /// Whether it was published.
+    pub published: bool,
+}
+
+/// What a command's row says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommandState {
+    /// `pending`, `done` or `failed`.
+    pub status: String,
+    /// The number of the version the command made, once done.
+    pub version: Option<i32>,
+    /// Why it failed.
+    pub reason: Option<String>,
+}
+
+struct CommandRow {
+    command: PendingCommand,
+    state: CommandState,
 }
 
 struct Held {
@@ -61,6 +79,7 @@ struct Inner {
     next_seq: i64,
     sessions: Vec<Session>,
     refusals: Vec<Refusal>,
+    commands: Vec<CommandRow>,
 }
 
 /// The store in memory.
@@ -71,10 +90,13 @@ pub struct MemoryStore {
     failing_inbox: AtomicBool,
     failing_load: AtomicBool,
     failing_versions: AtomicBool,
+    failing_finish: AtomicBool,
     stall: AtomicBool,
     compactions: AtomicUsize,
+    applied: AtomicUsize,
     key_reads: AtomicUsize,
     revoke_tx: Mutex<mpsc::Sender<Revocation>>,
+    command_tx: Mutex<mpsc::Sender<()>>,
 }
 
 impl Default for MemoryStore {
@@ -88,6 +110,7 @@ impl MemoryStore {
     #[must_use]
     pub fn new() -> Self {
         let (revoke_tx, _) = mpsc::channel(1);
+        let (command_tx, _) = mpsc::channel(1);
         Self {
             inner: Mutex::new(Inner::default()),
             failing: AtomicBool::new(false),
@@ -95,10 +118,13 @@ impl MemoryStore {
             failing_inbox: AtomicBool::new(false),
             failing_load: AtomicBool::new(false),
             failing_versions: AtomicBool::new(false),
+            failing_finish: AtomicBool::new(false),
             stall: AtomicBool::new(false),
             compactions: AtomicUsize::new(0),
+            applied: AtomicUsize::new(0),
             key_reads: AtomicUsize::new(0),
             revoke_tx: Mutex::new(revoke_tx),
+            command_tx: Mutex::new(command_tx),
         }
     }
 
@@ -196,6 +222,12 @@ impl MemoryStore {
         self.inner().refusals.clone()
     }
 
+    /// How many updates were stored for commands.
+    #[must_use]
+    pub fn applied_updates(&self) -> usize {
+        self.applied.load(Ordering::SeqCst)
+    }
+
     /// How many times the keys were read.
     #[must_use]
     pub fn key_reads(&self) -> usize {
@@ -245,6 +277,79 @@ impl MemoryStore {
         self.failing_versions.store(failing, Ordering::SeqCst);
     }
 
+    /// Marking a command fails while set: the service stopped between storing and marking.
+    pub fn set_failing_finish(&self, failing: bool) {
+        self.failing_finish.store(failing, Ordering::SeqCst);
+    }
+
+    /// Adds a command, as the API service inserts it, and wakes the service. A command that is
+    /// already there (the same identifier) is not added again.
+    pub fn add_command(&self, command: PendingCommand) {
+        {
+            let mut inner = self.inner();
+            if inner
+                .commands
+                .iter()
+                .any(|row| row.command.id == command.id)
+            {
+                return;
+            }
+            inner.commands.push(CommandRow {
+                command,
+                state: CommandState {
+                    status: "pending".to_owned(),
+                    version: None,
+                    reason: None,
+                },
+            });
+        }
+        self.wake_commands();
+    }
+
+    /// Sends the notification of `datalab_sync_command`.
+    pub fn wake_commands(&self) {
+        let sender = self
+            .command_tx
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _ = sender.try_send(());
+    }
+
+    /// A command's state, or `None` if there is no such command.
+    #[must_use]
+    pub fn command_state(&self, command: Uuid) -> Option<CommandState> {
+        self.inner()
+            .commands
+            .iter()
+            .find(|row| row.command.id == command)
+            .map(|row| row.state.clone())
+    }
+
+    /// Adds a version of a document written as the API service writes one: `named`, over the
+    /// updates stored so far, holding `materialised`. Returns its number.
+    pub fn add_version_with(&self, document: Uuid, materialised: Vec<u8>, published: bool) -> i32 {
+        let mut inner = self.inner();
+        let Some(held) = inner.documents.get_mut(&document) else {
+            return 0;
+        };
+        let number = held.versions.iter().map(|v| v.number).max().unwrap_or(0) + 1;
+        let covered_seq = held
+            .updates
+            .last()
+            .map_or(held.snapshot_seq, |stored| stored.seq);
+        held.versions.push(Version {
+            number,
+            kind: "named".to_owned(),
+            covered_seq,
+            authors: Vec::new(),
+            state: Vec::new(),
+            materialised,
+            at: 0,
+            published,
+        });
+        number
+    }
+
     /// A document's versions, oldest first.
     #[must_use]
     pub fn versions(&self, document: Uuid) -> Vec<Version> {
@@ -267,6 +372,7 @@ impl MemoryStore {
                 state: Vec::new(),
                 materialised: Vec::new(),
                 at: 0,
+                published: false,
             });
         }
     }
@@ -401,8 +507,106 @@ impl MemoryStore {
             state: version.state.to_vec(),
             materialised: version.materialised.to_vec(),
             at: version.at,
+            published: false,
         });
         Ok(Some(CutVersion { number }))
+    }
+
+    fn pending(&self) -> Result<Vec<PendingCommand>, StoreError> {
+        self.check()?;
+        Ok(self
+            .inner()
+            .commands
+            .iter()
+            .filter(|row| row.state.status == "pending")
+            .map(|row| row.command.clone())
+            .collect())
+    }
+
+    fn content(&self, document: Uuid, number: i32) -> Result<Option<Vec<u8>>, StoreError> {
+        self.check()?;
+        Ok(self.inner().documents.get(&document).and_then(|held| {
+            held.versions
+                .iter()
+                .find(|version| version.number == number)
+                .map(|version| version.materialised.clone())
+        }))
+    }
+
+    fn apply(&self, command: &PendingCommand, update: &[u8]) -> Result<i64, StoreError> {
+        self.check()?;
+        let mut inner = self.inner();
+        let index = inner
+            .commands
+            .iter()
+            .position(|row| row.command.id == command.id && row.state.status == "pending")
+            .ok_or_else(|| StoreError("an unknown command".to_owned()))?;
+        if let Some(seq) = inner.commands[index].command.applied_seq {
+            return Ok(seq);
+        }
+        inner.next_seq += 1;
+        let seq = inner.next_seq;
+        let held = inner
+            .documents
+            .get_mut(&command.document)
+            .ok_or_else(|| StoreError("the document is gone".to_owned()))?;
+        held.updates.push(StoredUpdate {
+            seq,
+            update: update.to_vec(),
+            user: command.requested_by,
+        });
+        inner.commands[index].command.applied_seq = Some(seq);
+        self.applied.fetch_add(1, Ordering::SeqCst);
+        Ok(seq)
+    }
+
+    fn finish(&self, command: Uuid, outcome: &Outcome) -> Result<(), StoreError> {
+        self.check()?;
+        if self.failing_finish.load(Ordering::SeqCst) {
+            return Err(StoreError("marking a command fails".to_owned()));
+        }
+        let mut inner = self.inner();
+        let index = inner
+            .commands
+            .iter()
+            .position(|row| row.command.id == command)
+            .ok_or_else(|| StoreError("an unknown command".to_owned()))?;
+        let row = &inner.commands[index].command;
+        let state = match outcome {
+            Outcome::Failed(reason) => CommandState {
+                status: "failed".to_owned(),
+                version: None,
+                reason: Some(reason.clone()),
+            },
+            Outcome::Done if row.kind == CommandKind::Announce => CommandState {
+                status: "done".to_owned(),
+                version: Some(row.version),
+                reason: None,
+            },
+            Outcome::Done => {
+                let versions = inner
+                    .documents
+                    .get(&row.document)
+                    .map_or(&[][..], |held| held.versions.as_slice());
+                let covering = row
+                    .applied_seq
+                    .and_then(|seq| {
+                        versions
+                            .iter()
+                            .filter(|version| version.covered_seq >= seq)
+                            .map(|version| version.number)
+                            .min()
+                    })
+                    .or_else(|| versions.iter().map(|version| version.number).max());
+                CommandState {
+                    status: "done".to_owned(),
+                    version: covering,
+                    reason: None,
+                }
+            }
+        };
+        inner.commands[index].state = state;
+        Ok(())
     }
 
     fn refuse(&self, refusal: &RefusedToken) -> Result<(), StoreError> {
@@ -469,6 +673,35 @@ impl Store for MemoryStore {
         version: &'a NewVersion<'a>,
     ) -> Answer<'a, Option<CutVersion>> {
         Box::pin(ready(self.cut(document, version)))
+    }
+
+    fn pending_commands(&self) -> Answer<'_, Vec<PendingCommand>> {
+        Box::pin(ready(self.pending()))
+    }
+
+    fn version_content(&self, document: Uuid, number: i32) -> Answer<'_, Option<Vec<u8>>> {
+        Box::pin(ready(self.content(document, number)))
+    }
+
+    fn apply_command<'a>(
+        &'a self,
+        command: &'a PendingCommand,
+        update: &'a [u8],
+    ) -> Answer<'a, i64> {
+        Box::pin(ready(self.apply(command, update)))
+    }
+
+    fn finish_command<'a>(&'a self, command: Uuid, outcome: &'a Outcome) -> Answer<'a, ()> {
+        Box::pin(ready(self.finish(command, outcome)))
+    }
+
+    fn commands(&self) -> mpsc::Receiver<()> {
+        let (sender, receiver) = mpsc::channel(64);
+        *self
+            .command_tx
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = sender;
+        receiver
     }
 
     fn open_session<'a>(&'a self, session: &'a Session) -> Answer<'a, ()> {

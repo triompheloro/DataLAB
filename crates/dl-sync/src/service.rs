@@ -14,14 +14,16 @@ use tokio::task::AbortHandle;
 use tokio::time::Instant;
 use uuid::Uuid;
 
-use crate::actor::{self, Command, JoinResult};
+use crate::actor::{self, Applied, Command, JoinResult};
 use crate::clock::Clock;
 use crate::config::Limits;
 use crate::connection::{self, Close, Ending};
 use crate::limits::TokenBucket;
 use crate::log::Logger;
 use crate::metrics::Metrics;
-use crate::store::{RefusedToken, Revocation, Store, StoreError};
+use crate::store::{
+    CommandKind, Outcome, PendingCommand, RefusedToken, Revocation, Store, StoreError,
+};
 use crate::token::{self, Claims, Keys, Refusal};
 
 /// What a client sends, as the transport hands it over. A closed channel is a client that left.
@@ -68,6 +70,9 @@ pub struct Settings {
 
 /// The keys are read again when held for this long (at most once a minute, #158 decision 1).
 const KEYS_MAX_AGE: u64 = 60;
+/// The commands are read again at this interval, whatever was notified: a notification lost with
+/// a connection is repaired.
+const COMMAND_POLL_SECONDS: u64 = 30;
 const AUDIT_PER_SECOND: u32 = 20;
 const AUDIT_BURST: u32 = 100;
 
@@ -174,6 +179,9 @@ impl Service {
         let revocations = service.store.revocations();
         let task = tokio::spawn(Self::revocations(service.clone(), revocations));
         locked(&service.background).push(task.abort_handle());
+        let wakes = service.store.commands();
+        let task = tokio::spawn(Self::commands(service.clone(), wakes));
+        locked(&service.background).push(task.abort_handle());
         service
     }
 
@@ -221,6 +229,88 @@ impl Service {
                 let _ = session.send(Ending::Revoked);
             }
         }
+    }
+
+    /// Handles the pending commands at start-up, at each notification and at each poll.
+    async fn commands(service: Arc<Self>, mut wakes: mpsc::Receiver<()>) {
+        loop {
+            service.handle_pending().await;
+            tokio::select! {
+                woken = wakes.recv() => {
+                    if woken.is_none() {
+                        return;
+                    }
+                }
+                () = tokio::time::sleep(std::time::Duration::from_secs(COMMAND_POLL_SECONDS)) => {}
+            }
+            while wakes.try_recv().is_ok() {}
+        }
+    }
+
+    /// One command after the other, oldest first: two commands of a document are handled in the
+    /// order they were given.
+    async fn handle_pending(self: &Arc<Self>) {
+        let pending = match self.store.pending_commands().await {
+            Ok(pending) => pending,
+            Err(error) => {
+                self.logger.warn(
+                    "pending commands cannot be read",
+                    &[("error", error.to_string())],
+                );
+                return;
+            }
+        };
+        for command in pending {
+            let outcome = match self.dispatch(&command).await {
+                Applied::Done => Outcome::Done,
+                Applied::Failed(reason) => Outcome::Failed(reason),
+                // Left pending: the next wake-up handles it again, and what it stored is not
+                // stored twice.
+                Applied::Retry | Applied::Gone => continue,
+            };
+            if let Err(error) = self.store.finish_command(command.id, &outcome).await {
+                self.logger.error(
+                    "a command cannot be marked",
+                    &[
+                        ("error", error.to_string()),
+                        ("document_id", command.document.to_string()),
+                    ],
+                );
+            }
+        }
+    }
+
+    /// Gives a command to the single writer of its document, loading the document for it. A
+    /// notice for editors of a document nobody holds needs no one: it is done.
+    async fn dispatch(self: &Arc<Self>, command: &PendingCommand) -> Applied {
+        for _ in 0..3 {
+            let handle = if command.kind == CommandKind::Announce {
+                let held = locked(&self.registry).get(&command.document).cloned();
+                match held {
+                    Some(handle) => handle,
+                    None => return Applied::Done,
+                }
+            } else {
+                self.handle_for(command.document)
+            };
+            let (reply, answer) = oneshot::channel();
+            let sent = handle
+                .sender
+                .send(Command::Apply {
+                    command: command.clone(),
+                    reply,
+                })
+                .await;
+            if sent.is_err() {
+                self.forget(command.document, handle.generation);
+                continue;
+            }
+            match answer.await {
+                Ok(Applied::Gone) | Err(_) => self.forget(command.document, handle.generation),
+                Ok(applied) => return applied,
+            }
+        }
+        Applied::Retry
     }
 
     async fn reload_keys(&self) -> Result<(), StoreError> {

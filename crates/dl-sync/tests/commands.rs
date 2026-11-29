@@ -127,14 +127,18 @@ async fn restoring_a_version_makes_a_new_version_equal_to_it_and_removes_nothing
 #[tokio::test(start_paused = true)]
 async fn restoring_a_version_equal_to_the_draft_changes_nothing_fr_ver_002() {
     let site = site_with(slow_compaction()).await;
-    let number = site
-        .store
-        .add_version_with(site.document, content("", 0, &[]), false);
+    let number =
+        site.store
+            .add_version_with(site.document, stored_content(&site).into_bytes(), false);
     let command = PendingCommand::new(site.document, CommandKind::Restore, number, Some(user(1)));
     site.store.add_command(command.clone());
     settle().await;
-    assert_eq!(site.store.stored(site.document).1.len(), 0, "no update");
-    assert_eq!(site.store.versions(site.document).len(), 1, "no new version");
+    assert_eq!(site.store.applied_updates(), 0, "no update");
+    assert_eq!(
+        site.store.versions(site.document).len(),
+        1,
+        "no new version"
+    );
     assert_eq!(
         state_of(&site, &command),
         ("done".to_owned(), Some(number), None)
@@ -209,7 +213,12 @@ async fn discarding_returns_every_editor_to_the_published_content_and_they_conve
     drain(&mut bob).await;
     // Bob types at the moment the command is taken.
     bob.add_item("i_bbbbbb", "bob");
-    let command = PendingCommand::new(site.document, CommandKind::Discard, published, Some(user(1)));
+    let command = PendingCommand::new(
+        site.document,
+        CommandKind::Discard,
+        published,
+        Some(user(1)),
+    );
     site.store.add_command(command.clone());
     drain(&mut ann).await;
     drain(&mut bob).await;
@@ -250,27 +259,29 @@ async fn discarding_returns_every_editor_to_the_published_content_and_they_conve
 #[tokio::test(start_paused = true)]
 async fn a_command_handled_twice_after_a_restart_changes_the_draft_once_fr_ver_002() {
     let mut site = site_with(slow_compaction()).await;
-    let number = site
-        .store
-        .add_version_with(site.document, content("kept", 5, &["i_aaaaaa"]), false);
+    let number =
+        site.store
+            .add_version_with(site.document, content("kept", 5, &["i_aaaaaa"]), false);
     // The service stores the update and the mark fails: the restart between the two.
     site.store.set_failing_finish(true);
     let command = PendingCommand::new(site.document, CommandKind::Restore, number, Some(user(1)));
     site.store.add_command(command.clone());
     settle().await;
     assert_eq!(state_of(&site, &command).0, "pending");
-    let stored = site.store.stored(site.document).1.len();
+    let stored = site.store.applied_updates();
     let versions = site.store.versions(site.document).len();
     assert_eq!(stored, 1, "the update is stored");
     site.store.set_failing_finish(false);
     site.restart().await;
     settle().await;
     assert_eq!(state_of(&site, &command).0, "done");
-    assert_eq!(site.store.stored(site.document).1.len(), stored, "once");
+    assert_eq!(site.store.applied_updates(), stored, "once");
     assert_eq!(site.store.versions(site.document).len(), versions);
     assert_eq!(
         stored_content(&site).as_bytes(),
-        site.store.versions(site.document)[0].materialised.as_slice()
+        site.store.versions(site.document)[0]
+            .materialised
+            .as_slice()
     );
 }
 
@@ -285,11 +296,11 @@ async fn the_same_command_noticed_twice_is_handled_once_fr_ver_002() {
     site.store.add_command(command.clone());
     settle().await;
     assert_eq!(state_of(&site, &command).0, "done");
-    assert_eq!(site.store.stored(site.document).1.len(), 1);
+    assert_eq!(site.store.applied_updates(), 1);
     // A notification that arrives after the command is done changes nothing.
     site.store.wake_commands();
     settle().await;
-    assert_eq!(site.store.stored(site.document).1.len(), 1);
+    assert_eq!(site.store.applied_updates(), 1);
 }
 
 // --- Criterion 4: loading and start-up -----------------------------------------------------------
@@ -300,19 +311,39 @@ async fn a_document_that_is_not_loaded_is_loaded_for_its_command_fr_ver_003() {
     let published = site
         .store
         .add_version_with(site.document, content("published", 3, &[]), true);
-    let command = PendingCommand::new(site.document, CommandKind::Discard, published, Some(user(1)));
+    let command = PendingCommand::new(
+        site.document,
+        CommandKind::Discard,
+        published,
+        Some(user(1)),
+    );
     // Nobody is connected: the service has not loaded the document.
-    assert!(site.service.metrics().render().contains("dl_sync_documents_loaded 0\n"));
+    assert!(
+        site.service
+            .metrics()
+            .render()
+            .contains("dl_sync_documents_loaded 0\n")
+    );
     site.store.add_command(command.clone());
     settle().await;
     assert_eq!(state_of(&site, &command).0, "done");
     assert_eq!(
         stored_content(&site).as_bytes(),
-        site.store.versions(site.document).last().unwrap().materialised.as_slice()
+        site.store
+            .versions(site.document)
+            .last()
+            .unwrap()
+            .materialised
+            .as_slice()
     );
     // Nobody holds it afterwards: the document is folded and unloaded.
     assert_eq!(site.store.stored(site.document).1.len(), 0);
-    assert!(site.service.metrics().render().contains("dl_sync_documents_loaded 0\n"));
+    assert!(
+        site.service
+            .metrics()
+            .render()
+            .contains("dl_sync_documents_loaded 0\n")
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -357,10 +388,18 @@ async fn a_command_the_draft_cannot_take_fails_and_leaves_the_draft_alone_fr_ver
     .into_bytes();
     let missing = 99;
     let cases = [
-        (site.store.add_version_with(site.document, wrong_kind, false), "wrong_kind"),
-        (site.store.add_version_with(site.document, too_long, false), "too_long"),
         (
-            site.store.add_version_with(site.document, b"not json".to_vec(), false),
+            site.store
+                .add_version_with(site.document, wrong_kind, false),
+            "wrong_kind",
+        ),
+        (
+            site.store.add_version_with(site.document, too_long, false),
+            "too_long",
+        ),
+        (
+            site.store
+                .add_version_with(site.document, b"not json".to_vec(), false),
             "malformed",
         ),
         (missing, "version_not_found"),
@@ -375,7 +414,11 @@ async fn a_command_the_draft_cannot_take_fails_and_leaves_the_draft_alone_fr_ver
             state_of(&site, &command),
             ("failed".to_owned(), None, Some(reason.to_owned()))
         );
-        assert_eq!(stored_content(&site), before, "{reason}: the draft is unchanged");
+        assert_eq!(
+            stored_content(&site),
+            before,
+            "{reason}: the draft is unchanged"
+        );
         assert_eq!(ann.seed(), Some(4.0));
     }
 }
@@ -388,7 +431,11 @@ async fn a_command_on_a_document_that_is_gone_fails_fr_ver_002() {
     settle().await;
     assert_eq!(
         state_of(&site, &command),
-        ("failed".to_owned(), None, Some("document_not_found".to_owned()))
+        (
+            "failed".to_owned(),
+            None,
+            Some("document_not_found".to_owned())
+        )
     );
 }
 
@@ -424,5 +471,10 @@ async fn announcing_a_version_of_a_document_nobody_holds_loads_nothing_fr_ver_00
     site.store.add_command(command.clone());
     settle().await;
     assert_eq!(state_of(&site, &command).0, "done");
-    assert!(site.service.metrics().render().contains("dl_sync_documents_loaded 0\n"));
+    assert!(
+        site.service
+            .metrics()
+            .render()
+            .contains("dl_sync_documents_loaded 0\n")
+    );
 }

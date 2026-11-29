@@ -24,12 +24,15 @@ use uuid::Uuid;
 
 use crate::config::{DatabaseConfig, TlsFiles};
 use crate::store::{
-    Answer, CutVersion, NewVersion, RefusedToken, Revocation, Session, Store, StoreError,
-    StoredDocument, StoredUpdate,
+    Answer, CommandKind, CutVersion, NewVersion, Outcome, PendingCommand, RefusedToken, Revocation,
+    Session, Store, StoreError, StoredDocument, StoredUpdate,
 };
 
 /// The channel the API service notifies when a session lost its permission.
 pub const REVOKE_CHANNEL: &str = "datalab_sync_revoke";
+
+/// The channel a new `doc_command` row notifies, with the command's id.
+pub const COMMAND_CHANNEL: &str = "datalab_sync_command";
 
 type Driver = Pin<Box<dyn Stream<Item = Result<AsyncMessage, tokio_postgres::Error>> + Send>>;
 
@@ -143,25 +146,46 @@ impl PgStore {
         Ok(client)
     }
 
-    async fn listen(&self, notifications: &mpsc::Sender<Revocation>) -> Result<(), StoreError> {
+    /// Listens to `channel` until the connection ends, handing each notification `parse` accepts
+    /// to `forward`. `first` is sent once the listening has begun: what was missed before it is
+    /// then read by whoever receives it.
+    async fn listen<T: Clone + Send + 'static>(
+        &self,
+        channel: &'static str,
+        forward: &mpsc::Sender<T>,
+        parse: fn(&str) -> Option<T>,
+        first: Option<T>,
+    ) -> Result<(), StoreError> {
         let (client, mut driver) = self.open().await?;
-        let forward = notifications.clone();
+        let sender = forward.clone();
         let reader = tokio::spawn(async move {
             while let Some(Ok(message)) = driver.next().await {
                 if let AsyncMessage::Notification(notification) = message
-                    && let Some(revocation) = parse_revocation(notification.payload())
+                    && let Some(item) = parse(notification.payload())
                 {
-                    let _ = forward.send(revocation).await;
+                    let _ = sender.send(item).await;
                 }
             }
         });
         client
-            .batch_execute(&format!("LISTEN {REVOKE_CHANNEL}"))
+            .batch_execute(&format!("LISTEN {channel}"))
             .await
             .map_err(|e| failure(&e))?;
+        if let Some(first) = first {
+            let _ = forward.send(first).await;
+        }
         // Until the connection ends.
         let _ = reader.await;
         Err(StoreError("the notification connection ended".to_owned()))
+    }
+
+    /// A store of its own connection settings, for a task that listens.
+    fn listener(&self) -> Self {
+        Self {
+            config: self.config.clone(),
+            tls: self.tls.clone(),
+            client: Mutex::new(None),
+        }
     }
 }
 
@@ -414,16 +438,14 @@ impl Store for PgStore {
 
     fn revocations(&self) -> mpsc::Receiver<Revocation> {
         let (sender, receiver) = mpsc::channel(256);
-        let store = Self {
-            config: self.config.clone(),
-            tls: self.tls.clone(),
-            client: Mutex::new(None),
-        };
+        let store = self.listener();
         tokio::spawn(async move {
             // The API service repeats a notification the listener missed, so losing the
             // connection for a moment loses nothing for good.
             loop {
-                let _ = store.listen(&sender).await;
+                let _ = store
+                    .listen(REVOKE_CHANNEL, &sender, parse_revocation, None)
+                    .await;
                 if sender.is_closed() {
                     return;
                 }
@@ -431,6 +453,143 @@ impl Store for PgStore {
             }
         });
         receiver
+    }
+
+    fn commands(&self) -> mpsc::Receiver<()> {
+        let (sender, receiver) = mpsc::channel(64);
+        let store = self.listener();
+        tokio::spawn(async move {
+            // A notification lost with the connection is read from the table at the next
+            // wake-up: the first one comes as soon as the listening has begun.
+            loop {
+                let _ = store
+                    .listen(COMMAND_CHANNEL, &sender, |_| Some(()), Some(()))
+                    .await;
+                if sender.is_closed() {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        });
+        receiver
+    }
+
+    fn pending_commands(&self) -> Answer<'_, Vec<PendingCommand>> {
+        Box::pin(async move {
+            let client = self.client().await?;
+            let rows = client
+                .query(
+                    "SELECT id::text, document_id::text, kind, version_number, \
+                     requested_by::text, applied_seq FROM doc_command \
+                     WHERE status = 'pending' ORDER BY created_at, id",
+                    &[],
+                )
+                .await
+                .map_err(|e| failure(&e))?;
+            let uuid = |text: String| {
+                Uuid::parse_str(&text).map_err(|_| StoreError("a command's id".to_owned()))
+            };
+            rows.iter()
+                .map(|row| {
+                    Ok(PendingCommand {
+                        id: uuid(row.get(0))?,
+                        document: uuid(row.get(1))?,
+                        kind: CommandKind::parse(row.get::<_, &str>(2))
+                            .ok_or_else(|| StoreError("a command's kind".to_owned()))?,
+                        version: row.get(3),
+                        requested_by: row
+                            .get::<_, Option<String>>(4)
+                            .and_then(|user| Uuid::parse_str(&user).ok()),
+                        applied_seq: row.get(5),
+                    })
+                })
+                .collect()
+        })
+    }
+
+    fn version_content(&self, document: Uuid, number: i32) -> Answer<'_, Option<Vec<u8>>> {
+        Box::pin(async move {
+            let client = self.client().await?;
+            let row = client
+                .query_opt(
+                    "SELECT materialised FROM doc_version \
+                     WHERE document_id = $1::text::uuid AND number = $2",
+                    &[&document.to_string(), &number],
+                )
+                .await
+                .map_err(|e| failure(&e))?;
+            Ok(row.map(|row| row.get(0)))
+        })
+    }
+
+    fn apply_command<'a>(
+        &'a self,
+        command: &'a PendingCommand,
+        update: &'a [u8],
+    ) -> Answer<'a, i64> {
+        Box::pin(async move {
+            let client = self.client().await?;
+            let user = command.requested_by.map(|user| user.to_string());
+            // One statement, so one transaction: the update and the mark on the command appear
+            // together, and a command that has its sequence number stores nothing again.
+            let row = client
+                .query_one(
+                    "WITH cmd AS (SELECT id, applied_seq FROM doc_command \
+                     WHERE id = $1::text::uuid AND status = 'pending' FOR UPDATE), \
+                     ins AS (INSERT INTO doc_update (document_id, workspace_id, \"update\", user_id) \
+                     SELECT d.id, d.workspace_id, $3, $4::text::uuid FROM document d, cmd \
+                     WHERE d.id = $2::text::uuid AND cmd.applied_seq IS NULL RETURNING seq), \
+                     mark AS (UPDATE doc_command SET applied_seq = ins.seq FROM ins \
+                     WHERE doc_command.id = $1::text::uuid RETURNING applied_seq) \
+                     SELECT coalesce((SELECT applied_seq FROM mark), \
+                     (SELECT applied_seq FROM cmd))",
+                    &[
+                        &command.id.to_string(),
+                        &command.document.to_string(),
+                        &update,
+                        &user,
+                    ],
+                )
+                .await
+                .map_err(|e| failure(&e))?;
+            row.get::<_, Option<i64>>(0)
+                .ok_or_else(|| StoreError("an unknown command or document".to_owned()))
+        })
+    }
+
+    fn finish_command<'a>(&'a self, command: Uuid, outcome: &'a Outcome) -> Answer<'a, ()> {
+        Box::pin(async move {
+            let client = self.client().await?;
+            let id = command.to_string();
+            let result = match outcome {
+                Outcome::Done => {
+                    client
+                        .execute(
+                            "UPDATE doc_command c SET status = 'done', handled_at = now(), \
+                             result_version = CASE WHEN c.kind = 'announce' THEN c.version_number \
+                             ELSE coalesce((SELECT min(v.number) FROM doc_version v \
+                             WHERE v.document_id = c.document_id AND c.applied_seq IS NOT NULL \
+                             AND v.covered_seq >= c.applied_seq), \
+                             (SELECT max(v.number) FROM doc_version v \
+                             WHERE v.document_id = c.document_id)) END \
+                             WHERE c.id = $1::text::uuid AND c.status = 'pending'",
+                            &[&id],
+                        )
+                        .await
+                }
+                Outcome::Failed(reason) => {
+                    client
+                        .execute(
+                            "UPDATE doc_command SET status = 'failed', reason = $2, \
+                             handled_at = now() WHERE id = $1::text::uuid AND status = 'pending'",
+                            &[&id, reason],
+                        )
+                        .await
+                }
+            };
+            result.map_err(|e| failure(&e))?;
+            Ok(())
+        })
     }
 }
 
