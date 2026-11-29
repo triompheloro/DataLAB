@@ -278,6 +278,51 @@
         "title": "Change",
         "type": "object"
       },
+      "Command": {
+        "description": "A restore or a discard, which the sync service carries out: `pending`, then `done` with the\nnumber of the version it made, or `failed` with a stable reason (WP-M1-41).",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": ["restore", "discard"],
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "state": {
+            "enum": ["pending", "done", "failed"],
+            "title": "State",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": ["id", "kind", "state", "version", "reason"],
+        "title": "Command",
+        "type": "object"
+      },
       "Comparison": {
         "description": "What `GET .../versions/{n}/diff` returns: the changes from `against` to the version.",
         "properties": {
@@ -2538,6 +2583,60 @@
         "x-datalab-scope": "write"
       }
     },
+    "/api/v1/documents/{document_id}/commands/{command_id}": {
+      "get": {
+        "description": "The state of a restore or a discard: `pending` until the sync service has handled it, then\n`done` with the number of the version it made, or `failed` with the reason.",
+        "operationId": "read_command_api_v1_documents__document_id__commands__command_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "command_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Command Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Command"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Command",
+        "tags": ["documents"],
+        "x-datalab-requires": "edit",
+        "x-datalab-scope": "read"
+      }
+    },
     "/api/v1/documents/{document_id}/content": {
       "get": {
         "description": "The content of the published version, of the draft with every update stored so far, or of\na numbered version. A viewer is served the published content only (FR-COLLAB-010).",
@@ -2595,6 +2694,50 @@
         "tags": ["documents"],
         "x-datalab-requires": "view (published) / edit (draft, history)",
         "x-datalab-scope": "read"
+      }
+    },
+    "/api/v1/documents/{document_id}/discard-changes": {
+      "post": {
+        "description": "Return the draft to the published version for every connected editor (FR-VER-003,\nFR-COLLAB-010). Before the first publication there is nothing to return to: 404.",
+        "operationId": "discard_changes_api_v1_documents__document_id__discard_changes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Command"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discard Changes",
+        "tags": ["documents"],
+        "x-datalab-requires": "edit",
+        "x-datalab-scope": "write"
       }
     },
     "/api/v1/documents/{document_id}/publish": {
@@ -2928,6 +3071,59 @@
         "tags": ["documents"],
         "x-datalab-requires": "edit",
         "x-datalab-scope": "read"
+      }
+    },
+    "/api/v1/documents/{document_id}/versions/{number}/restore": {
+      "post": {
+        "description": "Give the draft the content of a version, as a new version (FR-VER-002). The sync service\ndoes it: the answer is the command, to be read again until it is done.",
+        "operationId": "restore_version_api_v1_documents__document_id__versions__number__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Command"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Version",
+        "tags": ["documents"],
+        "x-datalab-requires": "edit",
+        "x-datalab-scope": "write"
       }
     },
     "/api/v1/events": {

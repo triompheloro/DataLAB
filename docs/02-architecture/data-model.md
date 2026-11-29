@@ -419,7 +419,7 @@ erDiagram
 - `DOCUMENT` and `DOC_UPDATE` are in the `workspace_scope` policy for the services' role. The
   sync service's role has a policy that reaches every row: the token authorises each connection.
 - The sync service's role has `SELECT` on `DOCUMENT`; `UPDATE` of `snapshot`, `snapshot_seq` and
-  `schema_version` on `DOCUMENT`; `SELECT` and `INSERT` on `DOC_VERSION`; `SELECT`, `INSERT` and `DELETE` on `DOC_UPDATE` and `DOC_SESSION`;
+  `schema_version` on `DOCUMENT`; `SELECT` and `INSERT` on `DOC_VERSION`; `SELECT` on `DOC_COMMAND` and `UPDATE` of its `applied_seq`, `status`, `result_version`, `reason` and `handled_at`; `SELECT`, `INSERT` and `DELETE` on `DOC_UPDATE` and `DOC_SESSION`;
   `SELECT` on `TOKEN_KEY`; `INSERT` on `AUDIT_INBOX`. It is a member of no other role.
 - A change that can reduce someone's access runs `pg_notify('datalab_permissions', '')` in its own
   transaction: a trigger on grants, workspace members, group members, a user's status or deletion,

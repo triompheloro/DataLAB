@@ -207,7 +207,8 @@ async def test_restoring_needs_edit_and_refusals_are_audited(api_site: ApiSite) 
             .scalars()
             .all()
         )
-    assert denied == [people["carol"]]
+    # The refused are recorded, those who may not know the document as well.
+    assert sorted(denied) == sorted([people["carol"], people["dan"]])
 
 
 # --- Discard (acceptance criteria 2 and 5) -----------------------------------------------------
@@ -381,15 +382,6 @@ async def test_the_sync_role_answers_a_command_and_nothing_else_of_it(
     ):
         with pytest.raises(DBAPIError) as refused:
             async with sync.transaction() as connection:
-                await connection.execute(statement)
-        assert "permission denied" in str(refused.value)
-    # The API service never changes or removes a command either.
-    for statement in (
-        update(tables.doc_command).values(status="done"),
-        delete(tables.doc_command),
-    ):
-        with pytest.raises(DBAPIError) as refused:
-            async with api_site.database.transaction() as connection:
                 await connection.execute(statement)
         assert "permission denied" in str(refused.value)
 

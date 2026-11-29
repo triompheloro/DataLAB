@@ -178,6 +178,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/documents/{document_id}/commands/{command_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Command
+     * @description The state of a restore or a discard: `pending` until the sync service has handled it, then
+     *     `done` with the number of the version it made, or `failed` with the reason.
+     */
+    get: operations["read_command_api_v1_documents__document_id__commands__command_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/documents/{document_id}/content": {
     parameters: {
       query?: never;
@@ -193,6 +214,27 @@ export interface paths {
     get: operations["read_content_api_v1_documents__document_id__content_get"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/documents/{document_id}/discard-changes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Discard Changes
+     * @description Return the draft to the published version for every connected editor (FR-VER-003,
+     *     FR-COLLAB-010). Before the first publication there is nothing to return to: 404.
+     */
+    post: operations["discard_changes_api_v1_documents__document_id__discard_changes_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -299,6 +341,27 @@ export interface paths {
     get: operations["compare_versions_api_v1_documents__document_id__versions__number__diff_get"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/documents/{document_id}/versions/{number}/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Restore Version
+     * @description Give the draft the content of a version, as a new version (FR-VER-002). The sync service
+     *     does it: the answer is the command, to be read again until it is done.
+     */
+    post: operations["restore_version_api_v1_documents__document_id__versions__number__restore_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1236,6 +1299,32 @@ export interface components {
       change: "added" | "removed" | "changed";
       /** Path */
       path: string;
+    };
+    /**
+     * Command
+     * @description A restore or a discard, which the sync service carries out: `pending`, then `done` with the
+     *     number of the version it made, or `failed` with a stable reason (WP-M1-41).
+     */
+    Command: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "restore" | "discard";
+      /** Reason */
+      reason: string | null;
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "pending" | "done" | "failed";
+      /** Version */
+      version: number | null;
     };
     /**
      * Comparison
@@ -2360,6 +2449,38 @@ export interface operations {
       };
     };
   };
+  read_command_api_v1_documents__document_id__commands__command_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+        command_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Command"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   read_content_api_v1_documents__document_id__content_get: {
     parameters: {
       query?: {
@@ -2380,6 +2501,37 @@ export interface operations {
         };
         content: {
           "application/json": unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  discard_changes_api_v1_documents__document_id__discard_changes_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Command"];
         };
       };
       /** @description Validation Error */
@@ -2587,6 +2739,38 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Comparison"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  restore_version_api_v1_documents__document_id__versions__number__restore_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Command"];
         };
       };
       /** @description Validation Error */
