@@ -499,7 +499,9 @@ async def _people(
                 workspace_id=shared,
                 number=1,
                 state=datalab_core.create("scratch", 1),
-                materialised=b"{}",
+                materialised=datalab_core.materialise(
+                    "scratch", datalab_core.create("scratch", 1), []
+                ),
                 covered_seq=0,
                 kind="automatic",
             )
