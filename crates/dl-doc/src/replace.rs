@@ -28,7 +28,7 @@ use crate::error::reject;
 use crate::read::scalar;
 use crate::schema::{Collection, Field, Node};
 use crate::write::{any, create, empty_map};
-use crate::{Document, LoadError, PartId, Rule, Schema};
+use crate::{Document, LoadError, PartId, Rejection, Rule, Schema};
 
 /// The widest client id Yjs clients can take (2^53 - 1).
 const MAX_CLIENT: u64 = (1 << 53) - 1;
@@ -67,10 +67,10 @@ pub fn replace(
     current.apply(&PartId::Root, &update)?;
     // Compared as bytes, as versions are stored and compared: a value that only compares equal
     // (`-0.0` and `0.0`) is not the content.
-    if current.materialise_bytes()? != wanted_bytes {
-        return Err(reject("", Rule::Malformed).into());
-    }
-    Ok(update)
+    let exact = current.materialise_bytes()? == wanted_bytes;
+    exact
+        .then_some(update)
+        .ok_or(LoadError::from(reject("", Rule::Malformed)))
 }
 
 fn write_changes(
@@ -79,12 +79,14 @@ fn write_changes(
     state: &[u8],
     wanted: Option<&Value>,
 ) -> Result<Vec<u8>, LoadError> {
-    let malformed = || reject("", Rule::Malformed);
+    // `state` was opened and validated by the caller, so it decodes and applies.
+    let malformed = reject("", Rule::Malformed);
     let doc = Doc::with_client_id(client);
-    let decoded = Update::decode_v1(state).map_err(|_| malformed())?;
+    let decoded = Update::decode_v1(state).ok().ok_or(malformed.clone())?;
     doc.transact_mut()
         .apply_update(decoded)
-        .map_err(|_| malformed())?;
+        .ok()
+        .ok_or(malformed)?;
     let before = doc.transact().state_vector();
     if before.get(&yrs::block::ClientID::new(client)) > 0 {
         return Err(reject("", Rule::ClientUsed).into());
@@ -92,13 +94,18 @@ fn write_changes(
     {
         let mut txn = doc.transact_mut();
         let root = txn.get_or_insert_map("content");
-        record(&mut txn, schema.root, &root, wanted);
+        record(&mut txn, schema.root, &root, wanted)?;
     }
     let update = doc.transact().encode_state_as_update_v1(&before);
     Ok(update)
 }
 
-fn record(txn: &mut TransactionMut, fields: &[Field], map: &MapRef, wanted: Option<&Value>) {
+fn record(
+    txn: &mut TransactionMut,
+    fields: &[Field],
+    map: &MapRef,
+    wanted: Option<&Value>,
+) -> Result<(), Rejection> {
     for field in fields {
         let value = wanted.and_then(|wanted| wanted.get(field.name));
         let child = map.get(txn, field.name);
@@ -110,9 +117,8 @@ fn record(txn: &mut TransactionMut, fields: &[Field], map: &MapRef, wanted: Opti
                 };
                 match value {
                     Some(value) if !same(current.as_ref(), Some(value)) => {
-                        if let Ok(any) = any(kind, value) {
-                            map.insert(txn, field.name, any);
-                        }
+                        let any = any(kind, value).map_err(|rule| reject(field.name, rule))?;
+                        map.insert(txn, field.name, any);
                     }
                     None if current.is_some() => {
                         map.remove(txn, field.name);
@@ -124,15 +130,16 @@ fn record(txn: &mut TransactionMut, fields: &[Field], map: &MapRef, wanted: Opti
                 let (old, new) = (text.get_string(txn), value.and_then(Value::as_str));
                 edit_text(txn, &text, &old, new.unwrap_or(""));
             }
-            (Node::Record(inner), Some(Out::YMap(child))) => record(txn, inner, &child, value),
+            (Node::Record(inner), Some(Out::YMap(child))) => record(txn, inner, &child, value)?,
             (Node::Collection(collection), Some(Out::YMap(child))) => {
-                collection_of(txn, collection, &child, value);
+                collection_of(txn, collection, &child, value)?;
             }
             // A blocks node holds nothing here (the call refused any), and a state was validated
             // when it was opened, so it has every container.
             _ => {}
         }
     }
+    Ok(())
 }
 
 /// Turns `old` into `new` by deleting and inserting what lies between their common start and end.
@@ -168,35 +175,35 @@ fn collection_of(
     collection: &Collection,
     map: &MapRef,
     wanted: Option<&Value>,
-) {
-    // The target's elements in order, each with its id, and their records.
-    let mut ids: Vec<String> = Vec::new();
-    let mut records: Vec<(String, Value)> = Vec::new();
-    if collection.ordered {
-        for entry in wanted.and_then(Value::as_array).into_iter().flatten() {
-            if let Some(id) = entry.get("id").and_then(Value::as_str) {
-                ids.push(id.to_owned());
-                records.push((id.to_owned(), entry.clone()));
-            }
-        }
+) -> Result<(), Rejection> {
+    // The target's elements, each with its id and record, in order when the collection is
+    // ordered (a validated target gives every element of an ordered collection its id).
+    let records: Vec<(String, Value)> = if collection.ordered {
+        wanted
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| Some((entry.get("id")?.as_str()?.to_owned(), entry.clone())))
+            .collect()
     } else {
-        for (id, entry) in wanted.and_then(Value::as_object).into_iter().flatten() {
-            records.push((id.clone(), entry.clone()));
-        }
-    }
+        wanted
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .map(|(id, entry)| (id.clone(), entry.clone()))
+            .collect()
+    };
+    let ids: Vec<String> = records.iter().map(|(id, _)| id.clone()).collect();
     let holder = if collection.ordered {
-        match map.get(txn, "items") {
-            Some(Out::YMap(items)) => items,
-            _ => return,
-        }
+        let items = map
+            .get(txn, "items")
+            .and_then(|out| out.cast::<MapRef>().ok());
+        items.ok_or_else(|| reject("items", Rule::Missing))?
     } else {
         map.clone()
     };
     let existing: Vec<String> = holder.keys(txn).map(str::to_owned).collect();
-    for id in existing
-        .iter()
-        .filter(|id| !records.iter().any(|(wanted, _)| wanted == *id))
-    {
+    for id in existing.iter().filter(|id| !ids.contains(id)) {
         holder.remove(txn, id);
     }
     for (id, value) in &records {
@@ -207,22 +214,27 @@ fn collection_of(
             create(txn, collection.item, &element);
             element
         };
-        record(txn, collection.item, &element, Some(value));
+        record(txn, collection.item, &element, Some(value))?;
     }
     if let (true, Some(Out::YArray(order))) = (collection.ordered, map.get(txn, "order")) {
-        edit_order(txn, &order, &ids);
+        edit_order(txn, &order, &ids)?;
     }
+    Ok(())
 }
 
 /// Rewrites the part of the order between the common start and end of the current and wanted ids.
-fn edit_order(txn: &mut TransactionMut, order: &impl Array, wanted: &[String]) {
-    let current: Vec<String> = order
+fn edit_order(
+    txn: &mut TransactionMut,
+    order: &impl Array,
+    wanted: &[String],
+) -> Result<(), Rejection> {
+    // A state that was validated orders strings only.
+    let current = order
         .iter(txn)
-        .map(|entry| match entry {
-            Out::Any(Any::String(id)) => id.to_string(),
-            _ => String::new(),
-        })
-        .collect();
+        .map(yrs::Out::cast::<String>)
+        .collect::<Result<Vec<String>, _>>()
+        .ok()
+        .ok_or(reject("order", Rule::WrongType))?;
     let start = current
         .iter()
         .zip(wanted)
@@ -246,4 +258,5 @@ fn edit_order(txn: &mut TransactionMut, order: &impl Array, wanted: &[String]) {
     if !added.is_empty() {
         order.insert_range(txn, at, added);
     }
+    Ok(())
 }

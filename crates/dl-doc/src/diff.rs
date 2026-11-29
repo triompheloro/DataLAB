@@ -115,16 +115,19 @@ fn by_id(collection: &Collection, value: Option<&Value>) -> (BTreeMap<String, Va
     let mut records = BTreeMap::new();
     let mut order = Vec::new();
     if collection.ordered {
-        for entry in value.and_then(Value::as_array).into_iter().flatten() {
-            let mut record = entry.clone();
-            let id = record
-                .as_object_mut()
-                .and_then(|object| object.remove("id"))
-                .and_then(|id| id.as_str().map(str::to_owned));
-            if let Some(id) = id {
-                order.push(id.clone());
-                records.insert(id, record);
-            }
+        // A validated document gives every element of an ordered collection its id.
+        let entries = value
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| {
+                let mut record = entry.clone();
+                let id = record.as_object_mut()?.remove("id")?.as_str()?.to_owned();
+                Some((id, record))
+            });
+        for (id, record) in entries {
+            order.push(id.clone());
+            records.insert(id, record);
         }
     } else {
         for (id, record) in value.and_then(Value::as_object).into_iter().flatten() {
@@ -186,11 +189,15 @@ fn predecessors_differ(old: &[String], new: &[String]) -> BTreeSet<String> {
 /// The cells of a blocks node by `row:column`.
 fn cell_map(value: Option<&Value>) -> BTreeMap<String, &Value> {
     let mut cells = BTreeMap::new();
-    for cell in value.and_then(Value::as_array).into_iter().flatten() {
-        if let [row, column, value] = cell.as_array().map_or(&[][..], Vec::as_slice) {
-            cells.insert(format!("{row}:{column}"), value);
-        }
-    }
+    let entries = value
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|cell| {
+            let [row, column, value]: &[Value; 3] = cell.as_array()?.as_slice().try_into().ok()?;
+            Some((format!("{row}:{column}"), value))
+        });
+    cells.extend(entries);
     cells
 }
 

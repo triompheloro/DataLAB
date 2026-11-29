@@ -512,6 +512,8 @@ fn a_rejection_names_the_node_and_the_rule_fr_collab_003() {
         Rule::NotAllowed,
         Rule::OutsideBlock,
         Rule::Header,
+        Rule::ClientRange,
+        Rule::ClientUsed,
     ] {
         assert!(rule.to_string().len() > 10, "{rule}");
     }
