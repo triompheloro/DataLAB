@@ -81,6 +81,15 @@ impl Stored {
         Ok(verdict.map(Problem::from))
     }
 
+    /// The update that turns the stored root state into the document holding `content` (JSON
+    /// bytes), written as the client id `client`.
+    ///
+    /// # Errors
+    /// The kind is unknown, or the content or the state is refused.
+    pub fn replace(&self, content: &[u8], client: u64) -> Result<Vec<u8>, Problem> {
+        Ok(shared::replace(&self.kind, &self.root, content, client)?)
+    }
+
     /// The materialised content as JSON bytes.
     ///
     /// # Errors
@@ -106,6 +115,15 @@ pub fn create(kind: &str, client: u64) -> Result<Vec<u8>, Problem> {
     Ok(shared::create(kind, client)?)
 }
 
+/// The differences between two materialised contents, as JSON bytes.
+///
+/// # Errors
+/// The kind is unknown, or a content is refused.
+#[wasm_bindgen]
+pub fn diff(kind: &str, a: &[u8], b: &[u8]) -> Result<Vec<u8>, Problem> {
+    Ok(shared::diff(kind, a, b)?)
+}
+
 #[cfg(test)]
 mod tests {
     //! The binding's glue, run natively on the cases of the cross-target fixture (#155,
@@ -114,7 +132,7 @@ mod tests {
 
     use serde_json::{Value, json};
 
-    use super::{Problem, Stored, create, kinds};
+    use super::{Problem, Stored, create, diff, kinds};
 
     fn fixture() -> Value {
         let path = concat!(
@@ -183,6 +201,39 @@ mod tests {
                 "{}",
                 update["name"]
             );
+        }
+    }
+
+    #[test]
+    fn replace_and_diff_give_the_native_results_fr_ver_002() {
+        let cases = fixture();
+        let kind = cases["kind"].as_str().unwrap();
+        for case in cases["replacements"].as_array().unwrap() {
+            let from = cases["documents"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|document| document["name"] == case["from"])
+                .unwrap();
+            let result = stored(kind, &from["stored"]).replace(
+                case["content"].as_str().unwrap().as_bytes(),
+                case["client"].as_u64().unwrap(),
+            );
+            match result {
+                Ok(update) => assert_eq!(update, unhex(case["update"].as_str().unwrap())),
+                Err(problem) => assert_eq!(as_json(Some(&problem)), case["problem"]),
+            }
+        }
+        for case in cases["diffs"].as_array().unwrap() {
+            let result = diff(
+                kind,
+                case["a"].as_str().unwrap().as_bytes(),
+                case["b"].as_str().unwrap().as_bytes(),
+            );
+            match result {
+                Ok(changes) => assert_eq!(changes, case["changes"].as_str().unwrap().as_bytes()),
+                Err(problem) => assert_eq!(as_json(Some(&problem)), case["problem"]),
+            }
         }
     }
 

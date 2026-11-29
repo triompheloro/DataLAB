@@ -10,6 +10,8 @@ fn the_crate_uses_no_file_clock_or_network_fr_collab_003() {
         include_str!("../document.rs"),
         include_str!("../read.rs"),
         include_str!("../write.rs"),
+        include_str!("../diff.rs"),
+        include_str!("../replace.rs"),
         include_str!("../error.rs"),
         include_str!("../scratch.rs"),
         include_str!("../fuzz.rs"),

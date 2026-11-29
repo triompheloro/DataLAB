@@ -5,7 +5,8 @@
 //! (`FR-COLLAB-003`). It adds no behaviour to `dl-doc`: it chooses a kind's schema by name and
 //! turns `dl-doc`'s errors into one plain value.
 
-use dl_doc::{BlockId, Document, LoadError, PartId, Rejection, Rule, Schema};
+use dl_doc::{BlockId, ChangeKind, Document, LoadError, PartId, Rejection, Rule, Schema};
+use serde_json::{Value, json};
 
 /// The client id of the documents the bindings open. They are read, never edited, so no change
 /// carries it.
@@ -74,6 +75,8 @@ pub fn rule_code(rule: Rule) -> (&'static str, Option<u32>) {
         Rule::NotAllowed => ("not_allowed", None),
         Rule::OutsideBlock => ("outside_block", None),
         Rule::Header => ("header", None),
+        Rule::ClientRange => ("client_range", None),
+        Rule::ClientUsed => ("client_used", None),
     }
 }
 
@@ -174,4 +177,46 @@ pub fn materialise<S: AsRef<[u8]>>(
     open(kind, root, blocks)?
         .materialise_bytes()
         .map_err(load_error)
+}
+
+/// The JSON a call was given, or the `malformed` refusal.
+fn parse(bytes: &[u8]) -> Result<Value, Problem> {
+    serde_json::from_slice(bytes).map_err(|_| Problem::new("malformed", ""))
+}
+
+/// The update that turns the stored root state `root` into the document holding `content` (JSON
+/// bytes, as `materialise` gives them), made with the client id `client`, which the state must
+/// never have used (`FR-VER-002`).
+///
+/// # Errors
+/// The kind is unknown, the content is not JSON or breaks the kind, or the state cannot be
+/// replaced (it is of an older schema version or names blocks).
+pub fn replace(kind: &str, root: &[u8], content: &[u8], client: u64) -> Result<Vec<u8>, Problem> {
+    let schema = schema(kind)?;
+    let content = parse(content)?;
+    dl_doc::replace(schema, client, root, &content).map_err(load_error)
+}
+
+/// The differences between two documents' materialised contents (JSON bytes), as JSON bytes: a
+/// list, sorted by anchor, of `{"path": ..., "change": "added" | "removed" | "changed"}`
+/// (`FR-VER-002`).
+///
+/// # Errors
+/// The kind is unknown, or a content is not JSON or breaks the kind.
+pub fn diff(kind: &str, a: &[u8], b: &[u8]) -> Result<Vec<u8>, Problem> {
+    let schema = schema(kind)?;
+    let (a, b) = (parse(a)?, parse(b)?);
+    let changes = dl_doc::diff(schema, &a, &b).map_err(load_error)?;
+    let list: Vec<Value> = changes
+        .into_iter()
+        .map(|change| {
+            let name = match change.kind {
+                ChangeKind::Added => "added",
+                ChangeKind::Removed => "removed",
+                ChangeKind::Changed => "changed",
+            };
+            json!({ "path": change.path, "change": name })
+        })
+        .collect();
+    Ok(Value::Array(list).to_string().into_bytes())
 }

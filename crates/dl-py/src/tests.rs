@@ -151,8 +151,8 @@ fn title(txn: &TransactionMut, content: &MapRef) -> yrs::TextRef {
     }
 }
 
-fn rich() -> Document {
-    let content = json!({
+fn rich_content() -> Value {
+    json!({
         "kind": "scratch",
         "schema_version": 2,
         "content": {
@@ -169,8 +169,142 @@ fn rich() -> Document {
             "tags": { "g_1": { "name": "alpha" }, "g_zz": { "name": "β" } },
             "grid": [[0, 0, "a"], [3, 7, "b"], [13, 2, "c — ω"], [61, 0, "last"]]
         }
+    })
+}
+
+fn rich() -> Document {
+    Document::from_content(&SCRATCH, 1, &rich_content()).unwrap()
+}
+
+/// The rich document without cells: replacement does not handle blocks.
+fn plain_content() -> Value {
+    let mut content = rich_content();
+    content["content"]["grid"] = json!([]);
+    content
+}
+
+/// The client id of every replacement's update.
+const REPLACER: u64 = 91;
+
+/// What `replace` gives natively for `content` on the stored root, and what the document then
+/// materialises to.
+fn replacement(name: &str, from: &str, root: &[u8], content: &[u8], client: u64) -> Value {
+    match shared::replace("scratch", root, content, client) {
+        Ok(update) => {
+            let mut document = Document::open(&SCRATCH, 5, root, &[]).unwrap();
+            document.apply(&PartId::Root, &update).unwrap();
+            json!({
+                "name": name, "kind": "scratch", "from": from,
+                "content": String::from_utf8(content.to_vec()).unwrap(),
+                "client": client, "update": hex(&update),
+                "materialised": String::from_utf8(document.materialise_bytes().unwrap()).unwrap(),
+                "problem": null,
+            })
+        }
+        Err(refused) => json!({
+            "name": name, "kind": "scratch", "from": from,
+            "content": String::from_utf8_lossy(content), "client": client,
+            "update": null, "materialised": null, "problem": problem(Some(refused)),
+        }),
+    }
+}
+
+/// The replacements and the comparisons of the fixture.
+fn operations(documents: &[(&str, Stored)]) -> (Vec<Value>, Vec<Value>) {
+    let root = |name: &str| &documents.iter().find(|(n, _)| *n == name).unwrap().1.root;
+    let content = |name: &str| {
+        let stored = &documents.iter().find(|(n, _)| *n == name).unwrap().1;
+        shared::materialise("scratch", &stored.root, stored.shared()).unwrap()
+    };
+    let target = |change: &dyn Fn(&mut Value)| {
+        let mut target = plain_content();
+        change(&mut target);
+        target.to_string().into_bytes()
+    };
+    let changed = target(&|t| {
+        t["content"]["title"] = json!("Café, ☕ 𝔘nicode");
+        t["content"]["items"].as_array_mut().unwrap().remove(1);
+        t["content"]["items"].as_array_mut().unwrap().swap(0, 1);
+        t["content"]["items"][0]["text"] = json!("1/3 ≈ 0.333");
+        t["content"]["tags"] = json!({ "g_1": { "name": "ALPHA" }, "g_new": {} });
+        t["content"]["settings"] = json!({});
     });
-    Document::from_content(&SCRATCH, 1, &content).unwrap()
+    let too_long = target(&|t| t["content"]["title"] = json!("x".repeat(201)));
+    let replacements = vec![
+        replacement("to_changed", "plain", root("plain"), &changed, REPLACER),
+        replacement(
+            "to_itself",
+            "plain",
+            root("plain"),
+            &content("plain"),
+            REPLACER,
+        ),
+        replacement(
+            "from_empty",
+            "empty",
+            root("empty"),
+            &content("plain"),
+            REPLACER,
+        ),
+        replacement(
+            "to_empty",
+            "plain",
+            root("plain"),
+            &content("empty"),
+            REPLACER,
+        ),
+        replacement(
+            "content_breaks_kind",
+            "plain",
+            root("plain"),
+            &too_long,
+            REPLACER,
+        ),
+        replacement(
+            "content_has_cells",
+            "plain",
+            root("plain"),
+            &content("rich"),
+            REPLACER,
+        ),
+        replacement(
+            "state_names_blocks",
+            "rich",
+            root("rich"),
+            &content("empty"),
+            REPLACER,
+        ),
+        replacement("client_used", "plain", root("plain"), &changed, 1),
+        replacement("client_range", "plain", root("plain"), &changed, 1 << 53),
+        replacement("not_json", "plain", root("plain"), b"{", REPLACER),
+    ];
+    let pair = |name: &str, a: &[u8], b: &[u8]| match shared::diff("scratch", a, b) {
+        Ok(found) => json!({
+            "name": name, "kind": "scratch",
+            "a": String::from_utf8_lossy(a), "b": String::from_utf8_lossy(b),
+            "changes": String::from_utf8(found).unwrap(), "problem": null,
+        }),
+        Err(refused) => json!({
+            "name": name, "kind": "scratch",
+            "a": String::from_utf8_lossy(a), "b": String::from_utf8_lossy(b),
+            "changes": null, "problem": problem(Some(refused)),
+        }),
+    };
+    let diffs = vec![
+        pair("empty_to_rich", &content("empty"), &content("rich")),
+        pair("plain_to_changed", &content("plain"), &changed),
+        pair("rich_to_edited", &content("rich"), &content("rich_edited")),
+        pair("rich_to_itself", &content("rich"), &content("rich")),
+        pair("changed_to_plain", &changed, &content("plain")),
+        pair(
+            "signed_zero",
+            br#"{"content":{"items":[{"id":"i_aaaaaa","rank":0.0}]},"kind":"scratch","schema_version":2}"#,
+            br#"{"content":{"items":[{"id":"i_aaaaaa","rank":-0.0}]},"kind":"scratch","schema_version":2}"#,
+        ),
+        pair("not_json", b"{", &content("rich")),
+        pair("breaks_kind", &too_long, &content("rich")),
+    ];
+    (replacements, diffs)
 }
 
 type Case = (&'static str, Option<u32>, Vec<u8>);
@@ -334,10 +468,12 @@ fn refused_parts(stored: &Stored) -> Vec<Case> {
 fn cases() -> Value {
     let empty = Document::new(&SCRATCH, 7);
     let rich = rich();
+    let plain = Document::from_content(&SCRATCH, 1, &plain_content()).unwrap();
     let stored = Stored::of(&rich, &[0, 3, 15]);
     let mut documents = vec![
         ("empty", Stored::of(&empty, &[])),
         ("rich", Stored::of(&rich, &[0, 3, 15])),
+        ("plain", Stored::of(&plain, &[])),
     ];
 
     let mut checked = Vec::new();
@@ -373,6 +509,7 @@ fn cases() -> Value {
         }));
     }
     documents.push(("rich_edited", Stored::of(&edited, &[0, 3, 15])));
+    let (replacements, diffs) = operations(&documents);
 
     let documents: Vec<Value> = documents
         .into_iter()
@@ -407,6 +544,8 @@ fn cases() -> Value {
         "base": "rich",
         "updates": checked,
         "refused": refused,
+        "replacements": replacements,
+        "diffs": diffs,
     })
 }
 
@@ -456,6 +595,74 @@ fn the_fixture_covers_every_kind_of_refusal_fr_collab_003() {
             "no case refused with {code}: {codes:?}"
         );
     }
+}
+
+#[test]
+fn replacing_gives_the_target_content_and_refuses_what_it_cannot_fr_ver_002() {
+    let cases = cases();
+    let by_name = |name: &str| {
+        cases["replacements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|case| case["name"] == name)
+            .unwrap()
+            .clone()
+    };
+    // The update leaves the document exactly as the target content, normalised.
+    for name in ["to_changed", "to_itself", "from_empty", "to_empty"] {
+        let case = by_name(name);
+        let target: Value = serde_json::from_str(case["content"].as_str().unwrap()).unwrap();
+        let wanted = Document::from_content(&SCRATCH, 1, &target)
+            .unwrap()
+            .materialise_bytes()
+            .unwrap();
+        assert_eq!(
+            case["materialised"].as_str().unwrap().as_bytes(),
+            wanted,
+            "{name}"
+        );
+    }
+    let codes: Vec<(&str, &str)> = [
+        ("content_breaks_kind", "too_long"),
+        ("content_has_cells", "not_loaded"),
+        ("state_names_blocks", "not_loaded"),
+        ("not_json", "malformed"),
+    ]
+    .to_vec();
+    for (name, code) in codes {
+        assert_eq!(by_name(name)["problem"]["code"], code, "{name}");
+    }
+    assert_eq!(by_name("content_breaks_kind")["problem"]["limit"], 200);
+    assert_eq!(by_name("content_has_cells")["problem"]["node"], "grid");
+    let unknown = shared::replace("nope", &[0, 0], b"{}", 1).unwrap_err();
+    assert_eq!(unknown.code, "unknown_kind");
+}
+
+#[test]
+fn diffing_lists_what_differs_by_anchor_fr_ver_002() {
+    let cases = cases();
+    let diffs = cases["diffs"].as_array().unwrap();
+    let find = |name: &str| diffs.iter().find(|case| case["name"] == name).unwrap();
+    let changes: Value =
+        serde_json::from_str(find("rich_to_edited")["changes"].as_str().unwrap()).unwrap();
+    let paths: Vec<&str> = changes
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|change| change["path"].as_str().unwrap())
+        .collect();
+    assert!(
+        paths.contains(&"grid/1:4") && paths.contains(&"title"),
+        "{paths:?}"
+    );
+    assert_eq!(find("rich_to_itself")["changes"], "[]");
+    assert_eq!(find("not_json")["problem"]["code"], "malformed");
+    assert_eq!(find("breaks_kind")["problem"]["code"], "too_long");
+    assert_eq!(
+        shared::diff("nope", b"{}", b"{}").unwrap_err().code,
+        "unknown_kind"
+    );
 }
 
 #[test]

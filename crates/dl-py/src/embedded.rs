@@ -148,3 +148,71 @@ fn a_refusal_raises_document_error_with_its_problem_fr_collab_003() {
         assert_eq!(kinds, vec!["scratch"]);
     });
 }
+
+#[test]
+fn replace_and_diff_give_the_native_results_fr_ver_002() {
+    let cases = fixture();
+    let kind = cases["kind"].as_str().unwrap();
+    let state = |name: &str| {
+        let document = cases["documents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|document| document["name"] == name)
+            .unwrap();
+        unhex(document["stored"]["root"].as_str().unwrap())
+    };
+    Python::attach(|py| {
+        let core = module(py);
+        for case in cases["replacements"].as_array().unwrap() {
+            let call = core.getattr("replace").unwrap().call1((
+                kind,
+                PyBytes::new(py, &state(case["from"].as_str().unwrap())),
+                PyBytes::new(py, case["content"].as_str().unwrap().as_bytes()),
+                case["client"].as_u64().unwrap(),
+            ));
+            match call {
+                Ok(update) => {
+                    let update: Vec<u8> = update.extract().unwrap();
+                    assert_eq!(
+                        update,
+                        unhex(case["update"].as_str().unwrap()),
+                        "{}",
+                        case["name"]
+                    );
+                }
+                Err(error) => {
+                    let problem = error
+                        .value(py)
+                        .getattr("args")
+                        .unwrap()
+                        .get_item(0)
+                        .unwrap();
+                    assert_eq!(as_json(&problem), case["problem"], "{}", case["name"]);
+                }
+            }
+        }
+        for case in cases["diffs"].as_array().unwrap() {
+            let call = core.getattr("diff").unwrap().call1((
+                kind,
+                PyBytes::new(py, case["a"].as_str().unwrap().as_bytes()),
+                PyBytes::new(py, case["b"].as_str().unwrap().as_bytes()),
+            ));
+            match call {
+                Ok(changes) => {
+                    let changes: Vec<u8> = changes.extract().unwrap();
+                    assert_eq!(changes, case["changes"].as_str().unwrap().as_bytes());
+                }
+                Err(error) => {
+                    let problem = error
+                        .value(py)
+                        .getattr("args")
+                        .unwrap()
+                        .get_item(0)
+                        .unwrap();
+                    assert_eq!(as_json(&problem), case["problem"], "{}", case["name"]);
+                }
+            }
+        }
+    });
+}
