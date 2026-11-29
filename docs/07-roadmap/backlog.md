@@ -82,8 +82,8 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M1-39](work-packages/WP-M1-39.md) | Build the editor frame, the scratch editor and the stories (#166) | `FR-COLLAB-004`, `-005`, `-006` (end to end), `FR-VER-004` (story) | M1-21, M1-31 | done |
 | [WP-M1-22](work-packages/WP-M1-22.md) | Add `replace` and `diff` to the document core (#172) | `FR-VER-002`, `-003` (mechanism) | M1-39 | done |
 | [WP-M1-40](work-packages/WP-M1-40.md) | Add versions and publication (server, #172) | `FR-VER-001`, `-002`, `-003`, `FR-COLLAB-010` (mechanism) | M1-22 | done |
-| [WP-M1-41](work-packages/WP-M1-41.md) | Add restore and discard changes (server, #172) | `FR-VER-002`, `-003`, `FR-COLLAB-010` (mechanism) | M1-40 | in review |
-| [WP-M1-42](work-packages/WP-M1-42.md) | Build the history panel and the controls of the frame (#172) | `FR-VER-001`, `-002`, `-003` (screens) | M1-41 | ready |
+| [WP-M1-41](work-packages/WP-M1-41.md) | Add restore and discard changes (server, #172) | `FR-VER-002`, `-003`, `FR-COLLAB-010` (mechanism) | M1-40 | done |
+| [WP-M1-42](work-packages/WP-M1-42.md) | Build the history panel and the controls of the frame (#172) | `FR-VER-001`, `-002`, `-003` (screens) | M1-41 | in review |
 | [WP-M1-23](work-packages/WP-M1-23.md) | Build the sandbox launcher and base images | `NFR-SEC-020`, `-021`, `-032`, `NFR-REL-002` (sandboxes) | M1-05, M1-08, M1-11; S4 | ready |
 | [WP-M1-24](work-packages/WP-M1-24.md) | Verify milestone M1 and write its report | US-011 (install part), `NFR-OPS-001` (timed), `NFR-SEC-034`, `-039` (file populated for M1 controls) | all of M1 | ready |
 | [WP-M1-25](work-packages/WP-M1-25.md) | Write the sheets of milestone M2 | — | M1-24 | ready |

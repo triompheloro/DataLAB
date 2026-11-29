@@ -652,6 +652,61 @@
       },
       "detailsKind": "Document de test"
     },
-    "notices": "Notifications"
+    "notices": "Notifications",
+    "history": {
+      "label": "Historique",
+      "loading": "Chargement de l’historique",
+      "empty": "Aucune version pour l’instant. Les versions sont enregistrées au fil du travail.",
+      "failed": "L’historique n’a pas pu être chargé.",
+      "denied": "Vous ne pouvez pas voir l’historique de ce document.",
+      "retry": "Réessayer",
+      "more": "Afficher les versions plus anciennes",
+      "published": "Publiée",
+      "noAuthor": "Sans auteur",
+      "unknownAuthor": "Personne inconnue",
+      "viewing": "Version du {at}",
+      "restore": "Restaurer cette version",
+      "compare": "Comparer avec la version actuelle",
+      "compareStop": "Arrêter la comparaison",
+      "close": "Fermer",
+      "version": "Version affichée en lecture seule",
+      "opening": "Ouverture de la version",
+      "openFailed": "Cette version n’a pas pu être ouverte.",
+      "changes": "Différences avec le document actuel",
+      "comparing": "Comparaison en cours",
+      "compareFailed": "La comparaison a échoué.",
+      "noChanges": "Cette version est identique au document actuel.",
+      "changeAdded": "Seulement dans cette version",
+      "changeRemoved": "Seulement dans le document actuel",
+      "changeChanged": "Différent",
+      "restored": "Version restaurée. L’état précédent reste dans l’historique.",
+      "restoreFailed": "La version n’a pas été restaurée. Le document est inchangé.",
+      "restoreTooLarge": "Cette version est trop volumineuse pour être restaurée. Le document est inchangé.",
+      "restorePending": "La restauration est encore en cours. Le document sera mis à jour quand elle sera terminée."
+    },
+    "publish": {
+      "draft": "Brouillon",
+      "published": "Publié",
+      "unpublished": "Modifications non publiées",
+      "action": "Publier",
+      "done": "Publié. Les lecteurs voient maintenant cette version.",
+      "refreshing": "Publié. Le contenu dépendant est en cours d’actualisation.",
+      "failed": "Rien n’a été publié.",
+      "refused": "Ce document ne peut pas encore être publié",
+      "problems": "Corrigez ces problèmes, puis publiez à nouveau.",
+      "understood": "Fermer"
+    },
+    "discard": {
+      "action": "Abandonner les modifications",
+      "title": "Abandonner les modifications ?",
+      "message": "Le document revient à sa version publiée pour toutes les personnes qui l’ont ouvert. Vos modifications restent dans l’historique.",
+      "confirm": "Abandonner",
+      "cancel": "Annuler",
+      "done": "Modifications abandonnées. Le document affiche la version publiée.",
+      "nothing": "Il n’y a pas de version publiée à retrouver.",
+      "failed": "Les modifications n’ont pas été abandonnées.",
+      "pending": "L’abandon est encore en cours. Le document sera mis à jour quand il sera terminé."
+    },
+    "unpublished": "Ce document n’est pas encore publié."
   }
 }

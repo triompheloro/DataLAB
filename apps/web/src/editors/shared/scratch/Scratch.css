@@ -79,3 +79,14 @@
 .dl-scratch__item[data-presence="8"] {
   outline-color: var(--data-8);
 }
+
+/* What differs from the current document, outlined by kind of change (not by colour alone). */
+.dl-scratch [data-change="added"] {
+  outline: var(--space-1) solid var(--accent);
+  outline-offset: var(--space-1);
+}
+
+.dl-scratch [data-change="changed"] {
+  outline: var(--space-1) dashed var(--accent);
+  outline-offset: var(--space-1);
+}

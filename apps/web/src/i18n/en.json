@@ -652,6 +652,61 @@
       },
       "detailsKind": "Test document"
     },
-    "notices": "Notifications"
+    "notices": "Notifications",
+    "history": {
+      "label": "History",
+      "loading": "Loading the history",
+      "empty": "No version yet. Versions are recorded as you work.",
+      "failed": "The history could not be loaded.",
+      "denied": "You may not see the history of this document.",
+      "retry": "Try again",
+      "more": "Show older versions",
+      "published": "Published",
+      "noAuthor": "No author",
+      "unknownAuthor": "Unknown person",
+      "viewing": "Viewing version of {at}",
+      "restore": "Restore this version",
+      "compare": "Compare with current",
+      "compareStop": "Stop comparing",
+      "close": "Close",
+      "version": "Version shown read-only",
+      "opening": "Opening the version",
+      "openFailed": "This version could not be opened.",
+      "changes": "Differences from the current document",
+      "comparing": "Comparing",
+      "compareFailed": "The comparison failed.",
+      "noChanges": "This version is the same as the current document.",
+      "changeAdded": "Only in this version",
+      "changeRemoved": "Only in the current document",
+      "changeChanged": "Different",
+      "restored": "Version restored. The previous state is kept in the history.",
+      "restoreFailed": "The version was not restored. The document is unchanged.",
+      "restoreTooLarge": "This version is too large to restore. The document is unchanged.",
+      "restorePending": "The restore is still in progress. The document will update when it is done."
+    },
+    "publish": {
+      "draft": "Draft",
+      "published": "Published",
+      "unpublished": "Unpublished changes",
+      "action": "Publish",
+      "done": "Published. Viewers now see this version.",
+      "refreshing": "Published. Dependent content is still refreshing.",
+      "failed": "Nothing was published.",
+      "refused": "This document cannot be published yet",
+      "problems": "Fix these problems, then publish again.",
+      "understood": "Close"
+    },
+    "discard": {
+      "action": "Discard changes",
+      "title": "Discard the changes?",
+      "message": "The document returns to its published version for everyone who has it open. Your changes stay in the history.",
+      "confirm": "Discard changes",
+      "cancel": "Cancel",
+      "done": "Changes discarded. The document shows the published version.",
+      "nothing": "There is no published version to return to.",
+      "failed": "The changes were not discarded.",
+      "pending": "The discard is still in progress. The document will update when it is done."
+    },
+    "unpublished": "This document is not published yet."
   }
 }

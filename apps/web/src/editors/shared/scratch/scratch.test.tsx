@@ -12,7 +12,7 @@ import { browser, newServer } from "../../../doc/fixtures.js";
 import type { DocumentStore } from "../../../doc/index.js";
 import { I18nProvider } from "../../../i18n/I18nProvider.js";
 import { useContent, usePeople, useStatus } from "../useDocument.js";
-import { ScratchBody, ScratchToolbar, SCRATCH_MARKER } from "./ScratchEditor.js";
+import { ScratchBody, ScratchToolbar, ScratchVersion, SCRATCH_MARKER } from "./ScratchEditor.js";
 
 afterEach(cleanup);
 
@@ -186,5 +186,44 @@ describe("the scratch editor", () => {
       within(view.container).getByRole<HTMLButtonElement>("button", { name: "Add item" }).disabled,
     ).toBe(true);
     carol.store.close();
+  });
+});
+
+describe("a version of the scratch document, compared", () => {
+  // The anchors the server's diff gives (crates/dl-doc/src/tests/diffing.rs): a changed field is
+  // `items/<id>/<field>`; the bare `items/<id>` names an element added, removed or moved.
+  const content = {
+    content: {
+      title: "Plan",
+      items: [
+        { id: "i_text01", text: "Edited", done: false },
+        { id: "i_done01", text: "Ticked", done: true },
+        { id: "i_added1", text: "New", done: false },
+        { id: "i_same01", text: "Same", done: false },
+      ],
+    },
+  };
+
+  it("outlines an item whose field differs, one that was added, and the title [FR-VER-002]", () => {
+    const changes = new Map<string, "added" | "removed" | "changed">([
+      ["items/i_text01/text", "changed"],
+      ["items/i_done01/done", "changed"],
+      ["items/i_added1", "added"],
+      ["title", "changed"],
+    ]);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <I18nProvider language="en" region="en-GB">
+          <ScratchVersion version={{ number: 2, content, changes }} />
+        </I18nProvider>
+      </QueryClientProvider>,
+    );
+    const outlined = (text: string) =>
+      screen.getByText(text).closest("[data-change]")?.getAttribute("data-change") ?? null;
+    expect(outlined("Edited")).toBe("changed");
+    expect(outlined("Ticked")).toBe("changed");
+    expect(outlined("New")).toBe("added");
+    expect(outlined("Plan")).toBe("changed");
+    expect(screen.getByText("Same").closest("[data-change]")).toBeNull();
   });
 });

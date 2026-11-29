@@ -10,6 +10,7 @@ import * as Y from "yjs";
 
 import type { DocumentStore, Person } from "../../../doc/index.js";
 import { useI18n } from "../../../i18n/context.js";
+import type { VersionView } from "../EditorFrame.js";
 import { EditorScreen } from "../EditorScreen.js";
 import { useContent } from "../useDocument.js";
 import "./Scratch.css";
@@ -265,11 +266,68 @@ export function ScratchDetails({ store }: { store: DocumentStore }) {
   );
 }
 
+interface Materialised {
+  content?: { title?: unknown; items?: { id?: unknown; text?: unknown; done?: unknown }[] };
+}
+
+/** How the element at `anchor` differs: the diff names the element itself (it moved, was added or
+ * removed) or one of its fields (`items/<id>/text`), which also outlines the element. */
+export function changeOf(version: VersionView, anchor: string): string | undefined {
+  const own = version.changes.get(anchor);
+  if (own !== undefined) return own;
+  for (const [path] of version.changes) {
+    if (path.startsWith(`${anchor}/`)) return "changed";
+  }
+  return undefined;
+}
+
+/** A version of the document, read-only; what differs from the current one is outlined
+ * (SCR-SHELL-06). */
+export function ScratchVersion({ version }: { version: VersionView }) {
+  const { t } = useI18n();
+  const content = (version.content as Materialised).content ?? {};
+  const title = typeof content.title === "string" ? content.title : "";
+  const items = Array.isArray(content.items) ? content.items : [];
+  return (
+    <div className="dl-scratch" data-editor={SCRATCH_MARKER}>
+      <h2 className="dl-scratch__heading" data-change={changeOf(version, "title")}>
+        {title}
+      </h2>
+      {items.length === 0 ? (
+        <p>{t("editor.scratch.empty")}</p>
+      ) : (
+        <ul className="dl-scratch__list">
+          {items.map((item) => {
+            const id = typeof item.id === "string" ? item.id : "";
+            const text = typeof item.text === "string" ? item.text : "";
+            return (
+              <li
+                key={id}
+                className="dl-scratch__item"
+                data-change={changeOf(version, `items/${id}`)}
+              >
+                <Checkbox
+                  label={t("editor.scratch.done", { item: text })}
+                  checked={item.done === true}
+                  disabled
+                  onChange={() => undefined}
+                />
+                <span>{text}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function ScratchEditor() {
   const { t } = useI18n();
   return (
     <EditorScreen
       kind={KIND}
+      renderVersion={(version) => <ScratchVersion version={version} />}
       toolbar={({ store, status }) => <ScratchToolbar store={store} readOnly={status.readOnly} />}
       panels={({ store }) => [
         {
