@@ -9,7 +9,7 @@ import { useParams } from "react-router";
 import { useProfile } from "../../data/profile.js";
 import type { DocumentStore, Person, Status } from "../../doc/index.js";
 import { useI18n } from "../../i18n/context.js";
-import { EditorFrame, type Panel } from "./EditorFrame.js";
+import { EditorFrame, type Panel, type VersionView } from "./EditorFrame.js";
 import { usePeople, useDocument, useStatus } from "./useDocument.js";
 import { useObject } from "./useObject.js";
 import { usePageTitle } from "./usePageTitle.js";
@@ -26,6 +26,8 @@ export interface EditorScreenProps {
   /** The editor's own parts, given the open document. */
   toolbar?: (context: EditorContext) => ReactNode;
   panels?: (context: EditorContext) => readonly Panel[];
+  /** How a version of the document looks, read-only; see `EditorFrameProps`. */
+  renderVersion?: (version: VersionView) => ReactNode;
   children: (context: EditorContext) => ReactNode;
 }
 
@@ -42,7 +44,13 @@ function Gone({ title, message }: { title: string; message: string }) {
   );
 }
 
-export function EditorScreen({ kind, toolbar, panels, children }: EditorScreenProps) {
+export function EditorScreen({
+  kind,
+  toolbar,
+  panels,
+  renderVersion,
+  children,
+}: EditorScreenProps) {
   const { t } = useI18n();
   const { id = "", workspace: workspaceId = "" } = useParams();
   const profile = useProfile();
@@ -80,6 +88,7 @@ export function EditorScreen({ kind, toolbar, panels, children }: EditorScreenPr
       people={people}
       toolbar={context === null ? undefined : toolbar?.(context)}
       panels={context === null ? undefined : panels?.(context)}
+      renderVersion={renderVersion}
     >
       {context === null ? (
         <Skeleton shape="block" label={t("editor.loading")} />

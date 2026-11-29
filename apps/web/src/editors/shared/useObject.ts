@@ -57,7 +57,7 @@ export function useRenameObject() {
 
 /** What the caller may do (authorization.md, "Object permissions"): rename needs edit, share
  * needs manage. */
-export function may(object: EditorObject, action: "rename" | "share"): boolean {
+export function may(object: EditorObject, action: "rename" | "share" | "edit"): boolean {
   const level = object.my_permission;
   return action === "share" ? level === "manage" : level === "edit" || level === "manage";
 }

@@ -158,7 +158,11 @@ describe("renaming", () => {
 
 function fakeStore(unsent: Uint8Array | null) {
   const dismissDiscarded = vi.fn();
-  const store = { unsentChanges: () => unsent, dismissDiscarded } as unknown as DocumentStore;
+  const store = {
+    unsentChanges: () => unsent,
+    dismissDiscarded,
+    observe: () => () => undefined,
+  } as unknown as DocumentStore;
   return { store, dismissDiscarded };
 }
 
