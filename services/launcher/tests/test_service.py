@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Create, stop, status, list and reaping (NFR-SEC-020, NFR-REL-002, T-LCH-01)."""
 
+import asyncio
+from typing import Any
+
 import pytest
 from datalab_common.clock import ManualClock
 from datalab_common.errors import NotFoundError, ValidationFailedError
-from datalab_launcher.service import Launcher
+from datalab_launcher.service import Launcher, Reaped
 from datalab_launcher.settings import LauncherSettings
 from datalab_launcher.templates import CreateRequest
 from datalab_launcher.testing import PARSER, FakeRuntime, request_body
@@ -160,3 +163,49 @@ async def test_the_record_of_ended_sandboxes_is_bounded(
     with pytest.raises(NotFoundError):
         await launcher.status(ids[0])
     assert (await launcher.status(ids[-1])).state == "stopped"
+
+
+class ReapingRuntime(FakeRuntime):
+    """A runtime whose creation or start lets the reaper run, as a thread switch would."""
+
+    launcher: Launcher
+    during: str
+    seen: Reaped
+
+    def create(self, name: str, spec: dict[str, Any]) -> None:
+        super().create(name, spec)
+        if self.during == "create":
+            self.seen = asyncio.run(self.launcher.reap())
+        if self.during == "fail":
+            raise OSError("no")
+
+    def start(self, name: str) -> None:
+        if self.during == "start":
+            self.seen = asyncio.run(self.launcher.reap())
+        super().start(name)
+
+
+@pytest.mark.anyio
+@pytest.mark.req("NFR-SEC-020")
+@pytest.mark.parametrize("during", ["create", "start"])
+async def test_a_sandbox_being_started_is_not_reaped_as_an_orphan(
+    settings: LauncherSettings, clock: ManualClock, during: str
+) -> None:
+    runtime = ReapingRuntime()
+    runtime.launcher, runtime.during, runtime.seen = Launcher(runtime, settings, clock), during, []
+    created = await runtime.launcher.create(made(request_body()))
+    assert runtime.seen == []
+    assert (await runtime.launcher.status(created.sandbox_id)).state == "running"
+
+
+@pytest.mark.anyio
+@pytest.mark.req("NFR-SEC-020")
+async def test_a_failed_create_leaves_nothing_owned_or_running(
+    settings: LauncherSettings, clock: ManualClock
+) -> None:
+    runtime = ReapingRuntime()
+    runtime.launcher, runtime.during, runtime.seen = Launcher(runtime, settings, clock), "fail", []
+    with pytest.raises(OSError, match="no"):
+        await runtime.launcher.create(made(request_body()))
+    assert runtime.launcher.owned == set()
+    assert runtime.specs == {}

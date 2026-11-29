@@ -73,13 +73,16 @@ class Launcher:
         sandbox_id = uuid.uuid4().hex
         name = PREFIX + sandbox_id
         spec = build(request, sandbox_id, self.settings, self.clock.now().timestamp())
-        await asyncio.to_thread(self.runtime.create, name, spec)
+        # Owned before the container exists: the reaper runs between these calls and must not
+        # take a sandbox that is still being started for an orphan.
+        self.owned.add(sandbox_id)
         try:
+            await asyncio.to_thread(self.runtime.create, name, spec)
             await asyncio.to_thread(self.runtime.start, name)
         except Exception:
+            self.owned.discard(sandbox_id)
             await asyncio.to_thread(self.runtime.remove, name)
             raise
-        self.owned.add(sandbox_id)
         container = await asyncio.to_thread(self.runtime.get, name)
         assert container is not None  # noqa: S101 - it was created above
         return self._describe(container, None)
