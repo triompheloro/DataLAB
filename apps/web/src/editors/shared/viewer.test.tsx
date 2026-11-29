@@ -61,7 +61,7 @@ describe("a viewer", () => {
     const server = screenOf({
       [`GET /api/v1/documents/${OBJECT.id}/content`]: () => json({ title: STAND_IN.published }),
     });
-    expect(await screen.findByText(new RegExp(STAND_IN.published, "u"))).toBeTruthy();
+    expect(await screen.findByText(/Published content/u)).toBeTruthy();
     expect(screen.queryByText(STAND_IN.none)).toBeNull();
     expect(screen.queryByRole("button", { name: "History" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
