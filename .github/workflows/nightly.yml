@@ -19,7 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: ./.github/actions/setup
-      - run: just test test-integration test-e2e coverage
+      # test-e2e takes an optional story argument: called as `just test-e2e coverage` it would
+      # read "coverage" as the story and find no test, so each recipe runs in its own step.
+      - run: just test test-integration
+      - run: just test-e2e
+      - run: just coverage
 
   reference-runner:
     name: Suites on the reference runner
