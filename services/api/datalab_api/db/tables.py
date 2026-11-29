@@ -520,7 +520,7 @@ doc_version = Table(
     fk("workspace_id", "workspace.id"),
     Column("number", Integer, nullable=False),
     Column("state", LargeBinary, nullable=False),
-    Column("materialised", JSONB, nullable=False),
+    Column("materialised", LargeBinary, nullable=False),
     Column("covered_seq", BigInteger, nullable=False),
     Column(
         "authors", ARRAY(UUID(as_uuid=True)), nullable=False, server_default=text("'{}'::uuid[]")

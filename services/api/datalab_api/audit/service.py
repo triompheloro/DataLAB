@@ -202,6 +202,22 @@ async def _last(connection: AsyncConnection) -> tuple[int, bytes]:
     return (found[0], bytes(found[1])) if found is not None else (0, GENESIS)
 
 
+async def hold_chain(connection: AsyncConnection) -> None:
+    """Take the chain's lock for the session of `connection`, which must not be in a transaction.
+    A transaction that records an entry and needs a snapshot of its own (REPEATABLE READ) takes
+    it first, so that its snapshot is taken after the wait and no other writer's entry makes its
+    head stale. The transaction's own lock then finds it already held. `release_chain` follows."""
+    await connection.execute(text("SET lock_timeout = '10s'"))
+    try:
+        await connection.execute(text("SELECT pg_advisory_lock(:key)"), {"key": CHAIN_LOCK})
+    finally:
+        await connection.execute(text("RESET lock_timeout"))
+
+
+async def release_chain(connection: AsyncConnection) -> None:
+    await connection.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": CHAIN_LOCK})
+
+
 async def _lock(connection: AsyncConnection) -> None:
     await connection.execute(text("SET LOCAL lock_timeout = '10s'"))
     await connection.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": CHAIN_LOCK})

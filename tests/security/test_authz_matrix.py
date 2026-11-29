@@ -499,7 +499,7 @@ async def _people(
                 workspace_id=shared,
                 number=1,
                 state=datalab_core.create("scratch", 1),
-                materialised={},
+                materialised=b"{}",
                 covered_seq=0,
                 kind="automatic",
             )
@@ -714,3 +714,26 @@ def test_an_unknown_requirement_or_scope_is_refused() -> None:
         authz.requires("anyone at all", scope=None)
     with pytest.raises(ValueError, match="scope"):
         authz.requires("signed in", scope="everything")  # type: ignore[arg-type]
+
+
+# --- The published content, which is what a viewer reads (WP-M1-40 review, N5) -----------
+
+
+@pytest.mark.req("FR-COLLAB-010", "FR-WS-030")
+@pytest.mark.parametrize("persona", SESSIONS)
+async def test_the_default_content_is_the_published_one_for_each_persona(
+    site: Site, persona: str
+) -> None:
+    path = path_of("GET", "/api/v1/documents/{document_id}/content")
+    expected_after = {**dict.fromkeys(SESSIONS, 404), "wadmin": 200, "editor": 200}
+    expected_after |= {"viewer": 200, "grantee": 200}
+    async with site.client(persona) as client:
+        before = await client.get(path)
+    assert before.status_code == 404
+    async with site.client("editor") as editor:
+        assert (
+            await editor.post(path_of("POST", "/api/v1/documents/{document_id}/publish"))
+        ).status_code == 200
+    async with site.client(persona) as client:
+        after = await client.get(path)
+    assert after.status_code == expected_after[persona]

@@ -27,7 +27,13 @@ from typing import Annotated, Any, Final
 import datalab_core
 from datalab_common.clock import Clock
 from datalab_common.database import Database
-from datalab_common.errors import InternalError, NotFoundError, ValidationFailedError
+from datalab_common.errors import (
+    FieldProblem,
+    InternalError,
+    MalformedRequestError,
+    NotFoundError,
+    ValidationFailedError,
+)
 from datalab_common.events import Audience, Event
 from datalab_common.logs import get_logger
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -71,12 +77,28 @@ class Draft:
 
 
 @asynccontextmanager
-async def consistent(database: Database) -> AsyncIterator[AsyncConnection]:
-    """A transaction that sees one moment of the database from its first statement to its last."""
+async def consistent(database: Database, *, chain: bool = False) -> AsyncIterator[AsyncConnection]:
+    """A transaction that sees one moment of the database from its first statement to its last.
+    With `chain`, the audit chain is locked before the moment is taken, for a transaction that
+    records an entry."""
     async with database.engine.connect() as connection:
-        await connection.execution_options(isolation_level="REPEATABLE READ")
-        async with connection.begin():
-            yield connection
+        if chain:
+            await connection.execution_options(isolation_level="AUTOCOMMIT")
+            await audit.hold_chain(connection)
+            await connection.commit()
+        try:
+            await connection.execution_options(isolation_level="REPEATABLE READ")
+            async with connection.begin():
+                yield connection
+        finally:
+            if chain:
+                try:
+                    await connection.execution_options(isolation_level="AUTOCOMMIT")
+                    await audit.release_chain(connection)
+                    await connection.commit()
+                except Exception:  # a session lock must never stay on a pooled connection
+                    await connection.invalidate()
+                    raise
 
 
 def retryable(error: DBAPIError) -> bool:
@@ -165,14 +187,15 @@ async def content_of(
                 raise NotFoundError()
             found = (
                 await connection.execute(
-                    select(document.c.kind, doc_version.c.state)
+                    select(document.c.kind, doc_version.c.materialised)
                     .join(doc_version, doc_version.c.document_id == document.c.id)
                     .where(document.c.id == document_id, choice)
                 )
             ).first()
             if found is None:
                 raise NotFoundError()
-            kind, state = found.kind, bytes(found.state)
+            # A version's content is served as it was stored: byte for byte what the core gave.
+            return found.kind, bytes(found.materialised)
     return kind, await asyncio.to_thread(content_bytes, kind, state)
 
 
@@ -225,7 +248,17 @@ async def list_versions(
             raise NotFoundError()
         query = select(doc_version).where(doc_version.c.document_id == document_id)
         if after is not None:
-            below = select(doc_version.c.number).where(doc_version.c.id == after).scalar_subquery()
+            below = (
+                await connection.execute(
+                    select(doc_version.c.number).where(
+                        doc_version.c.id == after, doc_version.c.document_id == document_id
+                    )
+                )
+            ).scalar()
+            if below is None:  # a cursor this document did not give
+                raise MalformedRequestError(
+                    problems=(FieldProblem("/cursor", "invalid_value", "invalid_value"),)
+                )
             query = query.where(doc_version.c.number < below)
         rows = (
             await connection.execute(query.order_by(doc_version.c.number.desc()).limit(limit + 1))
@@ -328,7 +361,7 @@ async def write_version(
         "workspace_id": draft.workspace_id,
         "number": draft.last_number + 1,
         "state": draft.state,
-        "materialised": json.loads(content),
+        "materialised": content,
         "covered_seq": draft.covered_seq,
         "authors": draft.authors,
         "kind": "named",
@@ -382,7 +415,7 @@ async def written(
         try:
             async with (
                 catalogue.refusals_audited(context, who, event, None, address),
-                consistent(context.database) as connection,
+                consistent(context.database, chain=True) as connection,
             ):
                 return await write_version(
                     connection,

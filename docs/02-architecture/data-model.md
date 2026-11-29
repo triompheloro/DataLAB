@@ -315,7 +315,7 @@ erDiagram
         uuid workspace_id FK
         int number "1, 2, 3 ... in the document's history; unique per document"
         bytea state "CRDT state at this version"
-        jsonb materialised "plain JSON for services"
+        bytea materialised "the content as the core materialises it: JSON bytes, exactly"
         bigint covered_seq "the last doc_update this version covers"
         uuid[] authors "users of the updates since the previous version"
         text kind "automatic | named"
@@ -346,7 +346,8 @@ erDiagram
   depend on rows compaction deletes. The API service writes the `named` ones: a version the user names, and each publication, which also sets `is_published`
   and `DOCUMENT.published_version_id`. `number` is the next one of the document; two writers
   that race on it are told by the unique index, and the loser starts again. A publication is a
-  `named` version with no name.
+  `named` version with no name. `materialised` is bytes, not `jsonb`: the core accepts a NUL in
+  text and `jsonb` does not (#172, decision 12); a service that needs structure parses it.
 - A **dataset** always has a recipe document, even when the recipe is a single source step.
 - `LINEAGE_EDGE` rows are rewritten each time a document is published.
 

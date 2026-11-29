@@ -292,8 +292,7 @@ impl Store for PgStore {
         Box::pin(async move {
             let client = self.client().await?;
             let document = document.to_string();
-            let content = std::str::from_utf8(version.materialised)
-                .map_err(|_| StoreError("the content is not text".to_owned()))?;
+            let content = version.materialised;
             let at = i64::try_from(version.at).unwrap_or(i64::MAX);
             // One statement, so one transaction. The number is the next one of the document; the
             // API service numbers its own versions the same way, and the one that loses the race
@@ -307,7 +306,7 @@ impl Store for PgStore {
                          INSERT INTO doc_version (id, document_id, workspace_id, number, state, \
                          materialised, covered_seq, authors, kind, at) \
                          SELECT $6::text::uuid, d.id, d.workspace_id, last.number + 1, $2, \
-                         $3::text::jsonb, $4, \
+                         $3, $4, \
                          coalesce((SELECT array_agg(DISTINCT u.user_id ORDER BY u.user_id) \
                          FROM doc_update u WHERE u.document_id = d.id AND u.seq > last.seq \
                          AND u.seq <= $4 AND u.user_id IS NOT NULL), '{}'), \

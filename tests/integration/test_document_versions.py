@@ -3,6 +3,7 @@
 FR-COLLAB-010). The sync service's side, which cuts the automatic versions, is tested in
 crates/dl-sync; here its rows are written as its role would."""
 
+import asyncio
 import json
 import uuid
 from collections.abc import Callable, Iterator
@@ -10,6 +11,8 @@ from typing import Any
 
 import datalab_core
 import pytest
+from datalab_api.audit import service as audit
+from datalab_api.audit.schemas import Actor, Auth, Entry
 from datalab_api.db import tables
 from datalab_api.documents import hooks, versions
 from datalab_common.errors import FieldProblem
@@ -146,7 +149,7 @@ async def cut(
                 workspace_id=workspace_id,
                 number=len(previous) + 1,
                 state=state,
-                materialised=json.loads(datalab_core.materialise("scratch", state, [])),
+                materialised=datalab_core.materialise("scratch", state, []),
                 covered_seq=last,
                 authors=sorted(authors),
                 kind="automatic",
@@ -240,7 +243,7 @@ async def test_naming_a_version_records_the_draft_as_it_is_and_audits_it(
     assert content.json()["content"]["title"] == "Plan"
     (first, _) = await stored_versions(api_site, document_id)
     assert first.covered_seq == last
-    assert first.materialised["content"]["title"] == "Plan"
+    assert json.loads(first.materialised)["content"]["title"] == "Plan"
     named_events = await events(api_site, "object.details_changed")
     assert [event.details for event in named_events] == [{"fields": ["version_name"]}] * 2
     assert named_events[0].object_id == document_id
@@ -732,3 +735,80 @@ async def test_a_version_cannot_be_changed_or_removed_but_goes_with_its_document
             await connection.execute(select(func.count()).select_from(tables.doc_version))
         ).scalar_one()
     assert remaining == 0
+
+
+# --- Review fixes (round 1) ---------------------------------------------------------------
+
+
+@pytest.mark.req("FR-VER-001", "FR-VER-003")
+async def test_a_nul_in_a_text_is_published_named_and_served_byte_for_byte(
+    api_site: ApiSite,
+) -> None:
+    workspace_id, people = await team(api_site)
+    document_id = await a_document(api_site, workspace_id, people["ada"])
+    await edit(api_site, document_id, workspace_id, people["bob"], title("a\u0000b"))
+    state, _ = await state_of(api_site, document_id)
+    exact = datalab_core.materialise("scratch", state, [])
+    assert b"\\u0000" in exact
+    async with await api_site.session("bob") as bob, await api_site.session("carol") as carol:
+        assert (
+            await bob.post(path_of(document_id, "versions"), json={"name": "N"})
+        ).status_code == 201
+        assert (await bob.post(path_of(document_id, "publish"))).status_code == 200
+        for client, version in ((bob, "1"), (bob, "2"), (carol, "published")):
+            answer = await client.get(path_of(document_id, "content"), params={"version": version})
+            assert answer.status_code == 200
+            assert answer.content == exact
+    assert [bytes(row.materialised) for row in await stored_versions(api_site, document_id)] == [
+        exact,
+        exact,
+    ]
+
+
+@pytest.mark.req("FR-VER-001")
+async def test_a_concurrent_audited_write_does_not_use_up_the_publication_retries(
+    api_site: ApiSite, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace_id, people = await team(api_site)
+    document_id = await a_document(api_site, workspace_id, people["ada"])
+    monkeypatch.setattr(versions, "ATTEMPTS", 1)  # no second chance
+    other = Entry(
+        event="object.created",
+        actor=Actor.user(people["ada"]),
+        auth=Auth.session(),
+        workspace_id=workspace_id,
+        object_type="sheet",
+        object_id=uuid.uuid7(),
+    )
+
+    async def publish() -> int:
+        async with await api_site.session("bob") as bob:
+            return (await bob.post(path_of(document_id, "publish"))).status_code
+
+    # Another request holds the chain while the publication starts, and commits its entry: the
+    # publication waits for the chain before it takes its snapshot, so its head is current.
+    async with api_site.database.runtime().transaction() as holder:
+        await audit.record(holder, other)
+        publishing = asyncio.create_task(publish())
+        await asyncio.sleep(0.5)
+        assert not publishing.done()
+    assert await publishing == 200
+    (event,) = await events(api_site, "object.published")
+    assert event.details == {"version": 1}
+
+
+@pytest.mark.req("FR-VER-001")
+async def test_a_cursor_of_another_document_is_refused(api_site: ApiSite) -> None:
+    workspace_id, people = await team(api_site)
+    mine = await a_document(api_site, workspace_id, people["ada"])
+    other = await a_document(api_site, workspace_id, people["ada"])
+    for document_id in (mine, other):
+        for words in ("a", "b"):
+            await edit(api_site, document_id, workspace_id, people["bob"], title(words))
+            await cut(api_site, document_id, workspace_id)
+    async with await api_site.session("bob") as bob:
+        page = (await bob.get(path_of(other, "versions"), params={"limit": 1})).json()
+        answer = await bob.get(
+            path_of(mine, "versions"), params={"cursor": page["next_cursor"], "limit": 1}
+        )
+    assert answer.status_code == 400

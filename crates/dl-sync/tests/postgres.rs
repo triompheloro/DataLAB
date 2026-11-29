@@ -466,7 +466,7 @@ async fn versions_are_numbered_and_name_their_authors_in_postgres_fr_ver_001() {
         .execute(
             "INSERT INTO doc_version (id, document_id, workspace_id, number, state, materialised, \
              covered_seq, kind, is_published) SELECT gen_random_uuid(), id, workspace_id, 2, \
-             '\\x00', '{}', $1, 'named', true FROM document",
+             '\\x00', '\\x7b7d', $1, 'named', true FROM document",
             &[&third],
         )
         .await
@@ -500,11 +500,22 @@ async fn versions_are_numbered_and_name_their_authors_in_postgres_fr_ver_001() {
             .await,
         Ok(None)
     );
-    let binary = NewVersion {
-        materialised: &[0xff],
+    // A NUL in a text is content the core accepts: the bytes are stored as they are (#172, 12).
+    let with_nul = NewVersion {
+        materialised: br#"{"content":{"title":"a\u0000b"}}"#,
         ..version(fourth + 1)
     };
-    assert!(store.cut_version(database.document, &binary).await.is_err());
+    store
+        .cut_version(database.document, &with_nul)
+        .await
+        .unwrap()
+        .unwrap();
+    let stored: Vec<u8> = admin
+        .query_one("SELECT materialised FROM doc_version WHERE number = 4", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(stored, with_nul.materialised);
 }
 
 #[tokio::test]
@@ -539,7 +550,7 @@ async fn compaction_in_postgres_cuts_a_version_first_fr_ver_001() {
             );
             let version = admin
                 .query_one(
-                    "SELECT authors::text, materialised::text FROM doc_version",
+                    "SELECT authors::text, convert_from(materialised, 'UTF8') FROM doc_version",
                     &[],
                 )
                 .await
@@ -548,12 +559,54 @@ async fn compaction_in_postgres_cuts_a_version_first_fr_ver_001() {
                 version.get::<_, String>(0),
                 format!("{{{}}}", database.user)
             );
-            assert!(version.get::<_, String>(1).contains("\"seed\": 2"));
+            assert!(version.get::<_, String>(1).contains("\"seed\":2"));
             return;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("the second update triggers the compaction");
+}
+
+#[tokio::test]
+async fn a_nul_in_a_text_does_not_stop_versions_or_compaction_fr_ver_001() {
+    let database = cluster().database();
+    with_key(&database).await;
+    let limits = Limits {
+        compact_after_updates: 1,
+        ..Limits::default()
+    };
+    let (service, _) = service(&database, limits).await;
+    let mut ann = editor(&service, &database, "write", 11).await;
+    ann.edit(|txn, content| common::type_title(txn, &content, 0, "a\u{0}b"));
+    ann.acked().await;
+    let admin = database.admin().await;
+    for _ in 0..50 {
+        let row = admin
+            .query_one(
+                "SELECT (SELECT count(*) FROM doc_update), \
+                 (SELECT count(*) FROM doc_version) FROM document",
+                &[],
+            )
+            .await
+            .unwrap();
+        if row.get::<_, i64>(0) == 0 {
+            assert_eq!(
+                row.get::<_, i64>(1),
+                1,
+                "the version was cut before the compaction"
+            );
+            let content: Vec<u8> = admin
+                .query_one("SELECT materialised FROM doc_version", &[])
+                .await
+                .unwrap()
+                .get(0);
+            let text = String::from_utf8(content).unwrap();
+            assert!(text.contains("a\\u0000b"), "{text}");
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the update triggers the compaction");
 }
 
 #[tokio::test]

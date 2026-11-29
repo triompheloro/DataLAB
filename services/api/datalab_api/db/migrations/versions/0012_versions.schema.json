@@ -5,7 +5,7 @@
     "workspace_id": "uuid",
     "number": "int4",
     "state": "bytea",
-    "materialised": "jsonb",
+    "materialised": "bytea",
     "covered_seq": "int8",
     "authors": "_uuid",
     "kind": "text",

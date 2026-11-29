@@ -2,6 +2,8 @@
 """Versions and publication of documents (WP-M1-40; #172, decision 1; collaboration.md,
 "Versions and publishing").
 
+- `materialised` holds the exact bytes the core produced (#172, decision 12): `jsonb` refuses a NUL
+  that the core accepts in text.
 - `doc_version` holds the history of a document: the CRDT state, its materialised content, the last
   update it covers, the users of the updates since the previous version, and whether the version
   was published. A version never changes once written: the services' role and the sync service's
@@ -39,7 +41,7 @@ def upgrade() -> None:
         sa.Column("workspace_id", sa.UUID(), nullable=False),
         sa.Column("number", sa.Integer(), nullable=False),
         sa.Column("state", sa.LargeBinary(), nullable=False),
-        sa.Column("materialised", postgresql.JSONB(), nullable=False),
+        sa.Column("materialised", sa.LargeBinary(), nullable=False),
         sa.Column("covered_seq", sa.BigInteger(), nullable=False),
         sa.Column(
             "authors",
