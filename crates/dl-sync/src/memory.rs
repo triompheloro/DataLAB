@@ -92,6 +92,7 @@ pub struct MemoryStore {
     failing_versions: AtomicBool,
     failing_finish: AtomicBool,
     failing_apply: AtomicBool,
+    failing_content: AtomicBool,
     stall: AtomicBool,
     compactions: AtomicUsize,
     applied: AtomicUsize,
@@ -121,6 +122,7 @@ impl MemoryStore {
             failing_versions: AtomicBool::new(false),
             failing_finish: AtomicBool::new(false),
             failing_apply: AtomicBool::new(false),
+            failing_content: AtomicBool::new(false),
             stall: AtomicBool::new(false),
             compactions: AtomicUsize::new(0),
             applied: AtomicUsize::new(0),
@@ -282,6 +284,11 @@ impl MemoryStore {
     /// Marking a command fails while set: the service stopped between storing and marking.
     pub fn set_failing_finish(&self, failing: bool) {
         self.failing_finish.store(failing, Ordering::SeqCst);
+    }
+
+    /// Reading the content of a version fails while set.
+    pub fn set_failing_content(&self, failing: bool) {
+        self.failing_content.store(failing, Ordering::SeqCst);
     }
 
     /// Storing a command's change fails while set.
@@ -532,6 +539,9 @@ impl MemoryStore {
 
     fn content(&self, document: Uuid, number: i32) -> Result<Option<Vec<u8>>, StoreError> {
         self.check()?;
+        if self.failing_content.load(Ordering::SeqCst) {
+            return Err(StoreError("reading a version fails".to_owned()));
+        }
         Ok(self.inner().documents.get(&document).and_then(|held| {
             held.versions
                 .iter()
@@ -797,5 +807,83 @@ mod tests {
         store.add_session(Uuid::new_v4(), missing, missing, "write", 1);
         assert_eq!(store.sessions().len(), 2);
         assert_eq!(store.sessions()[0].access, Access::Read);
+    }
+
+    #[tokio::test]
+    async fn commands_are_answered_once_and_only_known_ones_fr_ver_002() {
+        use crate::store::{CommandKind, Outcome, PendingCommand, RestoredVersion};
+        let store = MemoryStore::default();
+        let document = Uuid::new_v4();
+        store.add_document(document, "scratch", 2, Vec::new());
+        let user = Uuid::new_v4();
+        let command = PendingCommand::new(document, CommandKind::Restore, 1, Some(user));
+        let recorded = RestoredVersion {
+            state: b"s",
+            materialised: b"{}",
+            at: 5,
+        };
+        // A command nobody added is unknown, whatever is asked of it.
+        assert!(
+            store
+                .apply_command(&command, b"u", &recorded)
+                .await
+                .is_err()
+        );
+        assert!(
+            store
+                .finish_command(command.id, &Outcome::Done(1))
+                .await
+                .is_err()
+        );
+        assert_eq!(store.command_state(command.id), None);
+        store.add_command(command.clone());
+        let first = store
+            .apply_command(&command, b"u", &recorded)
+            .await
+            .unwrap();
+        // The pending list carries what was stored, and a second application stores nothing.
+        let pending = store.pending_commands().await.unwrap();
+        assert_eq!(pending[0].applied_seq, Some(first.seq));
+        assert_eq!(
+            store
+                .apply_command(&pending[0], b"u", &recorded)
+                .await
+                .unwrap(),
+            first
+        );
+        assert_eq!(store.applied_updates(), 1);
+        assert_eq!(store.versions(document)[0].authors, [user]);
+        // A command of a document the store does not hold cannot be applied.
+        let lost = PendingCommand::new(Uuid::new_v4(), CommandKind::Restore, 1, None);
+        store.add_command(lost.clone());
+        assert!(store.apply_command(&lost, b"u", &recorded).await.is_err());
+        // Answered, a command is no longer pending and cannot be applied again.
+        store
+            .finish_command(command.id, &Outcome::Done(1))
+            .await
+            .unwrap();
+        assert_eq!(store.pending_commands().await.unwrap().len(), 1);
+        assert!(
+            store
+                .apply_command(&command, b"u", &recorded)
+                .await
+                .is_err()
+        );
+        // The store being down is an error for every statement of the channel.
+        store.set_failing(true);
+        assert!(store.pending_commands().await.is_err());
+        assert!(store.version_content(document, 1).await.is_err());
+        store.set_failing(false);
+        store.set_failing_content(true);
+        assert!(store.version_content(document, 1).await.is_err());
+        store.set_failing_content(false);
+        assert_eq!(
+            store.version_content(document, 1).await,
+            Ok(Some(b"{}".to_vec()))
+        );
+        assert_eq!(store.version_content(Uuid::new_v4(), 1).await, Ok(None));
+        assert_eq!(store.add_version_with(Uuid::new_v4(), Vec::new(), false), 0);
+        store.add_version_covering(Uuid::new_v4(), 1);
+        assert_eq!(store.versions(document).len(), 1);
     }
 }

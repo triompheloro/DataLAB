@@ -209,6 +209,24 @@ fn command_client() -> u64 {
     FIRST + drawn % SPAN
 }
 
+/// The update that turns `state` into `wanted`, written under a client id `draw` gives; a client
+/// id the state has used is drawn again, a few times, before the command fails.
+fn replacement(
+    schema: &'static Schema,
+    state: &[u8],
+    wanted: &serde_json::Value,
+    mut draw: impl FnMut() -> u64,
+) -> Result<Vec<u8>, Applied> {
+    for _ in 0..8 {
+        match replace(schema, draw(), state, wanted) {
+            Ok(bytes) => return Ok(bytes),
+            Err(LoadError::Rejected(rejection)) if rejection.rule == Rule::ClientUsed => {}
+            Err(error) => return Err(Applied::Failed(reason_of(&error))),
+        }
+    }
+    Err(Applied::Failed("client_used".to_owned()))
+}
+
 impl Actor {
     async fn load(service: Arc<Service>, id: Uuid) -> Result<Self, Unloadable> {
         let stored = match service.store.load(id).await {
@@ -515,22 +533,9 @@ impl Actor {
         if !self.cut_version().await {
             return Applied::Retry;
         }
-        let Ok(state) = self.document.encode(&ROOT) else {
-            self.broken = true;
-            return Applied::Retry;
-        };
-        let mut update = Err(Applied::Failed("client_used".to_owned()));
-        for _ in 0..8 {
-            match replace(self.schema, command_client(), &state, &wanted) {
-                Ok(bytes) => {
-                    update = Ok(bytes);
-                    break;
-                }
-                Err(LoadError::Rejected(rejection)) if rejection.rule == Rule::ClientUsed => {}
-                Err(error) => return Applied::Failed(reason_of(&error)),
-            }
-        }
-        let update = match update {
+        // The root part is always loaded: its state is always there.
+        let state = self.document.encode(&ROOT).unwrap_or_default();
+        let update = match replacement(self.schema, &state, &wanted, command_client) {
             Ok(update) => update,
             Err(ended) => return ended,
         };
@@ -538,10 +543,8 @@ impl Actor {
             self.restore(&state);
             return Applied::Failed(rule_code(rejection.rule).to_owned());
         }
-        let (Ok(after), Ok(materialised)) = (
-            self.document.encode(&ROOT),
-            self.document.materialise_bytes(),
-        ) else {
+        let after = self.document.encode(&ROOT).unwrap_or_default();
+        let Ok(materialised) = self.document.materialise_bytes() else {
             self.restore(&state);
             return Applied::Failed("unreadable".to_owned());
         };
@@ -602,10 +605,6 @@ impl Actor {
     /// tells the clients. False when it could not be recorded; the next attempt comes after the
     /// usual delay.
     async fn cut_version(&mut self) -> bool {
-        if self.broken {
-            // What is in memory is not what is stored: nothing of it is recorded.
-            return false;
-        }
         if self.last_seq <= self.covered_seq {
             self.dirty_since = None;
             return true;
@@ -660,7 +659,7 @@ impl Actor {
     /// authors are kept there, and nothing else keeps them. A failure leaves everything stored;
     /// the next attempt comes after the usual delay.
     async fn compact(&mut self) {
-        if self.uncompacted == 0 || self.broken {
+        if self.uncompacted == 0 {
             return;
         }
         if !self.cut_version().await {
@@ -769,6 +768,12 @@ async fn serve(actor: &mut Actor, commands: &mut mpsc::Receiver<Command>) {
             Command::Apply { command, reply } => {
                 let applied = actor.command(command).await;
                 let _ = reply.send(applied);
+                if actor.broken {
+                    // What is in memory is not what is stored: nothing of it is folded or
+                    // recorded, and the clients load the stored document again.
+                    actor.members.clear();
+                    return;
+                }
                 if actor.uncompacted >= actor.service.limits.compact_after_updates {
                     actor.compact().await;
                 }
@@ -858,8 +863,219 @@ mod tests {
     }
 
     #[test]
+    fn a_client_id_the_state_used_is_drawn_again_and_only_a_few_times_fr_ver_002() {
+        use dl_doc::scratch::SCRATCH;
+        let state = Document::new(&SCRATCH, 1).encode(&ROOT).unwrap();
+        let wanted = json!({"kind": "scratch", "schema_version": SCRATCH.version,
+            "content": {"settings": {"seed": 3}}});
+        // The first id is the state's own: the second is taken.
+        let mut ids = [1_u64, 1 << 40].into_iter();
+        let update = replacement(&SCRATCH, &state, &wanted, || ids.next().unwrap()).unwrap();
+        let mut document = Document::open(&SCRATCH, 7, &state, &[]).unwrap();
+        document.apply(&ROOT, &update).unwrap();
+        assert!(
+            String::from_utf8(document.materialise_bytes().unwrap())
+                .unwrap()
+                .contains(r#""seed":3"#)
+        );
+        // An id that is always used ends the command, which fails and changes nothing.
+        let mut draws = 0;
+        let ended = replacement(&SCRATCH, &state, &wanted, || {
+            draws += 1;
+            1
+        });
+        assert_eq!(ended, Err(Applied::Failed("client_used".to_owned())));
+        assert_eq!(draws, 8);
+        // Another refusal is not drawn again.
+        let wrong = json!({"kind": "sheet", "schema_version": 1, "content": {}});
+        assert_eq!(
+            replacement(&SCRATCH, &state, &wrong, || 1 << 40),
+            Err(Applied::Failed("wrong_kind".to_owned()))
+        );
+        // Ids of a command are above 2^32 and below 2^53.
+        for _ in 0..50 {
+            let id = command_client();
+            assert!((1 << 32..1 << 53).contains(&id));
+        }
+    }
+
+    #[test]
     fn a_sheet_may_be_five_times_larger_than_other_kinds_fr_collab_001() {
         assert_eq!(limit_for("sheet", 20), 100);
         assert_eq!(limit_for("dashboard", 20), 20);
+    }
+
+    // The command channel again, inside the crate: the unit-test build of the crate has its own
+    // copy of the code, which the integration tests of `tests/commands.rs` do not run.
+    mod commands {
+        use std::sync::Arc;
+        use std::time::Duration;
+
+        use dl_doc::scratch::SCRATCH;
+        use dl_doc::{Document, PartId};
+        use uuid::Uuid;
+
+        use crate::clock::ManualClock;
+        use crate::config::Limits;
+        use crate::log::Logger;
+        use crate::memory::MemoryStore;
+        use crate::service::{Service, Settings};
+        use crate::store::{CommandKind, PendingCommand};
+
+        static KINDS: [&dl_doc::Schema; 1] = [&SCRATCH];
+
+        fn content(title: &str, seed: u32) -> Vec<u8> {
+            let value = serde_json::json!({"kind": "scratch", "schema_version": SCRATCH.version,
+                "content": {"title": title, "settings": {"seed": seed}}});
+            Document::from_content(&SCRATCH, 9, &value)
+                .unwrap()
+                .materialise_bytes()
+                .unwrap()
+        }
+
+        /// A service over a store with one empty document, and the commands to run on it.
+        fn run(limits: Limits, scenario: impl AsyncFnOnce(&MemoryStore, Uuid)) {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_time()
+                .start_paused(true)
+                .build()
+                .unwrap();
+            runtime.block_on(async move {
+                let store = Arc::new(MemoryStore::new());
+                let document = Uuid::new_v4();
+                store.add_document(
+                    document,
+                    "scratch",
+                    SCRATCH.version,
+                    Document::new(&SCRATCH, 1).encode(&PartId::Root).unwrap(),
+                );
+                let clock = Arc::new(ManualClock::new(1_800_000_000));
+                let service = Service::start(
+                    Settings {
+                        hostname: "h".to_owned(),
+                        limits,
+                        kinds: &KINDS,
+                    },
+                    store.clone(),
+                    clock.clone(),
+                    Logger::new(clock, Box::new(|_| {})),
+                )
+                .await;
+                scenario(&store, document).await;
+                service.abort();
+            });
+        }
+
+        async fn wait() {
+            tokio::time::sleep(Duration::from_secs(31)).await;
+        }
+
+        fn status(
+            store: &MemoryStore,
+            command: &PendingCommand,
+        ) -> (String, Option<i32>, Option<String>) {
+            let state = store.command_state(command.id).unwrap();
+            (state.status, state.version, state.reason)
+        }
+
+        #[test]
+        fn a_restore_makes_a_version_and_one_that_changes_nothing_reports_the_one_asked_for_fr_ver_002()
+         {
+            run(Limits::default(), async |store, document| {
+                let wanted = content("kept", 5);
+                let number = store.add_version_with(document, wanted.clone(), false);
+                let user = Uuid::new_v4();
+                let first = PendingCommand::new(document, CommandKind::Restore, number, Some(user));
+                store.add_command(first.clone());
+                wait().await;
+                let (state, version, _) = status(store, &first);
+                assert_eq!((state.as_str(), version), ("done", Some(number + 1)));
+                assert_eq!(store.versions(document)[1].materialised, wanted);
+                assert_eq!(store.versions(document)[1].authors, [user]);
+                // The draft is the version now: asking again stores nothing.
+                let again = PendingCommand::new(document, CommandKind::Discard, number, Some(user));
+                store.add_command(again.clone());
+                wait().await;
+                assert_eq!(
+                    status(store, &again),
+                    ("done".to_owned(), Some(number), None)
+                );
+                assert_eq!(store.applied_updates(), 1);
+                // A notice for a document nobody holds needs no one.
+                let notice = PendingCommand::new(document, CommandKind::Announce, 9, None);
+                store.add_command(notice.clone());
+                wait().await;
+                assert_eq!(status(store, &notice), ("done".to_owned(), Some(9), None));
+            });
+        }
+
+        #[test]
+        fn what_cannot_be_restored_fails_and_what_cannot_be_stored_waits_fr_ver_002() {
+            run(Limits::default(), async |store, document| {
+                let wanted = content("kept", 5);
+                let number = store.add_version_with(document, wanted, false);
+                let bad = store.add_version_with(document, b"not json".to_vec(), false);
+                let missing = PendingCommand::new(document, CommandKind::Restore, 99, None);
+                let unreadable = PendingCommand::new(document, CommandKind::Restore, bad, None);
+                let gone = PendingCommand::new(Uuid::new_v4(), CommandKind::Restore, 1, None);
+                for command in [&missing, &unreadable, &gone] {
+                    store.add_command(command.clone());
+                }
+                wait().await;
+                assert_eq!(
+                    status(store, &missing).2.as_deref(),
+                    Some("version_not_found")
+                );
+                assert_eq!(status(store, &unreadable).2.as_deref(), Some("malformed"));
+                assert_eq!(
+                    status(store, &gone).2.as_deref(),
+                    Some("document_not_found")
+                );
+                // A version that cannot be read, a draft that cannot be recorded and an update
+                // that cannot be stored leave the command pending, and the next poll does it.
+                let waiting = PendingCommand::new(document, CommandKind::Restore, number, None);
+                store.set_failing_content(true);
+                store.add_command(waiting.clone());
+                wait().await;
+                assert_eq!(status(store, &waiting).0, "pending");
+                store.set_failing_content(false);
+                store.set_failing_apply(true);
+                wait().await;
+                assert_eq!(status(store, &waiting).0, "pending");
+                assert_eq!(store.compactions(), 0, "a broken document folds nothing");
+                store.set_failing_apply(false);
+                wait().await;
+                assert_eq!(status(store, &waiting).0, "done");
+            });
+        }
+
+        #[test]
+        fn a_restore_too_large_for_its_document_fails_fr_ver_002() {
+            run(
+                Limits {
+                    document_bytes: 800,
+                    ..Limits::default()
+                },
+                async |store, document| {
+                    let words = "word ".repeat(150);
+                    let items: Vec<_> = ["i_aaaaaa", "i_bbbbbb"]
+                        .iter()
+                        .map(|id| serde_json::json!({"id": id, "text": words, "props": {}}))
+                        .collect();
+                    let value = serde_json::json!({"kind": "scratch",
+                        "schema_version": SCRATCH.version, "content": {"items": items}});
+                    let big = Document::from_content(&SCRATCH, 9, &value)
+                        .unwrap()
+                        .materialise_bytes()
+                        .unwrap();
+                    let number = store.add_version_with(document, big, false);
+                    let command = PendingCommand::new(document, CommandKind::Restore, number, None);
+                    store.add_command(command.clone());
+                    wait().await;
+                    assert_eq!(status(store, &command).2.as_deref(), Some("too_large"));
+                    assert_eq!(store.applied_updates(), 0);
+                },
+            );
+        }
     }
 }

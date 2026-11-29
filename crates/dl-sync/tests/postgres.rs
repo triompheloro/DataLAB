@@ -1145,3 +1145,141 @@ async fn a_command_inserted_by_the_api_service_restores_the_draft_for_connected_
     let late = editor(&service, &database, "read", 12).await;
     assert_eq!(late.seed(), Some(8.0));
 }
+
+#[tokio::test]
+async fn a_command_whose_user_is_gone_is_stored_without_an_author_fr_ver_002() {
+    let database = cluster().database();
+    let store = store(&database);
+    let admin = database.admin().await;
+    let id = insert_command(&database, "restore", 1, None).await;
+    let command = store.pending_commands().await.unwrap().remove(0);
+    assert_eq!((command.id, command.requested_by), (id, None));
+    let restored = RestoredVersion {
+        state: b"state",
+        materialised: br#"{"content":{}}"#,
+        at: START,
+    };
+    let applied = store
+        .apply_command(&command, b"change", &restored)
+        .await
+        .unwrap();
+    let row = admin
+        .query_one(
+            "SELECT (SELECT user_id::text FROM doc_update), authors::text FROM doc_version",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(row.get::<_, Option<String>>(0), None);
+    assert_eq!(row.get::<_, String>(1), "{}");
+    assert_eq!(applied.version, 1);
+    // An announcement is answered with the version it announces.
+    let notice = insert_command(&database, "announce", 7, None).await;
+    store
+        .finish_command(notice, &Outcome::Done(7))
+        .await
+        .unwrap();
+    let row = admin
+        .query_one(
+            "SELECT result_version FROM doc_command WHERE id = $1::text::uuid",
+            &[&notice.to_string()],
+        )
+        .await
+        .unwrap();
+    assert_eq!(row.get::<_, Option<i32>>(0), Some(7));
+}
+
+#[tokio::test]
+async fn the_command_listener_stops_when_nobody_listens_any_more_fr_ver_002() {
+    let database = cluster().database();
+    let store = store(&database);
+    let wakes = store.commands();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    drop(wakes);
+    let admin = database.admin().await;
+    admin
+        .execute(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity \
+             WHERE application_name = 'dl-sync' AND query LIKE 'LISTEN%' AND datname = current_database()",
+            &[],
+        )
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    let row = admin
+        .query_one(
+            "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'dl-sync' AND query LIKE 'LISTEN%' AND datname = current_database()",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(row.get::<_, i64>(0), 0);
+}
+
+/// Makes the next insert into `doc_version` take a number another version has, once: the race
+/// two writers of one document can run (the sequence is not rolled back with the statement).
+async fn collide_once(database: &TestDatabase) {
+    let admin = database.admin().await;
+    admin
+        .batch_execute(
+            "CREATE SEQUENCE collisions; GRANT USAGE ON SEQUENCE collisions TO PUBLIC; \
+             CREATE FUNCTION collide() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN \
+             IF nextval('collisions') = 1 THEN NEW.number := 1; END IF; RETURN NEW; END $$; \
+             CREATE TRIGGER collide BEFORE INSERT ON doc_version \
+             FOR EACH ROW EXECUTE FUNCTION collide();",
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_version_number_another_writer_took_is_taken_again_fr_ver_002() {
+    let database = cluster().database();
+    let store = store(&database);
+    let admin = database.admin().await;
+    insert_version(&database, 1, br#"{"content":{}}"#, false).await;
+    insert_command(&database, "restore", 1, Some(database.user)).await;
+    let command = store.pending_commands().await.unwrap().remove(0);
+    collide_once(&database).await;
+    let restored = RestoredVersion {
+        state: b"state",
+        materialised: br#"{"content":{"a":1}}"#,
+        at: START,
+    };
+    let applied = store
+        .apply_command(&command, b"change", &restored)
+        .await
+        .unwrap();
+    // The first attempt lost the number; the second took the next one, and stored one update.
+    assert_eq!(applied.version, 2);
+    let count = admin
+        .query_one("SELECT count(*) FROM doc_update", &[])
+        .await
+        .unwrap();
+    assert_eq!(count.get::<_, i64>(0), 1, "the failed attempt left nothing");
+}
+
+#[tokio::test]
+async fn a_number_taken_meanwhile_does_not_stop_an_automatic_version_fr_ver_001() {
+    let database = cluster().database();
+    let store = store(&database);
+    insert_version(&database, 1, br#"{"content":{}}"#, false).await;
+    let seq = store
+        .append(database.document, database.user, b"one")
+        .await
+        .unwrap();
+    collide_once(&database).await;
+    let cut = store
+        .cut_version(
+            database.document,
+            &NewVersion {
+                state: b"state",
+                materialised: br#"{"content":{}}"#,
+                up_to: seq,
+                at: START,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(cut.map(|cut| cut.number), Some(2));
+}

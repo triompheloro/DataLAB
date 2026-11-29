@@ -564,3 +564,147 @@ async fn announcing_a_version_of_a_document_nobody_holds_loads_nothing_fr_ver_00
             .contains("dl_sync_documents_loaded 0\n")
     );
 }
+
+// --- Trouble with the store, and limits ------------------------------------------------------------
+
+#[tokio::test(start_paused = true)]
+async fn a_version_that_cannot_be_read_leaves_the_command_pending_and_the_draft_alone_fr_ver_002() {
+    let site = site_with(slow_compaction()).await;
+    let wanted = content("kept", 5, &[]);
+    let number = site
+        .store
+        .add_version_with(site.document, wanted.clone(), false);
+    let before = stored_content(&site);
+    site.store.set_failing_content(true);
+    let command = PendingCommand::new(site.document, CommandKind::Restore, number, Some(user(1)));
+    site.store.add_command(command.clone());
+    settle().await;
+    assert_eq!(state_of(&site, &command).0, "pending");
+    assert_eq!(stored_content(&site), before);
+    assert_eq!(site.store.applied_updates(), 0);
+    // The next poll finds the store well again.
+    site.store.set_failing_content(false);
+    tokio::time::sleep(Duration::from_secs(31)).await;
+    assert_eq!(state_of(&site, &command).0, "done");
+    assert_eq!(stored_content(&site).as_bytes(), wanted.as_slice());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_draft_that_cannot_be_recorded_first_is_not_replaced_fr_ver_002() {
+    let site = site_with(slow_compaction()).await;
+    let mut ann = site.editor(user(1), "write", 11).await;
+    ann.set_seed(1);
+    ann.acked().await;
+    let number = site
+        .store
+        .add_version_with(site.document, content("kept", 5, &[]), false);
+    // The draft has changes no version covers, and a version cannot be written: the command
+    // must not replace what nothing records.
+    ann.set_seed(2);
+    ann.acked().await;
+    site.store.set_failing_versions(true);
+    let command = PendingCommand::new(site.document, CommandKind::Restore, number, Some(user(1)));
+    site.store.add_command(command.clone());
+    drain(&mut ann).await;
+    assert_eq!(state_of(&site, &command).0, "pending");
+    assert_eq!(site.store.applied_updates(), 0, "nothing replaced");
+    assert_eq!(ann.seed(), Some(2.0));
+    site.store.set_failing_versions(false);
+    site.idle(&ann.wire, 40).await;
+    drain(&mut ann).await;
+    assert_eq!(state_of(&site, &command).0, "done");
+    assert_eq!(ann.seed(), Some(5.0));
+    assert_eq!(site.store.versions(site.document).len(), 3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_restore_larger_than_the_document_limit_fails_and_keeps_the_draft_fr_ver_002() {
+    let site = site_with(Limits {
+        document_bytes: 1_500,
+        ..slow_compaction()
+    })
+    .await;
+    let mut ann = site.editor(user(1), "write", 11).await;
+    ann.set_seed(3);
+    ann.acked().await;
+    let words = "word ".repeat(150);
+    let ids = ["i_aaaaaa", "i_bbbbbb", "i_cccccc"];
+    let items: Vec<Value> = ids
+        .iter()
+        .map(|id| json!({"id": id, "text": words, "props": {}}))
+        .collect();
+    let big = Document::from_content(
+        &SCRATCH,
+        9,
+        &json!({"kind": "scratch", "schema_version": SCRATCH.version,
+            "content": {"items": items}}),
+    )
+    .unwrap()
+    .materialise_bytes()
+    .unwrap();
+    let number = site.store.add_version_with(site.document, big, false);
+    let command = PendingCommand::new(site.document, CommandKind::Restore, number, Some(user(1)));
+    site.store.add_command(command.clone());
+    drain(&mut ann).await;
+    assert_eq!(
+        state_of(&site, &command),
+        ("failed".to_owned(), None, Some("too_large".to_owned()))
+    );
+    assert_eq!(site.store.applied_updates(), 0);
+    assert_eq!(ann.seed(), Some(3.0));
+    assert_eq!(ann.item_ids(), Vec::<String>::new());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_restore_with_editors_connected_folds_the_updates_it_adds_and_keeps_the_document_fr_ver_002()
+ {
+    let site = site_with(Limits {
+        compact_after_updates: 2,
+        ..slow_compaction()
+    })
+    .await;
+    let mut ann = site.editor(user(1), "write", 11).await;
+    ann.set_seed(1);
+    ann.acked().await;
+    let wanted = content("kept", 5, &[]);
+    let number = site
+        .store
+        .add_version_with(site.document, wanted.clone(), false);
+    let command = PendingCommand::new(site.document, CommandKind::Restore, number, Some(user(1)));
+    site.store.add_command(command.clone());
+    drain(&mut ann).await;
+    assert_eq!(state_of(&site, &command).0, "done");
+    assert!(site.store.compactions() > 0, "folded after the command");
+    // The editor still holds the document: it types on, and a second command follows.
+    ann.set_seed(7);
+    ann.acked().await;
+    let again = PendingCommand::new(site.document, CommandKind::Restore, number, Some(user(1)));
+    site.store.add_command(again.clone());
+    drain(&mut ann).await;
+    assert_eq!(state_of(&site, &again).0, "done");
+    assert_eq!(ann.seed(), Some(5.0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn commands_noticed_together_are_all_handled_in_order_fr_ver_002() {
+    let site = site_with(slow_compaction()).await;
+    let one = site
+        .store
+        .add_version_with(site.document, content("one", 1, &[]), false);
+    let two = site
+        .store
+        .add_version_with(site.document, content("two", 2, &[]), false);
+    // Both are added before the service reads: it is woken twice and reads both at once.
+    let first = PendingCommand::new(site.document, CommandKind::Restore, one, Some(user(1)));
+    let second = PendingCommand::new(site.document, CommandKind::Restore, two, Some(user(1)));
+    site.store.add_command(first.clone());
+    site.store.add_command(second.clone());
+    settle().await;
+    assert_eq!(state_of(&site, &first).0, "done");
+    assert_eq!(state_of(&site, &second).0, "done");
+    let stored: Value = serde_json::from_str(&stored_content(&site)).unwrap();
+    assert_eq!(
+        stored["content"]["settings"]["seed"], 2.0,
+        "the later command wins"
+    );
+}

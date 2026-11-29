@@ -477,3 +477,69 @@ impl Service {
         Err(Close::fault())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use dl_doc::scratch::SCRATCH;
+    use dl_doc::{Document, PartId};
+
+    use super::*;
+    use crate::clock::ManualClock;
+    use crate::config::Limits;
+    use crate::log::Logger;
+    use crate::memory::MemoryStore;
+
+    static KINDS: [&Schema; 1] = [&SCRATCH];
+
+    #[test]
+    fn a_command_finds_the_writer_of_its_document_gone_and_loads_the_document_again_fr_ver_002() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .start_paused(true)
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let store = Arc::new(MemoryStore::new());
+            let document = Uuid::new_v4();
+            store.add_document(
+                document,
+                "scratch",
+                SCRATCH.version,
+                Document::new(&SCRATCH, 1).encode(&PartId::Root).unwrap(),
+            );
+            let wanted = Document::from_content(
+                &SCRATCH,
+                9,
+                &serde_json::json!({"kind": "scratch", "schema_version": SCRATCH.version,
+                    "content": {"settings": {"seed": 4}}}),
+            )
+            .unwrap()
+            .materialise_bytes()
+            .unwrap();
+            let number = store.add_version_with(document, wanted, false);
+            let clock = Arc::new(ManualClock::new(1_800_000_000));
+            let service = Service::start(
+                Settings {
+                    hostname: "h".to_owned(),
+                    limits: Limits::default(),
+                    kinds: &KINDS,
+                },
+                store.clone(),
+                clock.clone(),
+                Logger::new(clock, Box::new(|_| {})),
+            )
+            .await;
+            // The task that holds the document stops, and the registry still names it.
+            service.handle_for(document);
+            service.abort();
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            let command = PendingCommand::new(document, CommandKind::Restore, number, None);
+            store.add_command(command.clone());
+            service.handle_pending().await;
+            assert_eq!(store.command_state(command.id).unwrap().status, "done");
+            assert_eq!(store.applied_updates(), 1);
+        });
+    }
+}
