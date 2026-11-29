@@ -568,5 +568,90 @@
       "shared": "Shared",
       "group": "{name} (group)"
     }
+  },
+  "editor": {
+    "back": "Back to folder",
+    "location": "Location",
+    "name": "Name",
+    "rename": "Rename",
+    "renameSubmit": "Rename",
+    "renameCancel": "Cancel",
+    "renameFailed": "The name was not changed.",
+    "notFound": {
+      "title": "This document no longer exists",
+      "message": "It was deleted, or you may no longer see it."
+    },
+    "failed": {
+      "title": "This document could not be opened",
+      "message": "Reload the page to try again."
+    },
+    "loading": "Opening the document",
+    "people": "People here",
+    "peopleMore": {
+      "other": "{count} more: {names}"
+    },
+    "someone": "Someone",
+    "share": "Share",
+    "bar": "Document",
+    "toolbar": "Toolbar",
+    "save": {
+      "saved": "Saved",
+      "saving": "Saving…",
+      "connecting": "Connecting…",
+      "reconnecting": "Reconnecting…",
+      "offline": "Offline — changes kept",
+      "closed": "Disconnected"
+    },
+    "connection": {
+      "label": "Document status",
+      "connecting": "Connecting",
+      "connected": "Connected",
+      "reconnecting": "Reconnecting",
+      "offline": "Offline",
+      "closed": "Disconnected"
+    },
+    "panel": {
+      "label": "Right panel",
+      "collapse": "Collapse the right panel",
+      "expand": "Expand the right panel",
+      "resize": "Resize the right panel",
+      "details": "Details"
+    },
+    "banner": {
+      "offline": "You are offline. Your changes are kept on this device and merged when the connection returns.",
+      "viewer": "You can read this document but not edit it.",
+      "permissionLost": "You can no longer edit this document. Your unsent changes are kept on this device; copy them before you leave.",
+      "tooLarge": "This document is too large to send your changes. It is read-only; your changes are kept on this device.",
+      "waiting": "Waiting for the server's copy of the document. It is read-only until the copy arrives.",
+      "reload": "This document needs a newer version of the application.",
+      "reloadAction": "Reload",
+      "storage": "This browser could not keep a copy of your changes. Do not close the page while you are offline.",
+      "copyUnsent": "Copy unsent changes",
+      "copied": "Unsent changes copied.",
+      "copyFailed": "The unsent changes could not be copied.",
+      "dismiss": "Dismiss",
+      "rejected": "The server refused your changes and they were discarded. The document shows the server's copy.",
+      "conflict": "Your changes conflicted with the document and were discarded. The document shows the server's copy.",
+      "invalid": "A change was not valid and was discarded."
+    },
+    "scratch": {
+      "title": "Document title",
+      "items": "Items",
+      "add": "Add item",
+      "newItem": "New item",
+      "empty": "No items yet.",
+      "done": "Done: {item}",
+      "text": "Text of {item}",
+      "remove": "Remove {item}",
+      "undo": "Undo",
+      "redo": "Redo",
+      "selectedBy": "Selected by {name}",
+      "detailsItems": {
+        "one": "{count} item",
+        "other": "{count} items"
+      },
+      "detailsKind": "Test document"
+    },
+    "notices": "Notifications"
   }
 }

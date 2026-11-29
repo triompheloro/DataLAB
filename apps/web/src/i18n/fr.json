@@ -568,5 +568,90 @@
       "shared": "Partagé",
       "group": "{name} (groupe)"
     }
+  },
+  "editor": {
+    "back": "Retour au dossier",
+    "location": "Emplacement",
+    "name": "Nom",
+    "rename": "Renommer",
+    "renameSubmit": "Renommer",
+    "renameCancel": "Annuler",
+    "renameFailed": "Le nom n'a pas été changé.",
+    "notFound": {
+      "title": "Ce document n'existe plus",
+      "message": "Il a été supprimé, ou vous ne pouvez peut-être plus le voir."
+    },
+    "failed": {
+      "title": "Ce document n'a pas pu être ouvert",
+      "message": "Rechargez la page pour réessayer."
+    },
+    "loading": "Ouverture du document",
+    "people": "Personnes présentes",
+    "peopleMore": {
+      "other": "{count} de plus : {names}"
+    },
+    "someone": "Quelqu'un",
+    "share": "Partager",
+    "bar": "Document",
+    "toolbar": "Barre d'outils",
+    "save": {
+      "saved": "Enregistré",
+      "saving": "Enregistrement…",
+      "connecting": "Connexion…",
+      "reconnecting": "Reconnexion…",
+      "offline": "Hors ligne — modifications conservées",
+      "closed": "Déconnecté"
+    },
+    "connection": {
+      "label": "État du document",
+      "connecting": "Connexion",
+      "connected": "Connecté",
+      "reconnecting": "Reconnexion",
+      "offline": "Hors ligne",
+      "closed": "Déconnecté"
+    },
+    "panel": {
+      "label": "Panneau de droite",
+      "collapse": "Réduire le panneau de droite",
+      "expand": "Déplier le panneau de droite",
+      "resize": "Redimensionner le panneau de droite",
+      "details": "Détails"
+    },
+    "banner": {
+      "offline": "Vous êtes hors ligne. Vos modifications sont conservées sur cet appareil et fusionnées au retour de la connexion.",
+      "viewer": "Vous pouvez lire ce document mais pas le modifier.",
+      "permissionLost": "Vous ne pouvez plus modifier ce document. Vos modifications non envoyées sont conservées sur cet appareil ; copiez-les avant de partir.",
+      "tooLarge": "Ce document est trop volumineux pour envoyer vos modifications. Il est en lecture seule ; vos modifications sont conservées sur cet appareil.",
+      "waiting": "En attente de la copie du document sur le serveur. Il est en lecture seule jusqu'à son arrivée.",
+      "reload": "Ce document demande une version plus récente de l'application.",
+      "reloadAction": "Recharger",
+      "storage": "Ce navigateur n'a pas pu conserver une copie de vos modifications. Ne fermez pas la page tant que vous êtes hors ligne.",
+      "copyUnsent": "Copier les modifications non envoyées",
+      "copied": "Modifications non envoyées copiées.",
+      "copyFailed": "Les modifications non envoyées n'ont pas pu être copiées.",
+      "dismiss": "Ignorer",
+      "rejected": "Le serveur a refusé vos modifications et elles ont été abandonnées. Le document montre la copie du serveur.",
+      "conflict": "Vos modifications étaient en conflit avec le document et ont été abandonnées. Le document montre la copie du serveur.",
+      "invalid": "Une modification n'était pas valide et a été abandonnée."
+    },
+    "scratch": {
+      "title": "Titre du document",
+      "items": "Éléments",
+      "add": "Ajouter un élément",
+      "newItem": "Nouvel élément",
+      "empty": "Aucun élément.",
+      "done": "Terminé : {item}",
+      "text": "Texte de {item}",
+      "remove": "Retirer {item}",
+      "undo": "Annuler",
+      "redo": "Rétablir",
+      "selectedBy": "Sélectionné par {name}",
+      "detailsItems": {
+        "one": "{count} élément",
+        "other": "{count} éléments"
+      },
+      "detailsKind": "Document de test"
+    },
+    "notices": "Notifications"
   }
 }

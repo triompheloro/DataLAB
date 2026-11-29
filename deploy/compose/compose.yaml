@@ -22,7 +22,11 @@ services:
   gateway:
     <<: [*hardening, *env]
     image: datalab/gateway:dev
-    build: { context: ../.., dockerfile: images/gateway/Dockerfile }
+    # DL_TEST_KINDS is set only by the stack tests' installs (see the `api` service below).
+    build:
+      context: ../..
+      dockerfile: images/gateway/Dockerfile
+      args: { DL_TEST_KINDS: "${DL_TEST_KINDS:-off}" }
     restart: unless-stopped
     # IPv4 only: Docker relays IPv6 clients through a proxy that hides their address, which would
     # defeat the allowed client ranges (NFR-SEC-036).

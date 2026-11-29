@@ -39,9 +39,15 @@ def test_the_sync_image_is_non_root_has_no_compiler_and_checks_its_kinds() -> No
 
 
 @pytest.mark.req("T-API-08")
-def test_both_images_build_without_the_test_kind_unless_the_argument_says_so() -> None:
-    # The API and the sync service, and no other, take the argument, `off` unless it is set.
-    assert COMPOSE.count('args: { DL_TEST_KINDS: "${DL_TEST_KINDS:-off}" }') == 2
+def test_the_images_build_without_the_test_kind_unless_the_argument_says_so() -> None:
+    # The API, the sync service and the gateway (which builds the web application and the
+    # WebAssembly core), and no other, take the argument, `off` unless it is set.
+    assert COMPOSE.count('args: { DL_TEST_KINDS: "${DL_TEST_KINDS:-off}" }') == 3
+    gateway = (ROOT / "images/gateway/Dockerfile").read_text(encoding="utf-8")
+    assert gateway.count("ARG DL_TEST_KINDS=off") == 2
+    # The build fails when a default build holds the scratch editor or the scratch kind.
+    assert "! grep -rq datalab-scratch-editor apps/web/dist" in gateway
+    assert "! grep -q scratch /pkg/core_bg.wasm" in gateway
     # Only the stack tests' installs set it (their helper), and to the one test kind.
     assert TEST_KINDS == {"DL_TEST_KINDS": "scratch"}
     for path in (ROOT / "deploy").rglob("*"):

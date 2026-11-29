@@ -3,10 +3,11 @@
 // Each names a screen; a screen is plugged in by its work package through `SCREENS`. An address
 // outside the scheme, a workspace the user is not a member of, and a screen not built yet all
 // show the same "not found" page (#85, decision 8).
-import type { ComponentType } from "react";
+import { type ComponentType, lazy, Suspense } from "react";
 import { Outlet, type RouteObject, useParams } from "react-router";
 
 import { useProfile } from "../data/profile.js";
+import type { ShareProps } from "../editors/shared/services.js";
 import { NotFound } from "./states/NotFound.js";
 import { RouteError } from "./states/RouteError.js";
 
@@ -35,6 +36,39 @@ export type ScreenId =
 
 /** The screens built so far, by the work packages that build them. */
 export const SCREENS = new Map<ScreenId, ComponentType>();
+
+// The test-only `scratch` document editor stands for the sheet screen in test builds. The
+// build replaces `import.meta.env.VITE_DL_SCRATCH` by a constant (apps/web/vite.config.ts), so
+// that any other build drops this import and the editor's chunk with it (WP-M1-39).
+if (import.meta.env.VITE_DL_SCRATCH === "on") {
+  const Scratch = lazy(async () => {
+    const [{ ScratchEditor }, { EditorServicesContext }, { ShareDialog }, { asItem }] =
+      await Promise.all([
+        import("../editors/shared/scratch/ScratchEditor.js"),
+        import("../editors/shared/services.js"),
+        import("./sharing/ShareDialog.js"),
+        import("./browser/catalogue.js"),
+      ]);
+    // What the frame uses from the shell: the Share dialog of an object.
+    const services = {
+      Share: ({ object, workspace, onClose }: ShareProps) => (
+        <ShareDialog item={asItem.object(object)} workspace={workspace} onClose={onClose} />
+      ),
+    };
+    return {
+      default: () => (
+        <EditorServicesContext.Provider value={services}>
+          <ScratchEditor />
+        </EditorServicesContext.Provider>
+      ),
+    };
+  });
+  SCREENS.set("sheet", () => (
+    <Suspense>
+      <Scratch />
+    </Suspense>
+  ));
+}
 
 function Screen({ id }: { id: ScreenId }) {
   const Found = SCREENS.get(id);
