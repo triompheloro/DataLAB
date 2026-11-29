@@ -62,6 +62,7 @@ DOCUMENT: Final = uuid.UUID("01900000-0000-7000-8000-000000000008")
 # The query an operation needs, beside its path.
 QUERIES: Final = {
     ("GET", "/api/v1/documents/{document_id}/content"): {"version": "draft"},
+    ("GET", "/api/v1/documents/{document_id}/versions/{number}/diff"): {"against": "draft"},
     ("GET", "/api/v1/folders"): {"workspace_id": str(SHARED)},
     ("GET", "/api/v1/search"): {"q": "d"},
 }
@@ -300,6 +301,43 @@ MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
         "viewer": 403,
         "grantee": 200,
     },
+    # Versions and publication (WP-M1-40): the history, the comparison, naming, validating and
+    # publishing all need `edit`; a viewer reads the published content through `content`.
+    ("GET", "/api/v1/documents/{document_id}/versions"): {
+        **row(anonymous=401, session=404, deactivated=401, token_read=200),
+        "wadmin": 200,
+        "editor": 200,
+        "viewer": 403,
+        "grantee": 200,
+    },
+    ("GET", "/api/v1/documents/{document_id}/versions/{number}/diff"): {
+        **row(anonymous=401, session=404, deactivated=401, token_read=200),
+        "wadmin": 200,
+        "editor": 200,
+        "viewer": 403,
+        "grantee": 200,
+    },
+    ("POST", "/api/v1/documents/{document_id}/versions"): {
+        **row(anonymous=401, session=404, deactivated=401, token_write=201),
+        "wadmin": 201,
+        "editor": 201,
+        "viewer": 403,
+        "grantee": 201,
+    },
+    ("POST", "/api/v1/documents/{document_id}/validate"): {
+        **row(anonymous=401, session=404, deactivated=401, token_write=200),
+        "wadmin": 200,
+        "editor": 200,
+        "viewer": 403,
+        "grantee": 200,
+    },
+    ("POST", "/api/v1/documents/{document_id}/publish"): {
+        **row(anonymous=401, session=404, deactivated=401, token_write=200),
+        "wadmin": 200,
+        "editor": 200,
+        "viewer": 403,
+        "grantee": 200,
+    },
     ("POST", "/api/v1/documents/{document_id}/token"): {
         **row(anonymous=401, session=404, deactivated=401),
         "wadmin": 200,
@@ -335,6 +373,7 @@ def bodies(clock: ManualClock) -> dict[tuple[str, str], Any]:
             "folder_id": str(TOP),
         },
         ("POST", "/api/v1/documents/{document_id}/token"): {"access": "write"},
+        ("POST", "/api/v1/documents/{document_id}/versions"): {"name": "Matrix"},
         ("POST", "/api/v1/folders"): {
             "workspace_id": str(SHARED),
             "parent_id": str(TOP),
@@ -451,6 +490,18 @@ async def _people(
                 kind="scratch",
                 schema_version=1,
                 snapshot=datalab_core.create("scratch", 1),
+            )
+        )
+        await connection.execute(
+            insert(tables.doc_version).values(
+                id=uuid.uuid7(),
+                document_id=DOCUMENT,
+                workspace_id=shared,
+                number=1,
+                state=datalab_core.create("scratch", 1),
+                materialised={},
+                covered_seq=0,
+                kind="automatic",
             )
         )
         await connection.execute(
@@ -579,6 +630,7 @@ def path_of(method: str, template: str) -> str:
         .replace("{workspace_id}", str(SHARED))
         .replace("{folder_id}", str(TOP))
         .replace("{document_id}", str(DOCUMENT))
+        .replace("{number}", "1")
         .replace("{object_id}", str(BINNED if binned else OBJECT))
     )
 

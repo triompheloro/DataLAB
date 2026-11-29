@@ -54,10 +54,10 @@ async fn now(site: &Site, who: Uuid, access: &str, client: u64) -> Editor {
 /// Reads until a `version` message arrives.
 async fn next_version(editor: &mut Editor) -> Value {
     loop {
-        if let Received::Control(message) = editor.receive().await {
-            if message["type"] == "version" {
-                return message;
-            }
+        if let Received::Control(message) = editor.receive().await
+            && message["type"] == "version"
+        {
+            return message;
         }
     }
 }

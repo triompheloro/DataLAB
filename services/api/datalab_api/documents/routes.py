@@ -3,8 +3,10 @@
 
 - `POST /documents`: a catalogue object and an empty document of a kind the core knows
   (`object.created`). The production build knows no kind yet, so it answers 422.
-- `GET /documents/{id}/content?version=draft`: the snapshot and the stored updates, materialised
-  with the core; it needs `edit`. Other versions answer 404 until WP-M1-22.
+- `GET /documents/{id}/content`: the content of the published version (the default; it needs
+  `view`), of the draft (the snapshot and the stored updates, materialised with the core) or of a
+  numbered version (both need `edit`). Before the first publication there is no published content:
+  404. Versions and publication are in `versions`.
 - `POST /documents/{id}/token`: a token for the sync channel, `write` for an editor and `read` for
   anyone who may view. A browser session only; it writes no audit event.
 """
@@ -36,13 +38,14 @@ from datalab_api.auth import service as auth
 from datalab_api.authz import service as authz
 from datalab_api.catalogue import service as catalogue
 from datalab_api.db.tables import OBJECT_TYPES, doc_update, document
-from datalab_api.documents import schemas
+from datalab_api.documents import schemas, versions
 from datalab_api.documents.signing import Signing
 
 log = get_logger(__name__)
 router = APIRouter(prefix="/api/v1/documents", tags=["documents"])
 LIFETIME: Final = timedelta(minutes=5)
-DRAFT: Final = "draft"
+DRAFT: Final = versions.DRAFT
+PUBLISHED: Final = versions.PUBLISHED
 # The catalogue object type of a kind: its own name when it is one, and the test-only `scratch`
 # is a sheet. A kind with no type here cannot be created.
 TYPE_OF_KIND: Final = {"scratch": "sheet"}
@@ -149,18 +152,22 @@ async def read_content(
     document_id: uuid.UUID,
     version: Annotated[str | None, Query(max_length=40)] = None,
 ) -> Response:
-    """The draft of the document as plain content, with every update stored so far."""
-    # Published versions and numbers come with WP-M1-22; until then they do not exist.
-    if version != DRAFT:
-        raise NotFoundError()
+    """The content of the published version, of the draft with every update stored so far, or of
+    a numbered version. A viewer is served the published content only (FR-COLLAB-010)."""
+    version = version or PUBLISHED
     await authz.check(
         context.database,
         who,
-        authz.Action("edit", scope="read"),
+        authz.Action("view" if version == PUBLISHED else "edit", scope="read"),
         authz.Target.object(document_id),
         clock=context.clock,
         source_addr=caller.address,
     )
+    if version != DRAFT:
+        _, content = await versions.content_of(context.database, who, document_id, version)
+        return Response(
+            content, media_type="application/json", headers={"Cache-Control": "no-store"}
+        )
     async with context.database.transaction() as connection:
         await authz.scope(connection, who)
         # The updates first, then the document: a compaction that commits between the two reads

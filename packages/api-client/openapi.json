@@ -261,6 +261,38 @@
         "title": "CatalogueObjects",
         "type": "object"
       },
+      "Change": {
+        "description": "What differs at one anchor between two versions (`dl-doc` `diff`).",
+        "properties": {
+          "change": {
+            "enum": ["added", "removed", "changed"],
+            "title": "Change",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": ["path", "change"],
+        "title": "Change",
+        "type": "object"
+      },
+      "Comparison": {
+        "description": "What `GET .../versions/{n}/diff` returns: the changes from `against` to the version.",
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            },
+            "title": "Changes",
+            "type": "array"
+          }
+        },
+        "required": ["changes"],
+        "title": "Comparison",
+        "type": "object"
+      },
       "DirectoryUser": {
         "description": "A person of the directory: what others may know of them (privacy.md).",
         "properties": {
@@ -1119,6 +1151,22 @@
         "title": "Preferences",
         "type": "object"
       },
+      "Problem": {
+        "description": "Something that blocks publishing: where and why, as stable words.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": ["path", "code"],
+        "title": "Problem",
+        "type": "object"
+      },
       "Profile": {
         "properties": {
           "display_name": {
@@ -1739,6 +1787,21 @@
         "title": "UserChange",
         "type": "object"
       },
+      "Validation": {
+        "description": "What `POST .../validate` returns: no problem means the draft can be published.",
+        "properties": {
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "title": "Problems",
+            "type": "array"
+          }
+        },
+        "required": ["problems"],
+        "title": "Validation",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -1773,6 +1836,103 @@
         },
         "required": ["loc", "msg", "type"],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "Version": {
+        "description": "One entry of a document's history (FR-VER-001).",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "authors": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Authors",
+            "type": "array"
+          },
+          "is_published": {
+            "title": "Is Published",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": ["automatic", "named"],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          }
+        },
+        "required": ["number", "kind", "name", "is_published", "authors", "at"],
+        "title": "Version",
+        "type": "object"
+      },
+      "VersionPage": {
+        "description": "A page of the history, newest first; `published_number` is the version viewers read.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Version"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "published_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Number"
+          }
+        },
+        "required": ["items", "published_number"],
+        "title": "VersionPage",
+        "type": "object"
+      },
+      "VersionRequest": {
+        "additionalProperties": false,
+        "description": "`POST /documents/{id}/versions`: name the draft as it is now.",
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "title": "VersionRequest",
         "type": "object"
       },
       "Workspace": {
@@ -2380,7 +2540,7 @@
     },
     "/api/v1/documents/{document_id}/content": {
       "get": {
-        "description": "The draft of the document as plain content, with every update stored so far.",
+        "description": "The content of the published version, of the draft with every update stored so far, or of\na numbered version. A viewer is served the published content only (FR-COLLAB-010).",
         "operationId": "read_content_api_v1_documents__document_id__content_get",
         "parameters": [
           {
@@ -2437,6 +2597,53 @@
         "x-datalab-scope": "read"
       }
     },
+    "/api/v1/documents/{document_id}/publish": {
+      "post": {
+        "description": "Publish the draft as it is now: viewers read this version from now on (FR-VER-003,\nFR-COLLAB-010). Refused with the problems of the kind's validation, if any.",
+        "operationId": "publish_document_api_v1_documents__document_id__publish_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Version"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "202": {
+            "description": "Published; the kind started a refresh that is not finished"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publish Document",
+        "tags": ["documents"],
+        "x-datalab-requires": "edit",
+        "x-datalab-scope": "write"
+      }
+    },
     "/api/v1/documents/{document_id}/token": {
       "post": {
         "description": "A document token for the sync service: `write` needs `edit`, `read` needs `view`.",
@@ -2489,6 +2696,238 @@
         "tags": ["documents"],
         "x-datalab-requires": "view (read token) / edit (write token)",
         "x-datalab-scope": "none"
+      }
+    },
+    "/api/v1/documents/{document_id}/validate": {
+      "post": {
+        "description": "What would block publishing the draft as it is now: nothing when it can be published.",
+        "operationId": "validate_document_api_v1_documents__document_id__validate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Validation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Validate Document",
+        "tags": ["documents"],
+        "x-datalab-requires": "edit",
+        "x-datalab-scope": "write"
+      }
+    },
+    "/api/v1/documents/{document_id}/versions": {
+      "get": {
+        "description": "The history of a document, newest first (FR-VER-001).",
+        "operationId": "list_versions_api_v1_documents__document_id__versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Versions",
+        "tags": ["documents"],
+        "x-datalab-requires": "edit",
+        "x-datalab-scope": "read"
+      },
+      "post": {
+        "description": "A version, with a name, of the draft as it is now (FR-VER-001).",
+        "operationId": "name_version_api_v1_documents__document_id__versions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Version"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Name Version",
+        "tags": ["documents"],
+        "x-datalab-requires": "edit",
+        "x-datalab-scope": "write"
+      }
+    },
+    "/api/v1/documents/{document_id}/versions/{number}/diff": {
+      "get": {
+        "description": "What differs from `against` (a number, `draft` or `published`) to version `number`\n(FR-VER-002).",
+        "operationId": "compare_versions_api_v1_documents__document_id__versions__number__diff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "title": "Number",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "against",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "title": "Against",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compare Versions",
+        "tags": ["documents"],
+        "x-datalab-requires": "edit",
+        "x-datalab-scope": "read"
       }
     },
     "/api/v1/events": {

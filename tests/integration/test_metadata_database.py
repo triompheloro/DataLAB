@@ -411,6 +411,8 @@ EXPECTED_PRIVILEGES = {
     "document": {"SELECT", "INSERT"},
     "doc_update": {"SELECT"},
     "doc_session": {"SELECT"},
+    # Versions (#172): written, never changed or removed; a version goes with its document.
+    "doc_version": {"SELECT", "INSERT"},
     "token_key": {"SELECT", "INSERT", "DELETE"},
     "audit_inbox": {"SELECT", "DELETE"},
     # A setting is set and changed, never removed: absent means its default (#57).

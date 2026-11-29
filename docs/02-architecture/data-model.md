@@ -340,10 +340,10 @@ erDiagram
   (WP-M1-40).
 - A **version** is immutable: the services' role and the sync service's role may read and insert
   `DOC_VERSION` rows, never change or delete them. The sync service cuts the `automatic` ones
-  (#172, decision 1): when changes exist since the last version and 10 minutes of activity have
-  passed or the last editor leaves, and always before a compaction folds updates that no version
-  covers, so that `authors` never depend on rows compaction deletes. The API service writes the
-  `named` ones: a version the user names, and each publication, which also sets `is_published`
+  (#172, decision 1): when changes exist since the last version and 10 minutes have passed since
+  the first of them (the "10 minutes of activity" of collaboration.md) or the last editor leaves,
+  and always before a compaction folds updates that no version covers, so that `authors` never
+  depend on rows compaction deletes. The API service writes the `named` ones: a version the user names, and each publication, which also sets `is_published`
   and `DOCUMENT.published_version_id`. `number` is the next one of the document; two writers
   that race on it are told by the unique index, and the loser starts again. A publication is a
   `named` version with no name.

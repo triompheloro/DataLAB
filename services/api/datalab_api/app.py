@@ -82,6 +82,7 @@ def build(
         path=None if signing is not None else settings.secrets_path,
     )
     app.include_router(documents.router)
+    app.include_router(documents.versions_router)
     app.include_router(admin.invitation_router)
     app.include_router(admin.user_router)
     app.include_router(admin.group_router)

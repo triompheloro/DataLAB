@@ -17,8 +17,17 @@ from datalab_api.documents.inbox import run as drain_periodically
 from datalab_api.documents.revocation import Revoker
 from datalab_api.documents.routes import router
 from datalab_api.documents.signing import Signing, publish_keys
+from datalab_api.documents.versions import router as versions_router
 
-__all__ = ["Revoker", "Signing", "drain_inbox", "publish_keys", "router", "serving"]
+__all__ = [
+    "Revoker",
+    "Signing",
+    "drain_inbox",
+    "publish_keys",
+    "router",
+    "serving",
+    "versions_router",
+]
 
 log = get_logger(__name__)
 # Both are within the 5 seconds the specification gives (audit.md, "Writing"; realtime.md).
