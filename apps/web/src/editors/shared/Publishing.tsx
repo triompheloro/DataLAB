@@ -47,11 +47,10 @@ export function PublishControls({ documentId, state, notify }: PublishingProps) 
         } else {
           notify({
             kind: "success",
-            text: t(
+            text:
               "refreshing" in done && done.refreshing
-                ? "editor.publish.refreshing"
-                : "editor.publish.done",
-            ),
+                ? t("editor.publish.refreshing")
+                : t("editor.publish.done"),
           });
         }
       },

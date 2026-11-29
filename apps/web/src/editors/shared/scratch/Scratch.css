@@ -82,11 +82,11 @@
 
 /* What differs from the current document, outlined by kind of change (not by colour alone). */
 .dl-scratch [data-change="added"] {
-  outline: calc(var(--line-width) * 2) solid var(--accent);
-  outline-offset: 2px;
+  outline: var(--space-1) solid var(--accent);
+  outline-offset: var(--space-1);
 }
 
 .dl-scratch [data-change="changed"] {
-  outline: calc(var(--line-width) * 2) dashed var(--accent);
-  outline-offset: 2px;
+  outline: var(--space-1) dashed var(--accent);
+  outline-offset: var(--space-1);
 }
