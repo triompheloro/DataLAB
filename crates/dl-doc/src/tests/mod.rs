@@ -5,10 +5,12 @@
 mod anchors;
 mod blocks;
 mod convergence;
+mod diffing;
 mod edges;
 mod fuzzing;
 mod helpers;
 mod portability;
+mod replacing;
 mod validation;
 mod versioning;
 

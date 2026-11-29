@@ -6,9 +6,11 @@
 //! The crate reaches no file, clock or network; the host passes the client id and the stored
 //! states. It builds for native and `wasm32` targets.
 
+mod diff;
 mod document;
 mod error;
 mod read;
+mod replace;
 mod schema;
 mod write;
 
@@ -17,8 +19,10 @@ pub mod fuzz;
 #[cfg(any(test, feature = "scratch"))]
 pub mod scratch;
 
+pub use diff::{Change, ChangeKind, diff};
 pub use document::{BlockId, Document, PartId, merge_updates};
 pub use error::{LoadError, Rejection, Rule};
+pub use replace::replace;
 pub use schema::{Blocks, Collection, Field, IdRule, Node, Past, Scalar, Schema};
 pub use serde_json::Value;
 
