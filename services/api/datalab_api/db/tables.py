@@ -535,6 +535,31 @@ doc_version = Table(
     Index("ix_doc_version_workspace_id", "workspace_id"),
 )
 
+# A change to a draft, or a notice for the editors, for the sync service to handle (#172, decisions
+# 2 and 10; migration 0013). The API service inserts it; the sync service answers it in place.
+doc_command = Table(
+    "doc_command",
+    metadata,
+    uuid_pk(),
+    fk("document_id", "document.id"),
+    fk("workspace_id", "workspace.id"),
+    Column("kind", Text, nullable=False),
+    Column("version_number", Integer, nullable=False),
+    Column("requested_by", UUID(as_uuid=True), ForeignKey("user.id", ondelete="SET NULL")),
+    Column("status", Text, nullable=False, server_default="pending"),
+    Column("applied_seq", BigInteger),
+    Column("result_version", Integer),
+    Column("reason", Text),
+    timestamp("created_at", nullable=False, now=True),
+    timestamp("handled_at"),
+    CheckConstraint(one_of("kind", ("restore", "discard", "announce")), name="kind"),
+    CheckConstraint(one_of("status", ("pending", "done", "failed")), name="status"),
+    CheckConstraint("version_number > 0", name="version_number"),
+    Index("ix_doc_command_workspace_id", "workspace_id"),
+    Index("ix_doc_command_document_id", "document_id"),
+    Index("ix_doc_command_status_created_at", "status", "created_at"),
+)
+
 doc_update = Table(
     "doc_update",
     metadata,

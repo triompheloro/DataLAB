@@ -83,3 +83,10 @@ All notable changes to DataLab are recorded here, in the
   and publishes. Viewers read the published content only, editors the draft or any version.
   Operators: migration 0012 adds the `doc_version` table and `document.published_version_id`; the
   sync service's database role gains `SELECT` and `INSERT` on `doc_version` (WP-M1-40).
+- Restore and discard changes: the API restores a version as a new version, or returns the draft
+  to the published content for every connected editor, through a durable command the sync service
+  handles in the document's single writer (once, even across a restart), and the command's state
+  is readable. The draft before a restore is kept as a version. Named versions and publications
+  now reach connected editors as `version` frames. Operators: migration 0013 adds the
+  `doc_command` table; the sync service's database role gains `SELECT` on it and `UPDATE` of its
+  answer columns (WP-M1-41).

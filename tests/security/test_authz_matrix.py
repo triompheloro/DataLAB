@@ -59,6 +59,8 @@ OBJECT: Final = uuid.UUID("01900000-0000-7000-8000-000000000006")
 BINNED: Final = uuid.UUID("01900000-0000-7000-8000-000000000007")
 # A document of the shared workspace, in the same folder, whose owner is the administrator.
 DOCUMENT: Final = uuid.UUID("01900000-0000-7000-8000-000000000008")
+# A restore of the document's first version, waiting for the sync service.
+COMMAND: Final = uuid.UUID("01900000-0000-7000-8000-000000000009")
 # The query an operation needs, beside its path.
 QUERIES: Final = {
     ("GET", "/api/v1/documents/{document_id}/content"): {"version": "draft"},
@@ -338,6 +340,30 @@ MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
         "viewer": 403,
         "grantee": 200,
     },
+    # Restore and discard (WP-M1-41): both change the draft, so both need `edit`; the fixture has
+    # no publication, so discarding finds nothing to return to for anyone allowed (the
+    # publication is made in `test_discarding_changes_for_each_persona`).
+    ("POST", "/api/v1/documents/{document_id}/versions/{number}/restore"): {
+        **row(anonymous=401, session=404, deactivated=401, token_write=202),
+        "wadmin": 202,
+        "editor": 202,
+        "viewer": 403,
+        "grantee": 202,
+    },
+    ("POST", "/api/v1/documents/{document_id}/discard-changes"): {
+        **row(anonymous=401, session=404, deactivated=401, token_write=404),
+        "wadmin": 404,
+        "editor": 404,
+        "viewer": 403,
+        "grantee": 404,
+    },
+    ("GET", "/api/v1/documents/{document_id}/commands/{command_id}"): {
+        **row(anonymous=401, session=404, deactivated=401, token_read=200),
+        "wadmin": 200,
+        "editor": 200,
+        "viewer": 403,
+        "grantee": 200,
+    },
     ("POST", "/api/v1/documents/{document_id}/token"): {
         **row(anonymous=401, session=404, deactivated=401),
         "wadmin": 200,
@@ -507,6 +533,16 @@ async def _people(
             )
         )
         await connection.execute(
+            insert(tables.doc_command).values(
+                id=COMMAND,
+                document_id=DOCUMENT,
+                workspace_id=shared,
+                kind="restore",
+                version_number=1,
+                requested_by=ids["wadmin"],
+            )
+        )
+        await connection.execute(
             insert(tables.object_).values(
                 id=BINNED,
                 workspace_id=shared,
@@ -633,6 +669,7 @@ def path_of(method: str, template: str) -> str:
         .replace("{folder_id}", str(TOP))
         .replace("{document_id}", str(DOCUMENT))
         .replace("{number}", "1")
+        .replace("{command_id}", str(COMMAND))
         .replace("{object_id}", str(BINNED if binned else OBJECT))
     )
 
@@ -739,3 +776,19 @@ async def test_the_default_content_is_the_published_one_for_each_persona(
     async with site.client(persona) as client:
         after = await client.get(path)
     assert after.status_code == expected_after[persona]
+
+
+@pytest.mark.req("FR-VER-003", "FR-WS-030")
+@pytest.mark.parametrize("persona", SESSIONS)
+async def test_discarding_changes_for_each_persona(site: Site, persona: str) -> None:
+    """Once something is published, whoever may edit the document may return the draft to it."""
+    path = path_of("POST", "/api/v1/documents/{document_id}/discard-changes")
+    async with site.client("editor") as editor:
+        assert (
+            await editor.post(path_of("POST", "/api/v1/documents/{document_id}/publish"))
+        ).status_code == 200
+    async with site.client(persona) as client:
+        answer = await client.post(path)
+    expected = {**dict.fromkeys(SESSIONS, 404), "wadmin": 202, "editor": 202}
+    expected |= {"viewer": 403, "grantee": 202}
+    assert answer.status_code == expected[persona], answer.text

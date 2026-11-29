@@ -47,7 +47,7 @@ from datalab_api.auth import service as auth
 from datalab_api.authz import service as authz
 from datalab_api.catalogue import service as catalogue
 from datalab_api.db.tables import doc_update, doc_version, document, object_
-from datalab_api.documents import hooks, schemas
+from datalab_api.documents import commands, hooks, schemas
 
 log = get_logger(__name__)
 router = APIRouter(prefix="/api/v1/documents", tags=["documents"])
@@ -371,6 +371,15 @@ async def write_version(
         "at": now,
     }
     await connection.execute(insert(doc_version).values(**row))
+    # The editors connected to the document are told of the version by the sync service.
+    await commands.enqueue(
+        connection,
+        document_id=document_id,
+        workspace_id=draft.workspace_id,
+        kind="announce",
+        version_number=row["number"],
+        user_id=who.user_id,
+    )
     if published:
         await connection.execute(
             update(document)

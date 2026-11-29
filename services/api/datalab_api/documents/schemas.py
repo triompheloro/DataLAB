@@ -104,3 +104,14 @@ class Validation(BaseModel):
     """What `POST .../validate` returns: no problem means the draft can be published."""
 
     problems: list[Problem]
+
+
+class Command(BaseModel):
+    """A restore or a discard, which the sync service carries out: `pending`, then `done` with the
+    number of the version it made, or `failed` with a stable reason (WP-M1-41)."""
+
+    id: uuid.UUID
+    kind: Literal["restore", "discard"]
+    state: Literal["pending", "done", "failed"]
+    version: int | None
+    reason: str | None

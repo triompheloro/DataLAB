@@ -1,0 +1,16 @@
+{
+  "doc_command": {
+    "id": "uuid",
+    "document_id": "uuid",
+    "workspace_id": "uuid",
+    "kind": "text",
+    "version_number": "int4",
+    "requested_by": "uuid null",
+    "status": "text",
+    "applied_seq": "int8 null",
+    "result_version": "int4 null",
+    "reason": "text null",
+    "created_at": "timestamptz",
+    "handled_at": "timestamptz null"
+  }
+}

@@ -12,6 +12,7 @@ from datalab_common.database import Database
 from datalab_common.logs import get_logger
 
 from datalab_api.auth import service as auth
+from datalab_api.documents.commands import router as commands_router
 from datalab_api.documents.inbox import drain_inbox
 from datalab_api.documents.inbox import run as drain_periodically
 from datalab_api.documents.revocation import Revoker
@@ -22,6 +23,7 @@ from datalab_api.documents.versions import router as versions_router
 __all__ = [
     "Revoker",
     "Signing",
+    "commands_router",
     "drain_inbox",
     "publish_keys",
     "router",

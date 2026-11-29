@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
-use dl_doc::{Document, PartId, Rule, Schema, merge_updates};
+use dl_doc::{Document, LoadError, PartId, Rule, Schema, merge_updates, replace};
 use serde_json::json;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, sleep_until};
@@ -24,7 +24,7 @@ use yrs::updates::decoder::Decode;
 use crate::presence::Presence;
 use crate::protocol::{self, SyncKind};
 use crate::service::Service;
-use crate::store::NewVersion;
+use crate::store::{CommandKind, NewVersion, PendingCommand, RestoredVersion};
 use crate::token::Access;
 
 /// The client id of the service's own replica: it never edits.
@@ -80,7 +80,24 @@ pub(crate) enum JoinResult {
     Gone,
 }
 
+/// How a command ended in the document's task.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Applied {
+    /// The draft is as the command asked; the number of the version that holds that content.
+    Done(i32),
+    /// The command cannot be done; the stable code of the reason. The draft is unchanged.
+    Failed(String),
+    /// A statement failed: the command stays pending and is handled again later.
+    Retry,
+    /// The document unloaded meanwhile: ask again.
+    Gone,
+}
+
 pub(crate) enum Command {
+    Apply {
+        command: PendingCommand,
+        reply: oneshot::Sender<Applied>,
+    },
     Join {
         connection: u64,
         user: Uuid,
@@ -166,6 +183,48 @@ fn rule_code(rule: Rule) -> &'static str {
         Rule::ClientRange => "client_range",
         Rule::ClientUsed => "client_used",
     }
+}
+
+/// Why `replace` refused: the code of its rule, or one word for what is not a rule.
+fn reason_of(error: &LoadError) -> String {
+    match error {
+        LoadError::Rejected(rejection) => rule_code(rejection.rule),
+        LoadError::WrongKind { .. } => "wrong_kind",
+        LoadError::NewerSchema { .. } => "newer_schema",
+        LoadError::UnknownSchema { .. } => "unknown_schema",
+        LoadError::Migration { .. } => "migration",
+        LoadError::BlockNotLoaded(_) => "not_loaded",
+    }
+    .to_owned()
+}
+
+/// A client id for one command: drawn at random above 2^32 and below 2^53, so that it collides
+/// neither with a browser, which Yjs draws on 32 bits, nor, but for a chance of one in 2^52, with
+/// an earlier command (#172, decision 2). `replace` refuses an id the state has used, and the
+/// caller draws again.
+fn command_client() -> u64 {
+    const FIRST: u64 = 1 << 32;
+    const SPAN: u64 = (1 << 53) - FIRST;
+    let drawn = u64::try_from(Uuid::new_v4().as_u128() & u128::from(u64::MAX)).unwrap_or(0);
+    FIRST + drawn % SPAN
+}
+
+/// The update that turns `state` into `wanted`, written under a client id `draw` gives; a client
+/// id the state has used is drawn again, a few times, before the command fails.
+fn replacement(
+    schema: &'static Schema,
+    state: &[u8],
+    wanted: &serde_json::Value,
+    mut draw: impl FnMut() -> u64,
+) -> Result<Vec<u8>, Applied> {
+    for _ in 0..8 {
+        match replace(schema, draw(), state, wanted) {
+            Ok(bytes) => return Ok(bytes),
+            Err(LoadError::Rejected(rejection)) if rejection.rule == Rule::ClientUsed => {}
+            Err(error) => return Err(Applied::Failed(reason_of(&error))),
+        }
+    }
+    Err(Applied::Failed("client_used".to_owned()))
 }
 
 impl Actor {
@@ -433,6 +492,115 @@ impl Actor {
         }
     }
 
+    /// Handles a command in the single writer (#172, decisions 2 and 10).
+    async fn command(&mut self, command: PendingCommand) -> Applied {
+        match command.kind {
+            CommandKind::Announce => {
+                let message = json!({
+                    "type": "version",
+                    "number": command.version,
+                    "kind": "named",
+                    "author_id": command.requested_by.map(|user| user.to_string()),
+                });
+                self.send_to_all(u64::MAX, &Frame::Text(message.to_string()));
+                Applied::Done(command.version)
+            }
+            CommandKind::Restore | CommandKind::Discard => match command.applied_seq {
+                // Its change and its version were stored together (a restart between storing and
+                // marking): the loaded draft holds the change already, and the version is the
+                // one stored with it, whatever was typed since.
+                Some(_) => command.result_version.map_or(Applied::Retry, Applied::Done),
+                None => self.replace_with(&command).await,
+            },
+        }
+    }
+
+    /// Turns the draft into the content of the command's version: the draft as it is goes into a
+    /// version first, so that nothing the editors typed is lost; then one update on the same root
+    /// is stored together with the version that records the draft after it, in one statement, so
+    /// that the version the command reports holds exactly the restored content. The update is
+    /// then broadcast and the version announced.
+    async fn replace_with(&mut self, command: &PendingCommand) -> Applied {
+        let store = self.service.store.clone();
+        let content = match store.version_content(self.id, command.version).await {
+            Ok(Some(content)) => content,
+            Ok(None) => return Applied::Failed("version_not_found".to_owned()),
+            Err(error) => return self.command_trouble("a version cannot be read", &error),
+        };
+        let Ok(wanted) = serde_json::from_slice::<serde_json::Value>(&content) else {
+            return Applied::Failed("malformed".to_owned());
+        };
+        if !self.cut_version().await {
+            return Applied::Retry;
+        }
+        // The root part is always loaded: its state is always there.
+        let state = self.document.encode(&ROOT).unwrap_or_default();
+        let update = match replacement(self.schema, &state, &wanted, command_client) {
+            Ok(update) => update,
+            Err(ended) => return ended,
+        };
+        if let Err(rejection) = self.document.apply(&ROOT, &update) {
+            self.restore(&state);
+            return Applied::Failed(rule_code(rejection.rule).to_owned());
+        }
+        let after = self.document.encode(&ROOT).unwrap_or_default();
+        let Ok(materialised) = self.document.materialise_bytes() else {
+            self.restore(&state);
+            return Applied::Failed("unreadable".to_owned());
+        };
+        if after == state {
+            // The draft is the version already (an update can carry the deletions the state
+            // holds and change nothing): that version holds the content asked for.
+            return Applied::Done(command.version);
+        }
+        if after.len() > self.limit {
+            self.restore(&state);
+            return Applied::Failed("too_large".to_owned());
+        }
+        let recorded = RestoredVersion {
+            state: &after,
+            materialised: &materialised,
+            at: self.service.clock.unix_seconds(),
+        };
+        match store.apply_command(command, &update, &recorded).await {
+            Ok(applied) => {
+                self.last_seq = applied.seq;
+                self.covered_seq = applied.seq;
+                self.dirty_since = None;
+                self.uncompacted += 1;
+                self.first_uncompacted.get_or_insert_with(Instant::now);
+                self.last_author = command.requested_by;
+                self.approx_bytes = after.len();
+                self.service.metrics.update_stored();
+                self.broadcast(u64::MAX, &protocol::encode_sync(SyncKind::Update, &update));
+                let message = json!({
+                    "type": "version",
+                    "number": applied.version,
+                    "kind": "automatic",
+                    "author_id": command.requested_by.map(|user| user.to_string()),
+                });
+                self.send_to_all(u64::MAX, &Frame::Text(message.to_string()));
+                Applied::Done(applied.version)
+            }
+            Err(error) => {
+                // The document in memory has the update and the store does not.
+                self.broken = true;
+                self.command_trouble("a command cannot be stored", &error)
+            }
+        }
+    }
+
+    fn command_trouble(&self, what: &str, error: &crate::store::StoreError) -> Applied {
+        self.service.logger.error(
+            what,
+            &[
+                ("error", error.to_string()),
+                ("document_id", self.id.to_string()),
+            ],
+        );
+        Applied::Retry
+    }
+
     /// Records the state as an automatic version when updates exist that no version covers, and
     /// tells the clients. False when it could not be recorded; the next attempt comes after the
     /// usual delay.
@@ -538,36 +706,38 @@ pub(crate) async fn run(
     match Actor::load(service.clone(), id).await {
         Err(unloadable) => {
             commands.close();
-            let answer = |reply: oneshot::Sender<JoinResult>| {
-                let _ = reply.send(match unloadable {
-                    Unloadable::NotFound => JoinResult::NotFound,
-                    Unloadable::Failed => JoinResult::Failed,
-                });
-            };
-            refuse_all(&mut commands, answer).await;
+            refuse_all(&mut commands, Some(unloadable)).await;
         }
         Ok(mut actor) => {
             service.metrics.document(1);
             serve(&mut actor, &mut commands).await;
             commands.close();
-            refuse_all(&mut commands, |reply| {
-                let _ = reply.send(JoinResult::Gone);
-            })
-            .await;
+            refuse_all(&mut commands, None).await;
             service.metrics.document(-1);
         }
     }
     service.forget(id, generation);
 }
 
-/// Answers what is left in the queue of a task that ends: joins are told to ask again.
-async fn refuse_all(
-    commands: &mut mpsc::Receiver<Command>,
-    answer: impl Fn(oneshot::Sender<JoinResult>),
-) {
+/// Answers what is left in the queue of a task that ends: joins and commands are told to ask
+/// again, or why the document cannot be loaded.
+async fn refuse_all(commands: &mut mpsc::Receiver<Command>, unloadable: Option<Unloadable>) {
     while let Some(command) = commands.recv().await {
         match command {
-            Command::Join { reply, .. } => answer(reply),
+            Command::Join { reply, .. } => {
+                let _ = reply.send(match unloadable {
+                    Some(Unloadable::NotFound) => JoinResult::NotFound,
+                    Some(Unloadable::Failed) => JoinResult::Failed,
+                    None => JoinResult::Gone,
+                });
+            }
+            Command::Apply { reply, .. } => {
+                let _ = reply.send(match unloadable {
+                    Some(Unloadable::NotFound) => Applied::Failed("document_not_found".to_owned()),
+                    Some(Unloadable::Failed) => Applied::Retry,
+                    None => Applied::Gone,
+                });
+            }
             Command::Request { reply, .. } => {
                 let _ = reply.send(Reply::Close(4500));
             }
@@ -595,6 +765,24 @@ async fn serve(actor: &mut Actor, commands: &mut mpsc::Receiver<Command>) {
         };
         let Some(command) = command else { return };
         match command {
+            Command::Apply { command, reply } => {
+                let applied = actor.command(command).await;
+                let _ = reply.send(applied);
+                if actor.broken {
+                    // What is in memory is not what is stored: nothing of it is folded or
+                    // recorded, and the clients load the stored document again.
+                    actor.members.clear();
+                    return;
+                }
+                if actor.uncompacted >= actor.service.limits.compact_after_updates {
+                    actor.compact().await;
+                }
+                if actor.members.is_empty() {
+                    // Nobody holds the document: it was loaded for the command alone.
+                    actor.compact().await;
+                    return;
+                }
+            }
             Command::Join {
                 connection,
                 user,
@@ -675,8 +863,219 @@ mod tests {
     }
 
     #[test]
+    fn a_client_id_the_state_used_is_drawn_again_and_only_a_few_times_fr_ver_002() {
+        use dl_doc::scratch::SCRATCH;
+        let state = Document::new(&SCRATCH, 1).encode(&ROOT).unwrap();
+        let wanted = json!({"kind": "scratch", "schema_version": SCRATCH.version,
+            "content": {"settings": {"seed": 3}}});
+        // The first id is the state's own: the second is taken.
+        let mut ids = [1_u64, 1 << 40].into_iter();
+        let update = replacement(&SCRATCH, &state, &wanted, || ids.next().unwrap()).unwrap();
+        let mut document = Document::open(&SCRATCH, 7, &state, &[]).unwrap();
+        document.apply(&ROOT, &update).unwrap();
+        assert!(
+            String::from_utf8(document.materialise_bytes().unwrap())
+                .unwrap()
+                .contains(r#""seed":3"#)
+        );
+        // An id that is always used ends the command, which fails and changes nothing.
+        let mut draws = 0;
+        let ended = replacement(&SCRATCH, &state, &wanted, || {
+            draws += 1;
+            1
+        });
+        assert_eq!(ended, Err(Applied::Failed("client_used".to_owned())));
+        assert_eq!(draws, 8);
+        // Another refusal is not drawn again.
+        let wrong = json!({"kind": "sheet", "schema_version": 1, "content": {}});
+        assert_eq!(
+            replacement(&SCRATCH, &state, &wrong, || 1 << 40),
+            Err(Applied::Failed("wrong_kind".to_owned()))
+        );
+        // Ids of a command are above 2^32 and below 2^53.
+        for _ in 0..50 {
+            let id = command_client();
+            assert!((1 << 32..1 << 53).contains(&id));
+        }
+    }
+
+    #[test]
     fn a_sheet_may_be_five_times_larger_than_other_kinds_fr_collab_001() {
         assert_eq!(limit_for("sheet", 20), 100);
         assert_eq!(limit_for("dashboard", 20), 20);
+    }
+
+    // The command channel again, inside the crate: the unit-test build of the crate has its own
+    // copy of the code, which the integration tests of `tests/commands.rs` do not run.
+    mod commands {
+        use std::sync::Arc;
+        use std::time::Duration;
+
+        use dl_doc::scratch::SCRATCH;
+        use dl_doc::{Document, PartId};
+        use uuid::Uuid;
+
+        use crate::clock::ManualClock;
+        use crate::config::Limits;
+        use crate::log::Logger;
+        use crate::memory::MemoryStore;
+        use crate::service::{Service, Settings};
+        use crate::store::{CommandKind, PendingCommand};
+
+        static KINDS: [&dl_doc::Schema; 1] = [&SCRATCH];
+
+        fn content(title: &str, seed: u32) -> Vec<u8> {
+            let value = serde_json::json!({"kind": "scratch", "schema_version": SCRATCH.version,
+                "content": {"title": title, "settings": {"seed": seed}}});
+            Document::from_content(&SCRATCH, 9, &value)
+                .unwrap()
+                .materialise_bytes()
+                .unwrap()
+        }
+
+        /// A service over a store with one empty document, and the commands to run on it.
+        fn run(limits: Limits, scenario: impl AsyncFnOnce(&MemoryStore, Uuid)) {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_time()
+                .start_paused(true)
+                .build()
+                .unwrap();
+            runtime.block_on(async move {
+                let store = Arc::new(MemoryStore::new());
+                let document = Uuid::new_v4();
+                store.add_document(
+                    document,
+                    "scratch",
+                    SCRATCH.version,
+                    Document::new(&SCRATCH, 1).encode(&PartId::Root).unwrap(),
+                );
+                let clock = Arc::new(ManualClock::new(1_800_000_000));
+                let service = Service::start(
+                    Settings {
+                        hostname: "h".to_owned(),
+                        limits,
+                        kinds: &KINDS,
+                    },
+                    store.clone(),
+                    clock.clone(),
+                    Logger::new(clock, Box::new(|_| {})),
+                )
+                .await;
+                scenario(&store, document).await;
+                service.abort();
+            });
+        }
+
+        async fn wait() {
+            tokio::time::sleep(Duration::from_secs(31)).await;
+        }
+
+        fn status(
+            store: &MemoryStore,
+            command: &PendingCommand,
+        ) -> (String, Option<i32>, Option<String>) {
+            let state = store.command_state(command.id).unwrap();
+            (state.status, state.version, state.reason)
+        }
+
+        #[test]
+        fn a_restore_makes_a_version_and_one_that_changes_nothing_reports_the_one_asked_for_fr_ver_002()
+         {
+            run(Limits::default(), async |store, document| {
+                let wanted = content("kept", 5);
+                let number = store.add_version_with(document, wanted.clone(), false);
+                let user = Uuid::new_v4();
+                let first = PendingCommand::new(document, CommandKind::Restore, number, Some(user));
+                store.add_command(first.clone());
+                wait().await;
+                let (state, version, _) = status(store, &first);
+                assert_eq!((state.as_str(), version), ("done", Some(number + 1)));
+                assert_eq!(store.versions(document)[1].materialised, wanted);
+                assert_eq!(store.versions(document)[1].authors, [user]);
+                // The draft is the version now: asking again stores nothing.
+                let again = PendingCommand::new(document, CommandKind::Discard, number, Some(user));
+                store.add_command(again.clone());
+                wait().await;
+                assert_eq!(
+                    status(store, &again),
+                    ("done".to_owned(), Some(number), None)
+                );
+                assert_eq!(store.applied_updates(), 1);
+                // A notice for a document nobody holds needs no one.
+                let notice = PendingCommand::new(document, CommandKind::Announce, 9, None);
+                store.add_command(notice.clone());
+                wait().await;
+                assert_eq!(status(store, &notice), ("done".to_owned(), Some(9), None));
+            });
+        }
+
+        #[test]
+        fn what_cannot_be_restored_fails_and_what_cannot_be_stored_waits_fr_ver_002() {
+            run(Limits::default(), async |store, document| {
+                let wanted = content("kept", 5);
+                let number = store.add_version_with(document, wanted, false);
+                let bad = store.add_version_with(document, b"not json".to_vec(), false);
+                let missing = PendingCommand::new(document, CommandKind::Restore, 99, None);
+                let unreadable = PendingCommand::new(document, CommandKind::Restore, bad, None);
+                let gone = PendingCommand::new(Uuid::new_v4(), CommandKind::Restore, 1, None);
+                for command in [&missing, &unreadable, &gone] {
+                    store.add_command(command.clone());
+                }
+                wait().await;
+                assert_eq!(
+                    status(store, &missing).2.as_deref(),
+                    Some("version_not_found")
+                );
+                assert_eq!(status(store, &unreadable).2.as_deref(), Some("malformed"));
+                assert_eq!(
+                    status(store, &gone).2.as_deref(),
+                    Some("document_not_found")
+                );
+                // A version that cannot be read, a draft that cannot be recorded and an update
+                // that cannot be stored leave the command pending, and the next poll does it.
+                let waiting = PendingCommand::new(document, CommandKind::Restore, number, None);
+                store.set_failing_content(true);
+                store.add_command(waiting.clone());
+                wait().await;
+                assert_eq!(status(store, &waiting).0, "pending");
+                store.set_failing_content(false);
+                store.set_failing_apply(true);
+                wait().await;
+                assert_eq!(status(store, &waiting).0, "pending");
+                assert_eq!(store.compactions(), 0, "a broken document folds nothing");
+                store.set_failing_apply(false);
+                wait().await;
+                assert_eq!(status(store, &waiting).0, "done");
+            });
+        }
+
+        #[test]
+        fn a_restore_too_large_for_its_document_fails_fr_ver_002() {
+            run(
+                Limits {
+                    document_bytes: 800,
+                    ..Limits::default()
+                },
+                async |store, document| {
+                    let words = "word ".repeat(150);
+                    let items: Vec<_> = ["i_aaaaaa", "i_bbbbbb"]
+                        .iter()
+                        .map(|id| serde_json::json!({"id": id, "text": words, "props": {}}))
+                        .collect();
+                    let value = serde_json::json!({"kind": "scratch",
+                        "schema_version": SCRATCH.version, "content": {"items": items}});
+                    let big = Document::from_content(&SCRATCH, 9, &value)
+                        .unwrap()
+                        .materialise_bytes()
+                        .unwrap();
+                    let number = store.add_version_with(document, big, false);
+                    let command = PendingCommand::new(document, CommandKind::Restore, number, None);
+                    store.add_command(command.clone());
+                    wait().await;
+                    assert_eq!(status(store, &command).2.as_deref(), Some("too_large"));
+                    assert_eq!(store.applied_updates(), 0);
+                },
+            );
+        }
     }
 }
