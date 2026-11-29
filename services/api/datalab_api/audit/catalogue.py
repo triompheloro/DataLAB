@@ -119,6 +119,8 @@ EVENTS: Final[dict[str, frozenset[str]]] = {
     **_events(
         "code.job_started", "code.job_ended", fields=frozenset({"job_id", "duration_seconds"})
     ),
+    **_events("sandbox.started", fields=frozenset({"kind", "sandbox_id"})),
+    **_events("sandbox.stopped", fields=frozenset({"kind", "sandbox_id", "reason"})),
     **_events("environment.built", fields=frozenset({"environment_id", "package_count"})),
     # Machine learning
     **_events(

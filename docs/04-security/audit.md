@@ -40,7 +40,7 @@ duration, not by its SQL.
 | Data rules | `rls.rule_created`, `rls.rule_changed`, `rls.rule_deleted`, `dataset.sensitive_changed`, `dataset.access_through_documents_changed`, `dataset.derived_released` |
 | Data access | `data.read` (one entry per user, dataset and 5-minute window, with query count and rows returned), `data.exported`, `data.denied`, `data.written` |
 | Connections and secrets | `connection.created`, `connection.changed`, `connection.used` (per user and window), `connection.tls_verification_disabled`, `secret.created`, `secret.replaced`, `secret.deleted`, `secret.read` |
-| Code | `code.kernel_started`, `code.kernel_stopped`, `code.executed` (per cell run: notebook, cell id, duration; not the source), `code.job_started`, `code.job_ended`, `environment.built` |
+| Code | `code.kernel_started`, `code.kernel_stopped`, `code.executed` (per cell run: notebook, cell id, duration; not the source), `code.job_started`, `code.job_ended`, `environment.built`, `sandbox.started`, `sandbox.stopped` (kind, sandbox id and, for a stop, the reason: `requested`, `time_limit`, `resource_limit` or `orphaned`; no data value) |
 | Machine learning | `model.registered`, `model.stage_changed`, `model.deleted`, `model.downloaded`, `prediction.batch_run` |
 | Jobs | `schedule.created`, `schedule.changed`, `schedule.deleted`, `schedule.suspended`, `job.run`, `job.failed` |
 | Platform | `settings.changed` (name of the setting, not secret values), `auth_settings.changed`, `egress.allow_list_changed`, `key.rotated`, `audit.exported`, `audit.retention_applied`, `audit.verified`, `audit.reanchored`, `backup.completed`, `restore.completed`, `upgrade.completed`, `operator.admin_reset` |

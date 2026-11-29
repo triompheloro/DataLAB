@@ -83,9 +83,11 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M1-22](work-packages/WP-M1-22.md) | Add `replace` and `diff` to the document core (#172) | `FR-VER-002`, `-003` (mechanism) | M1-39 | done |
 | [WP-M1-40](work-packages/WP-M1-40.md) | Add versions and publication (server, #172) | `FR-VER-001`, `-002`, `-003`, `FR-COLLAB-010` (mechanism) | M1-22 | done |
 | [WP-M1-41](work-packages/WP-M1-41.md) | Add restore and discard changes (server, #172) | `FR-VER-002`, `-003`, `FR-COLLAB-010` (mechanism) | M1-40 | done |
-| [WP-M1-42](work-packages/WP-M1-42.md) | Build the history panel and the controls of the frame (#172) | `FR-VER-001`, `-002`, `-003` (screens) | M1-41 | in review |
-| [WP-M1-23](work-packages/WP-M1-23.md) | Build the sandbox launcher and base images | `NFR-SEC-020`, `-021`, `-032`, `NFR-REL-002` (sandboxes) | M1-05, M1-08, M1-11; S4 | ready |
-| [WP-M1-24](work-packages/WP-M1-24.md) | Verify milestone M1 and write its report | US-011 (install part), `NFR-OPS-001` (timed), `NFR-SEC-034`, `-039` (file populated for M1 controls) | all of M1 | ready |
+| [WP-M1-42](work-packages/WP-M1-42.md) | Build the history panel and the controls of the frame (#172) | `FR-VER-001`, `-002`, `-003` (screens) | M1-41 | done |
+| [WP-M1-23](work-packages/WP-M1-23.md) | Build the sandbox launcher and base images (#185) | `NFR-SEC-020`, `-032`, `NFR-REL-002` (launcher, images) | M1-05, M1-08, M1-11; S4 | in progress |
+| [WP-M1-43](work-packages/WP-M1-43.md) | Build sandbox tokens, the sandbox listener and the task kind end to end (#185) | `NFR-SEC-020`, `-021` (tokens, listener, task) | M1-23 | ready |
+| [WP-M1-44](work-packages/WP-M1-44.md) | Build the sandbox escape suite (#185) | `NFR-SEC-020` (13 checks), `NFR-REL-002` | M1-43 | ready |
+| [WP-M1-24](work-packages/WP-M1-24.md) | Verify milestone M1 and write its report | US-011 (install part), `NFR-OPS-001` (timed), `NFR-SEC-034`, `-039` (file populated for M1 controls) | M1-23, M1-43, M1-44 and the rest of M1 | ready |
 | [WP-M1-25](work-packages/WP-M1-25.md) | Write the sheets of milestone M2 | — | M1-24 | ready |
 
 ## M2 — Connect & Prepare
@@ -170,7 +172,7 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 |---|---|---|---|---|
 | WP-M5-01 | Kernel sandbox, kernel agent and the default environment | `FR-NB-040`, `-041` | M1-23 | listed |
 | WP-M5-02 | Notebook gateway: kernel channel, shared kernel, restart, idle stop | `FR-COLLAB-007`, `FR-NB-003` (execution), `-047` | M5-01 | listed |
-| WP-M5-03 | Data access from the kernel through the `datalab` library; connections and secrets by name | `FR-NB-043`, `-045`, `-046` | M5-02, M2-21 | listed |
+| WP-M5-03 | Data access from the kernel through the `datalab` library; connections and secrets by name | `FR-NB-043`, `-045`, `-046`; checks 7 and 8 of the sandbox hardening checklist (#185) | M5-02, M2-21 | listed |
 | WP-M5-04 | Notebook document: cells, operations on cells, stored outputs | `FR-NB-001`, `-002`, `-009` | M1 | listed |
 | WP-M5-05 | Build the notebook editor (`SCR-NB-01`): run controls, states, stale cells | `FR-NB-003` (controls), `-004`, `-005` | M5-02, M5-04 | listed |
 | WP-M5-06 | Outputs: sandboxed output frame, tables, charts, HTML, errors, dataframe grid | `FR-NB-006`, `-007`, `NFR-SEC-010` (output frame) | M5-05 | listed |
