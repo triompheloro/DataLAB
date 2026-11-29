@@ -295,7 +295,11 @@ async fn a_command_handled_twice_after_a_restart_changes_the_draft_once_fr_ver_0
         "the typing stays"
     );
     drain(&mut ann).await;
-    assert_eq!(ann.seed(), Some(9.0), "the editor's typing is not replaced again");
+    assert_eq!(
+        ann.seed(),
+        Some(9.0),
+        "the editor's typing is not replaced again"
+    );
 }
 
 #[tokio::test(start_paused = true)]
