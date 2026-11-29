@@ -704,6 +704,7 @@
       "done": "Changes discarded. The document shows the published version.",
       "nothing": "There is no published version to return to.",
       "failed": "The changes were not discarded."
-    }
+    },
+    "unpublished": "This document is not published yet."
   }
 }

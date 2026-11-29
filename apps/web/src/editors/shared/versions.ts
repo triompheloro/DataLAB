@@ -75,6 +75,24 @@ export function useVersionContent(id: string, number: number | null) {
   });
 }
 
+/** The published content, which viewers read instead of connecting to the sync service
+ * (FR-COLLAB-010; collaboration.md: readers never touch the CRDT). Read again every few seconds,
+ * so that a publication shows without reloading. */
+export function usePublishedContent(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...keys.all(id), "published-content"],
+    enabled,
+    retry: false,
+    refetchInterval: REFRESH_MS / 2,
+    queryFn: () =>
+      call(() =>
+        api.GET("/api/v1/documents/{document_id}/content", {
+          params: { path: { document_id: id } },
+        }),
+      ),
+  });
+}
+
 /** What differs between the draft and version `number`, from the draft to the version. */
 export function useComparison(id: string, number: number | null, enabled: boolean) {
   return useQuery({

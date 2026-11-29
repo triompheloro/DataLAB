@@ -92,7 +92,7 @@ test("publishing shows viewers the published content only [FR-VER-003] [FR-COLLA
   await expect(bar(page).getByText("Published")).toBeVisible();
 
   const viewer = await open(carolContext, id, "Plan to publish");
-  await expect(viewer.getByText("First item")).toBeVisible();
+  await expect(viewer.getByText("First item", { exact: true })).toBeVisible();
   // A viewer has neither the history nor the publication controls.
   await expect(viewer.getByRole("button", { name: "History" })).toHaveCount(0);
   await expect(viewer.getByRole("button", { name: "Publish" })).toHaveCount(0);
@@ -100,7 +100,7 @@ test("publishing shows viewers the published content only [FR-VER-003] [FR-COLLA
   await add(page, "Second item");
   await saved(page);
   await expect(bar(page).getByText("Unpublished changes")).toBeVisible({ timeout: 20_000 });
-  await expect(item(viewer, "Second item")).toHaveCount(0);
+  await expect(viewer.getByText("Second item", { exact: true })).toHaveCount(0);
 
   expect(seen.requests.filter((url) => !url.startsWith(ORIGIN))).toEqual([]);
   await page.close();

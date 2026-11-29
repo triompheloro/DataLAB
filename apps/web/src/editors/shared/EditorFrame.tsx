@@ -41,7 +41,8 @@ import {
 
 /** A version of the document, to show read-only in the main area. */
 export interface VersionView {
-  readonly number: number;
+  /** The number of the version; null for the published content a viewer reads. */
+  readonly number: number | null;
   /** The content as the server materialises it for this version. */
   readonly content: unknown;
   /** While comparing: what differs from the current document, by anchor. Empty otherwise. */

@@ -704,6 +704,7 @@
       "done": "Modifications abandonnées. Le document affiche la version publiée.",
       "nothing": "Il n’y a pas de version publiée à retrouver.",
       "failed": "Les modifications n’ont pas été abandonnées."
-    }
+    },
+    "unpublished": "Ce document n’est pas encore publié."
   }
 }

@@ -3,15 +3,17 @@
 // document on the shared-editing layer and puts the editor in the frame. A document the user may
 // not see, or that is gone, looks like an address that does not exist (#85, decision 8).
 import { EmptyState, Skeleton } from "@datalab/ui";
-import { type ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { useParams } from "react-router";
 
+import { ApiError } from "../../data/problem.js";
 import { useProfile } from "../../data/profile.js";
 import type { DocumentStore, Person, Status } from "../../doc/index.js";
 import { useI18n } from "../../i18n/context.js";
 import { EditorFrame, type Panel, type VersionView } from "./EditorFrame.js";
 import { usePeople, useDocument, useStatus } from "./useDocument.js";
 import { useObject } from "./useObject.js";
+import { usePublishedContent } from "./versions.js";
 import { usePageTitle } from "./usePageTitle.js";
 
 export interface EditorContext {
@@ -44,6 +46,42 @@ function Gone({ title, message }: { title: string; message: string }) {
   );
 }
 
+const READING: Status = Object.freeze({
+  connection: "connected",
+  access: "read",
+  readOnly: true,
+  permissionLost: false,
+  saved: true,
+  reason: null,
+  discarded: null,
+  storageFailed: false,
+  epoch: 0,
+});
+
+/** What a viewer sees: the published content, or why there is none. */
+function Published({
+  content,
+  error,
+  render,
+}: {
+  content: unknown;
+  error: unknown;
+  render: EditorScreenProps["renderVersion"];
+}) {
+  const { t } = useI18n();
+  if (error instanceof ApiError && error.problem.status === 404) {
+    return <EmptyState icon="history" message={t("editor.unpublished")} />;
+  }
+  if (error !== null) return <EmptyState icon="error" message={t("editor.failed.message")} />;
+  if (content === undefined) return <Skeleton shape="block" label={t("editor.loading")} />;
+  const view = { number: null, content, changes: new Map() };
+  return render === undefined ? (
+    <pre className="dl-frame__version">{JSON.stringify(content, null, 2)}</pre>
+  ) : (
+    render(view)
+  );
+}
+
 export function EditorScreen({
   kind,
   toolbar,
@@ -57,12 +95,21 @@ export function EditorScreen({
   const object = useObject(id);
   const editable = object.data?.my_permission === "edit" || object.data?.my_permission === "manage";
   // Nothing is opened before the catalogue says what the user may do with the document.
+  // Viewers do not connect to the sync service: they read the published content (FR-COLLAB-010).
+  // The way of reading is chosen once, as the access is: a permission lost later is the store's
+  // to report, and the unsent changes stay on screen (#166).
+  const chosen = useRef<{ id: string; viewer: boolean } | null>(null);
+  if (object.data !== undefined && chosen.current?.id !== id) {
+    chosen.current = { id, viewer: !editable };
+  }
+  const viewer = chosen.current?.id === id && chosen.current.viewer;
   const opened = useDocument(
-    object.data === undefined ? null : id,
+    object.data === undefined || viewer ? null : id,
     kind,
     editable ? "write" : "read",
   );
   const status = useStatus(opened.store);
+  const published = usePublishedContent(id, viewer);
   const people = usePeople(opened.store);
   usePageTitle(object.data?.name ?? t("editor.loading"));
   const workspace = profile.data?.workspaces.find((found) => found.id === workspaceId);
@@ -77,6 +124,19 @@ export function EditorScreen({
   }
   if (status.reason === "not_found") {
     return <Gone title={t("editor.notFound.title")} message={t("editor.notFound.message")} />;
+  }
+  if (viewer) {
+    return (
+      <EditorFrame
+        object={object.data}
+        workspace={{ id: workspace.id, name: workspace.name, personal: workspace.is_personal }}
+        store={null}
+        status={READING}
+        people={[]}
+      >
+        <Published content={published.data} error={published.error} render={renderVersion} />
+      </EditorFrame>
+    );
   }
   const context = opened.store === null ? null : { store: opened.store, status, people };
   return (
