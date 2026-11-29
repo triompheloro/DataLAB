@@ -180,3 +180,19 @@ fn it_refuses_a_document_that_breaks_the_kind_fr_ver_002() {
         Err(LoadError::WrongKind { .. })
     ));
 }
+
+#[test]
+fn a_signed_zero_is_a_difference_fr_ver_002() {
+    let at = |rank: f64| whole(json!({ "items": [{ "id": "i_aaaaaa", "rank": rank }] }));
+    assert_eq!(
+        between(&at(-0.0), &at(0.0)),
+        vec![("items/i_aaaaaa/rank".to_owned(), Changed)]
+    );
+    assert_eq!(
+        between(&at(0.0), &at(-0.0)),
+        vec![("items/i_aaaaaa/rank".to_owned(), Changed)]
+    );
+    assert_eq!(between(&at(1.0), &at(1.0)), Vec::new());
+    let cell = |value: &str| whole(json!({ "grid": [[0, 0, value]] }));
+    assert_eq!(between(&cell("a"), &cell("a")), Vec::new());
+}

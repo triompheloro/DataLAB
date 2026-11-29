@@ -32,11 +32,20 @@ fn whole(body: Value) -> Value {
     json!({ "kind": "scratch", "schema_version": 2, "content": body })
 }
 
-/// Applies `update` to `state` as the sync service would and returns the materialised content.
-fn applied(state: &[u8], update: &[u8]) -> Value {
+/// The bytes `content` materialises to: what a version stores and the services compare.
+pub fn normal_text(content: &Value) -> String {
+    content_of(&doc_of(content))
+}
+
+fn content_of(document: &Document) -> String {
+    String::from_utf8(document.materialise_bytes().unwrap()).unwrap()
+}
+
+/// Applies `update` to `state` as the sync service would and returns the materialised bytes.
+fn applied(state: &[u8], update: &[u8]) -> String {
     let mut document = Document::open(&SCRATCH, 5, state, &[]).unwrap();
     document.apply(&PartId::Root, update).unwrap();
-    document.materialise().unwrap()
+    content_of(&document)
 }
 
 fn rejected(result: Result<Vec<u8>, LoadError>) -> (String, String) {
@@ -46,14 +55,51 @@ fn rejected(result: Result<Vec<u8>, LoadError>) -> (String, String) {
     }
 }
 
+/// Numbers where an exact comparison matters: both zeros, integers and fractions, the largest
+/// and smallest the kind allows, and the smallest positive double.
+const RANKS: [f64; 12] = [
+    -0.0,
+    0.0,
+    1.0,
+    -1.0,
+    0.1,
+    0.300_000_000_000_000_04,
+    123_456.0,
+    1e6,
+    -1e6,
+    5e-324,
+    -5e-324,
+    0.5,
+];
+const SEEDS: [f64; 6] = [0.0, -0.0, 1.0, 999_999_999.0, 1e9, 0.1];
+
+/// What a text is made of: letters, accents, an emoji, a skin-tone sequence, a family joined by
+/// zero-width joiners, a combining mark and an astral letter.
+const GLYPHS: [&str; 10] = [
+    "a",
+    "b",
+    " ",
+    "é",
+    "日",
+    "😀",
+    "👍🏽",
+    "👨\u{200d}👩\u{200d}👧",
+    "e\u{301}",
+    "𝔘",
+];
+
+fn glyphs(most: usize) -> impl Strategy<Value = String> {
+    prop::collection::vec(prop::sample::select(GLYPHS.to_vec()), 0..=most)
+        .prop_map(|parts| parts.concat())
+}
+
 /// Random contents of the `scratch` kind: items with every kind of field, tags, a title.
 pub fn contents() -> impl Strategy<Value = Value> {
-    let words = "[ab é日]{0,12}";
     let item = (
         "[a-z0-9]{6,8}",
-        prop::option::of(words),
+        prop::option::of(glyphs(12)),
         prop::option::of(any::<bool>()),
-        prop::option::of(-1000i32..1000),
+        prop::option::of(prop::sample::select(RANKS.to_vec())),
         prop::option::of("[a-z]{0,5}"),
         prop::option::of(prop::sample::select(vec!["open", "closed"])),
         prop::option::of("[a-z]{0,5}"),
@@ -68,7 +114,7 @@ pub fn contents() -> impl Strategy<Value = Value> {
                 object.insert("done".into(), json!(done));
             }
             if let Some(rank) = rank {
-                object.insert("rank".into(), json!(f64::from(rank)));
+                object.insert("rank".into(), json!(rank));
             }
             if let Some(label) = label {
                 object.insert("label".into(), json!(label));
@@ -82,8 +128,8 @@ pub fn contents() -> impl Strategy<Value = Value> {
             Value::Object(object)
         });
     (
-        prop::option::of(words),
-        prop::option::of(0u32..1000),
+        prop::option::of(glyphs(12)),
+        prop::option::of(prop::sample::select(SEEDS.to_vec())),
         prop::collection::vec(item, 0..6),
         prop::collection::btree_map("[a-z0-9]{1,4}", prop::option::of("[a-z]{0,5}"), 0..4),
     )
@@ -105,12 +151,151 @@ pub fn contents() -> impl Strategy<Value = Value> {
                 body.insert("title".into(), json!(title));
             }
             if let Some(seed) = seed {
-                body.insert("settings".into(), json!({ "seed": f64::from(seed) }));
+                body.insert("settings".into(), json!({ "seed": seed }));
             }
             body.insert("items".into(), Value::Array(items));
             body.insert("tags".into(), json!(tags));
             whole(Value::Object(body))
         })
+}
+
+/// One local change of an editor.
+#[derive(Clone, Debug)]
+pub enum Op {
+    TitleInsert(String, bool),
+    TitleDeleteFirst,
+    AddItem(usize, String),
+    DeleteItem(usize),
+    /// The record goes and its place in the order stays (a dangling order entry).
+    DropRecord(usize),
+    /// The id is ordered a second time (the result of two concurrent moves).
+    OrderAgain(usize),
+    MoveItem(usize),
+    SetRank(usize, f64),
+    ItemText(usize, String),
+    AddTag(usize, String),
+    RemoveTag(usize),
+}
+
+const ITEM_IDS: [&str; 4] = ["i_aaaaaa", "i_bbbbbb", "i_cccccc", "i_dddddd"];
+const TAG_IDS: [&str; 3] = ["g_1", "g_2", "g_3"];
+
+pub fn ops() -> impl Strategy<Value = Op> {
+    prop_oneof![
+        (glyphs(4), any::<bool>()).prop_map(|(text, end)| Op::TitleInsert(text, end)),
+        Just(Op::TitleDeleteFirst),
+        (0usize..4, glyphs(4)).prop_map(|(k, text)| Op::AddItem(k, text)),
+        (0usize..4).prop_map(Op::DeleteItem),
+        (0usize..4).prop_map(Op::DropRecord),
+        (0usize..4).prop_map(Op::OrderAgain),
+        (0usize..4).prop_map(Op::MoveItem),
+        (0usize..4, prop::sample::select(RANKS.to_vec())).prop_map(|(k, v)| Op::SetRank(k, v)),
+        (0usize..4, glyphs(4)).prop_map(|(k, text)| Op::ItemText(k, text)),
+        (0usize..3, "[a-z]{0,4}").prop_map(|(k, name)| Op::AddTag(k, name)),
+        (0usize..3).prop_map(Op::RemoveTag),
+    ]
+}
+
+fn has(txn: &yrs::TransactionMut, parent: &yrs::MapRef, key: &str) -> bool {
+    parent.get(txn, key).is_some()
+}
+
+/// Makes `op` as the editor does, when what it changes is there.
+fn make(txn: &mut yrs::TransactionMut, c: &yrs::MapRef, op: &Op) {
+    use yrs::{Array, GetString};
+    let items = super::map(txn, c, "items");
+    let records = super::map(txn, &items, "items");
+    let order = super::array(txn, &items, "order");
+    let here = |k: usize| has(txn, &records, ITEM_IDS[k]);
+    match op {
+        Op::TitleInsert(words, end) => {
+            let title = text(txn, c, "title");
+            let at = if *end {
+                title.get_string(txn).len() as u32
+            } else {
+                0
+            };
+            title.insert(txn, at, words);
+        }
+        Op::TitleDeleteFirst => {
+            let title = text(txn, c, "title");
+            if let Some(first) = title.get_string(txn).chars().next() {
+                title.remove_range(txn, 0, first.len_utf8() as u32);
+            }
+        }
+        Op::AddItem(k, words) if !here(*k) => {
+            add_item(txn, c, ITEM_IDS[*k], words);
+        }
+        Op::DeleteItem(k) if here(*k) => delete_item(txn, c, ITEM_IDS[*k]),
+        Op::DropRecord(k) if here(*k) => {
+            records.remove(txn, ITEM_IDS[*k]);
+        }
+        Op::OrderAgain(k) if here(*k) => {
+            order.push_back(txn, Any::from(ITEM_IDS[*k]));
+        }
+        Op::MoveItem(k) if here(*k) => {
+            delete_order_entry(txn, &order, ITEM_IDS[*k]);
+            order.push_back(txn, Any::from(ITEM_IDS[*k]));
+        }
+        Op::SetRank(k, value) if here(*k) => {
+            item(txn, c, ITEM_IDS[*k]).insert(txn, "rank", Any::from(*value));
+        }
+        Op::ItemText(k, words) if here(*k) => {
+            let target = text(txn, &item(txn, c, ITEM_IDS[*k]), "text");
+            target.insert(txn, 0, words);
+        }
+        Op::AddTag(k, name) => {
+            let tags = super::map(txn, c, "tags");
+            let tag = tags.insert(txn, TAG_IDS[*k], super::empty_map());
+            tag.insert(txn, "name", name.as_str());
+        }
+        Op::RemoveTag(k) => {
+            super::map(txn, c, "tags").remove(txn, TAG_IDS[*k]);
+        }
+        _ => {}
+    }
+}
+
+fn delete_order_entry(txn: &mut yrs::TransactionMut, order: &yrs::ArrayRef, id: &str) {
+    use yrs::Array;
+    let at = order
+        .iter(txn)
+        .position(|entry| matches!(entry, yrs::Out::Any(Any::String(s)) if &*s == id));
+    if let Some(at) = at {
+        order.remove(txn, u32::try_from(at).unwrap());
+    }
+}
+
+/// A state made by several editors that start from `base`, make `edits` concurrently (an editor
+/// sees what the others did before it only when `sync` says so), and whose updates are merged in
+/// the order `shuffle` gives. This is the state a document reaches in the sync service.
+pub fn merged_state(base: &Value, edits: &[(usize, bool, Op)], shuffle: &[u32]) -> Vec<u8> {
+    let document = doc_of(base);
+    let editors: Vec<Client> = (0..3).map(|n| Client::join(&document, 100 + n)).collect();
+    let mut updates: Vec<Vec<u8>> = Vec::new();
+    for (editor, sync, op) in edits {
+        if *sync {
+            for update in &updates {
+                editors[*editor].receive(update);
+            }
+        }
+        updates.push(editors[*editor].edit(|txn, c| make(txn, &c, op)));
+    }
+    let merger = Client::join(&document, 999);
+    let mut order: Vec<usize> = (0..updates.len()).collect();
+    order.sort_by_key(|at| shuffle.get(*at).copied().unwrap_or(0));
+    for at in order {
+        merger.receive(&updates[at]);
+    }
+    merger.state()
+}
+
+pub fn histories() -> impl Strategy<Value = (Value, Vec<(usize, bool, Op)>, Vec<u32>)> {
+    (
+        contents(),
+        prop::collection::vec((0usize..3, any::<bool>(), ops()), 0..14),
+        prop::collection::vec(any::<u32>(), 14),
+    )
 }
 
 proptest! {
@@ -123,14 +308,28 @@ proptest! {
     ) {
         let state = state_of(&from);
         let update = replace(&SCRATCH, 77, &state, &to).unwrap();
-        prop_assert_eq!(applied(&state, &update), normal(&to));
+        prop_assert_eq!(applied(&state, &update), normal_text(&to));
+    }
+
+    #[test]
+    fn a_state_of_many_editors_replaced_by_any_content_materialises_to_it_fr_ver_002(
+        (base, edits, shuffle) in histories(),
+        to in contents(),
+    ) {
+        let state = merged_state(&base, &edits, &shuffle);
+        let update = replace(&SCRATCH, 77, &state, &to).unwrap();
+        prop_assert_eq!(applied(&state, &update), normal_text(&to));
+        // And back to what it held before, whatever the edits left in the order.
+        let before = Document::open(&SCRATCH, 5, &state, &[]).unwrap().materialise().unwrap();
+        let again = replace(&SCRATCH, 78, &state, &before).unwrap();
+        prop_assert_eq!(applied(&state, &again), normal_text(&before));
     }
 
     #[test]
     fn replacing_a_state_by_its_own_content_changes_nothing_fr_ver_002(from in contents()) {
         let state = state_of(&from);
         let update = replace(&SCRATCH, 77, &state, &from).unwrap();
-        prop_assert_eq!(applied(&state, &update), normal(&from));
+        prop_assert_eq!(applied(&state, &update), normal_text(&from));
     }
 }
 
@@ -234,7 +433,7 @@ fn replace_on_a_state_that_already_merged_other_edits_gives_exactly_the_target_f
     let merged = document.encode(&PartId::Root).unwrap();
     let target = whole(json!({ "title": "back", "items": [{ "id": "i_aaaaaa", "text": "x" }] }));
     let update = replace(&SCRATCH, 77, &merged, &target).unwrap();
-    assert_eq!(applied(&merged, &update), normal(&target));
+    assert_eq!(applied(&merged, &update), normal_text(&target));
 }
 
 #[test]
@@ -258,14 +457,14 @@ fn replace_reorders_items_and_removes_values_fr_ver_002() {
     }));
     let state = state_of(&from);
     let update = replace(&SCRATCH, 77, &state, &to).unwrap();
-    assert_eq!(applied(&state, &update), normal(&to));
+    assert_eq!(applied(&state, &update), normal_text(&to));
 }
 
 #[test]
 fn replace_of_an_unchanged_empty_document_is_accepted_fr_ver_002() {
     let state = new_document().encode(&PartId::Root).unwrap();
     let update = replace(&SCRATCH, 77, &state, &normal(&whole(json!({})))).unwrap();
-    assert_eq!(applied(&state, &update), normal(&whole(json!({}))));
+    assert_eq!(applied(&state, &update), normal_text(&whole(json!({}))));
 }
 
 #[test]
@@ -419,4 +618,97 @@ fn replace_refuses_a_result_beyond_the_limits_of_a_state_fr_ver_002() {
     document.apply(&PartId::Root, &theirs).unwrap();
     // The sync service refuses the update that would exceed the bound, as for any update.
     assert!(document.apply(&PartId::Root, &update).is_err());
+}
+
+#[test]
+fn a_signed_zero_is_restored_byte_for_byte_fr_ver_002() {
+    // The version holds 0.0; an editor made the draft -0.0 (JavaScript's Math.round(-0.4)).
+    let version = whole(json!({ "items": [{ "id": "i_aaaaaa", "rank": 0.0 }] }));
+    let state = state_of(&version);
+    let mut document = Document::open(&SCRATCH, 5, &state, &[]).unwrap();
+    let editor = Client::join(&document, 12);
+    let negative = editor.edit(|txn, c| {
+        item(txn, &c, "i_aaaaaa").insert(txn, "rank", Any::from(-0.0f64));
+    });
+    document.apply(&PartId::Root, &negative).unwrap();
+    let draft = document.encode(&PartId::Root).unwrap();
+    assert!(
+        content(&document).contains(r#""rank":-0.0"#),
+        "{}",
+        content(&document)
+    );
+    let update = replace(&SCRATCH, 77, &draft, &version).unwrap();
+    let restored = applied(&draft, &update);
+    assert_eq!(restored, normal_text(&version));
+    assert!(restored.contains(r#""rank":0.0"#), "{restored}");
+    // And the other way round.
+    let back = replace(
+        &SCRATCH,
+        78,
+        &state,
+        &whole(json!({ "items": [{ "id": "i_aaaaaa", "rank": -0.0 }] })),
+    )
+    .unwrap();
+    assert!(applied(&state, &back).contains(r#""rank":-0.0"#));
+}
+
+#[test]
+fn numbers_are_replaced_exactly_fr_ver_002() {
+    let numbers = [
+        json!(-0.0),
+        json!(0.0),
+        json!(0),
+        json!(1),
+        json!(1.0),
+        json!(0.1),
+        json!(0.300_000_000_000_000_04),
+        json!(1e6),
+        json!(-1e6),
+        json!(999_999),
+        json!(5e-324),
+    ];
+    for from in &numbers {
+        for to in &numbers {
+            let at = |rank: &Value| whole(json!({ "items": [{ "id": "i_aaaaaa", "rank": rank }] }));
+            let state = state_of(&at(from));
+            let update = replace(&SCRATCH, 77, &state, &at(to)).unwrap();
+            assert_eq!(
+                applied(&state, &update),
+                normal_text(&at(to)),
+                "{from} to {to}"
+            );
+        }
+    }
+    let seeds = [json!(999_999_999), json!(1e9), json!(1_000_000_000)];
+    for from in &seeds {
+        for to in &seeds {
+            let at = |seed: &Value| whole(json!({ "settings": { "seed": seed } }));
+            let state = state_of(&at(from));
+            let update = replace(&SCRATCH, 77, &state, &at(to)).unwrap();
+            assert_eq!(
+                applied(&state, &update),
+                normal_text(&at(to)),
+                "{from} to {to}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_client_id_must_be_new_and_fit_53_bits_fr_ver_002() {
+    // The state was written by client 1, and `2^53 - 1` is the last id a Yjs client can take.
+    let state = state_of(&whole(json!({ "title": "t" })));
+    let to = whole(json!({ "title": "u" }));
+    assert_eq!(
+        rejected(replace(&SCRATCH, 1, &state, &to)),
+        (String::new(), "ClientUsed".to_owned())
+    );
+    for too_wide in [1u64 << 53, u64::MAX] {
+        assert_eq!(
+            rejected(replace(&SCRATCH, too_wide, &state, &to)),
+            (String::new(), "ClientRange".to_owned())
+        );
+    }
+    assert!(replace(&SCRATCH, (1 << 53) - 1, &state, &to).is_ok());
+    assert!(replace(&SCRATCH, 1 << 40, &state, &to).is_ok());
 }

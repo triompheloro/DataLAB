@@ -1,8 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc 842f77baa4826403e84fc1b25781e863f10c1e5f9ae488e16697ba79d23a0ba4 # shrinks to from = Object {"content": Object {"items": Array [], "tags": Object {}}, "kind": String("scratch"), "schema_version": Number(2)}, to = Object {"content": Object {"items": Array [], "tags": Object {}}, "kind": String("scratch"), "schema_version": Number(2)}
-cc b1bafef2e4bbc3457057a3f88f43972717c2a690a40ce0f45376910124772b10 # shrinks to from = Object {"content": Object {"items": Array [], "tags": Object {}}, "kind": String("scratch"), "schema_version": Number(2)}
