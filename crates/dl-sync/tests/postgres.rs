@@ -18,7 +18,7 @@ use dl_sync::log::Logger;
 use dl_sync::postgres::PgStore;
 use dl_sync::service::{Service, Settings};
 use dl_sync::store::{
-    CommandKind, NewVersion, Outcome, PendingCommand, RefusedToken, Session, Store,
+    CommandKind, NewVersion, Outcome, RestoredVersion, PendingCommand, RefusedToken, Session, Store,
 };
 use dl_sync::token::Access;
 use uuid::Uuid;
@@ -860,8 +860,18 @@ async fn every_statement_reports_a_failure_instead_of_panicking_nfr_rel_001() {
     let command = PendingCommand::new(id, CommandKind::Restore, 1, Some(id));
     assert!(store.pending_commands().await.is_err());
     assert!(store.version_content(id, 1).await.is_err());
-    assert!(store.apply_command(&command, b"x").await.is_err());
-    assert!(store.finish_command(id, &Outcome::Done).await.is_err());
+    let restored = RestoredVersion {
+        state: b"s",
+        materialised: b"{}",
+        at: START,
+    };
+    assert!(
+        store
+            .apply_command(&command, b"x", &restored)
+            .await
+            .is_err()
+    );
+    assert!(store.finish_command(id, &Outcome::Done(1)).await.is_err());
     assert!(
         store
             .finish_command(id, &Outcome::Failed("x".to_owned()))
@@ -990,9 +1000,25 @@ async fn commands_are_read_applied_once_and_answered_in_postgres_fr_ver_002() {
         store.version_content(database.document, 9).await.unwrap(),
         None
     );
-    // The update is stored once, however often the command is applied.
-    let seq = store.apply_command(&command, b"change").await.unwrap();
-    assert_eq!(store.apply_command(&command, b"change").await.unwrap(), seq);
+    // The update and the version that records it are stored once, however often the command is
+    // applied: in one statement, so that no version of later typing is ever taken for it.
+    let restored = RestoredVersion {
+        state: b"state",
+        materialised: br#"{"content":{"a":1}}"#,
+        at: START,
+    };
+    let applied = store
+        .apply_command(&command, b"change", &restored)
+        .await
+        .unwrap();
+    assert_eq!(applied.version, 2, "the next number after version 1");
+    assert_eq!(
+        store
+            .apply_command(&command, b"change", &restored)
+            .await
+            .unwrap(),
+        applied
+    );
     let rows = admin
         .query_one("SELECT count(*), max(user_id::text) FROM doc_update", &[])
         .await
@@ -1002,11 +1028,24 @@ async fn commands_are_read_applied_once_and_answered_in_postgres_fr_ver_002() {
         rows.get::<_, Option<String>>(1),
         Some(database.user.to_string())
     );
+    let version = admin
+        .query_one(
+            "SELECT count(*) OVER (), covered_seq, authors::text, kind, materialised \
+             FROM doc_version WHERE number = 2",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(version.get::<_, i64>(0), 1);
+    assert_eq!(version.get::<_, i64>(1), applied.seq);
+    assert_eq!(version.get::<_, String>(2), format!("{{{}}}", database.user));
+    assert_eq!(version.get::<_, String>(3), "automatic");
+    assert_eq!(version.get::<_, Vec<u8>>(4), restored.materialised);
     let pending = store.pending_commands().await.unwrap();
-    assert_eq!(pending[0].applied_seq, Some(seq));
-    // Marked done, the command is answered with the version that covers its update.
-    insert_version_covering(&database, 2, seq).await;
-    store.finish_command(id, &Outcome::Done).await.unwrap();
+    assert_eq!(pending[0].applied_seq, Some(applied.seq));
+    assert_eq!(pending[0].result_version, Some(2));
+    // Marked done, the command says which version it made.
+    store.finish_command(id, &Outcome::Done(2)).await.unwrap();
     let row = admin
         .query_one(
             "SELECT status, result_version, reason, handled_at IS NOT NULL FROM doc_command",
@@ -1037,23 +1076,9 @@ async fn commands_are_read_applied_once_and_answered_in_postgres_fr_ver_002() {
     assert_eq!(row.get::<_, String>(2), "version_not_found");
     let ghost = PendingCommand::new(database.document, CommandKind::Restore, 1, None);
     assert!(
-        store.apply_command(&ghost, b"x").await.is_err(),
+        store.apply_command(&ghost, b"x", &restored).await.is_err(),
         "an unknown command"
     );
-}
-
-async fn insert_version_covering(database: &TestDatabase, number: i32, covered: i64) {
-    database
-        .admin()
-        .await
-        .execute(
-            "INSERT INTO doc_version (id, document_id, workspace_id, number, state, materialised, \
-             covered_seq, kind) SELECT gen_random_uuid(), id, workspace_id, $1, '\\x00', \
-             '\\x7b7d', $2, 'automatic' FROM document",
-            &[&number, &covered],
-        )
-        .await
-        .unwrap();
 }
 
 #[tokio::test]

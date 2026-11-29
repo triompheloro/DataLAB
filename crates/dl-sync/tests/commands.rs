@@ -259,30 +259,101 @@ async fn discarding_returns_every_editor_to_the_published_content_and_they_conve
 #[tokio::test(start_paused = true)]
 async fn a_command_handled_twice_after_a_restart_changes_the_draft_once_fr_ver_002() {
     let mut site = site_with(slow_compaction()).await;
-    let number =
-        site.store
-            .add_version_with(site.document, content("kept", 5, &["i_aaaaaa"]), false);
+    let wanted = content("kept", 5, &["i_aaaaaa"]);
+    let number = site
+        .store
+        .add_version_with(site.document, wanted.clone(), false);
     // The service stores the update and the mark fails: the restart between the two.
     site.store.set_failing_finish(true);
     let command = PendingCommand::new(site.document, CommandKind::Restore, number, Some(user(1)));
     site.store.add_command(command.clone());
     settle().await;
     assert_eq!(state_of(&site, &command).0, "pending");
-    let stored = site.store.applied_updates();
-    let versions = site.store.versions(site.document).len();
-    assert_eq!(stored, 1, "the update is stored");
-    site.store.set_failing_finish(false);
+    assert_eq!(site.store.applied_updates(), 1, "the update is stored");
     site.restart().await;
     settle().await;
-    assert_eq!(state_of(&site, &command).0, "done");
-    assert_eq!(site.store.applied_updates(), stored, "once");
-    assert_eq!(site.store.versions(site.document).len(), versions);
+    assert_eq!(state_of(&site, &command).0, "pending", "still not marked");
+    // An editor types after the restore, before the command is marked: the second handling must
+    // neither replace again nor report a version that holds the typing.
+    let mut ann = site.editor(user(2), "write", 12).await;
+    ann.set_seed(9);
+    ann.acked().await;
+    site.store.set_failing_finish(false);
+    site.idle(&ann.wire, 40).await;
+    let (status, version, _) = state_of(&site, &command);
+    assert_eq!(status, "done");
+    assert_eq!(site.store.applied_updates(), 1, "once");
+    let version = usize::try_from(version.expect("a version")).unwrap();
     assert_eq!(
-        stored_content(&site).as_bytes(),
-        site.store.versions(site.document)[0]
-            .materialised
-            .as_slice()
+        site.store.versions(site.document)[version - 1].materialised,
+        wanted,
+        "the version reported is the restored content, not the draft since"
     );
+    let stored: Value = serde_json::from_str(&stored_content(&site)).unwrap();
+    assert_eq!(stored["content"]["settings"]["seed"], 9.0, "the typing stays");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_restore_the_draft_already_equals_reports_a_version_of_that_content_fr_ver_002() {
+    let site = site_with(slow_compaction()).await;
+    let mut ann = site.editor(user(1), "write", 11).await;
+    ann.set_seed(4);
+    ann.acked().await;
+    let wanted = stored_content(&site).into_bytes();
+    let number = site
+        .store
+        .add_version_with(site.document, wanted.clone(), false);
+    // The draft moves and comes back: it equals the version, with changes no version covers.
+    ann.set_seed(5);
+    ann.acked().await;
+    ann.set_seed(4);
+    ann.acked().await;
+    let command = PendingCommand::new(site.document, CommandKind::Restore, number, Some(user(1)));
+    site.store.add_command(command.clone());
+    drain(&mut ann).await;
+    let (status, version, _) = state_of(&site, &command);
+    assert_eq!(status, "done");
+    assert_eq!(site.store.applied_updates(), 0, "nothing to store");
+    let version = usize::try_from(version.expect("a version")).unwrap();
+    assert_eq!(
+        site.store.versions(site.document)[version - 1].materialised,
+        wanted
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_broken_document_never_writes_the_restore_it_could_not_store_fr_ver_002() {
+    let site = site_with(slow_compaction()).await;
+    let draft = Document::from_content(
+        &SCRATCH,
+        9,
+        &serde_json::from_slice(&content("draft", 1, &[])).unwrap(),
+    )
+    .unwrap();
+    site.store.add_raw_update(
+        site.document,
+        &draft.encode(&dl_doc::PartId::Root).unwrap(),
+    );
+    let before = stored_content(&site);
+    let wanted = content("kept", 5, &[]);
+    let number = site
+        .store
+        .add_version_with(site.document, wanted.clone(), false);
+    // The document is loaded for the command alone, with an update still to fold; storing the
+    // restore fails.
+    site.store.set_failing_apply(true);
+    let command = PendingCommand::new(site.document, CommandKind::Restore, number, Some(user(1)));
+    site.store.add_command(command.clone());
+    settle().await;
+    assert_eq!(state_of(&site, &command).0, "pending");
+    assert_eq!(site.store.compactions(), 0, "nothing is folded after a failure");
+    assert_eq!(site.store.snapshot_seq(site.document), 0);
+    assert_eq!(stored_content(&site), before, "the unstored restore is nowhere");
+    // The next attempt restores correctly.
+    site.store.set_failing_apply(false);
+    tokio::time::sleep(Duration::from_secs(31)).await;
+    assert_eq!(state_of(&site, &command).0, "done");
+    assert_eq!(stored_content(&site).as_bytes(), wanted.as_slice());
 }
 
 #[tokio::test(start_paused = true)]
