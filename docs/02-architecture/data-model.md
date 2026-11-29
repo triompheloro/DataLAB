@@ -366,9 +366,10 @@ erDiagram
 - A **command** is how the API service changes a draft, which only the sync service writes
   (#172, decision 2): it inserts a `DOC_COMMAND` row and `pg_notify('datalab_sync_command', id)`
   fires with the insert. The sync service handles the row in the document's single writer, loading
-  the document if needed, and answers in place: `applied_seq` is set in the statement that stores
-  the update, so that a command handled twice (a restart between storing and marking) changes the
-  draft once; then `status` is `done` with `result_version`, or `failed` with a `reason`. A
+  the document if needed, and answers in place: `applied_seq` and `result_version` are set in the statement
+  that stores the update and the restored version, so that a command handled twice (a restart
+  between storing and marking) changes the draft once; then `status` is `done`, or `failed` with
+  a `reason`. A
   `restore` and a `discard` (a restore to the published version, resolved by the API service when
   it inserts the row) first record the draft as an `automatic` version, so that nothing is lost,
   then replace its content with that of the version and record the result as a new version. An

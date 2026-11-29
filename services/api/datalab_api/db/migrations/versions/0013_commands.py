@@ -8,10 +8,10 @@
 - `kind` is `restore` (to version `version_number`), `discard` (a restore to the published
   version, which the API service resolves when it inserts the row) or `announce` (a named version
   or a publication the API service wrote: the sync service tells the connected editors).
-- The sync service answers in place: `applied_seq` is set in the statement that stores the
-  command's update, so that a command handled twice changes the draft once; `status` becomes
-  `done` (with the new version's number) or `failed` (with the reason). Nothing else of a row
-  changes, and no row is removed except with its document.
+- The sync service answers in place: `applied_seq` and `result_version` are set in the statement
+  that stores the command's update and its restored version, so that a command handled twice
+  changes the draft once; then `status` becomes `done` or `failed` (with the reason). Nothing
+  else of a row changes, and no row is removed except with its document.
 - An insert notifies `datalab_sync_command` with the command's id, in the inserting transaction.
 
 Revision: 0013. Previous: 0012. Never edited once merged (CLAUDE.md, "Code").
