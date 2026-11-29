@@ -413,6 +413,8 @@ EXPECTED_PRIVILEGES = {
     "doc_session": {"SELECT"},
     # Versions (#172): written, never changed or removed; a version goes with its document.
     "doc_version": {"SELECT", "INSERT"},
+    # Commands (#172, decision 2): written by the API service, answered by the sync service.
+    "doc_command": {"SELECT", "INSERT"},
     "token_key": {"SELECT", "INSERT", "DELETE"},
     "audit_inbox": {"SELECT", "DELETE"},
     # A setting is set and changed, never removed: absent means its default (#57).

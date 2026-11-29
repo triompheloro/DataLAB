@@ -26,6 +26,7 @@ pytestmark = pytest.mark.anyio
 TOKEN_LIKE = ".".join(["eyJhbGciOiJF" + "ZERTQSJ9", "eyJzdWIiOiJ4" + "In0", "c2lnbmF0" + "dXJl"])
 SYNC_TABLES = {
     "doc_version": {"SELECT", "INSERT"},
+    "doc_command": {"SELECT"},
     "document": {"SELECT"},
     "doc_update": {"SELECT", "INSERT", "DELETE"},
     "doc_session": {"SELECT", "INSERT", "DELETE"},
@@ -115,6 +116,17 @@ async def test_the_sync_role_has_exactly_the_privileges_of_decision_6(site: Site
             ).scalar_one()
             for column in tables.document.c.keys()
         }
+        answered = {
+            column: (
+                await connection.execute(
+                    text(
+                        "SELECT has_column_privilege('datalab_sync', 'doc_command', :c, 'UPDATE')"
+                    ),
+                    {"c": column},
+                )
+            ).scalar_one()
+            for column in tables.doc_command.c.keys()
+        }
         members = (
             await connection.execute(
                 text(
@@ -127,6 +139,14 @@ async def test_the_sync_role_has_exactly_the_privileges_of_decision_6(site: Site
         "snapshot",
         "snapshot_seq",
         "schema_version",
+    }
+    # A command is answered, never rewritten (WP-M1-41).
+    assert {name for name, allowed in answered.items() if allowed} == {
+        "applied_seq",
+        "status",
+        "result_version",
+        "reason",
+        "handled_at",
     }
     # A member of no other role.
     assert members == 0

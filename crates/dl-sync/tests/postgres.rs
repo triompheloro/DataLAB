@@ -17,7 +17,9 @@ use dl_sync::config::Limits;
 use dl_sync::log::Logger;
 use dl_sync::postgres::PgStore;
 use dl_sync::service::{Service, Settings};
-use dl_sync::store::{NewVersion, RefusedToken, Session, Store};
+use dl_sync::store::{
+    CommandKind, NewVersion, Outcome, PendingCommand, RefusedToken, Session, Store,
+};
 use dl_sync::token::Access;
 use uuid::Uuid;
 
@@ -268,6 +270,12 @@ async fn the_sync_role_has_exactly_the_grants_of_decision_6_t_api_08() {
         "TRUNCATE doc_update",
         "UPDATE doc_version SET name = 'x'",
         "DELETE FROM doc_version",
+        // A command is answered, never written or rewritten (WP-M1-41).
+        "UPDATE doc_command SET kind = 'discard'",
+        "UPDATE doc_command SET version_number = 2",
+        "DELETE FROM doc_command",
+        "INSERT INTO doc_command (id, document_id, workspace_id, kind, version_number) \
+         SELECT gen_random_uuid(), id, workspace_id, 'restore', 1 FROM document",
     ] {
         let error = client.batch_execute(forbidden).await.unwrap_err();
         assert_eq!(
@@ -898,4 +906,177 @@ async fn the_listener_stops_when_nobody_listens_any_more_fr_ws_030() {
         .await
         .unwrap();
     assert_eq!(row.get::<_, i64>(0), 0);
+}
+
+/// A restore command as the API service inserts it.
+async fn insert_command(
+    database: &TestDatabase,
+    kind: &str,
+    version: i32,
+    by: Option<Uuid>,
+) -> Uuid {
+    let id = Uuid::new_v4();
+    database
+        .admin()
+        .await
+        .execute(
+            "INSERT INTO doc_command (id, document_id, workspace_id, kind, version_number, \
+             requested_by) SELECT $1, id, workspace_id, $2, $3, $4 FROM document",
+            &[&id, &kind, &version, &by],
+        )
+        .await
+        .unwrap();
+    id
+}
+
+/// A version as the API service writes it: named, with the content it was given.
+async fn insert_version(database: &TestDatabase, number: i32, materialised: &[u8], published: bool) {
+    database
+        .admin()
+        .await
+        .execute(
+            "INSERT INTO doc_version (id, document_id, workspace_id, number, state, materialised, \
+             covered_seq, kind, is_published) SELECT gen_random_uuid(), id, workspace_id, $1, \
+             '\\x00', $2, 0, 'named', $3 FROM document",
+            &[&number, &materialised, &published],
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn commands_are_read_applied_once_and_answered_in_postgres_fr_ver_002() {
+    let database = cluster().database();
+    let store = store(&database);
+    let admin = database.admin().await;
+    insert_version(&database, 1, br#"{"content":{}}"#, false).await;
+    let id = insert_command(&database, "restore", 1, Some(database.user)).await;
+    let pending = store.pending_commands().await.unwrap();
+    assert_eq!(pending.len(), 1);
+    let command = pending[0].clone();
+    assert_eq!(
+        (command.id, command.document, command.kind, command.version),
+        (id, database.document, CommandKind::Restore, 1)
+    );
+    assert_eq!(command.requested_by, Some(database.user));
+    assert_eq!(command.applied_seq, None);
+    assert_eq!(
+        store.version_content(database.document, 1).await.unwrap(),
+        Some(br#"{"content":{}}"#.to_vec())
+    );
+    assert_eq!(store.version_content(database.document, 9).await.unwrap(), None);
+    // The update is stored once, however often the command is applied.
+    let seq = store.apply_command(&command, b"change").await.unwrap();
+    assert_eq!(store.apply_command(&command, b"change").await.unwrap(), seq);
+    let rows = admin
+        .query_one("SELECT count(*), max(user_id::text) FROM doc_update", &[])
+        .await
+        .unwrap();
+    assert_eq!(rows.get::<_, i64>(0), 1);
+    assert_eq!(rows.get::<_, Option<String>>(1), Some(database.user.to_string()));
+    let pending = store.pending_commands().await.unwrap();
+    assert_eq!(pending[0].applied_seq, Some(seq));
+    // Marked done, the command is answered with the version that covers its update.
+    insert_version_covering(&database, 2, seq).await;
+    store.finish_command(id, &Outcome::Done).await.unwrap();
+    let row = admin
+        .query_one(
+            "SELECT status, result_version, reason, handled_at IS NOT NULL FROM doc_command",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(row.get::<_, String>(0), "done");
+    assert_eq!(row.get::<_, Option<i32>>(1), Some(2));
+    assert_eq!(row.get::<_, Option<String>>(2), None);
+    assert!(row.get::<_, bool>(3));
+    assert!(store.pending_commands().await.unwrap().is_empty());
+    // A command that failed says why; it is never applied afterwards.
+    let failing = insert_command(&database, "discard", 7, None).await;
+    store
+        .finish_command(failing, &Outcome::Failed("version_not_found".to_owned()))
+        .await
+        .unwrap();
+    let row = admin
+        .query_one(
+            "SELECT status, result_version, reason FROM doc_command WHERE id = $1",
+            &[&failing],
+        )
+        .await
+        .unwrap();
+    assert_eq!(row.get::<_, String>(0), "failed");
+    assert_eq!(row.get::<_, Option<i32>>(1), None);
+    assert_eq!(row.get::<_, String>(2), "version_not_found");
+    let ghost = PendingCommand::new(database.document, CommandKind::Restore, 1, None);
+    assert!(store.apply_command(&ghost, b"x").await.is_err(), "an unknown command");
+}
+
+async fn insert_version_covering(database: &TestDatabase, number: i32, covered: i64) {
+    database
+        .admin()
+        .await
+        .execute(
+            "INSERT INTO doc_version (id, document_id, workspace_id, number, state, materialised, \
+             covered_seq, kind) SELECT gen_random_uuid(), id, workspace_id, $1, '\\x00', \
+             '\\x7b7d', $2, 'automatic' FROM document",
+            &[&number, &covered],
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_command_inserted_by_the_api_service_restores_the_draft_for_connected_editors_fr_ver_002()
+ {
+    let database = cluster().database();
+    with_key(&database).await;
+    let (service, _) = service(&database, Limits::default()).await;
+    let mut ann = editor(&service, &database, "write", 11).await;
+    ann.set_seed(3);
+    ann.acked().await;
+    let wanted = dl_doc::Document::from_content(
+        &dl_doc::scratch::SCRATCH,
+        9,
+        &serde_json::json!({"kind": "scratch", "schema_version": dl_doc::scratch::SCRATCH.version,
+            "content": {"settings": {"seed": 8}}}),
+    )
+    .unwrap()
+    .materialise_bytes()
+    .unwrap();
+    insert_version(&database, 1, &wanted, true).await;
+    // The trigger of the insert notifies the service: nothing else tells it.
+    let id = insert_command(&database, "discard", 1, Some(database.user)).await;
+    let mut seen = Vec::new();
+    while ann.seed() != Some(8.0) {
+        let received = tokio::time::timeout(Duration::from_secs(10), ann.receive())
+            .await
+            .expect("the editor follows the command");
+        if let common::Received::Control(message) = received {
+            seen.push(message["type"].as_str().unwrap().to_owned());
+        }
+    }
+    assert!(seen.contains(&"version".to_owned()), "{seen:?}");
+    let admin = database.admin().await;
+    let mut state = String::new();
+    for _ in 0..50 {
+        state = admin
+            .query_one("SELECT status FROM doc_command WHERE id = $1", &[&id])
+            .await
+            .unwrap()
+            .get(0);
+        if state == "done" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(state, "done");
+    let versions: i64 = admin
+        .query_one("SELECT count(*) FROM doc_version", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(versions, 3, "the draft before, and the restored one, beside version 1");
+    // A new editor loads the restored draft.
+    let late = editor(&service, &database, "read", 12).await;
+    assert_eq!(late.seed(), Some(8.0));
 }
