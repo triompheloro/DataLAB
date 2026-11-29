@@ -94,6 +94,7 @@ def test_updates_merge_into_the_state_the_native_core_reads() -> None:
 
 
 @pytest.mark.req("FR-VER-002")
+@pytest.mark.req("FR-VER-003")
 @pytest.mark.parametrize("case", FIXTURE["replacements"], ids=lambda c: c["name"])
 def test_replacements_are_the_native_updates(case: dict[str, Any]) -> None:
     """The update turning a state into a content is the same bytes as natively, and applied to the

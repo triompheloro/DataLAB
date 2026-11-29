@@ -712,3 +712,32 @@ fn a_client_id_must_be_new_and_fit_53_bits_fr_ver_002() {
     assert!(replace(&SCRATCH, (1 << 53) - 1, &state, &to).is_ok());
     assert!(replace(&SCRATCH, 1 << 40, &state, &to).is_ok());
 }
+
+#[test]
+fn a_draft_edited_by_several_people_returns_to_its_published_content_fr_ver_003() {
+    // Discarding changes is a replacement by the published content.
+    let published = whole(json!({
+        "title": "Q3",
+        "items": [{ "id": "i_aaaaaa", "text": "kept", "rank": 0.0 }],
+        "tags": { "g_1": { "name": "x" } },
+    }));
+    let mut document = doc_of(&published);
+    let editors = [Client::join(&document, 12), Client::join(&document, 13)];
+    let edits = [
+        editors[0].edit(|txn, c| {
+            text(txn, &c, "title").insert(txn, 0, "draft ");
+            add_item(txn, &c, "i_bbbbbb", "new");
+        }),
+        editors[1].edit(|txn, c| {
+            delete_item(txn, &c, "i_aaaaaa");
+            super::map(txn, &c, "tags").remove(txn, "g_1");
+        }),
+    ];
+    for edit in &edits {
+        document.apply(&PartId::Root, edit).unwrap();
+    }
+    assert_ne!(content(&document), normal_text(&published));
+    let draft = document.encode(&PartId::Root).unwrap();
+    let update = replace(&SCRATCH, 77, &draft, &published).unwrap();
+    assert_eq!(applied(&draft, &update), normal_text(&published));
+}
