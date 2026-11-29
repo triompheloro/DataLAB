@@ -1018,7 +1018,7 @@ async fn commands_are_read_applied_once_and_answered_in_postgres_fr_ver_002() {
     assert_eq!(row.get::<_, Option<i32>>(1), Some(2));
     assert_eq!(row.get::<_, Option<String>>(2), None);
     assert!(row.get::<_, bool>(3));
-    assert!(store.pending_commands().await.unwrap().is_empty());
+    assert_eq!(store.pending_commands().await.unwrap(), Vec::new());
     // A command that failed says why; it is never applied afterwards.
     let failing = insert_command(&database, "discard", 7, None).await;
     store

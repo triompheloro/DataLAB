@@ -289,9 +289,7 @@ async def test_a_commands_state_is_read_by_editors_of_its_document_only(
             await carol.get(path_of(document_id, f"commands/{created['id']}"))
         ).status_code == 403
     async with await api_site.session("dan") as dan:
-        assert (
-            await dan.get(path_of(document_id, f"commands/{created['id']}"))
-        ).status_code == 404
+        assert (await dan.get(path_of(document_id, f"commands/{created['id']}"))).status_code == 404
 
 
 @pytest.mark.req("FR-VER-001")
@@ -306,9 +304,7 @@ async def test_a_notice_for_the_editors_is_not_a_command_anyone_reads(
         ).status_code == 201
         (notice,) = await commands(api_site, document_id)
         assert notice.kind == "announce"
-        assert (
-            await bob.get(path_of(document_id, f"commands/{notice.id}"))
-        ).status_code == 404
+        assert (await bob.get(path_of(document_id, f"commands/{notice.id}"))).status_code == 404
 
 
 # --- Named versions and publications reach the editors (#172, decision 10) ----------------------
@@ -357,7 +353,9 @@ async def test_the_sync_role_answers_a_command_and_nothing_else_of_it(
     workspace_id, people = await team(api_site)
     document_id = await with_versions(api_site, workspace_id, people)
     async with await api_site.session("bob") as bob:
-        created = uuid.UUID((await bob.post(path_of(document_id, "versions/1/restore"))).json()["id"])
+        created = uuid.UUID(
+            (await bob.post(path_of(document_id, "versions/1/restore"))).json()["id"]
+        )
     sync = api_site.database.sync()
     async with sync.transaction() as connection:
         seen = (await connection.execute(select(tables.doc_command.c.id))).scalars().all()
@@ -398,7 +396,5 @@ async def test_a_command_goes_with_its_document_and_stays_in_its_workspace(
         json.dumps([str(workspace_id)])
     )
     async with api_site.database.transaction() as connection:
-        await connection.execute(
-            delete(tables.object_).where(tables.object_.c.id == document_id)
-        )
+        await connection.execute(delete(tables.object_).where(tables.object_.c.id == document_id))
     assert await commands(api_site, document_id) == []

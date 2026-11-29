@@ -96,8 +96,7 @@ def upgrade() -> None:
         'ALTER TABLE "doc_command" ENABLE ROW LEVEL SECURITY',
         'CREATE POLICY workspace_scope ON "doc_command" TO datalab_app '
         "USING (" + SCOPE + ") WITH CHECK (" + SCOPE + ")",
-        'CREATE POLICY sync_access ON "doc_command" TO datalab_sync '
-        "USING (true) WITH CHECK (true)",
+        'CREATE POLICY sync_access ON "doc_command" TO datalab_sync USING (true) WITH CHECK (true)',
     ):
         op.execute(statement)
 

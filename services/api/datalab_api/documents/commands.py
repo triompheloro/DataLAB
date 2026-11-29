@@ -105,13 +105,17 @@ async def ask(
                     .where(document.c.id == document_id)
                 )
             ).scalar()
-        exists = number is not None and 1 <= number <= LAST and (
-            await connection.execute(
-                select(doc_version.c.number).where(
-                    doc_version.c.document_id == document_id, doc_version.c.number == number
+        exists = (
+            number is not None
+            and 1 <= number <= LAST
+            and (
+                await connection.execute(
+                    select(doc_version.c.number).where(
+                        doc_version.c.document_id == document_id, doc_version.c.number == number
+                    )
                 )
-            )
-        ).first()
+            ).first()
+        )
         if not exists or number is None:
             # No such version, or nothing published to return to.
             raise NotFoundError()
