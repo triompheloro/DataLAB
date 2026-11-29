@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Fixtures of the launcher's tests: its settings and a runtime that holds containers in memory."""
+"""Helpers of the launcher's tests: settings, requests and a runtime that holds containers in
+memory (as `datalab_common.testing` does for the other services)."""
 
 from typing import Any
 
 import pytest
 from datalab_common import config
+
 from datalab_launcher.runtime import Container
 from datalab_launcher.settings import LauncherSettings
 
@@ -21,11 +23,6 @@ def environment(**changes: str) -> dict[str, str]:
         "DL_LAUNCHER_IMAGES": f"base={BASE},parser={PARSER}",
         **changes,
     }
-
-
-@pytest.fixture
-def settings() -> LauncherSettings:
-    return config.load(LauncherSettings, environment())
 
 
 def request_body(**changes: Any) -> dict[str, Any]:
@@ -68,6 +65,11 @@ class FakeRuntime:
     def remove(self, name: str) -> None:
         self.specs.pop(name, None)
         self.state.pop(name, None)
+
+
+@pytest.fixture
+def settings() -> LauncherSettings:
+    return config.load(LauncherSettings, environment())
 
 
 @pytest.fixture

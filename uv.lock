@@ -400,6 +400,12 @@ source = { editable = "crates/dl-py" }
 name = "datalab-launcher"
 version = "0.0.0"
 source = { editable = "services/launcher" }
+dependencies = [
+    { name = "datalab-common" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "datalab-common", editable = "services/common" }]
 
 [[package]]
 name = "datalab-query"

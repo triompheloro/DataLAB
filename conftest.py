@@ -5,4 +5,5 @@ pytest_plugins = (
     "datalab_common.testing",
     "datalab_common.testing_postgres",
     "datalab_common.testing_stack",
+    "datalab_launcher.testing",
 )

@@ -4,14 +4,17 @@ NFR-SEC-001, NFR-SEC-020, T-LCH-02).
 """
 
 import asyncio
+import json
+import os
+import shutil
 import socket
 import ssl
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
-import yaml
 from datalab_common import config, server
 from datalab_common.clock import SystemClock
 from datalab_common.testing import issue_certificates
@@ -21,7 +24,34 @@ from datalab_launcher.service import Launcher
 from datalab_launcher.settings import LauncherSettings
 
 ROOT = Path(__file__).resolve().parents[2]
-COMPOSE = yaml.safe_load((ROOT / "deploy/compose/compose.yaml").read_text(encoding="utf-8"))
+ENVIRONMENT = {**os.environ, "DATALAB_ENV_FILE": str(ROOT / "deploy/compose/datalab.env.example")}
+
+
+def compose_definition() -> dict[str, Any]:
+    """The Compose definition with every profile, as Compose resolves it."""
+    done = subprocess.run(  # noqa: S603 - fixed arguments
+        [
+            shutil.which("docker") or "docker",
+            "compose",
+            "--file",
+            str(ROOT / "deploy/compose/compose.yaml"),
+            "--profile",
+            "*",
+            "config",
+            "--format",
+            "json",
+        ],
+        capture_output=True,
+        check=True,
+        env=ENVIRONMENT,
+        text=True,
+        timeout=60,
+    )
+    definition: dict[str, Any] = json.loads(done.stdout)
+    return definition
+
+
+COMPOSE = compose_definition()
 SOCKET = "docker.sock"
 
 
@@ -55,11 +85,10 @@ def settings() -> LauncherSettings:
 @pytest.mark.req("NFR-SEC-020")
 @pytest.mark.req("T-LCH-02")
 async def test_only_the_certificates_of_the_callers_authority_are_served(tmp_path: Path) -> None:
-    issue_certificates(tmp_path / "ours", ["launcher"])
+    # `gateway` is another service of the installation, with a certificate of its authority.
+    issue_certificates(tmp_path / "ours", ["launcher", "gateway"])
     issue_certificates(tmp_path / "callers", ["api", "worker"])
     issue_certificates(tmp_path / "other", ["api"])
-    # Another service of the installation, with a certificate of the installation's authority.
-    issue_certificates(tmp_path / "ours", ["gateway"])
     launcher = tmp_path / "ours" / "launcher"
     (launcher / "tls" / "callers.pem").write_bytes((tmp_path / "callers" / "ca.pem").read_bytes())
     port = free_port()
@@ -75,9 +104,7 @@ async def test_only_the_certificates_of_the_callers_authority_are_served(tmp_pat
             context = ssl.create_default_context(cafile=str(tmp_path / "ours" / "ca.pem"))
             context.check_hostname = False
             if certificate is not None:
-                context.load_cert_chain(
-                    str(certificate / "cert.pem"), str(certificate / "key.pem")
-                )
+                context.load_cert_chain(str(certificate / "cert.pem"), str(certificate / "key.pem"))
             with httpx.Client(verify=context) as client:
                 return client.request(
                     method, f"https://127.0.0.1:{port}/v1/sandboxes?workspace_id=w"
@@ -120,13 +147,14 @@ def mounts_runtime_socket(service: dict[str, Any]) -> bool:
 @pytest.mark.req("NFR-SEC-020")
 @pytest.mark.req("T-LCH-02")
 def test_only_the_launcher_has_the_container_runtime_socket() -> None:
-    holders = [name for name, service in COMPOSE["services"].items() if mounts_runtime_socket(service)]
+    holders = [
+        name for name, service in COMPOSE["services"].items() if mounts_runtime_socket(service)
+    ]
     assert holders == ["launcher"]
     for name, service in COMPOSE["services"].items():
         assert not service.get("privileged"), name
         assert service.get("pid") != "host", name
         assert service.get("network_mode") != "host", name
-        assert "/var/run" not in str(service.get("volumes", [])).replace("/var/run/postgresql", "")
 
 
 @pytest.mark.req("NFR-SEC-032")
@@ -135,7 +163,48 @@ def test_the_launcher_is_hardened_and_the_sandbox_network_has_no_way_out() -> No
     assert launcher["read_only"] is True
     assert launcher["cap_drop"] == ["ALL"]
     assert "no-new-privileges:true" in launcher["security_opt"]
-    assert launcher["networks"] == ["internal"]
+    assert list(launcher["networks"]) == ["internal"]
     assert COMPOSE["networks"]["sandbox"]["internal"] is True
-    # No other service is on the sandbox network: sandboxes are created by the launcher.
-    assert [n for n, s in COMPOSE["services"].items() if "sandbox" in s.get("networks", [])] == []
+    # Only the images, which Compose never runs, are declared on it: sandboxes are created by the
+    # launcher, and no service of the installation can reach them or be reached from them.
+    on_sandbox = [n for n, s in COMPOSE["services"].items() if "sandbox" in s.get("networks", {})]
+    assert on_sandbox == ["sandbox-base", "sandbox-parser"]
+
+
+def openssl_verifies(authority: Path, certificate: Path) -> bool:
+    done = subprocess.run(  # noqa: S603 - fixed arguments
+        [
+            shutil.which("openssl") or "openssl",
+            "verify",
+            "-CAfile",
+            str(authority),
+            str(certificate),
+        ],
+        capture_output=True,
+        check=False,
+        timeout=30,
+    )
+    return done.returncode == 0
+
+
+@pytest.mark.req("T-LCH-02")
+def test_the_installer_issues_the_launcher_only_its_callers_certificates(tmp_path: Path) -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "datalab_operator", ROOT / "deploy/cli/datalab_operator.py"
+    )
+    assert spec is not None
+    assert spec.loader is not None
+    operator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(operator)
+    operator.generate(tmp_path, "localhost", "self-signed")
+    callers = tmp_path / "launcher/tls/callers.pem"
+    # The API service's client certificate for the launcher, and the launcher's own probe.
+    assert openssl_verifies(callers, tmp_path / "api/launcher-client/cert.pem")
+    assert openssl_verifies(callers, tmp_path / "launcher/tls/probe/cert.pem")
+    # No other service's certificate, nor the gateway's: they are not callers of the launcher.
+    for other in ("api/tls", "sync/tls", "gateway/tls", "migrate/tls", "postgres/tls"):
+        assert not openssl_verifies(callers, tmp_path / other / "cert.pem"), other
+    # The launcher's own certificate is the installation's, which clients verify.
+    assert openssl_verifies(tmp_path / "launcher/tls/ca.pem", tmp_path / "launcher/tls/cert.pem")

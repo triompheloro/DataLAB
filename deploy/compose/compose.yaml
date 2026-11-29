@@ -4,8 +4,9 @@
 # Only the gateway publishes ports: 443, and 80 for the redirect (NFR-SEC-036). Every container
 # runs as the DataLab user with a read-only root file system and no capability (NFR-SEC-032).
 # Each service mounts only its own part of the secrets volume, written at install.
-# Services added by later work packages (query, worker, launcher, egress-proxy)
-# join the `internal` network the same way; sandboxes get a `sandbox` network with no route to it.
+# Services added by later work packages (query, worker, egress-proxy) join the `internal` network
+# the same way. Sandboxes are created by the launcher on the `sandbox` network, which has no route
+# to it; the launcher and the sandbox images are in the `sandbox` profile (WP-M1-23).
 name: datalab
 
 x-hardening: &hardening
@@ -166,6 +167,48 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
+  # The sandbox launcher (sandbox.md, "Launcher"): the only service with the container runtime
+  # socket (T-LCH-02). It accepts only mutual TLS from the API service and the worker. `group_add`
+  # gives the DataLab user the socket's group, which the operator tool reads from the host.
+  launcher:
+    <<: [*hardening, *env]
+    image: datalab/launcher:dev
+    build: { context: ../.., dockerfile: images/launcher/Dockerfile }
+    profiles: [sandbox]
+    restart: unless-stopped
+    environment:
+      DL_LAUNCHER_NETWORK: ${COMPOSE_PROJECT_NAME:-datalab}_sandbox
+    group_add: ["${DL_DOCKER_GID:-0}"]
+    networks: [internal]
+    tmpfs: [/tmp]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - {
+          type: volume,
+          source: secrets,
+          target: /run/secrets/datalab,
+          read_only: true,
+          volume: { subpath: launcher },
+        }
+
+  # The sandbox images, built with the stack and never run by Compose: the launcher starts
+  # containers from them, by digest. Declared on the `sandbox` network so that Compose creates it.
+  sandbox-base:
+    <<: *hardening
+    image: datalab/sandbox-base:dev
+    build: { context: ../.., dockerfile: images/sandbox-base/Dockerfile }
+    profiles: [sandbox]
+    restart: "no"
+    networks: [sandbox]
+
+  sandbox-parser:
+    <<: *hardening
+    image: datalab/sandbox-parser:dev
+    build: { context: ../.., dockerfile: images/sandbox-parser/Dockerfile }
+    profiles: [sandbox]
+    restart: "no"
+    networks: [sandbox]
+
   valkey:
     <<: *hardening
     image: datalab/valkey:dev
@@ -186,6 +229,11 @@ networks:
   edge: {}
   # No route out: only the gateway, also on `edge`, is reachable from outside.
   internal: { internal: true }
+  # Sandboxes only: no route to the services of `internal`, or out. The listener of the API service
+  # joins it with WP-M1-43.
+  sandbox:
+    internal: true
+    name: ${COMPOSE_PROJECT_NAME:-datalab}_sandbox
 
 volumes:
   pgdata: {}

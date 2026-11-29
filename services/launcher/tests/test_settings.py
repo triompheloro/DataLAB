@@ -2,9 +2,9 @@
 """Development mode and the registry of images (NFR-SEC-020; #185, decisions 2 and 5)."""
 
 import pytest
-from conftest import BASE, PARSER, environment
 from datalab_common import config
 from datalab_launcher.settings import LauncherSettings
+from datalab_launcher.testing import BASE, PARSER, environment
 
 
 @pytest.mark.req("NFR-SEC-020")

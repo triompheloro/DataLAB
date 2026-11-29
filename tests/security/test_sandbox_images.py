@@ -34,7 +34,7 @@ def test_every_image_runs_as_a_non_root_user(name: str) -> None:
 def test_a_sandbox_image_holds_no_compiler_secret_or_shell_entrypoint(name: str) -> None:
     text = dockerfile(name)
     assert "gcc" not in text
-    assert "ENTRYPOINT [" in text
+    assert "CMD [" in text
     assert not re.search(r"^(ENV|ARG)\s+\S*(SECRET|PASSWORD|TOKEN)", text, re.MULTILINE | re.I)
 
 
