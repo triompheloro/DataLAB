@@ -17,13 +17,15 @@ use rustls::{ClientConfig, RootCertStore};
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, mpsc};
 use tokio_postgres::config::SslMode;
+use tokio_postgres::error::SqlState;
 use tokio_postgres::{AsyncMessage, Client, NoTls};
 use tokio_postgres_rustls::MakeRustlsConnect;
 use uuid::Uuid;
 
 use crate::config::{DatabaseConfig, TlsFiles};
 use crate::store::{
-    Answer, RefusedToken, Revocation, Session, Store, StoreError, StoredDocument, StoredUpdate,
+    Answer, CutVersion, NewVersion, RefusedToken, Revocation, Session, Store, StoreError,
+    StoredDocument, StoredUpdate,
 };
 
 /// The channel the API service notifies when a session lost its permission.
@@ -203,7 +205,7 @@ impl Store for PgStore {
                 (row.get(0), row.get(1), row.get(2), row.get(3));
             let updates = client
                 .query(
-                    "SELECT seq, \"update\" FROM doc_update \
+                    "SELECT seq, \"update\", user_id::text FROM doc_update \
                      WHERE document_id = $1::text::uuid AND seq > $2 ORDER BY seq",
                     &[&id, &snapshot_seq],
                 )
@@ -213,8 +215,20 @@ impl Store for PgStore {
                 .map(|row| StoredUpdate {
                     seq: row.get(0),
                     update: row.get(1),
+                    user: row
+                        .get::<_, Option<String>>(2)
+                        .and_then(|user| Uuid::parse_str(&user).ok()),
                 })
                 .collect();
+            let covered_seq: i64 = client
+                .query_one(
+                    "SELECT coalesce(max(covered_seq), 0)::bigint FROM doc_version \
+                     WHERE document_id = $1::text::uuid",
+                    &[&id],
+                )
+                .await
+                .map_err(|e| failure(&e))?
+                .get(0);
             Ok(Some(StoredDocument {
                 kind,
                 schema_version: u32::try_from(version)
@@ -222,6 +236,7 @@ impl Store for PgStore {
                 snapshot,
                 snapshot_seq,
                 updates,
+                covered_seq,
             }))
         })
     }
@@ -266,6 +281,56 @@ impl Store for PgStore {
                 .await
                 .map_err(|e| failure(&e))?;
             Ok(())
+        })
+    }
+
+    fn cut_version<'a>(
+        &'a self,
+        document: Uuid,
+        version: &'a NewVersion<'a>,
+    ) -> Answer<'a, Option<CutVersion>> {
+        Box::pin(async move {
+            let client = self.client().await?;
+            let document = document.to_string();
+            let content = std::str::from_utf8(version.materialised)
+                .map_err(|_| StoreError("the content is not text".to_owned()))?;
+            let at = i64::try_from(version.at).unwrap_or(i64::MAX);
+            // One statement, so one transaction. The number is the next one of the document; the
+            // API service numbers its own versions the same way, and the one that loses the race
+            // on the unique index starts again.
+            for _ in 0..3 {
+                let result = client
+                    .query_opt(
+                        "WITH last AS (SELECT coalesce(max(covered_seq), 0) AS seq, \
+                         coalesce(max(number), 0) AS number FROM doc_version \
+                         WHERE document_id = $1::text::uuid) \
+                         INSERT INTO doc_version (id, document_id, workspace_id, number, state, \
+                         materialised, covered_seq, authors, kind, at) \
+                         SELECT $6::text::uuid, d.id, d.workspace_id, last.number + 1, $2, \
+                         $3::text::jsonb, $4, \
+                         coalesce((SELECT array_agg(DISTINCT u.user_id ORDER BY u.user_id) \
+                         FROM doc_update u WHERE u.document_id = d.id AND u.seq > last.seq \
+                         AND u.seq <= $4 AND u.user_id IS NOT NULL), '{}'), \
+                         'automatic', to_timestamp($5::bigint::double precision) \
+                         FROM document d, last WHERE d.id = $1::text::uuid AND $4 > last.seq \
+                         RETURNING number",
+                        &[
+                            &document,
+                            &version.state,
+                            &content,
+                            &version.up_to,
+                            &at,
+                            &Uuid::new_v4().to_string(),
+                        ],
+                    )
+                    .await;
+                match result {
+                    Ok(row) => return Ok(row.map(|row| CutVersion { number: row.get(0) })),
+                    Err(error) if error.code() == Some(&SqlState::UNIQUE_VIOLATION) => {}
+                    Err(error) => return Err(failure(&error)),
+                }
+            }
+            Err(StoreError("the version numbers collide".to_owned()))
         })
     }
 

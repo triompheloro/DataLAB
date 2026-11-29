@@ -36,6 +36,7 @@ TYPES = {
     "timestamptz": "timestamptz",
     "jsonb": "jsonb",
     "text[]": "_text",
+    "uuid[]": "_uuid",
     "tsvector": "tsvector",
     "bytea": "bytea",
     "inet": "inet",

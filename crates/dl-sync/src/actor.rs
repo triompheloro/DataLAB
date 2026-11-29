@@ -13,6 +13,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use dl_doc::{Document, PartId, Rule, Schema, merge_updates};
+use serde_json::json;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, sleep_until};
 use uuid::Uuid;
@@ -23,11 +24,19 @@ use yrs::updates::decoder::Decode;
 use crate::presence::Presence;
 use crate::protocol::{self, SyncKind};
 use crate::service::Service;
+use crate::store::NewVersion;
 use crate::token::Access;
 
 /// The client id of the service's own replica: it never edits.
 const REPLICA: u64 = 0;
 const ROOT: PartId = PartId::Root;
+
+/// A message for a connection: a binary frame of the sync protocol or a control message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Frame {
+    Binary(Vec<u8>),
+    Text(String),
+}
 
 /// What a connection asks of its document.
 pub(crate) enum Request {
@@ -76,7 +85,7 @@ pub(crate) enum Command {
         connection: u64,
         user: Uuid,
         access: Access,
-        outbox: mpsc::Sender<Vec<u8>>,
+        outbox: mpsc::Sender<Frame>,
         reply: oneshot::Sender<JoinResult>,
     },
     Request {
@@ -92,7 +101,7 @@ pub(crate) enum Command {
 struct Member {
     user: Uuid,
     access: Access,
-    outbox: mpsc::Sender<Vec<u8>>,
+    outbox: mpsc::Sender<Frame>,
 }
 
 struct Actor {
@@ -109,6 +118,12 @@ struct Actor {
     members: HashMap<u64, Member>,
     presence: Presence,
     broken: bool,
+    /// The last update the versions cover.
+    covered_seq: i64,
+    /// When the first change since the last version was stored.
+    dirty_since: Option<Instant>,
+    /// The user of the last stored update.
+    last_author: Option<Uuid>,
 }
 
 enum Unloadable {
@@ -192,12 +207,16 @@ impl Actor {
             .map_err(|_| fail("a stored document cannot be opened"))?;
         let migrated = document.migrated_from().is_some();
         let pending = u32::try_from(stored.updates.len()).unwrap_or(u32::MAX);
+        let last_seq = stored
+            .updates
+            .last()
+            .map_or(stored.snapshot_seq, |last| last.seq);
         let mut actor = Self {
             limit: limit_for(&stored.kind, service.limits.document_bytes),
-            last_seq: stored
-                .updates
-                .last()
-                .map_or(stored.snapshot_seq, |last| last.seq),
+            last_seq,
+            covered_seq: stored.covered_seq,
+            dirty_since: (last_seq > stored.covered_seq).then(Instant::now),
+            last_author: stored.updates.last().and_then(|last| last.user),
             uncompacted: pending,
             first_uncompacted: (pending > 0).then(Instant::now),
             approx_bytes: merged.len(),
@@ -222,7 +241,7 @@ impl Actor {
         connection: u64,
         user: Uuid,
         access: Access,
-        outbox: mpsc::Sender<Vec<u8>>,
+        outbox: mpsc::Sender<Frame>,
     ) -> JoinResult {
         if self.members.len() >= self.service.limits.clients_per_document {
             return JoinResult::Full;
@@ -259,11 +278,15 @@ impl Actor {
     /// Sends a frame to every member but `except`. A member whose queue is full is dropped: its
     /// connection closes, and it resynchronises when it comes back.
     fn broadcast(&mut self, except: u64, frame: &[u8]) {
+        self.send_to_all(except, &Frame::Binary(frame.to_vec()));
+    }
+
+    fn send_to_all(&mut self, except: u64, frame: &Frame) {
         let slow: Vec<u64> = self
             .members
             .iter()
             .filter(|(connection, _)| **connection != except)
-            .filter(|(_, member)| member.outbox.try_send(frame.to_vec()).is_err())
+            .filter(|(_, member)| member.outbox.try_send(frame.clone()).is_err())
             .map(|(connection, _)| *connection)
             .collect();
         for connection in slow {
@@ -388,6 +411,8 @@ impl Actor {
                 self.last_seq = seq;
                 self.uncompacted += 1;
                 self.first_uncompacted.get_or_insert_with(Instant::now);
+                self.dirty_since.get_or_insert_with(Instant::now);
+                self.last_author = Some(user);
                 self.approx_bytes += bytes.len();
                 self.service.metrics.update_stored();
                 self.broadcast(connection, &protocol::encode_sync(SyncKind::Update, &bytes));
@@ -408,10 +433,69 @@ impl Actor {
         }
     }
 
-    /// Folds the stored updates into the snapshot. A failure leaves everything stored; the
-    /// next attempt comes after the usual delay.
+    /// Records the state as an automatic version when updates exist that no version covers, and
+    /// tells the clients. False when it could not be recorded; the next attempt comes after the
+    /// usual delay.
+    async fn cut_version(&mut self) -> bool {
+        if self.last_seq <= self.covered_seq {
+            self.dirty_since = None;
+            return true;
+        }
+        let Ok(state) = self.document.encode(&ROOT) else {
+            self.broken = true;
+            return false;
+        };
+        let cut = match self.document.materialise_bytes() {
+            Ok(content) => {
+                let version = NewVersion {
+                    state: &state,
+                    materialised: &content,
+                    up_to: self.last_seq,
+                    at: self.service.clock.unix_seconds(),
+                };
+                self.service
+                    .store
+                    .cut_version(self.id, &version)
+                    .await
+                    .map_err(|error| error.to_string())
+            }
+            Err(_) => Err("the content cannot be materialised".to_owned()),
+        };
+        match cut {
+            Ok(cut) => {
+                self.covered_seq = self.last_seq;
+                self.dirty_since = None;
+                if let Some(cut) = cut {
+                    let message = json!({
+                        "type": "version",
+                        "number": cut.number,
+                        "kind": "automatic",
+                        "author_id": self.last_author.map(|user| user.to_string()),
+                    });
+                    self.send_to_all(u64::MAX, &Frame::Text(message.to_string()));
+                }
+                true
+            }
+            Err(error) => {
+                self.service.logger.error(
+                    "a version cannot be recorded",
+                    &[("error", error), ("document_id", self.id.to_string())],
+                );
+                self.dirty_since = Some(Instant::now());
+                false
+            }
+        }
+    }
+
+    /// Folds the stored updates into the snapshot, after a version has covered them: their
+    /// authors are kept there, and nothing else keeps them. A failure leaves everything stored;
+    /// the next attempt comes after the usual delay.
     async fn compact(&mut self) {
         if self.uncompacted == 0 {
+            return;
+        }
+        if !self.cut_version().await {
+            self.first_uncompacted = Some(Instant::now());
             return;
         }
         let Ok(state) = self.document.encode(&ROOT) else {
@@ -494,12 +578,18 @@ async fn refuse_all(
 
 async fn serve(actor: &mut Actor, commands: &mut mpsc::Receiver<Command>) {
     let after = std::time::Duration::from_secs(actor.service.limits.compact_after_seconds);
+    let versions_after = std::time::Duration::from_secs(actor.service.limits.version_after_seconds);
     loop {
         let due = actor.first_uncompacted.map(|first| first + after);
+        let version_due = actor.dirty_since.map(|since| since + versions_after);
         let command = tokio::select! {
             command = commands.recv() => command,
             () = async { sleep_until(due.unwrap_or_else(Instant::now)).await }, if due.is_some() => {
                 actor.compact().await;
+                continue;
+            }
+            () = async { sleep_until(version_due.unwrap_or_else(Instant::now)).await }, if version_due.is_some() => {
+                actor.cut_version().await;
                 continue;
             }
         };
@@ -527,6 +617,15 @@ async fn serve(actor: &mut Actor, commands: &mut mpsc::Receiver<Command>) {
             }
             Command::Leave { connection } => {
                 actor.leave(connection);
+                if actor.dirty_since.is_some()
+                    && !actor
+                        .members
+                        .values()
+                        .any(|member| member.access == Access::Write)
+                {
+                    // The last editor is gone: what they did is a version.
+                    actor.cut_version().await;
+                }
                 if actor.members.is_empty() {
                     actor.compact().await;
                     return;

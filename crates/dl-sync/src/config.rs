@@ -42,6 +42,9 @@ pub struct Limits {
     pub compact_after_updates: u32,
     /// Seconds after the first uncompacted update that trigger a compaction.
     pub compact_after_seconds: u64,
+    /// Seconds after the first change since the last version that trigger an automatic version
+    /// (collaboration.md, "Versions and publishing").
+    pub version_after_seconds: u64,
 }
 
 impl Default for Limits {
@@ -58,6 +61,7 @@ impl Default for Limits {
             silence_seconds: 45,
             compact_after_updates: 500,
             compact_after_seconds: 60,
+            version_after_seconds: 600,
         }
     }
 }
