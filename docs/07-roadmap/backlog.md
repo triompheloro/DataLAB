@@ -84,7 +84,7 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M1-40](work-packages/WP-M1-40.md) | Add versions and publication (server, #172) | `FR-VER-001`, `-002`, `-003`, `FR-COLLAB-010` (mechanism) | M1-22 | done |
 | [WP-M1-41](work-packages/WP-M1-41.md) | Add restore and discard changes (server, #172) | `FR-VER-002`, `-003`, `FR-COLLAB-010` (mechanism) | M1-40 | done |
 | [WP-M1-42](work-packages/WP-M1-42.md) | Build the history panel and the controls of the frame (#172) | `FR-VER-001`, `-002`, `-003` (screens) | M1-41 | done |
-| [WP-M1-23](work-packages/WP-M1-23.md) | Build the sandbox launcher and base images (#185) | `NFR-SEC-020`, `-032`, `NFR-REL-002` (launcher, images) | M1-05, M1-08, M1-11; S4 | in progress |
+| [WP-M1-23](work-packages/WP-M1-23.md) | Build the sandbox launcher and base images (#185) | `NFR-SEC-020`, `-032`, `NFR-REL-002` (launcher, images) | M1-05, M1-08, M1-11; S4 | in review |
 | [WP-M1-43](work-packages/WP-M1-43.md) | Build sandbox tokens, the sandbox listener and the task kind end to end (#185) | `NFR-SEC-020`, `-021` (tokens, listener, task) | M1-23 | ready |
 | [WP-M1-44](work-packages/WP-M1-44.md) | Build the sandbox escape suite (#185) | `NFR-SEC-020` (13 checks), `NFR-REL-002` | M1-43 | ready |
 | [WP-M1-24](work-packages/WP-M1-24.md) | Verify milestone M1 and write its report | US-011 (install part), `NFR-OPS-001` (timed), `NFR-SEC-034`, `-039` (file populated for M1 controls) | M1-23, M1-43, M1-44 and the rest of M1 | ready |
