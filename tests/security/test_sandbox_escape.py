@@ -55,6 +55,8 @@ SOCKET = containers.SOCKET
 RUN = containers.RUN
 address_on = containers.address_on
 docker_cli = containers.docker_cli
+removed_by_label = containers.removed_by_label
+no_sandbox_object_is_left_behind = containers.no_sandbox_object_is_left_behind
 logs = containers.logs
 reachable_from = containers.reachable_from
 wait_until_it_ends = containers.wait_until_it_ends
@@ -137,15 +139,6 @@ def discard(launcher: Launcher, sandbox: str, *, kind: str = "task") -> None:
     launcher.owned.discard(sandbox)
 
 
-def removed_by_label(label: str, api: str) -> None:
-    names = docker_cli("ps", "-aq", "--filter", label).split()
-    if names:
-        docker_cli("rm", "-f", *names, check=False)
-    for network in docker_cli("network", "ls", "-q", "--filter", label).split():
-        docker_cli("network", "disconnect", "-f", network, api, check=False)
-        docker_cli("network", "rm", network, check=False)
-
-
 @pytest.fixture(scope="module")
 def engine(image: str, api_container: str) -> Iterator[Launcher]:
     """A launcher on the local engine; what it started is removed at the end."""
@@ -161,10 +154,12 @@ def engine(image: str, api_container: str) -> Iterator[Launcher]:
 def probe(launcher: Launcher, image: str, *arguments: str, **options: Any) -> dict[str, Any]:
     """Run the probe script in a new sandbox and return what it printed."""
     sandbox = spawn(launcher, image, ["python", "-I", "-c", PROBES, *arguments], **options)
-    wait_until_it_ends(launcher, sandbox)
-    printed = logs(sandbox)
-    found: dict[str, Any] = json.loads(printed.splitlines()[-1])
-    discard(launcher, sandbox, kind=options.get("kind", "task"))
+    try:
+        wait_until_it_ends(launcher, sandbox)
+        printed = logs(sandbox)
+        found: dict[str, Any] = json.loads(printed.splitlines()[-1])
+    finally:
+        discard(launcher, sandbox, kind=options.get("kind", "task"))
     return found
 
 

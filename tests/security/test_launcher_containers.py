@@ -79,16 +79,22 @@ def settings(image: str, api_container: str) -> LauncherSettings:
     )
 
 
+def removed_by_label(label: str, api: str) -> None:
+    """Remove the containers and the networks with this label. The API stand-in is connected to
+    each network and keeps it until it is disconnected: a plain `network rm` leaves it (#226)."""
+    names = docker_cli("ps", "-aq", "--filter", label).split()
+    if names:
+        docker_cli("rm", "-f", *names, check=False)
+    for network in docker_cli("network", "ls", "-q", "--filter", label).split():
+        docker_cli("network", "disconnect", "-f", network, api, check=False)
+        docker_cli("network", "rm", network, check=False)
+
+
 @pytest.fixture
 def launcher(settings: LauncherSettings) -> Iterator[Launcher]:
     clock = ManualClock(START)
     yield Launcher(Docker(SOCKET), settings, clock)
-    mine = f"label=datalab.installation={settings.installation}"
-    names = docker_cli("ps", "-aq", "--filter", mine).split()
-    if names:
-        docker_cli("rm", "-f", *names, check=False)
-    for network in docker_cli("network", "ls", "-q", "--filter", mine).split():
-        docker_cli("network", "rm", network, check=False)
+    removed_by_label(f"label=datalab.installation={settings.installation}", settings.api_container)
 
 
 def body(image: str, **changes: Any) -> CreateRequest:
@@ -345,3 +351,69 @@ async def test_a_sandbox_reaches_the_listener_and_neither_another_sandbox_nor_an
     )
     wait_until_it_ends(launcher, outside)
     assert logs(outside) == "False True"
+
+
+# The safeguard of #226: the engine has a few dozen address ranges, and a network left behind by a
+# test makes the launcher's next `create_network` answer 400. At the end of the session no
+# container and no network of a sandbox test installation may remain: a leak fails the session
+# visibly and is removed, so that it does not poison the next run.
+# The installations of the sandbox tests: `test-<run>` (launcher containers), `escape-<run>` (the
+# escape suite) and `<compose project>-escape` (the escape suite on the installed stack).
+TEST_INSTALLATION = ("test-", "escape-")
+TEST_INSTALLATION_END = "-escape"
+
+
+def engine_output(*arguments: str) -> str:
+    done = subprocess.run(  # noqa: S603 - fixed docker commands of the tests
+        [DOCKER, *arguments], capture_output=True, text=True, check=False, timeout=120
+    )
+    return done.stdout.strip()
+
+
+def _is_test_installation(name: str) -> bool:
+    return name.startswith(TEST_INSTALLATION) or name.endswith(TEST_INSTALLATION_END)
+
+
+def _labelled(kind: str) -> dict[str, str]:
+    """The sandbox containers or networks of the test installations: identifier to installation."""
+    if kind == "container":
+        lines = engine_output(
+            "ps", "-a", "--filter", "label=datalab.installation", "--format",
+            '{{.ID}} {{.Label "datalab.installation"}}',
+        )  # fmt: skip
+    else:
+        lines = engine_output(
+            "network", "ls", "--filter", "label=datalab.installation", "--format", "{{.ID}}"
+        )
+    found: dict[str, str] = {}
+    for line in lines.splitlines():
+        identifier, _, installation = line.partition(" ")
+        if kind == "network":
+            installation = engine_output(
+                "network", "inspect", "--format", '{{index .Labels "datalab.installation"}}',
+                identifier,
+            )  # fmt: skip
+        if _is_test_installation(installation):
+            found[identifier] = installation
+    return found
+
+
+@pytest.fixture(scope="session", autouse=True)
+def no_sandbox_object_is_left_behind() -> Iterator[None]:
+    yield
+    if shutil.which("docker") is None or not engine_output("info", "--format", "{{.ID}}"):
+        return  # no engine: no sandbox test ran
+    containers = _labelled("container")
+    networks = _labelled("network")
+    if containers:
+        engine_output("rm", "-f", *containers)
+    for network in networks:
+        # A container still attached (the API stand-in) would keep the network.
+        attached = engine_output(
+            "network", "inspect", "--format", "{{range .Containers}}{{.Name}} {{end}}", network
+        )
+        for name in attached.split():
+            engine_output("network", "disconnect", "-f", network, name)
+        engine_output("network", "rm", network)
+    assert not containers, f"sandbox containers were left by the tests: {sorted(containers)}"
+    assert not networks, f"sandbox networks were left by the tests: {sorted(networks)}"
