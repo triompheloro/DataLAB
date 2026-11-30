@@ -240,6 +240,18 @@ class ServiceSettings:
             doc="Internal port serving Prometheus metrics; never published by the gateway",
         )
     )
+    bind_name: str = dataclasses.field(
+        metadata=env(
+            "DL_BIND_NAME",
+            parse=str,
+            default="",
+            doc="The service's own name on the internal network (its Compose service name); the "
+            "HTTP and metrics listeners bind its address there and the loopback, never every "
+            "interface. The service does not start if the name gives no address of its container; "
+            "`loopback` listens on the loopback only, for development and tests outside a "
+            "container",
+        )
+    )
     secrets_path: Path = dataclasses.field(
         metadata=env(
             "DL_SECRETS_PATH",

@@ -78,6 +78,7 @@ def test_a_documentation_only_change_runs_no_code_job() -> None:
         "code": False,
         "requirements": False,
         "query": False,
+        "sandbox": False,
     }
     # Markdown outside docs/ and the root is an input of code jobs (fixtures, templates).
     assert changes.classify(["tools/tests/fixtures/spec/docs/page.md"])["code"] is True
@@ -85,6 +86,23 @@ def test_a_documentation_only_change_runs_no_code_job() -> None:
     assert changes.classify(["docs/07-roadmap/backlog.md"])["requirements"] is True
     assert changes.classify(["docs/a.md", "services/query/x.py"])["code"] is True
     assert changes.classify(["services/query/x.py"])["query"] is True
+
+
+@pytest.mark.req("NFR-SEC-020")
+def test_the_sandbox_escape_suite_runs_for_the_sandbox_paths_only() -> None:
+    for path in (
+        "services/launcher/datalab_launcher/templates.py",
+        "services/common/datalab_common/server.py",
+        "services/api/datalab_api/__main__.py",
+        "services/api/datalab_api/sandbox_api/listener.py",
+        "images/sandbox-base/Dockerfile",
+        "deploy/compose/compose.yaml",
+        "tests/security/sandbox_probes.py",
+        ".github/workflows/nightly.yml",
+    ):
+        assert changes.classify([path])["sandbox"] is True, path
+    for path in ("services/query/x.py", "docs/02-architecture/sandbox.md", "packages/ui/a.ts"):
+        assert changes.classify([path])["sandbox"] is False, path
 
 
 @pytest.mark.req("NFR-MNT-004")

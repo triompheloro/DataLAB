@@ -102,6 +102,14 @@ test-integration:
     mkdir -p {{ results }}
     uv run --locked python tools/ci/run_suite.py {{ results }}/python-integration.xml tests/integration tests/security tests/operations
 
+# The sandbox escape suite (WP-M1-44): the 13 checks of the hardening checklist from inside real
+# sandboxes, and the reach of a sandbox on the installed stack (Docker needed). Development mode
+# (runc) with the launcher's warning; DL_ESCAPE_RUNTIME=gvisor runs it with runsc and fails when
+# runsc is missing. It also runs inside `test-integration`, which holds all of tests/security.
+test-sandbox-escape:
+    mkdir -p {{ results }}
+    uv run --locked python tools/ci/run_suite.py {{ results }}/python-escape.xml tests/security/test_sandbox_escape.py tests/security/test_sandbox_escape_stack.py
+
 # End-to-end tests, all or one user story (US-001 …), on a stack installed for them and removed
 # afterwards (DL_E2E_KEEP=1 keeps it for the next run); tests/e2e/README.md
 test-e2e story="":

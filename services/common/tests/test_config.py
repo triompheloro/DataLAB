@@ -28,6 +28,7 @@ def test_defaults_apply_when_nothing_is_set() -> None:
         log_level="info",
         http_port=8000,
         metrics_port=9100,
+        bind_name="",
         secrets_path=Path("/run/secrets/datalab"),
         internal_tls=True,
     )

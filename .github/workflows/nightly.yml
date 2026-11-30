@@ -1,6 +1,9 @@
 # Nightly suites of ci-cd.md, "Scheduled runs", limited to what exists: every test suite and the
 # full coverage. Suites on the project owner's self-hosted runner run once the repository variable
-# DATALAB_SELF_HOSTED is "true".
+# DATALAB_SELF_HOSTED is "true". The sandbox escape suite runs inside `just test-integration`
+# (development mode, with the launcher's warning) and, on a runner the owner has labelled
+# gVisor-capable, again with runsc once the repository variable DATALAB_GVISOR is "true"
+# (WP-M1-44).
 name: Nightly
 
 on:
@@ -35,9 +38,24 @@ jobs:
       - uses: ./.github/actions/setup
       - run: just test test-integration
 
+  sandbox-escape-gvisor:
+    name: Sandbox escape suite with gVisor
+    # After the other suites that install a stack: one stack at a time on a runner. A runner that
+    # carries the `gvisor` label has runsc installed, and the suite fails if it has not.
+    needs: [suites, reference-runner]
+    if: always() && vars.DATALAB_GVISOR == 'true'
+    runs-on: [self-hosted, datalab-reference, gvisor]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ./.github/actions/setup
+      - env:
+          DL_ESCAPE_RUNTIME: gvisor
+        run: just test-sandbox-escape
+
   report:
     name: Report a failure
-    needs: [suites, reference-runner]
+    needs: [suites, reference-runner, sandbox-escape-gvisor]
     if: failure()
     runs-on: ${{ vars.DL_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5

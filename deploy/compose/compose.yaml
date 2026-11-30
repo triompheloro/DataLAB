@@ -64,6 +64,8 @@ services:
     environment:
       # Migrations are applied by `migrate`, the only service holding the owner's password.
       DL_DATABASE_MIGRATE: "off"
+      # The listeners bind the address of this name on `internal`, not the sandboxes' networks.
+      DL_BIND_NAME: api
     networks: [internal]
     tmpfs: [/tmp]
     volumes:
@@ -180,6 +182,7 @@ services:
     profiles: [sandbox]
     restart: unless-stopped
     environment:
+      DL_BIND_NAME: launcher
       DL_LAUNCHER_INSTALLATION: ${COMPOSE_PROJECT_NAME:-datalab}
       DL_LAUNCHER_API_CONTAINER: ${COMPOSE_PROJECT_NAME:-datalab}-api-1
     healthcheck:

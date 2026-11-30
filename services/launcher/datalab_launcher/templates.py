@@ -106,6 +106,9 @@ def build(
         "HostConfig": {
             "Runtime": "runsc" if settings.runtime == "gvisor" else "runc",
             "ReadonlyRootfs": True,
+            # No /dev/shm: it is writable by any user and outside the scratch volume (#187 item
+            # 3), and a shared IPC namespace would reach other containers' memory.
+            "IpcMode": "none",
             "CapDrop": ["ALL"],
             "SecurityOpt": ["no-new-privileges:true"],
             "NetworkMode": network_name(sandbox_id) if request.kind == "task" else "none",
