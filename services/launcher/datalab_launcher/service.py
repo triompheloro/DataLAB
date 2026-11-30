@@ -62,6 +62,8 @@ class SandboxStatus(BaseModel):
     # memory, and the end of what it printed (a result is one short line).
     exit_code: int | None = None
     oom_killed: bool = False
+    # Where the sandbox's calls come from: the listener accepts its token from here only.
+    address: str | None = None
     output: str | None = None
 
 
@@ -96,6 +98,7 @@ class Launcher:
             peak_memory_bytes=peak,
             exit_code=container.exit_code,
             oom_killed=container.oom_killed,
+            address=container.address,
         )
 
     async def create(self, request: CreateRequest) -> SandboxStatus:

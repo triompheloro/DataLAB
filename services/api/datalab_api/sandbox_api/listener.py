@@ -4,8 +4,11 @@
 An application of its own on its own port, which only sandboxes reach, each on its own network
 (#185, decision 6). It speaks plain HTTP: a sandbox holds no certificate, and the only things on
 its network are the sandbox and this service. It accepts one credential, a sandbox token of a
-sandbox that lives; a session, a personal token or any other token is refused, and a refusal of a
-token is audited with its reason (never its value). Data access operations are WP-M5-03.
+sandbox that lives, presented from the address that sandbox has on its own network: the listener
+is bound to every interface, so a call from the internal network (or from another sandbox's
+network) is refused whatever it carries. A session, a personal token or any other token is
+refused, and a refusal of a token is audited with its reason (never its value). Data access
+operations are WP-M5-03.
 """
 
 import contextlib
@@ -26,7 +29,8 @@ from datalab_api.sandbox_api.schemas import Context, Subject
 
 SERVICE: Final = "sandbox_listener"
 BEARER: Final = "bearer "
-# Every interface of the container: each sandbox network is another interface of it.
+# Every interface of the container: each sandbox network is another interface of it. Which peer
+# may call is decided per request (`Sandboxes.authenticate`): the address of the sandbox.
 ALL_INTERFACES: Final = "0.0.0.0"  # noqa: S104
 
 
@@ -38,7 +42,9 @@ def build(sandboxes: Sandboxes, database: Database, clock: Clock) -> FastAPI:
         if header[: len(BEARER)].lower() != BEARER:
             raise NotAuthenticatedError()
         try:
-            return await sandboxes.authenticate(header[len(BEARER) :].strip())
+            return await sandboxes.authenticate(
+                header[len(BEARER) :].strip(), request.client.host if request.client else None
+            )
         except TokenRejectedError as error:
             await audit.record_refused(
                 database,

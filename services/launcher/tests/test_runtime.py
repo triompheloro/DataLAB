@@ -85,6 +85,18 @@ def test_get_and_list_read_state_and_labels(docker: Docker) -> None:
     assert found is not None
     assert (found.status, found.oom_killed, found.labels) == ("exited", True, {"a": "b"})
     assert found.exit_code == 137
+    assert found.address is None
+    ANSWERS[("GET", "/containers/addressed/json")] = (
+        200,
+        {
+            "State": {"Status": "running"},
+            "Config": {},
+            "NetworkSettings": {"Networks": {"n": {"IPAddress": "172.30.0.2"}}},
+        },
+    )
+    addressed = docker.get("addressed")
+    assert addressed is not None
+    assert addressed.address == "172.30.0.2"
     ANSWERS[("GET", "/containers/missing/json")] = (404, {"message": "no such container"})
     assert docker.get("missing") is None
     ANSWERS[("GET", "/containers/json")] = (

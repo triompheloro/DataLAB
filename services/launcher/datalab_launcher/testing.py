@@ -76,7 +76,12 @@ class FakeRuntime:
             return None
         found = self.state[name]
         return Container(
-            name, found["status"], found["oom"], self.specs[name]["Labels"], found.get("exit_code")
+            name,
+            found["status"],
+            found["oom"],
+            self.specs[name]["Labels"],
+            found.get("exit_code"),
+            found.get("address", "172.20.0.2"),
         )
 
     def containers(self, labels: Sequence[str]) -> list[Container]:

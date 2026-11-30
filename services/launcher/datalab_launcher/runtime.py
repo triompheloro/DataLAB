@@ -31,6 +31,8 @@ class Container:
     oom_killed: bool
     labels: dict[str, str]
     exit_code: int | None = None
+    # The container's address on its own network: where its calls come from.
+    address: str | None = None
 
 
 @dataclass(frozen=True)
@@ -129,6 +131,14 @@ class Docker:
             bool(state.get("OOMKilled")),
             found["Config"].get("Labels") or {},
             exit_code,
+            next(
+                (
+                    net["IPAddress"]
+                    for net in (found.get("NetworkSettings") or {}).get("Networks", {}).values()
+                    if net.get("IPAddress")
+                ),
+                None,
+            ),
         )
 
     def containers(self, labels: Sequence[str]) -> list[Container]:

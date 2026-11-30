@@ -131,7 +131,7 @@ class Sandboxes:
             )
         )
 
-    async def authenticate(self, token: str) -> Subject:
+    async def authenticate(self, token: str, source: str | None = None) -> Subject:
         """The subject of a token that is valid, of a sandbox that lives, for the user, the
         workspace and the object the launcher started it for."""
         if self.signing.keys is None or self.signing.issuer is None:
@@ -149,6 +149,10 @@ class Sandboxes:
             str(subject.object_id),
         ):
             raise TokenRejectedError("binding")
+        # The listener is reached from the sandboxes' networks only: a call must come from the
+        # address the sandbox has on its own network, not from the internal network or another.
+        if found.address is None or source != found.address:
+            raise TokenRejectedError("address")
         return subject
 
     # --- The built-in task ---

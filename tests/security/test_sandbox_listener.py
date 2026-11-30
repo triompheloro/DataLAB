@@ -35,7 +35,7 @@ from datalab_launcher.service import Launcher
 from datalab_launcher.settings import LauncherSettings
 from datalab_launcher.templates import CreateRequest
 from datalab_launcher.testing import BASE, FakeRuntime, environment
-from sqlalchemy import select
+from sqlalchemy import insert, select
 
 pytestmark = pytest.mark.anyio
 
@@ -86,6 +86,47 @@ class Site:
                 )
             ).all()
         return [row for row in rows if event is None or row.event == event]
+
+    async def credentials(self) -> tuple[str, str]:
+        """A real session of a user (its cookie value) and a real personal token of the same
+        user, each good on the main API."""
+        user_id = uuid.uuid7()
+        async with self.database.transaction() as connection:
+            await connection.execute(
+                insert(tables.user).values(
+                    id=user_id,
+                    email=f"{user_id}@example.org",
+                    display_name="Ada",
+                    subject=str(user_id),
+                    origin="federated",
+                )
+            )
+            opened = await sessions.open_session(
+                connection,
+                user_id=user_id,
+                method="federated",
+                two_factor=False,
+                idp_session_id=None,
+                address=None,
+                user_agent=None,
+                now=self.clock.now(),
+                lifetimes=sessions.Lifetimes(idle=timedelta(hours=8), maximum=timedelta(days=7)),
+            )
+        created = await self.client.post(
+            "/api/v1/me/tokens",
+            json={
+                "name": "script",
+                "scopes": ["read"],
+                "expires_at": (self.clock.now() + timedelta(days=30)).isoformat(),
+            },
+            headers={
+                "Cookie": f"{sessions.COOKIE}={opened.token}",
+                "Origin": ORIGIN,
+                sessions.CSRF_HEADER: sessions.csrf_token(opened.token),
+            },
+        )
+        assert created.status_code == 201, created.text
+        return opened.token, str(created.json()["value"])
 
     async def token(self, sandbox_id: str = "a" * 32) -> str:
         """A sandbox token of a sandbox that lives: the launcher has started it for the subject."""
@@ -253,10 +294,16 @@ async def credential(site: Site, persona: str) -> dict[str, str]:
         found = await site.token()
         await site.core.stop("a" * 32)
         return bearer(found)
-    if persona == "session_cookie":
-        return {"Cookie": f"{sessions.COOKIE}={'s' * 43}"}
-    if persona == "personal_token":
-        return bearer("dlp_" + "A" * 43)
+    if persona in ("session_cookie", "personal_token"):
+        cookie, personal = await site.credentials()
+        wanted = (
+            {"Cookie": f"{sessions.COOKIE}={cookie}"}
+            if persona == "session_cookie"
+            else bearer(personal)
+        )
+        # The control: the same header is a good credential on the main API.
+        assert (await site.client.get("/api/v1/me", headers=wanted)).status_code == 200
+        return wanted
     if persona == "other_audience":
         return bearer(site.foreign(audience="sync"))
     if persona == "other_issuer":
@@ -750,3 +797,21 @@ async def test_a_refusal_from_a_host_that_is_not_an_address_is_still_audited(sit
         assert (await odd.get(CONTEXT, headers=bearer("nonsense"))).status_code == 401
     (row,) = await site.audit("auth.token_rejected")
     assert row.source_addr is None
+
+
+@pytest.mark.req("NFR-SEC-020")
+@pytest.mark.req("T-SBX-02")
+@pytest.mark.parametrize("peer", ["172.19.0.9", "10.0.0.5", "172.20.0.3"])
+async def test_the_listener_refuses_a_valid_token_from_any_address_but_the_sandboxs_own(
+    site: Site, peer: str
+) -> None:
+    token = await site.token()
+    # The control: from the sandbox's own address (172.20.0.2) the token is good.
+    assert (await site.listener.get(CONTEXT, headers=bearer(token))).status_code == 200
+    # From the API's internal network, another sandbox's network or a neighbour on the same one,
+    # the listener, which is bound to every interface, still refuses.
+    transport = httpx.ASGITransport(app=site.app.state.sandbox_listener, client=(peer, 1))
+    async with httpx.AsyncClient(transport=transport, base_url="http://sandbox-api") as other:
+        assert (await other.get(CONTEXT, headers=bearer(token))).status_code == 401
+    rows = await site.audit("auth.token_rejected")
+    assert [row.details for row in rows] == [{"reason": "address"}]

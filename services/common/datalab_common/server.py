@@ -20,7 +20,10 @@ from datalab_common.config import ServiceSettings
 from datalab_common.web import metrics_app
 
 # Each service has its own network namespace in its container; Compose publishes only the
-# gateway's ports, so listening on every interface of the container exposes nothing more.
+# gateway's ports, so listening on every interface of the container exposes nothing more. The API
+# service's sandbox listener is the exception, and does not rely on this: it also sits on the
+# sandboxes' networks, and admits a call only from the address of the sandbox its token names
+# (`datalab_api.sandbox_api.listener`).
 ALL_INTERFACES: Final = "0.0.0.0"  # noqa: S104
 
 

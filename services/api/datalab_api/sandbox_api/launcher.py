@@ -32,6 +32,7 @@ class LauncherStatus(BaseModel):
     reason: str | None = None
     exit_code: int | None = None
     oom_killed: bool = False
+    address: str | None = None
     output: str | None = None
 
 

@@ -192,6 +192,7 @@ async def test_a_task_that_exhausts_memory_is_stopped_and_a_neighbour_is_not(
     assert (await launcher.status(neighbour)).state == "running"
 
 
+LISTEN = ["python", "-m", "http.server", "8090"]
 SLEEP = ["python", "-c", "import time; time.sleep(120)"]
 FORK = (
     "import os, time\n"
@@ -267,9 +268,40 @@ REACH = (
     "        return True\n"
     "    except OSError:\n"
     "        return False\n"
-    "print(reach('sandbox-api', 8090), reach(sys.argv[1], 8090), reach('8.8.8.8', 53),"
-    " reach('postgres', 5432))\n"
+    "print(*(reach(host, int(port)) for host, port in (a.split(':') for a in sys.argv[1:])))\n"
 )
+
+
+def address_on(container: str, network: str) -> str:
+    return docker_cli(
+        "inspect",
+        "--format",
+        f'{{{{(index .NetworkSettings.Networks "{network}").IPAddress}}}}',
+        container,
+    )
+
+
+@pytest.fixture
+def internal_service(image: str, api_container: str) -> Iterator[tuple[str, str]]:
+    """A stand-in for an internal service (PostgreSQL, the query service) on a second internal
+    network, which the API stand-in container is also on, as the API service is on `internal`.
+    Yields the network's name and the service's container."""
+    network, service = f"datalab-test-internal-{RUN}", f"datalab-test-service-{RUN}"
+    docker_cli("network", "create", "--internal", network)
+    docker_cli(
+        "run", "--detach", "--name", service, "--network", network, "--read-only", image,
+        "python", "-m", "http.server", "8090",
+    )  # fmt: skip
+    docker_cli("network", "connect", network, api_container)
+    yield network, service
+    docker_cli("rm", "-f", service, check=False)
+    docker_cli("network", "disconnect", "-f", network, api_container, check=False)
+    docker_cli("network", "rm", network, check=False)
+
+
+def reachable_from(container: str, *targets: str) -> list[str]:
+    """For each `host:port`, whether `container` connects to it."""
+    return docker_cli("exec", container, "python", "-c", REACH, *targets).split()
 
 
 @pytest.mark.anyio
@@ -277,17 +309,39 @@ REACH = (
 @pytest.mark.req("T-SBX-02")
 @pytest.mark.req("T-SBX-12")
 async def test_a_sandbox_reaches_the_listener_and_neither_another_sandbox_nor_anything_else(
-    launcher: Launcher, image: str, settings: LauncherSettings
+    launcher: Launcher,
+    image: str,
+    settings: LauncherSettings,
+    api_container: str,
+    internal_service: tuple[str, str],
 ) -> None:
-    neighbour = await start(launcher, settings, image, SLEEP)
-    address = docker_cli(
-        "inspect",
-        "--format",
-        "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
-        f"datalab-sandbox-{neighbour}",
+    network, service = internal_service
+    # A neighbour sandbox that listens, with the API service connected to its network as to every
+    # sandbox's.
+    neighbour = await start(launcher, settings, image, LISTEN)
+    neighbour_name = f"datalab-sandbox-{neighbour}"
+    targets = {
+        "neighbour": f"{address_on(neighbour_name, neighbour_name)}:8090",
+        "internal service": f"{address_on(service, network)}:8090",
+        # The API container's address on the internal network: its own ports, not the listener's.
+        "api on the internal network": f"{address_on(api_container, network)}:8090",
+    }
+    # The controls: each target is live, reached from the API stand-in, which is on every one of
+    # these networks. Without them a refusal below could be an absent server.
+    for _ in range(50):
+        if reachable_from(api_container, *targets.values()) == ["True"] * 3:
+            break
+        time.sleep(0.2)
+    assert reachable_from(api_container, *targets.values()) == ["True"] * 3
+    probe = await start(
+        launcher, settings, image, ["python", "-c", REACH, "sandbox-api:8090", *targets.values()]
     )
-    probe = await start(launcher, settings, image, ["python", "-c", REACH, address])
     wait_until_it_ends(launcher, probe)
-    # The listener of the API service answers; the neighbour on its own network, the outside
-    # and the internal services do not.
+    # The listener of the API service answers (the same port the API stand-in serves); none of the
+    # live targets does, from the sandbox's own network.
     assert logs(probe) == "True False False False"
+    outside = await start(
+        launcher, settings, image, ["python", "-c", REACH, "8.8.8.8:53", "sandbox-api:8090"]
+    )
+    wait_until_it_ends(launcher, outside)
+    assert logs(outside) == "False True"
