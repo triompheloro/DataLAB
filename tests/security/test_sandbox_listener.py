@@ -1,0 +1,542 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Sandbox tokens, the sandbox listener and the task kind end to end (WP-M1-43; NFR-SEC-020,
+NFR-SEC-021, T-SBX-03; authentication.md, "Tokens"; sandbox.md, "Data access from a sandbox").
+
+Core area. The launcher is the real one over its HTTP interface, on a runtime that holds
+containers in memory; the API service is the real application. Each refusal is checked against
+the same call made correctly, which succeeds: a call is refused for the reason under test.
+"""
+
+import asyncio
+import uuid
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from datetime import timedelta
+from pathlib import Path
+from typing import Any, Final
+
+import httpx
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from datalab_api.app import build
+from datalab_api.auth import sessions, signed
+from datalab_api.auth.oidc import Provider
+from datalab_api.auth.routes import Authentication
+from datalab_api.db import migrate, tables
+from datalab_api.sandbox_api import service as sandbox_api
+from datalab_api.settings import ApiSettings
+from datalab_common import config
+from datalab_common.clock import ManualClock
+from datalab_common.config import SecretValue
+from datalab_common.testing_postgres import ScratchDatabase
+from datalab_launcher.app import build as build_launcher
+from datalab_launcher.service import Launcher
+from datalab_launcher.settings import LauncherSettings
+from datalab_launcher.testing import BASE, FakeRuntime, environment
+from sqlalchemy import select
+
+pytestmark = pytest.mark.anyio
+
+ORIGIN: Final = "https://datalab.example"
+USER: Final = uuid.UUID("01900000-0000-7000-8000-0000000000a1")
+WORKSPACE: Final = uuid.UUID("01900000-0000-7000-8000-0000000000a2")
+OBJECT: Final = uuid.UUID("01900000-0000-7000-8000-0000000000a3")
+CONTEXT: Final = "/sandbox/v1/context"
+PONG: Final = '{"result": "pong", "context": {"sandbox_id": "%s"}}\n'
+
+
+class Engine(FakeRuntime):
+    """In-memory containers whose task ends when it starts, as `script` says."""
+
+    script: str = "pong"
+
+    def start(self, name: str) -> None:
+        super().start(name)
+        found = self.state[name]
+        sandbox = name.removeprefix("datalab-sandbox-")
+        if self.script == "pong":
+            found.update(status="exited", exit_code=0, output=PONG % sandbox)
+        elif self.script == "memory":
+            found.update(status="exited", exit_code=137, oom=True)
+        elif self.script == "failure":
+            found.update(status="exited", exit_code=1, output="Traceback ...")
+        # "hang": the task keeps running until its time limit.
+
+
+@dataclass
+class Site:
+    client: httpx.AsyncClient
+    listener: httpx.AsyncClient
+    database: ScratchDatabase
+    clock: ManualClock
+    engine: Engine
+    keys: signed.SigningKeys
+    sandboxes: sandbox_api.Sandboxes
+    core: Launcher
+    app: Any
+    slept: list[float]
+
+    async def audit(self, event: str | None = None) -> list[Any]:
+        async with self.database.transaction() as connection:
+            rows = (
+                await connection.execute(select(tables.audit_event).order_by(tables.audit_event.c.seq))
+            ).all()
+        return [row for row in rows if event is None or row.event == event]
+
+    def token(self, **changes: Any) -> str:
+        """A sandbox token of a sandbox that lives."""
+        subject = sandbox_api.Subject(USER, WORKSPACE, OBJECT, changes.pop("sandbox_id", "a" * 32))
+        self.sandboxes.live[subject.sandbox_id] = subject
+        return self.sandboxes.issue(subject)
+
+    def foreign(self, **changes: Any) -> str:
+        """A token signed by this server's key, with the claims of `changes`."""
+        wanted: dict[str, Any] = {
+            "issuer": ORIGIN,
+            "audience": "sandbox",
+            "subject": str(USER),
+            "lifetime": timedelta(minutes=15),
+            "now": self.clock.now(),
+            "bindings": {"workspace": str(WORKSPACE), "object": str(OBJECT), "sandbox": "a" * 32},
+        }
+        wanted.update(changes)
+        return signed.issue(self.keys, **wanted)
+
+
+@pytest.fixture
+async def site(database: ScratchDatabase, clock: ManualClock, tmp_path: Path) -> AsyncIterator[Site]:
+    await migrate.upgrade(database.engine)
+    engine = Engine()
+    launcher_settings = config.load(LauncherSettings, environment())
+    core = Launcher(engine, launcher_settings, clock)
+    launcher_app = build_launcher(core, launcher_settings)
+    launcher = httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=launcher_app), base_url="https://launcher"
+    )
+
+    def unreachable(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("no issuer in these tests")
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(unreachable))
+    authentication = Authentication(
+        database=database.runtime(),
+        provider=Provider(
+            issuer="https://sso.example",
+            discovery="https://sso.example/.well-known/openid-configuration",
+            client_id="datalab",
+            client_secret=SecretValue("s"),
+            redirect_uri=f"{ORIGIN}/api/v1/auth/callback",
+            groups_claim="groups",
+            http=http,
+            now=lambda: clock.now().timestamp(),
+        ),
+        clock=clock,
+        lifetimes=sessions.Lifetimes(idle=timedelta(hours=8), maximum=timedelta(days=7)),
+        origin=ORIGIN,
+        method="federated",
+    )
+    settings = config.load(
+        ApiSettings,
+        {
+            "DL_STORAGE_PATH": str(tmp_path / "storage"),
+            "DL_HOSTNAME": "datalab.example",
+            "DL_LAUNCHER_IMAGES": f"base={BASE}",
+        },
+    )
+    keys = signed.SigningKeys(Ed25519PrivateKey.generate())
+    app = build(
+        settings,
+        database.runtime(),
+        clock=clock,
+        authentication=authentication,
+        signing=keys,
+        launcher=sandbox_api.LauncherClient(launcher),
+    )
+    sandboxes: sandbox_api.Sandboxes = app.state.sandboxes
+    slept: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        # Time passes only here: the task's clock moves, and the launcher's with it.
+        slept.append(seconds)
+        clock.advance(seconds)
+
+    sandboxes.sleep = sleep
+    main = httpx.ASGITransport(app=app, client=("203.0.113.7", 50000))
+    side = httpx.ASGITransport(app=app.state.sandbox_listener, client=("172.20.0.2", 50000))
+    async with (
+        httpx.AsyncClient(transport=main, base_url=ORIGIN) as client,
+        httpx.AsyncClient(transport=side, base_url="http://sandbox-api:8090") as listener,
+    ):
+        yield Site(client, listener, database, clock, engine, keys, sandboxes, core, app, slept)
+    await launcher.aclose()
+    await http.aclose()
+
+
+def bearer(value: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {value}"}
+
+
+# --- Criterion 3: who the listener and the main API accept ----------------------------------
+
+
+@pytest.mark.req("NFR-SEC-021")
+@pytest.mark.req("T-SBX-03")
+async def test_a_sandbox_token_is_bound_to_user_workspace_object_and_sandbox_for_15_minutes(
+    site: Site,
+) -> None:
+    claims = jwt.decode(site.token(), options={"verify_signature": False})
+    assert claims["aud"] == "sandbox"
+    assert claims["iss"] == ORIGIN
+    assert claims["sub"] == str(USER)
+    assert (claims["workspace"], claims["object"], claims["sandbox"]) == (
+        str(WORKSPACE),
+        str(OBJECT),
+        "a" * 32,
+    )
+    assert claims["exp"] - claims["iat"] == 15 * 60
+    assert claims["jti"]
+
+
+@pytest.mark.req("NFR-SEC-021")
+@pytest.mark.req("T-SBX-03")
+async def test_the_listener_returns_the_subject_of_a_valid_sandbox_token(site: Site) -> None:
+    answer = await site.listener.get(CONTEXT, headers=bearer(site.token()))
+    assert answer.status_code == 200, answer.text
+    assert answer.json() == {
+        "user_id": str(USER),
+        "workspace_id": str(WORKSPACE),
+        "object_id": str(OBJECT),
+        "sandbox_id": "a" * 32,
+    }
+
+
+# Listener rows of the authorisation matrix (WP-M1-43, decision 9): the operation, each
+# credential, and the status. The one that is accepted is the sandbox token of a live sandbox.
+LISTENER_MATRIX: Final = {
+    ("GET", CONTEXT): {
+        "sandbox_token": 200,
+        "expired_sandbox_token": 401,
+        "stopped_sandbox_token": 401,
+        "session_cookie": 401,
+        "personal_token": 401,
+        "other_audience": 401,
+        "other_issuer": 401,
+        "tampered": 401,
+        "anonymous": 401,
+    }
+}
+
+
+def credential(site: Site, persona: str) -> dict[str, str]:
+    if persona == "sandbox_token":
+        return bearer(site.token())
+    if persona == "expired_sandbox_token":
+        stale = site.token()
+        site.clock.advance(15 * 60)
+        return bearer(stale)
+    if persona == "stopped_sandbox_token":
+        found = site.token()
+        site.sandboxes.live.clear()
+        return bearer(found)
+    if persona == "session_cookie":
+        return {"Cookie": f"{sessions.COOKIE}={'s' * 43}"}
+    if persona == "personal_token":
+        return bearer("dlp_" + "A" * 43)
+    if persona == "other_audience":
+        return bearer(site.foreign(audience="sync"))
+    if persona == "other_issuer":
+        return bearer(site.foreign(issuer="https://elsewhere.example"))
+    if persona == "tampered":
+        header, payload, signature = site.token().split(".")
+        return bearer(f"{header}.{payload}.{'A' if signature[0] != 'A' else 'B'}{signature[1:]}")
+    return {}
+
+
+@pytest.mark.req("NFR-SEC-021")
+@pytest.mark.req("T-SBX-03")
+@pytest.mark.parametrize(
+    ("persona", "status"),
+    [(name, code) for name, code in LISTENER_MATRIX[("GET", CONTEXT)].items()],
+)
+async def test_the_listener_refuses_every_credential_but_a_live_sandbox_token(
+    site: Site, persona: str, status: int
+) -> None:
+    answer = await site.listener.get(CONTEXT, headers=credential(site, persona))
+    assert answer.status_code == status, answer.text
+    if status == 401:
+        # One answer for every refusal: the reason is for the audit log, not the caller.
+        assert answer.json()["code"] == "not_authenticated"
+
+
+@pytest.mark.req("NFR-SEC-021")
+async def test_a_refused_token_is_audited_with_its_reason_and_never_with_its_value(
+    site: Site,
+) -> None:
+    expired = site.token()
+    site.clock.advance(15 * 60)
+    wrong = site.foreign(audience="sync")
+    for value in (expired, wrong, "dlp_" + "A" * 43):
+        assert (await site.listener.get(CONTEXT, headers=bearer(value))).status_code == 401
+    # No credential at all is not a token to audit.
+    assert (await site.listener.get(CONTEXT)).status_code == 401
+    rows = await site.audit("auth.token_rejected")
+    assert [row.details["reason"] for row in rows] == ["expired", "audience", "malformed"]
+    assert {row.auth for row in rows} == {"sandbox_token"}
+    for row in rows:
+        assert row.outcome == "denied"
+        assert not any(value in repr(tuple(row)) for value in (expired, wrong))
+
+
+@pytest.mark.req("NFR-SEC-021")
+@pytest.mark.req("T-SBX-03")
+async def test_a_sandbox_token_is_refused_on_the_main_api(site: Site) -> None:
+    token = site.token()
+    # The same call made with the token on its own listener is accepted.
+    assert (await site.listener.get(CONTEXT, headers=bearer(token))).status_code == 200
+    for path in ("/api/v1/me", "/api/v1/workspaces", "/api/v1/me/tokens"):
+        refused = await site.client.get(path, headers=bearer(token))
+        assert refused.status_code == 401, path
+        assert refused.json()["code"] == "not_authenticated"
+
+
+@pytest.mark.req("NFR-SEC-021")
+async def test_the_listener_serves_no_session_and_no_api_route(site: Site) -> None:
+    listener = site.app.state.sandbox_listener
+    paths = {route.path for route in listener.routes if hasattr(route, "methods")}
+    assert paths - {"/healthz", "/readyz"} == {CONTEXT}
+    # And the main API has no sandbox route.
+    assert (await site.client.get(CONTEXT, headers=bearer(site.token()))).status_code == 404
+
+
+@pytest.mark.req("NFR-SEC-021")
+async def test_a_token_is_renewed_while_the_sandbox_lives_and_not_after(site: Site) -> None:
+    first = site.token()
+    site.clock.advance(10 * 60)
+    second = site.sandboxes.renew("a" * 32)
+    site.clock.advance(10 * 60)  # the first has now expired; the second has 5 minutes left
+    assert (await site.listener.get(CONTEXT, headers=bearer(first))).status_code == 401
+    assert (await site.listener.get(CONTEXT, headers=bearer(second))).status_code == 200
+    site.sandboxes.live.clear()
+    with pytest.raises(sandbox_api.UnknownSandboxError):
+        site.sandboxes.renew("a" * 32)
+    assert (await site.listener.get(CONTEXT, headers=bearer(second))).status_code == 401
+
+
+# --- Criterion 8: the built-in task, and both audit events ----------------------------------
+
+
+async def run(site: Site) -> sandbox_api.TaskResult:
+    return await site.sandboxes.run_task(
+        site.database.runtime(), user_id=USER, workspace_id=WORKSPACE, object_id=OBJECT
+    )
+
+
+@pytest.mark.req("NFR-SEC-020")
+@pytest.mark.req("NFR-SEC-021")
+async def test_the_built_in_task_returns_its_result_and_the_sandbox_is_stopped(site: Site) -> None:
+    result = await run(site)
+    assert result.result == "pong"
+    assert result.sandbox_id == uuid.UUID(result.context["sandbox_id"])
+    # Stopped afterwards: no container, no network, nothing live.
+    assert site.engine.specs == {}
+    assert site.engine.network_labels == {}
+    assert site.sandboxes.live == {}
+    started, stopped = await site.audit("sandbox.started"), await site.audit("sandbox.stopped")
+    assert [row.details for row in started] == [
+        {"kind": "task", "sandbox_id": str(result.sandbox_id)}
+    ]
+    assert [row.details for row in stopped] == [
+        {"kind": "task", "sandbox_id": str(result.sandbox_id), "reason": "requested"}
+    ]
+    for row in (*started, *stopped):
+        assert (row.workspace_id, row.object_id, row.on_behalf_of) == (WORKSPACE, OBJECT, USER)
+    assert started[0].seq < stopped[0].seq
+
+
+@pytest.mark.req("NFR-SEC-020")
+async def test_the_token_the_sandbox_holds_is_the_one_the_listener_accepts(site: Site) -> None:
+    created: list[dict[str, Any]] = []
+    original = site.engine.create
+
+    def watching(name: str, spec: dict[str, Any]) -> None:
+        created.append(spec)
+        original(name, spec)
+
+    site.engine.create = watching  # type: ignore[method-assign]
+    site.engine.script = "hang"
+    site.clock.advance(0)
+    task = asyncio.create_task(run(site))
+    while not created:
+        await asyncio.sleep(0.01)
+    (variable,) = [item for item in created[0]["Env"] if item.startswith("DL_SANDBOX_TOKEN=")]
+    held = variable.split("=", 1)[1]
+    answer = await site.listener.get(CONTEXT, headers=bearer(held))
+    assert answer.status_code == 200
+    assert answer.json()["workspace_id"] == str(WORKSPACE)
+    assert answer.json()["sandbox_id"] == created[0]["Labels"]["datalab.sandbox"]
+    with pytest.raises(sandbox_api.TaskLimitError):
+        await task
+    # The sandbox is stopped: its token is refused although it has not expired.
+    assert (await site.listener.get(CONTEXT, headers=bearer(held))).status_code == 401
+
+
+@pytest.mark.req("NFR-SEC-020")
+async def test_a_started_event_is_not_written_for_a_sandbox_that_could_not_start(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(name: str) -> None:
+        raise OSError("no")
+
+    monkeypatch.setattr(site.engine, "start", broken)
+    with pytest.raises(sandbox_api.SandboxUnavailableError):
+        await run(site)
+    assert await site.audit("sandbox.started") == []
+    assert site.engine.specs == {}
+    assert site.sandboxes.live == {}
+
+
+@pytest.mark.req("NFR-SEC-020")
+async def test_a_started_sandbox_without_its_audit_event_is_stopped(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datalab_api.audit import service as audit
+
+    async def failing(*arguments: Any, **keywords: Any) -> int:
+        raise audit.AuditError("no")
+
+    monkeypatch.setattr(sandbox_api.audit, "record", failing)
+    with pytest.raises(audit.AuditError):
+        await run(site)
+    # Action and event commit together or not at all: the sandbox the event does not record is
+    # not left running, and nothing was written.
+    assert site.engine.specs == {}
+    assert site.engine.network_labels == {}
+    assert site.sandboxes.live == {}
+    assert await site.audit("sandbox.started") == []
+
+
+# --- Criterion 4, caller side: a limit gives a clear error ----------------------------------
+
+
+@pytest.mark.req("NFR-SEC-020")
+@pytest.mark.req("NFR-REL-002")
+async def test_a_task_that_exhausts_memory_gives_the_caller_a_clear_error(site: Site) -> None:
+    neighbour = await site_neighbour(site)
+    site.engine.script = "memory"
+    with pytest.raises(sandbox_api.TaskLimitError) as error:
+        await run(site)
+    assert error.value.reason == "resource_limit"
+    assert error.value.code == "sandbox_limit"
+    (stopped,) = await site.audit("sandbox.stopped")
+    assert stopped.details["reason"] == "resource_limit"
+    # The API service answers the next call, and the other sandbox still runs.
+    site.engine.script = "pong"
+    assert (await run(site)).result == "pong"
+    assert site.engine.state[f"datalab-sandbox-{neighbour}"]["status"] == "running"
+
+
+async def site_neighbour(site: Site) -> str:
+    """A sandbox of another workspace, created through the launcher, left running."""
+    created = await site.sandboxes.launcher.create(
+        sandbox_id="b" * 32,
+        workspace_id="ws-other",
+        user_id="user-other",
+        object_id="task-other",
+        image=BASE,
+        token=None,
+        seconds=300,
+    )
+    return created.sandbox_id
+
+
+@pytest.mark.req("NFR-SEC-020")
+@pytest.mark.req("NFR-REL-002")
+async def test_a_task_past_its_time_limit_gives_the_caller_a_clear_error(site: Site) -> None:
+    neighbour = await site_neighbour(site)
+    site.engine.script = "hang"
+    with pytest.raises(sandbox_api.TaskLimitError) as error:
+        await run(site)
+    assert error.value.reason == "time_limit"
+    (stopped,) = await site.audit("sandbox.stopped")
+    assert stopped.details["reason"] == "time_limit"
+    assert site.slept  # it waited for the task, in small steps
+    assert site.engine.state[f"datalab-sandbox-{neighbour}"]["status"] == "running"
+    assert len(site.engine.specs) == 1
+
+
+@pytest.mark.req("NFR-SEC-020")
+async def test_a_task_that_runs_out_of_processes_or_disk_fails_with_its_exit_code(
+    site: Site,
+) -> None:
+    # The sandbox's own limits stop such a task with an error of its own: the caller is told it
+    # failed, with the exit code and nothing the task printed.
+    site.engine.script = "failure"
+    with pytest.raises(sandbox_api.TaskFailedError) as error:
+        await run(site)
+    assert error.value.code == "task_failed"
+    assert error.value.exit_code == 1
+    assert "Traceback" not in str(error.value)  # what the task printed is not passed on
+    assert site.engine.specs == {}
+    (stopped,) = await site.audit("sandbox.stopped")
+    assert stopped.details["reason"] == "requested"
+
+
+@pytest.mark.req("NFR-SEC-020")
+async def test_a_sandbox_the_launcher_reaped_is_reported_with_its_reason(site: Site) -> None:
+    site.engine.script = "hang"
+    original = site.sandboxes.sleep
+
+    async def reaping(seconds: float) -> None:
+        # The launcher's own reaper removes the sandbox when its time is up, before the API
+        # service notices; the launcher's answer says why it ended.
+        await original(seconds)
+        await site.core.reap()
+
+    site.sandboxes.sleep = reaping
+    with pytest.raises(sandbox_api.TaskLimitError) as error:
+        await run(site)
+    assert error.value.reason == "time_limit"
+    (stopped,) = await site.audit("sandbox.stopped")
+    assert stopped.details["reason"] == "time_limit"
+    assert site.engine.specs == {}
+
+
+@pytest.mark.req("NFR-SEC-020")
+async def test_without_a_launcher_the_task_is_unavailable(site: Site) -> None:
+    site.sandboxes.launcher = None
+    with pytest.raises(sandbox_api.SandboxUnavailableError):
+        await run(site)
+    assert await site.audit("sandbox.started") == []
+
+
+# --- The launcher's interface is for services, not users ------------------------------------
+
+# Rows of the authorisation matrix for the launcher (WP-M1-43, decision 9): mutual TLS with the
+# launcher-client certificate, no user permission, no token, no session.
+LAUNCHER_ROWS: Final = {
+    ("POST", "/v1/sandboxes"),
+    ("GET", "/v1/sandboxes"),
+    ("GET", "/v1/sandboxes/{sandbox_id}"),
+    ("DELETE", "/v1/sandboxes/{sandbox_id}"),
+}
+
+
+@pytest.mark.req("NFR-SEC-020")
+@pytest.mark.req("T-LCH-02")
+async def test_every_launcher_operation_is_recorded_as_service_only(site: Site) -> None:
+    app = build_launcher(
+        Launcher(site.engine, config.load(LauncherSettings, environment()), site.clock),
+        config.load(LauncherSettings, environment()),
+    )
+    found = {
+        (method, route.path)  # type: ignore[attr-defined]
+        for route in app.routes
+        for method in getattr(route, "methods", ())
+        if route.path.startswith("/v1/")  # type: ignore[attr-defined]
+    }
+    assert found == LAUNCHER_ROWS
+    # No operation names a user permission, a scope or a session: none declares any.
+    for route in app.routes:
+        extra = getattr(route, "openapi_extra", None) or {}
+        assert not any(key.startswith("x-datalab") for key in extra)
