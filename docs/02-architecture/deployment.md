@@ -142,7 +142,7 @@ One file, `datalab.env`, documented variable by variable (`NFR-OPS-003`). Main g
 | Storage | `DL_STORAGE_PATH`, `DL_PGDATA_PATH` |
 | Metadata database | `DL_DATABASE_HOST`, `DL_DATABASE_PORT`, `DL_DATABASE_NAME`, `DL_DATABASE_USER` (the services' role, member of `datalab_app`; its password is the secret `database_password`), `DL_DATABASE_MIGRATION_USER` (owner of the schema; secret `database_migration_password`), `DL_DATABASE_POOL_SIZE`, `DL_DATABASE_POOL_MAX_OVERFLOW`, `DL_DATABASE_MIGRATE` (`auto`: the API service applies migrations at start with the migration role; `off`: `python -m datalab_api.db migrate` does) |
 | Sandboxes | `DL_LAUNCHER_*` and `DL_SANDBOX_PORT`, below |
-| Service | `DL_LOG_LEVEL` (default `info`), `DL_HTTP_PORT`, `DL_METRICS_PORT`, `DL_SECRETS_PATH`, `DL_CONFIG_FILE` (the file read when a variable is not in the environment) |
+| Service | `DL_LOG_LEVEL` (default `info`), `DL_HTTP_PORT`, `DL_METRICS_PORT`, `DL_BIND_NAME` (the service's own name on the `internal` network, set by Compose to `api` and `launcher`; the HTTP and metrics listeners bind the address of that name and the loopback, never every interface, so that a sandbox network joined later gets no connection; no default, and a service whose name gives no address does not start; `loopback` is the opt-in to listen on the loopback only, outside a container, for development and tests), `DL_SECRETS_PATH`, `DL_CONFIG_FILE` (the file read when a variable is not in the environment) |
 
 ### Sandboxes
 
