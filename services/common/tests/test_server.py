@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import socket
+
 import pytest
 import uvicorn
 from datalab_common import config, server
@@ -22,8 +24,10 @@ async def test_the_service_and_its_metrics_are_served_on_their_ports(
 ) -> None:
     served: list[int] = []
 
-    async def fake_serve(self: uvicorn.Server) -> None:
+    async def fake_serve(self: uvicorn.Server, sockets: list[socket.socket] | None = None) -> None:
         served.append(self.config.port)
+
+    monkeypatch.setattr(server, "_sockets", lambda port: [])
 
     monkeypatch.setattr(uvicorn.Server, "serve", fake_serve)
     settings = config.load(
@@ -32,3 +36,36 @@ async def test_the_service_and_its_metrics_are_served_on_their_ports(
     )
     await server.serve(create_app("test", clock=clock), settings)
     assert sorted(served) == [8001, 9101]
+
+
+@pytest.mark.req("NFR-SEC-020")
+def test_a_service_listens_on_the_loopback_and_its_own_address_never_on_every_interface(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A sandbox's network is joined after the start: it must get no connection (#185, 16)."""
+    monkeypatch.setattr(socket, "gethostbyname", lambda name: "172.18.0.9")
+    assert server.bind_addresses() == ["127.0.0.1", "172.18.0.9"]
+    assert "0.0.0.0" not in server.bind_addresses()  # noqa: S104
+    monkeypatch.setattr(socket, "gethostbyname", lambda name: "127.0.0.1")
+    assert server.bind_addresses() == ["127.0.0.1"]
+
+    def unresolved(name: str) -> str:
+        raise OSError("no address")
+
+    monkeypatch.setattr(socket, "gethostbyname", unresolved)
+    assert server.bind_addresses() == ["127.0.0.1"]
+
+
+@pytest.mark.req("NFR-SEC-020")
+def test_the_sockets_of_a_service_are_bound_to_those_addresses_only() -> None:
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()
+    found = server._sockets(port)
+    try:
+        assert {sock.getsockname()[0] for sock in found} <= set(server.bind_addresses())
+        assert all(sock.getsockname()[0] != "0.0.0.0" for sock in found)  # noqa: S104
+    finally:
+        for sock in found:
+            sock.close()

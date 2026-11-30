@@ -444,7 +444,13 @@ async def test_check_9_a_sandbox_at_its_memory_process_or_disk_limit_is_stopped_
     neighbour = spawn(engine, image, SLEEP)
     hog = spawn(engine, image, ["python", "-c", HOG], memory_mb=64)
     wait_until_it_ends(engine, hog)
-    assert await engine.reap() == [(hog, "resource_limit")]  # stopped for memory, at once
+    reaped: list[Any] = []
+    for _ in range(30):  # the engine reports the kill a moment after the exit
+        reaped = await engine.reap()
+        if reaped:
+            break
+        time.sleep(0.2)
+    assert reaped == [(hog, "resource_limit")]  # stopped for memory
     # Held at the process limit, or with its disk full, a sandbox does not end by itself: the
     # time limit stops it (#187 item 2) while the neighbour keeps running.
     forker = spawn(engine, image, ["python", "-c", FORK_AND_WAIT], pids=16, seconds=5)

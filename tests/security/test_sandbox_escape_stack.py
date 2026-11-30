@@ -254,21 +254,19 @@ def test_in_development_mode_the_launcher_of_the_stack_says_so_at_every_start(st
 
 @pytest.mark.req("NFR-SEC-020")
 @pytest.mark.req("T-SBX-02")
-def test_ac2_a_sandbox_gets_no_answer_from_the_main_and_metrics_ports_of_the_api(
+def test_ac2_a_sandbox_cannot_connect_to_the_main_and_metrics_ports_of_the_api(
     installed: Installed,
 ) -> None:
-    """#193 item 14: the API service joins every sandbox's network, so its main (8000) and metrics
-    (9100) ports are on it too. Both require a client certificate, so a sandbox is answered by
-    neither; the control is the same probe on the listener's port, which answers. The ports still
-    accept a TCP connection: closing that needs the services to bind the internal address only
-    (`datalab_common.server`), which this work package may not change (spec question)."""
+    """#193 item 14, #185 decision 16: the API service joins every sandbox's network, but its main
+    (8000) and metrics (9100) listeners are bound to its internal address and the loopback, so the
+    TCP connection itself fails. The control is the listener's port, which connects."""
     ports = {"main": 8000, "metrics": 9100}
-    served = run_in_sandbox(
+    found = run_in_sandbox(
         installed,
-        "served",
+        "reach",
         f"4.listener={API_ALIAS}:8090",
         *(f"4.api_{name}={API_ALIAS}:{port}" for name, port in ports.items()),
     )["attempts"]
-    assert served[f"4.listener {API_ALIAS}:8090"] is True
+    assert found[f"4.listener {API_ALIAS}:8090"] is True
     for name, port in ports.items():
-        assert served[f"4.api_{name} {API_ALIAS}:{port}"] is False, name
+        assert found[f"4.api_{name} {API_ALIAS}:{port}"] is False, name

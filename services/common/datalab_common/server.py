@@ -7,6 +7,7 @@ call without TLS, or with any other certificate, is refused during the handshake
 """
 
 import asyncio
+import socket
 import ssl
 from pathlib import Path
 from typing import Final, cast
@@ -19,12 +20,35 @@ from datalab_common import tls
 from datalab_common.config import ServiceSettings
 from datalab_common.web import metrics_app
 
-# Each service has its own network namespace in its container; Compose publishes only the
-# gateway's ports, so listening on every interface of the container exposes nothing more. The API
-# service's sandbox listener is the exception, and does not rely on this: it also sits on the
-# sandboxes' networks, and admits a call only from the address of the sandbox its token names
-# (`datalab_api.sandbox_api.listener`).
-ALL_INTERFACES: Final = "0.0.0.0"  # noqa: S104
+# The listeners bind the container's own address on its first network (the internal network, the
+# only one it has at start) and the loopback address of its health check, never every interface:
+# the API service joins the sandboxes' networks afterwards, and a sandbox must get no connection
+# on its main and metrics ports (#185, decision 16). The API service's sandbox listener is the
+# one that serves those networks (`datalab_api.sandbox_api.listener`).
+LOOPBACK: Final = "127.0.0.1"
+
+
+def bind_addresses() -> list[str]:
+    """The addresses a service listens on: the loopback and the container's own address."""
+    addresses = [LOOPBACK]
+    try:
+        own = socket.gethostbyname(socket.gethostname())
+    except OSError:
+        return addresses
+    if own not in addresses:
+        addresses.append(own)
+    return addresses
+
+
+def _sockets(port: int) -> list[socket.socket]:
+    found = []
+    for address in bind_addresses():
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind((address, port))
+        sock.set_inheritable(True)
+        found.append(sock)
+    return found
 
 
 def _server(app: ASGIApp, port: int, level: str, secrets: Path | None = None) -> uvicorn.Server:
@@ -32,7 +56,7 @@ def _server(app: ASGIApp, port: int, level: str, secrets: Path | None = None) ->
     found = tls.files(secrets) if secrets is not None else None
     config = uvicorn.Config(
         app,
-        host=ALL_INTERFACES,
+        host=LOOPBACK,
         port=port,
         log_config=None,
         log_level=level,
@@ -56,4 +80,6 @@ async def serve(app: FastAPI, settings: ServiceSettings) -> None:
     secrets = settings.secrets_path if settings.internal_tls else None
     main = _server(app, settings.http_port, settings.log_level, secrets)
     metrics = _server(metrics_app(app), settings.metrics_port, settings.log_level, secrets)
-    await asyncio.gather(main.serve(), metrics.serve())
+    await asyncio.gather(
+        main.serve(_sockets(settings.http_port)), metrics.serve(_sockets(settings.metrics_port))
+    )
