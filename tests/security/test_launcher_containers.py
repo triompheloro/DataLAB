@@ -57,8 +57,9 @@ def api_container(image: str) -> Iterator[str]:
         "--read-only",
         image,
         "python",
-        "-c",
-        "import time; time.sleep(600)",
+        "-m",
+        "http.server",
+        "8090",
     )
     yield name
     docker_cli("rm", "-f", name, check=False)
@@ -116,6 +117,7 @@ async def start(
     labels = {"datalab.sandbox": sandbox_id, "datalab.installation": settings.installation}
     launcher.runtime.create_network(name, labels)
     launcher.runtime.create(name, spec)
+    launcher.runtime.connect(name, settings.api_container, "sandbox-api")
     launcher.runtime.start(name)
     launcher.owned.add(sandbox_id)
     return sandbox_id
@@ -153,11 +155,15 @@ async def test_the_built_in_task_runs_in_a_labelled_hardened_container(
         name,
     )
     assert inspected == (f"10001:10001 true [ALL] [no-new-privileges:true] false {name} ws-1 task")
-    # The sandbox is alone on an internal network of its own, with the API service on it.
+    # The network is internal and its own; the API service is on it (the finished task is not).
     network = docker_cli(
-        "network", "inspect", "--format", "{{.Internal}} {{len .Containers}}", name
+        "network",
+        "inspect",
+        "--format",
+        "{{.Internal}} {{range .Containers}}{{.Name}}{{end}}",
+        name,
     )
-    assert network == "true 2"
+    assert network == f"true {settings.api_container}"
     state = await launcher.status(sandbox)
     assert state.state == "exited"
     assert state.cpu_seconds >= 0
@@ -251,3 +257,37 @@ async def test_after_a_launcher_restart_sandboxes_without_an_owner_are_removed(
     restarted = Launcher(Docker(SOCKET), settings, launcher.clock)
     assert await restarted.reap() == [(first, "orphaned")]
     assert launcher.runtime.get(f"datalab-sandbox-{first}") is None
+
+
+REACH = (
+    "import socket, sys\n"
+    "def reach(host, port):\n"
+    "    try:\n"
+    "        socket.create_connection((host, port), timeout=3).close()\n"
+    "        return True\n"
+    "    except OSError:\n"
+    "        return False\n"
+    "print(reach('sandbox-api', 8090), reach(sys.argv[1], 8090), reach('8.8.8.8', 53),"
+    " reach('postgres', 5432))\n"
+)
+
+
+@pytest.mark.anyio
+@pytest.mark.req("NFR-SEC-020")
+@pytest.mark.req("T-SBX-02")
+@pytest.mark.req("T-SBX-12")
+async def test_a_sandbox_reaches_the_listener_and_neither_another_sandbox_nor_anything_else(
+    launcher: Launcher, image: str, settings: LauncherSettings
+) -> None:
+    neighbour = await start(launcher, settings, image, SLEEP)
+    address = docker_cli(
+        "inspect",
+        "--format",
+        "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
+        f"datalab-sandbox-{neighbour}",
+    )
+    probe = await start(launcher, settings, image, ["python", "-c", REACH, address])
+    wait_until_it_ends(launcher, probe)
+    # The listener of the API service answers; the neighbour on its own network, the outside
+    # and the internal services do not.
+    assert logs(probe) == "True False False False"
