@@ -542,4 +542,175 @@ mod tests {
             assert_eq!(store.applied_updates(), 1);
         });
     }
+
+    #[test]
+    fn a_document_task_whose_last_handle_is_gone_unloads_the_document_fr_collab_001() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .start_paused(true)
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let store = Arc::new(MemoryStore::new());
+            let document = Uuid::new_v4();
+            store.add_document(
+                document,
+                "scratch",
+                SCRATCH.version,
+                Document::new(&SCRATCH, 1).encode(&PartId::Root).unwrap(),
+            );
+            let clock = Arc::new(ManualClock::new(1_800_000_000));
+            let service = Service::start(
+                Settings {
+                    hostname: "h".to_owned(),
+                    limits: Limits::default(),
+                    kinds: &KINDS,
+                },
+                store,
+                clock.clone(),
+                Logger::new(clock, Box::new(|_| {})),
+            )
+            .await;
+            let handle = service.handle_for(document);
+            let generation = handle.generation;
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            assert!(
+                service
+                    .metrics()
+                    .render()
+                    .contains("dl_sync_documents_loaded 1")
+            );
+            // Nobody can send to the task any more: it ends and the document is unloaded.
+            drop(handle);
+            service.forget(document, generation);
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            assert!(
+                service
+                    .metrics()
+                    .render()
+                    .contains("dl_sync_documents_loaded 0")
+            );
+            service.abort();
+        });
+    }
+
+    /// The update inside an awareness frame.
+    fn awareness_of(frame: &[u8]) -> Vec<u8> {
+        match crate::protocol::decode(frame).unwrap().message {
+            crate::protocol::Message::Awareness(update) => update.to_vec(),
+            other @ crate::protocol::Message::Sync(_) => {
+                panic!("an awareness frame was expected: {other:?}")
+            }
+        }
+    }
+
+    /// A member whose queue is full is dropped from the document whatever it left behind: with a
+    /// presence, the others are told of its removal; without one, they are told nothing.
+    #[test]
+    fn a_member_with_a_full_queue_is_dropped_and_its_presence_is_removed_fr_collab_001() {
+        use crate::actor::{Command, Frame, Reply, Request};
+        use crate::protocol::{Entry, encode_awareness};
+        use crate::token::{Access, Claims};
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .start_paused(true)
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let store = Arc::new(MemoryStore::new());
+            let document = Uuid::new_v4();
+            store.add_document(
+                document,
+                "scratch",
+                SCRATCH.version,
+                Document::new(&SCRATCH, 1).encode(&PartId::Root).unwrap(),
+            );
+            let clock = Arc::new(ManualClock::new(1_800_000_000));
+            let service = Service::start(
+                Settings {
+                    hostname: "h".to_owned(),
+                    limits: Limits::default(),
+                    kinds: &KINDS,
+                },
+                store,
+                clock.clone(),
+                Logger::new(clock, Box::new(|_| {})),
+            )
+            .await;
+            let claims = Claims {
+                user: Uuid::new_v4(),
+                document,
+                access: Access::Write,
+                expires: 1_800_003_600,
+            };
+            // Ann reads everything; Bob only speaks; the two others never read and hold one frame
+            // at most.
+            let (ann_outbox, mut ann_frames) = mpsc::channel::<Frame>(64);
+            let ann = service
+                .join(document, 1, &claims, ann_outbox)
+                .await
+                .unwrap();
+            let (bob_outbox, _bob_frames) = mpsc::channel::<Frame>(64);
+            service
+                .join(document, 4, &claims, bob_outbox)
+                .await
+                .unwrap();
+            let (silent_outbox, _silent_frames) = mpsc::channel::<Frame>(1);
+            service
+                .join(document, 2, &claims, silent_outbox)
+                .await
+                .unwrap();
+            let (present_outbox, _present_frames) = mpsc::channel::<Frame>(1);
+            service
+                .join(document, 3, &claims, present_outbox)
+                .await
+                .unwrap();
+            let send = async |connection: u64, client: u64, clock: u64, state: &str| {
+                let (reply, answer) = oneshot::channel();
+                let frame = encode_awareness(&[Entry {
+                    client,
+                    clock,
+                    state: state.to_owned(),
+                }]);
+                let update = awareness_of(&frame);
+                ann.handle
+                    .sender
+                    .send(Command::Request {
+                        connection,
+                        request: Request::Awareness(update),
+                        reply,
+                    })
+                    .await
+                    .unwrap();
+                answer.await.unwrap()
+            };
+            // The fourth has a presence, and it fills the queues of the others.
+            assert_eq!(
+                send(3, 33, 1, r#"{"view":{"tab":"t_0"}}"#).await,
+                Reply::Nothing
+            );
+            // Bob's presence overflows the queue of the silent one, then that of the other.
+            assert_eq!(
+                send(4, 44, 1, r#"{"view":{"tab":"t_1"}}"#).await,
+                Reply::Nothing
+            );
+            assert_eq!(
+                send(4, 44, 2, r#"{"view":{"tab":"t_2"}}"#).await,
+                Reply::Nothing
+            );
+            // Ann was told of each presence, and of the removal of the only one that was left.
+            let mut told = Vec::new();
+            while let Ok(Frame::Binary(update)) = ann_frames.try_recv() {
+                for entry in crate::protocol::decode_awareness(&awareness_of(&update)).unwrap() {
+                    told.push((entry.client, entry.state == "null"));
+                }
+            }
+            assert_eq!(told, [(33, false), (44, false), (44, false), (33, true)]);
+            // Both are gone from the document.
+            assert_eq!(send(2, 22, 1, "{}").await, Reply::Close(4500));
+            assert_eq!(send(3, 33, 9, "{}").await, Reply::Close(4500));
+            service.abort();
+        });
+    }
 }

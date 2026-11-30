@@ -1283,3 +1283,109 @@ async fn a_number_taken_meanwhile_does_not_stop_an_automatic_version_fr_ver_001(
         .unwrap();
     assert_eq!(cut.map(|cut| cut.number), Some(2));
 }
+
+#[tokio::test]
+async fn a_notice_of_the_server_does_not_end_the_stores_connection_nfr_rel_001() {
+    let database = cluster().database();
+    let admin = database.admin().await;
+    admin
+        .batch_execute(
+            "CREATE FUNCTION say_noted() RETURNS trigger LANGUAGE plpgsql AS \
+             $$ BEGIN RAISE NOTICE 'noted'; RETURN NEW; END $$; \
+             CREATE TRIGGER say_noted BEFORE INSERT ON doc_update \
+             FOR EACH ROW EXECUTE FUNCTION say_noted()",
+        )
+        .await
+        .unwrap();
+    let store = store(&database);
+    let first = store
+        .append(database.document, database.user, b"one")
+        .await
+        .unwrap();
+    // The notice came on the connection the store keeps: it is still the one that answers.
+    let second = store
+        .append(database.document, database.user, b"two")
+        .await
+        .unwrap();
+    assert!(first < second);
+    let sessions = admin
+        .query_one(
+            "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'dl-sync' AND datname = current_database()",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(sessions.get::<_, i64>(0), 1, "one connection served both");
+}
+
+#[tokio::test]
+async fn a_version_is_not_cut_again_for_updates_a_version_already_covers_fr_ver_001() {
+    let database = cluster().database();
+    let store = store(&database);
+    let seq = store
+        .append(database.document, database.user, b"one")
+        .await
+        .unwrap();
+    let version = NewVersion {
+        state: b"state",
+        materialised: br#"{"content":{}}"#,
+        up_to: seq,
+        at: START,
+    };
+    let first = store
+        .cut_version(database.document, &version)
+        .await
+        .unwrap();
+    assert_eq!(first.map(|cut| cut.number), Some(1));
+    // Nothing came after: the same updates make no second version.
+    assert_eq!(
+        store
+            .cut_version(database.document, &version)
+            .await
+            .unwrap(),
+        None
+    );
+    // A document that does not exist has none either.
+    assert_eq!(
+        store.cut_version(Uuid::new_v4(), &version).await.unwrap(),
+        None
+    );
+}
+
+#[tokio::test]
+async fn a_version_the_database_refuses_is_an_error_and_not_tried_again_fr_ver_001() {
+    let database = cluster().database();
+    let store = store(&database);
+    let admin = database.admin().await;
+    let seq = store
+        .append(database.document, database.user, b"one")
+        .await
+        .unwrap();
+    // Any failure but a taken number is final: it is reported at once.
+    admin
+        .batch_execute(
+            "CREATE FUNCTION refuse_version() RETURNS trigger LANGUAGE plpgsql AS \
+             $$ BEGIN RAISE EXCEPTION 'refused'; END $$; \
+             CREATE TRIGGER refuse_version BEFORE INSERT ON doc_version \
+             FOR EACH ROW EXECUTE FUNCTION refuse_version()",
+        )
+        .await
+        .unwrap();
+    let version = NewVersion {
+        state: b"state",
+        materialised: br#"{"content":{}}"#,
+        up_to: seq,
+        at: START,
+    };
+    assert!(
+        store
+            .cut_version(database.document, &version)
+            .await
+            .is_err()
+    );
+    let count = admin
+        .query_one("SELECT count(*) FROM doc_version", &[])
+        .await
+        .unwrap();
+    assert_eq!(count.get::<_, i64>(0), 0);
+}

@@ -561,3 +561,23 @@ async fn a_viewer_whose_step_2_carries_a_delete_set_is_not_closed_fr_collab_001(
     let late = site.editor(user(3), "read", 13).await;
     assert_eq!(late.item_ids(), Vec::<String>::new());
 }
+
+#[tokio::test(start_paused = true)]
+async fn an_unreadable_update_from_a_read_connection_closes_it_and_is_not_stored_fr_collab_001() {
+    let site = site().await;
+    let mut viewer = site.editor(user(2), "read", 12).await;
+    viewer.send_update(&[0xff, 0xff, 0xff, 0xff]);
+    assert_eq!(viewer.wire.closed_with().await, 4403);
+    assert_eq!(site.store.stored(site.document).1, Vec::new());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_connection_whose_document_task_is_gone_closes_with_4500_nfr_rel_001() {
+    let site = site().await;
+    let mut ann = site.editor(user(1), "write", 11).await;
+    // The task of the document ends abruptly while Ann is connected.
+    // Its update is on the wire before the connection has seen it end.
+    site.service.abort();
+    ann.add_item("i_aaaaaa", "lost");
+    assert_eq!(ann.wire.closed_with().await, 4500);
+}

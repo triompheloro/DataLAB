@@ -527,3 +527,21 @@ async fn a_clock_beyond_what_a_browser_holds_is_malformed_fr_collab_004() {
         (1 << 53) + 1
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn updates_summing_past_the_limit_are_kept_when_the_document_still_fits_fr_collab_001() {
+    let limits = Limits {
+        document_bytes: 2_000,
+        ..Limits::default()
+    };
+    let site = common::site_with(limits).await;
+    let mut ann = site.editor(user(1), "write", 11).await;
+    // The sum of the updates passes the limit before any compaction, the document stays small:
+    // the size is measured, found within the limit, and nothing is refused.
+    for n in 0..160 {
+        ann.set_seed(n);
+        assert!(ann.acked().await > 0);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(ann.seed(), Some(159.0));
+}
