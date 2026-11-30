@@ -228,8 +228,12 @@ def run_fuzz() -> dict[str, Any]:
 
 def main() -> None:
     report = run_fuzz()
-    path = Path(sys.argv[1] if len(sys.argv) > 1 else "results/fuzz.json")
-    path.write_text(json.dumps(report, indent=1, sort_keys=True, ensure_ascii=False))
+    path = Path(sys.argv[1] if len(sys.argv) > 1 else "results/fuzz.jsonl")
+    lines = [
+        json.dumps({"step_type": t, **entry}, sort_keys=True, ensure_ascii=False)
+        for t, entry in report["types"].items()
+    ]
+    path.write_text("\n".join(lines) + "\n")
     for step_type, entry in report["types"].items():
         print(step_type, entry["mutants"], {n: t["counts"] for n, t in entry["techniques"].items()})
 

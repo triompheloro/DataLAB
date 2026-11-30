@@ -2,7 +2,7 @@
 # ruff: noqa: E501
 # Justification: E501 - the table rows are one format string each
 """Runs every technique over the corpus: counts per technique and step type, and the full list
-of wrongly accepted cases. Writes results/corpus.json and results/counts.txt."""
+of wrongly accepted cases. Writes results/corpus.jsonl and results/counts.txt."""
 
 import collections
 import json
@@ -62,9 +62,13 @@ def main() -> None:
     out = Path(sys.argv[1] if len(sys.argv) > 1 else "results")
     out.mkdir(exist_ok=True)
     results = collect()
-    (out / "corpus.json").write_text(
-        json.dumps(results, indent=1, sort_keys=True, ensure_ascii=False)
-    )
+    lines = [
+        json.dumps({"technique": n, "step_type": t, **row}, sort_keys=True, ensure_ascii=False)
+        for n, by_type in results.items()
+        for t, rows in by_type.items()
+        for row in rows
+    ]
+    (out / "corpus.jsonl").write_text("\n".join(lines) + "\n")
     text = table(results)
     (out / "counts.txt").write_text(text + "\n")
     print(text)

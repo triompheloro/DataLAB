@@ -12,6 +12,6 @@ status=0
 nice -n 19 .venv/bin/python -m pytest -q --junitxml=results/junit.xml > results/pytest.txt || status=$?
 tail -3 results/pytest.txt
 nice -n 19 .venv/bin/python evaluate.py results > /dev/null
-nice -n 19 .venv/bin/python fuzz.py results/fuzz.json > results/fuzz.txt
+nice -n 19 .venv/bin/python fuzz.py results/fuzz.jsonl > results/fuzz.txt
 cat results/counts.txt results/fuzz.txt
 exit "$status"
