@@ -90,11 +90,26 @@ class Context:
     def environment(self) -> dict[str, str]:
         values = read_env(self.env_file) if self.env_file.exists() else {}
         profiles = IDENTITY_PROFILE if bundled_identity(values) else ""
-        return {**os.environ, "DATALAB_ENV_FILE": str(self.env_file), "COMPOSE_PROFILES": profiles}
+        return {
+            **os.environ,
+            "DATALAB_ENV_FILE": str(self.env_file),
+            "COMPOSE_PROFILES": profiles,
+            # The sandbox network's name, and the group of the runtime socket (compose.yaml).
+            "COMPOSE_PROJECT_NAME": self.project,
+            "DL_DOCKER_GID": docker_socket_group(),
+        }
 
     def long_running(self) -> tuple[str, ...]:
         values = read_env(self.env_file) if self.env_file.exists() else {}
         return (*LONG_RUNNING, IDENTITY) if bundled_identity(values) else LONG_RUNNING
+
+
+def docker_socket_group() -> str:
+    """The group id that owns the container runtime's socket, for the launcher (0 if none)."""
+    try:
+        return str(Path("/var/run/docker.sock").stat().st_gid)
+    except OSError:
+        return "0"
 
 
 def bundled_identity(values: dict[str, str]) -> bool:
@@ -416,6 +431,14 @@ def generate(
     shutil.copy(callers, folder / "sync" / "tls" / "callers.pem")
     certificate(folder / "sync" / "tls" / "probe", "sync-probe", callers, callers_key)
     certificate(folder / "gateway" / "tls", "gateway", callers, callers_key)
+    # The launcher, which starts containers, accepts only the API service and the worker: its
+    # callers' authority issues their client certificate (`launcher-client/`) and its own probe's.
+    launch, launch_key = authority(keep, "launcher-callers", "DataLab launcher callers")
+    certificate(folder / "launcher" / "tls", "launcher", root, root_key)
+    shutil.copy(root, folder / "launcher" / "tls" / "ca.pem")
+    shutil.copy(launch, folder / "launcher" / "tls" / "callers.pem")
+    certificate(folder / "launcher" / "tls" / "probe", "launcher-probe", launch, launch_key)
+    certificate(folder / "api" / "launcher-client", "api", launch, launch_key)
     shutil.copy(root, folder / "gateway" / "tls" / "ca.pem")
 
     owner, services, superuser, valkey = password(), password(), password(), password()
