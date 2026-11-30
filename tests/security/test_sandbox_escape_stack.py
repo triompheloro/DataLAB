@@ -132,7 +132,7 @@ def installed(stack: Stack) -> Iterator[Installed]:
     image = match.group(1)
     api = f"{stack.project}-api-1"
     # Not the stack's own installation label: its launcher would reap these as strangers.
-    settings = make_settings(image, api, f"{stack.project}-escape")
+    settings = make_settings(image, api, f"{stack.project}-escape-{escape.RUN}")
     launcher = Launcher(Docker(SOCKET), settings, ManualClock(START))
     yield Installed(
         launcher,

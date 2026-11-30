@@ -4,6 +4,7 @@
 removes what has no owner (WP-M1-23, criteria 4 and 6; NFR-SEC-020, NFR-SEC-032, NFR-REL-002).
 """
 
+import os
 import shutil
 import subprocess
 import time
@@ -23,7 +24,9 @@ from datalab_launcher.templates import CreateRequest, build
 
 ROOT = Path(__file__).resolve().parents[2]
 SOCKET = Path("/var/run/docker.sock")
-RUN = uuid.uuid4().hex[:8]
+# One identifier per process, shared by the copies of this module that `load()` makes: the
+# safeguard below removes only what carries it, never the objects of another run.
+RUN = os.environ.setdefault("DL_SANDBOX_TEST_RUN", uuid.uuid4().hex[:8])
 
 
 DOCKER = shutil.which("docker") or "docker"
@@ -357,10 +360,10 @@ async def test_a_sandbox_reaches_the_listener_and_neither_another_sandbox_nor_an
 # test makes the launcher's next `create_network` answer 400. At the end of the session no
 # container and no network of a sandbox test installation may remain: a leak fails the session
 # visibly and is removed, so that it does not poison the next run.
-# The installations of the sandbox tests: `test-<run>` (launcher containers), `escape-<run>` (the
-# escape suite) and `<compose project>-escape` (the escape suite on the installed stack).
-TEST_INSTALLATION = ("test-", "escape-")
-TEST_INSTALLATION_END = "-escape"
+# The installations of this run: `test-<run>` (launcher containers), `escape-<run>` (the escape
+# suite) and `<compose project>-escape-<run>` (the escape suite on the installed stack).
+THIS_RUN = (f"test-{RUN}", f"escape-{RUN}")
+THIS_RUN_END = f"-escape-{RUN}"
 
 
 def engine_output(*arguments: str) -> str:
@@ -370,31 +373,17 @@ def engine_output(*arguments: str) -> str:
     return done.stdout.strip()
 
 
-def _is_test_installation(name: str) -> bool:
-    return name.startswith(TEST_INSTALLATION) or name.endswith(TEST_INSTALLATION_END)
-
-
-def _labelled(kind: str) -> dict[str, str]:
-    """The sandbox containers or networks of the test installations: identifier to installation."""
-    if kind == "container":
-        lines = engine_output(
-            "ps", "-a", "--filter", "label=datalab.installation", "--format",
-            '{{.ID}} {{.Label "datalab.installation"}}',
-        )  # fmt: skip
-    else:
-        lines = engine_output(
-            "network", "ls", "--filter", "label=datalab.installation", "--format", "{{.ID}}"
-        )
-    found: dict[str, str] = {}
-    for line in lines.splitlines():
-        identifier, _, installation = line.partition(" ")
-        if kind == "network":
-            installation = engine_output(
-                "network", "inspect", "--format", '{{index .Labels "datalab.installation"}}',
-                identifier,
-            )  # fmt: skip
-        if _is_test_installation(installation):
-            found[identifier] = installation
+def _labelled(name_field: str, *listing: str) -> dict[str, tuple[str, str]]:
+    """Identifier to (name, installation) of the objects that this run's installations own."""
+    found: dict[str, tuple[str, str]] = {}
+    for line in engine_output(
+        *listing,
+        "--format",
+        f'{{{{.ID}}}} {{{{.{name_field}}}}} {{{{.Label "datalab.installation"}}}}',
+    ).splitlines():
+        identifier, name, installation = line.split(" ", 2)
+        if installation in THIS_RUN or installation.endswith(THIS_RUN_END):
+            found[identifier] = (name, installation)
     return found
 
 
@@ -403,8 +392,9 @@ def no_sandbox_object_is_left_behind() -> Iterator[None]:
     yield
     if shutil.which("docker") is None or not engine_output("info", "--format", "{{.ID}}"):
         return  # no engine: no sandbox test ran
-    containers = _labelled("container")
-    networks = _labelled("network")
+    filtered = ("--filter", "label=datalab.installation")
+    containers = _labelled("Names", "ps", "-a", *filtered)
+    networks = _labelled("Name", "network", "ls", *filtered)
     if containers:
         engine_output("rm", "-f", *containers)
     for network in networks:
@@ -415,5 +405,13 @@ def no_sandbox_object_is_left_behind() -> Iterator[None]:
         for name in attached.split():
             engine_output("network", "disconnect", "-f", network, name)
         engine_output("network", "rm", network)
-    assert not containers, f"sandbox containers were left by the tests: {sorted(containers)}"
-    assert not networks, f"sandbox networks were left by the tests: {sorted(networks)}"
+    # `engine_output` hides a failed removal: look again.
+    still = _labelled("Names", "ps", "-a", *filtered) | _labelled(
+        "Name", "network", "ls", *filtered
+    )
+    leaked = containers | networks
+    assert not leaked, (
+        "#226 safeguard: the sandbox tests left objects behind "
+        f"(name, installation): {sorted(leaked.values())}; "
+        f"still present after removal: {sorted(still.values())}"
+    )
