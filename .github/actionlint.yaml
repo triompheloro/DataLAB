@@ -2,3 +2,5 @@
 self-hosted-runner:
   labels:
     - datalab-reference
+    # A runner with runsc installed: the sandbox escape suite runs with gVisor there (WP-M1-44).
+    - gvisor

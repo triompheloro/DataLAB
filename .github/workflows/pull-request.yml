@@ -30,6 +30,7 @@ jobs:
       docs: ${{ steps.classify.outputs.docs }}
       requirements: ${{ steps.classify.outputs.requirements }}
       query: ${{ steps.classify.outputs.query }}
+      sandbox: ${{ steps.classify.outputs.sandbox }}
       base: ${{ steps.classify.outputs.base }}
       head: ${{ steps.classify.outputs.head }}
     steps:
@@ -245,6 +246,25 @@ jobs:
       - if: needs.changes.outputs.code == 'false'
         run: echo "Not needed for this change."
 
+  sandbox-escape:
+    name: Sandbox escape suite
+    # After the integration suites, which also install a stack: the stack jobs run one at a time.
+    needs: [changes, integration]
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: needs.changes.outputs.code != 'false' && needs.changes.outputs.sandbox != 'false'
+      - uses: ./.github/actions/setup
+        if: needs.changes.outputs.code != 'false' && needs.changes.outputs.sandbox != 'false'
+        with:
+          parts: all
+      # Development mode (runc, seccomp, no capability): gVisor runs in the nightly suite.
+      - if: needs.changes.outputs.code != 'false' && needs.changes.outputs.sandbox != 'false'
+        run: just test-sandbox-escape
+      - if: needs.changes.outputs.code == 'false' || needs.changes.outputs.sandbox == 'false'
+        run: echo "Not needed, the sandbox paths did not change."
+
   build-images:
     name: Build images
     needs:
@@ -452,13 +472,13 @@ jobs:
 
   tests:
     name: Tests
-    needs: [unit-tests, integration, end-to-end]
+    needs: [unit-tests, integration, sandbox-escape, end-to-end]
     if: always()
     runs-on: ${{ (github.event.pull_request.head.repo.full_name == github.repository && vars.DL_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
       - env:
-          RESULTS: ${{ needs.unit-tests.result }} ${{ needs.integration.result }} ${{ needs.end-to-end.result }}
+          RESULTS: ${{ needs.unit-tests.result }} ${{ needs.integration.result }} ${{ needs.sandbox-escape.result }} ${{ needs.end-to-end.result }}
         run: |
           for result in $RESULTS; do
             if [ "$result" != success ]; then echo "A test stage did not pass: $RESULTS"; exit 1; fi
