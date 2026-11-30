@@ -181,9 +181,9 @@ def build() -> list[dict[str, Any]]:
     b.full(
         "values",
         'SELECT "Region",\n  SUM(CASE WHEN "Year" = 2023 THEN "Amount" END) AS "2023",\n  SUM(CASE WHEN "Year" = \'2024\' THEN "Amount" END) AS "2024"\nFROM {input}\nGROUP BY "Region"',
-        "reject",
-        None,
-        "a number in one column, a string in the other",
+        "match",
+        {**PARAMS, "values": [2023, "2024"]},
+        "a number in one column, a text in the other (the schema allows both)",
     )
     b.full(
         "column",
