@@ -1,13 +1,13 @@
 {
   "scenario": "sort_filter_narrow",
-  "dataset_rows": 60000000,
+  "dataset_rows": 40000000,
   "users": 20,
   "think_seconds": 0.0,
   "user_concurrency": 4,
   "cache": true,
   "cache_hit_ratio": 1.0,
   "engine": {
-    "files": 12,
+    "files": 8,
     "processes": 4,
     "threads": 6,
     "slots": 6,
@@ -20,20 +20,25 @@
   "seconds": 60.0,
   "results": {
     "sort_filter_narrow": {
-      "requests": 759293,
-      "per_second": 12656.84,
-      "p50": 0.0014,
+      "requests": 777232,
+      "failed": 0,
+      "failure_rate": 0.0,
+      "p95_failures_counted_slow": 0.0035,
+      "per_second": 12956.11,
+      "p50": 0.0013,
       "p95": 0.0035,
       "p99": 0.0048,
-      "max": 0.018
+      "max": 0.0183
     }
   },
   "errors": {},
   "error_messages": {},
   "workers_alive_at_end": 4,
-  "peak_rss_sum_mb": 4664,
-  "peak_hwm_max_process_mb": 1454,
-  "load_average_before": "1.57",
+  "peak_rss_sum_mb": 4675,
+  "peak_hwm_max_process_mb": 1355,
+  "peak_spill_directory_mb": 0,
+  "aborted_for_disk_floor": false,
+  "load_average_before": "1.65",
   "ci_idle_and_load_below_2": true,
   "attempts": 1
 }

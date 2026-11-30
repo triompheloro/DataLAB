@@ -25,18 +25,25 @@ def cell(run: dict | None, scenario: str) -> str:
     if run is None:
         return "-"
     entry = run["results"].get(scenario)
-    errors = run["errors"].get(scenario, 0)
     if entry is None:
-        return f"all failed ({errors})" if errors else "-"
-    mark = f" ({errors} errors)" if errors else ""
-    return f"{entry['p95']:.3f}{mark}"
+        return "-"
+    if entry["requests"] == 0:
+        return "all failed"
+    rate = entry.get("failure_rate", 0)
+    if not rate:
+        return f"{entry['p95']:.3f}"
+    every = entry.get("p95_failures_counted_slow")
+    shown = "over target" if every is None else f"{every:.3f}"
+    return f"{entry['p95']:.3f} of those that returned; {rate:.1%} failed; all requests: {shown}"
 
 
 def sizes() -> None:
     print("| scenario | " + " | ".join(f"{n * 5}M" for n in (2, 4, 8, 20)) + " |")
     print("|---|---|---|---|---|")
     for s in SCENARIOS:
-        row = [cell(load(f"size-{n}x5M-{s}"), s) for n in (2, 4, 8, 20)]
+        row = [
+            cell(load(f"r2-size-{n}x5M-{s}") or load(f"size-{n}x5M-{s}"), s) for n in (2, 4, 8, 20)
+        ]
         print(f"| {s} | " + " | ".join(row) + " |")
 
 

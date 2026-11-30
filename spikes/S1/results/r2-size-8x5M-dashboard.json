@@ -17,28 +17,33 @@
     "max_temp_directory_size": "1GB",
     "metadata_cache": true
   },
-  "seconds": 68.0,
+  "seconds": 67.7,
   "results": {
     "dashboard": {
-      "requests": 108,
-      "per_second": 1.59,
-      "p50": 12.3074,
-      "p95": 15.5937,
-      "p99": 20.9063,
-      "max": 21.3512
+      "requests": 105,
+      "failed": 4,
+      "failure_rate": 0.0367,
+      "p95_failures_counted_slow": 20.6125,
+      "per_second": 1.55,
+      "p50": 12.2905,
+      "p95": 17.1269,
+      "p99": 20.6125,
+      "max": 22.6439
     }
   },
   "errors": {
     "dashboard": 4
   },
   "error_messages": {
-    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 128.0 KiB (953.6 MiB/953.6 MiB used).": 2,
-    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 256.0 KiB (953.6 MiB/953.6 MiB used).": 2
+    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 128.0 KiB (953.6 MiB/953.6 MiB used).": 3,
+    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 96.0 KiB (953.6 MiB/953.6 MiB used).": 1
   },
   "workers_alive_at_end": 4,
-  "peak_rss_sum_mb": 5115,
-  "peak_hwm_max_process_mb": 1680,
-  "load_average_before": "1.72",
+  "peak_rss_sum_mb": 5106,
+  "peak_hwm_max_process_mb": 1690,
+  "peak_spill_directory_mb": 1217,
+  "aborted_for_disk_floor": false,
+  "load_average_before": "1.80",
   "ci_idle_and_load_below_2": true,
   "attempts": 1
 }

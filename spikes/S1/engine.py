@@ -6,8 +6,12 @@ so the workers balance themselves. Disposable code, never imported by product co
 # ruff: noqa: S608
 # S608: the view is created over file names this spike generated itself.
 
+import contextlib
 import multiprocessing as mp
+import os
 import queue
+import shutil
+import signal
 import threading
 import time
 from collections.abc import Callable
@@ -183,11 +187,38 @@ def read_status(pid: int) -> dict[str, int]:
     return out
 
 
+DISK_FLOOR_BYTES = 4_100_000_000  # the spike must never leave less than 4 GB free on the disk
+
+
+def directory_bytes(directory: Path) -> int:
+    total = 0
+    try:
+        for entry in directory.iterdir():
+            try:
+                total += entry.stat().st_size
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return total
+
+
 def sample_memory(
-    pids: list[int], stop: threading.Event, sink: dict[str, int]
+    pids: list[int], stop: threading.Event, sink: dict[str, int], temp_directory: Path | None = None
 ) -> Callable[[], None]:
+    """Sample the workers' memory, the size of the spill directory, and guard the disk floor: when
+    free space falls below the floor, the workers are killed and the run is marked."""
+
     def run() -> None:
         while not stop.is_set():
+            if temp_directory is not None:
+                spill = directory_bytes(temp_directory)
+                sink["peak_spill_bytes"] = max(sink.get("peak_spill_bytes", 0), spill)
+                if shutil.disk_usage(temp_directory).free < DISK_FLOOR_BYTES:
+                    sink["disk_floor_abort"] = 1
+                    for pid in pids:
+                        with contextlib.suppress(OSError):
+                            os.kill(pid, signal.SIGKILL)
             statuses = [read_status(pid) for pid in pids]
             rss = sum(s.get("VmRSS", 0) for s in statuses)
             sink["peak_rss_sum"] = max(sink.get("peak_rss_sum", 0), rss)

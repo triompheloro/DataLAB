@@ -1,0 +1,133 @@
+{
+  "scenario": "mix",
+  "dataset_rows": 40000000,
+  "users": 20,
+  "think_seconds": 0.0,
+  "user_concurrency": 4,
+  "cache": false,
+  "cache_hit_ratio": null,
+  "engine": {
+    "files": 8,
+    "processes": 8,
+    "threads": 3,
+    "slots": 3,
+    "memory_limit": "750MB",
+    "operator_memory_limit": null,
+    "temp_directory": "/home/triomphe/Documents/DataLab/DataLAB/spikes/S1/data/ref/tmp",
+    "max_temp_directory_size": "1GB",
+    "metadata_cache": true
+  },
+  "seconds": 93.7,
+  "results": {
+    "aggregation": {
+      "requests": 217,
+      "failed": 0,
+      "failure_rate": 0.0,
+      "p95_failures_counted_slow": 4.1688,
+      "per_second": 2.32,
+      "p50": 2.3786,
+      "p95": 4.1688,
+      "p99": 5.4528,
+      "max": 7.0691
+    },
+    "dashboard": {
+      "requests": 51,
+      "failed": 6,
+      "failure_rate": 0.1053,
+      "p95_failures_counted_slow": null,
+      "per_second": 0.54,
+      "p50": 7.6542,
+      "p95": 13.5774,
+      "p99": 14.4061,
+      "max": 14.4061
+    },
+    "sort_filter": {
+      "requests": 20,
+      "failed": 4,
+      "failure_rate": 0.1667,
+      "p95_failures_counted_slow": null,
+      "per_second": 0.21,
+      "p50": 7.6619,
+      "p95": 12.3556,
+      "p99": 12.3556,
+      "max": 12.3556
+    },
+    "sort_filter_narrow": {
+      "requests": 69,
+      "failed": 0,
+      "failure_rate": 0.0,
+      "p95_failures_counted_slow": 7.278,
+      "per_second": 0.74,
+      "p50": 4.0508,
+      "p95": 7.278,
+      "p99": 11.263,
+      "max": 11.263
+    },
+    "sort_scroll": {
+      "requests": 25,
+      "failed": 8,
+      "failure_rate": 0.2424,
+      "p95_failures_counted_slow": null,
+      "per_second": 0.27,
+      "p50": 8.1643,
+      "p95": 11.1132,
+      "p99": 14.2967,
+      "max": 14.2967
+    },
+    "window_id": {
+      "requests": 85,
+      "failed": 0,
+      "failure_rate": 0.0,
+      "p95_failures_counted_slow": 1.3261,
+      "per_second": 0.91,
+      "p50": 0.6312,
+      "p95": 1.3261,
+      "p99": 1.6179,
+      "max": 1.6179
+    },
+    "window_offset": {
+      "requests": 83,
+      "failed": 0,
+      "failure_rate": 0.0,
+      "p95_failures_counted_slow": 1.4599,
+      "per_second": 0.89,
+      "p50": 0.7191,
+      "p95": 1.4599,
+      "p99": 1.8748,
+      "max": 1.8748
+    }
+  },
+  "errors": {
+    "sort_scroll": 8,
+    "dashboard": 6,
+    "sort_filter": 4
+  },
+  "error_messages": {
+    "OutOfMemoryException: Out of Memory Error: failed to allocate data of size 607.0 KiB (715.2 MiB/715.2 MiB used)": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to allocate data of size 4.0 KiB (718.0 MiB/715.2 MiB used)": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 96.0 KiB (953.6 MiB/953.6 MiB used).": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 160.0 KiB (953.6 MiB/953.6 MiB used).": 1,
+    "OutOfMemoryException: Out of Memory Error: could not allocate block of size 36.4 MiB (692.3 MiB/715.2 MiB used)": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to allocate data of size 1.1 MiB (714.6 MiB/715.2 MiB used)": 1,
+    "OutOfMemoryException: Out of Memory Error: could not allocate block of size 36.4 MiB (700.6 MiB/715.2 MiB used)": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to allocate data of size 64.0 KiB (715.7 MiB/715.2 MiB used)": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to allocate data of size 16.0 KiB (715.8 MiB/715.2 MiB used)": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 160.0 KiB (953.5 MiB/953.6 MiB used).": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 256.0 KiB (953.5 MiB/953.6 MiB used).": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to allocate data of size 4.0 KiB (715.3 MiB/715.2 MiB used)": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to allocate data of size 256.0 KiB (715.3 MiB/715.2 MiB used)": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 256.0 KiB (953.4 MiB/953.6 MiB used).": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to allocate data of size 4.0 KiB (716.1 MiB/715.2 MiB used)": 1,
+    "OutOfMemoryException: Out of Memory Error: could not allocate block of size 4.5 MiB (712.0 MiB/715.2 MiB used)": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to allocate data of size 4.0 MiB (714.7 MiB/715.2 MiB used)": 1,
+    "OutOfMemoryException: Out of Memory Error: could not allocate block of size 36.4 MiB (681.1 MiB/715.2 MiB used)": 1
+  },
+  "workers_alive_at_end": 8,
+  "peak_rss_sum_mb": 6294,
+  "peak_hwm_max_process_mb": 1034,
+  "peak_spill_directory_mb": 1620,
+  "aborted_for_disk_floor": false,
+  "load_average_before": "1.82",
+  "ci_idle_and_load_below_2": true,
+  "attempts": 1
+}

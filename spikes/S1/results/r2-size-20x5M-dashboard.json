@@ -1,0 +1,56 @@
+{
+  "scenario": "dashboard",
+  "dataset_rows": 100000000,
+  "users": 20,
+  "think_seconds": 0.0,
+  "user_concurrency": 4,
+  "cache": false,
+  "cache_hit_ratio": null,
+  "engine": {
+    "files": 20,
+    "processes": 4,
+    "threads": 6,
+    "slots": 6,
+    "memory_limit": "1500MB",
+    "operator_memory_limit": null,
+    "temp_directory": "/home/triomphe/Documents/DataLab/DataLAB/spikes/S1/data/ref/tmp",
+    "max_temp_directory_size": "500MB",
+    "metadata_cache": true
+  },
+  "seconds": 76.7,
+  "results": {
+    "dashboard": {
+      "requests": 40,
+      "failed": 22,
+      "failure_rate": 0.3548,
+      "p95_failures_counted_slow": null,
+      "per_second": 0.52,
+      "p50": 28.1485,
+      "p95": 33.074,
+      "p99": 51.6125,
+      "max": 51.6125
+    }
+  },
+  "errors": {
+    "dashboard": 22
+  },
+  "error_messages": {
+    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 128.0 KiB (476.8 MiB/476.8 MiB used).": 2,
+    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 96.0 KiB (476.8 MiB/476.8 MiB used).": 4,
+    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 96.0 KiB (476.7 MiB/476.8 MiB used).": 3,
+    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 128.0 KiB (476.7 MiB/476.8 MiB used).": 3,
+    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 32.0 KiB (476.8 MiB/476.8 MiB used).": 2,
+    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 256.0 KiB (476.7 MiB/476.8 MiB used).": 4,
+    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 256.0 KiB (476.8 MiB/476.8 MiB used).": 2,
+    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 256.0 KiB (476.5 MiB/476.8 MiB used).": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 256.0 KiB (476.6 MiB/476.8 MiB used).": 1
+  },
+  "workers_alive_at_end": 4,
+  "peak_rss_sum_mb": 5985,
+  "peak_hwm_max_process_mb": 1706,
+  "peak_spill_directory_mb": 1136,
+  "aborted_for_disk_floor": false,
+  "load_average_before": "0.78",
+  "ci_idle_and_load_below_2": true,
+  "attempts": 1
+}

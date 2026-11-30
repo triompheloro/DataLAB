@@ -1,13 +1,13 @@
 {
-  "scenario": "aggregation",
-  "dataset_rows": 60000000,
+  "scenario": "dashboard",
+  "dataset_rows": 20000000,
   "users": 20,
   "think_seconds": 0.0,
   "user_concurrency": 4,
   "cache": false,
   "cache_hit_ratio": null,
   "engine": {
-    "files": 12,
+    "files": 4,
     "processes": 4,
     "threads": 6,
     "slots": 6,
@@ -17,23 +17,28 @@
     "max_temp_directory_size": "1GB",
     "metadata_cache": true
   },
-  "seconds": 62.0,
+  "seconds": 65.0,
   "results": {
-    "aggregation": {
-      "requests": 575,
-      "per_second": 9.27,
-      "p50": 2.0837,
-      "p95": 3.5573,
-      "p99": 4.192,
-      "max": 5.5272
+    "dashboard": {
+      "requests": 211,
+      "failed": 0,
+      "failure_rate": 0.0,
+      "p95_failures_counted_slow": 7.8452,
+      "per_second": 3.25,
+      "p50": 6.2288,
+      "p95": 7.8452,
+      "p99": 9.6574,
+      "max": 10.5752
     }
   },
   "errors": {},
   "error_messages": {},
   "workers_alive_at_end": 4,
-  "peak_rss_sum_mb": 4609,
-  "peak_hwm_max_process_mb": 1291,
-  "load_average_before": "1.83",
+  "peak_rss_sum_mb": 4706,
+  "peak_hwm_max_process_mb": 1651,
+  "peak_spill_directory_mb": 356,
+  "aborted_for_disk_floor": false,
+  "load_average_before": "1.86",
   "ci_idle_and_load_below_2": true,
   "attempts": 1
 }

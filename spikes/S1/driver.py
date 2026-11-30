@@ -120,10 +120,12 @@ class Run:
             else:
                 self.query(SINGLE[scenario](rng, self.rows))
         except EngineError as error:
-            with self.lock:
-                self.messages.setdefault(str(error).splitlines()[0][:200], 0)
-                self.messages[str(error).splitlines()[0][:200]] += 1
-                self.errors[scenario] = self.errors.get(scenario, 0) + 1
+            # A failed request is counted in the same window as the successful ones.
+            if self.recording:
+                key = str(error).splitlines()[0][:200]
+                with self.lock:
+                    self.messages[key] = self.messages.get(key, 0) + 1
+                    self.errors[scenario] = self.errors.get(scenario, 0) + 1
             return
         elapsed = time.perf_counter() - started
         if self.recording:
@@ -159,11 +161,25 @@ class Run:
         return time.monotonic() - began
 
 
-def summarise(samples: dict[str, list[float]], seconds: float) -> dict[str, Any]:
+def summarise(
+    samples: dict[str, list[float]], failures: dict[str, int], seconds: float
+) -> dict[str, Any]:
+    """p95 of the requests that returned, the failure rate, and the p95 over all requests with a
+    failed request counted as slower than any other (null when that p95 is itself a failure)."""
     out = {}
-    for name, values in samples.items():
+    for name in sorted(set(samples) | set(failures)):
+        values = samples.get(name, [])
+        failed = failures.get(name, 0)
+        every = [*values, *([float("inf")] * failed)]
+        p95_all = percentile(every, 95)
+        if not values:
+            out[name] = {"requests": 0, "failed": failed, "failure_rate": 1.0}
+            continue
         out[name] = {
             "requests": len(values),
+            "failed": failed,
+            "failure_rate": round(failed / (failed + len(values)), 4),
+            "p95_failures_counted_slow": None if p95_all == float("inf") else round(p95_all, 4),
             "per_second": round(len(values) / seconds, 2),
             "p50": round(statistics.median(values), 4),
             "p95": round(percentile(values, 95), 4),
@@ -203,7 +219,9 @@ def measured_run(args: argparse.Namespace) -> dict[str, Any]:
         seen_ci = threading.Event()
         stop = threading.Event()
         memory: dict[str, int] = {}
-        watcher = threading.Thread(target=sample_memory(engine.pids, stop, memory))
+        watcher = threading.Thread(
+            target=sample_memory(engine.pids, stop, memory, Path(engine.config.temp_directory))
+        )
         guard = threading.Thread(target=_watch_ci, args=(stop, seen_ci))
         watcher.start()
         guard.start()
@@ -232,12 +250,14 @@ def measured_run(args: argparse.Namespace) -> dict[str, Any]:
             ),
             "engine": engine.config.describe(),
             "seconds": round(seconds, 1),
-            "results": summarise(run.samples, seconds),
+            "results": summarise(run.samples, run.errors, seconds),
             "errors": run.errors,
             "error_messages": run.messages,
             "workers_alive_at_end": alive,
             "peak_rss_sum_mb": round(memory.get("peak_rss_sum", 0) / 2**20),
             "peak_hwm_max_process_mb": round(memory.get("peak_hwm_max", 0) / 2**20),
+            "peak_spill_directory_mb": round(memory.get("peak_spill_bytes", 0) / 2**20),
+            "aborted_for_disk_floor": bool(memory.get("disk_floor_abort")),
             "load_average_before": load_before,
             "ci_idle_and_load_below_2": not SMOKE["on"],
             "attempts": attempt,
@@ -292,7 +312,9 @@ def memory_budget(args: argparse.Namespace) -> list[dict[str, Any]]:
                 engine = Engine(config)
                 stop = threading.Event()
                 memory: dict[str, int] = {}
-                watcher = threading.Thread(target=sample_memory(engine.pids, stop, memory))
+                watcher = threading.Thread(
+                    target=sample_memory(engine.pids, stop, memory, Path(config.temp_directory))
+                )
                 watcher.start()
                 started = time.perf_counter()
                 try:
