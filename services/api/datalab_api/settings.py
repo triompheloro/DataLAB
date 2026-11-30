@@ -6,13 +6,23 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from datalab_common import egress
-from datalab_common.config import InvalidValueError, ServiceSettings, absolute_path, env
+from datalab_common.config import (
+    ConfigurationError,
+    InvalidValueError,
+    ServiceSettings,
+    absolute_path,
+    env,
+    port,
+)
 
 HOST_NAME = re.compile(
     r"([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
 )
 ISSUER = re.compile(r"https://[A-Za-z0-9.-]+(:\d{1,5})?(/[A-Za-z0-9._~/%-]*)?")
 IDENTIFIER = re.compile(r"[A-Za-z0-9._:-]{1,255}")
+ADDRESS = re.compile(r"https://[A-Za-z0-9.-]+(:\d{1,5})?")
+IMAGE_DIGEST = re.compile(r"([a-z0-9][a-z0-9./_:-]{0,200}@)?sha256:[0-9a-f]{64}")
+IMAGE_ROLES = ("base", "parser")
 
 
 def host_name(raw: str) -> str:
@@ -68,6 +78,23 @@ def egress_allow(raw: str) -> tuple[egress.Destination, ...]:
             "must be purpose=host:port entries separated by commas (purpose: data_source, "
             "webhook, mail, package_index or single_sign_on)"
         ) from None
+
+
+def launcher_address(raw: str) -> str:
+    if not ADDRESS.fullmatch(raw):
+        raise InvalidValueError("must be one https:// address")
+    return raw
+
+
+def sandbox_images(raw: str) -> tuple[tuple[str, str], ...]:
+    """`base=<reference>,parser=<reference>`: each reference ends with a sha256 digest."""
+    found: dict[str, str] = {}
+    for item in filter(None, (part.strip() for part in raw.split(","))):
+        role, _, reference = item.partition("=")
+        if role not in IMAGE_ROLES or role in found or not IMAGE_DIGEST.fullmatch(reference):
+            raise InvalidValueError("must be base=<digest>,parser=<digest>, each image by digest")
+        found[role] = reference
+    return tuple(sorted(found.items()))
 
 
 def per_minute(raw: str) -> int:
@@ -193,3 +220,35 @@ class ApiSettings(ServiceSettings):
             doc="Requests a minute with the sessions of one user",
         )
     )
+    sandbox_port: int = field(
+        metadata=env(
+            "DL_SANDBOX_PORT",
+            parse=port,
+            default="8090",
+            doc="Port of the sandbox listener, which only sandboxes reach, on their own networks; "
+            "the same as DL_LAUNCHER_LISTENER_PORT",
+        )
+    )
+    launcher_url: str = field(
+        metadata=env(
+            "DL_LAUNCHER_URL",
+            parse=launcher_address,
+            default="https://launcher:8000",
+            doc="Address of the sandbox launcher, called over mutual TLS",
+        )
+    )
+    launcher_images: tuple[tuple[str, str], ...] = field(
+        metadata=env(
+            "DL_LAUNCHER_IMAGES",
+            parse=sandbox_images,
+            default="",
+            doc="The installation's sandbox images, by digest: base=<digest>,parser=<digest>",
+        )
+    )
+
+    def __post_init__(self) -> None:
+        ServiceSettings.__post_init__(self)
+        if self.sandbox_port in (self.http_port, self.metrics_port):
+            raise ConfigurationError(
+                ["DL_SANDBOX_PORT: must differ from DL_HTTP_PORT and DL_METRICS_PORT"]
+            )

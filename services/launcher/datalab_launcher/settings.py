@@ -4,7 +4,8 @@
 The images a sandbox may run are fixed by the installation, each by digest, until the environments
 table exists (WP-M5-12; #185, decision 2). Development mode (the standard runtime with the default
 seccomp profile) is never selected by default and is refused unless the operator allows it
-(#185, decision 5).
+(#185, decision 5). Each task sandbox has a network of its own (#185, decision 6), and every label
+filter also matches the installation (decision 7).
 """
 
 import re
@@ -19,11 +20,12 @@ from datalab_common.config import (
     absolute_path,
     env,
     on_off,
+    port,
 )
 
 ROLES: Final = ("base", "parser")
 DIGEST: Final = re.compile(r"([a-z0-9][a-z0-9./_:-]{0,200}@)?sha256:[0-9a-f]{64}")
-NETWORK_NAME: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}")
+NAME: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}")
 
 
 def runtime(raw: str) -> str:
@@ -43,9 +45,10 @@ def images(raw: str) -> tuple[tuple[str, str], ...]:
     return tuple(sorted(found.items()))
 
 
-def network(raw: str) -> str:
-    if not NETWORK_NAME.fullmatch(raw):
-        raise InvalidValueError("must be a network name")
+def name(raw: str) -> str:
+    """A project or container name of the container engine."""
+    if not NAME.fullmatch(raw):
+        raise InvalidValueError("must be a name of letters, digits and . _ -")
     return raw
 
 
@@ -85,12 +88,31 @@ class LauncherSettings(ServiceSettings):
             doc="The container runtime's socket, which only the launcher mounts",
         )
     )
-    network: str = field(
+    installation: str = field(
         metadata=env(
-            "DL_LAUNCHER_NETWORK",
-            parse=network,
-            default="datalab_sandbox",
-            doc="The sandbox network, which has no route to the internal services",
+            "DL_LAUNCHER_INSTALLATION",
+            parse=name,
+            default="datalab",
+            doc="The installation's name (the Compose project): every sandbox and network is "
+            "labelled with it, and the launcher touches no other installation's",
+        )
+    )
+    api_container: str = field(
+        metadata=env(
+            "DL_LAUNCHER_API_CONTAINER",
+            parse=name,
+            default="datalab-api-1",
+            doc="The API service's container, which joins each task sandbox's own network as "
+            "sandbox-api",
+        )
+    )
+    listener_port: int = field(
+        metadata=env(
+            "DL_LAUNCHER_LISTENER_PORT",
+            parse=port,
+            default="8090",
+            doc="The port of the API service's sandbox listener, which sandboxes call; the same "
+            "as DL_SANDBOX_PORT",
         )
     )
 

@@ -20,6 +20,7 @@ from datalab_api.catalogue import service as catalogue
 from datalab_api.db import migrate
 from datalab_api.documents import service as documents
 from datalab_api.events import service as event_stream
+from datalab_api.sandbox_api import service as sandbox_api
 from datalab_api.settings import ApiSettings
 
 SERVICE = "api"
@@ -36,6 +37,7 @@ def build(
     accounts: auth.Accounts | None = None,
     valkey: events.Client | None = None,
     event_timing: event_stream.Timing | None = None,
+    launcher: sandbox_api.LauncherClient | None = None,
 ) -> FastAPI:
     storage = LocalStorage(settings.storage_path)
 
@@ -80,6 +82,14 @@ def build(
         keys=signing,
         issuer=f"https://{settings.hostname}" if settings.hostname else None,
         path=None if signing is not None else settings.secrets_path,
+    )
+    # Sandboxes the service starts, and the listener they call, served on its own port by
+    # `datalab_api.__main__` (WP-M1-43). Without a launcher no sandbox can be started.
+    app.state.sandboxes = sandbox_api.Sandboxes(
+        app.state.signing, clock or SystemClock(), launcher, dict(settings.launcher_images)
+    )
+    app.state.sandbox_listener = sandbox_api.listener(
+        app.state.sandboxes, database, clock or SystemClock()
     )
     app.include_router(documents.router)
     app.include_router(documents.versions_router)

@@ -21,7 +21,7 @@ class Handler(BaseHTTPRequestHandler):
         size = int(self.headers.get("Content-Length", 0))
         CALLS.append((self.command, self.path, self.rfile.read(size)))
         status, body = ANSWERS.get((self.command, self.path.split("?")[0]), (204, None))
-        data = json.dumps(body).encode() if body is not None else b""
+        data = body if isinstance(body, bytes) else json.dumps(body).encode() if body is not None else b""
         self.send_response(status)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Content-Type", "application/json")
@@ -70,7 +70,7 @@ def test_create_start_and_remove_use_the_engine_api(docker: Docker) -> None:
 
 @pytest.mark.req("NFR-SEC-020")
 def test_get_and_list_read_state_and_labels(docker: Docker) -> None:
-    state = {"Status": "exited", "OOMKilled": True}
+    state = {"Status": "exited", "OOMKilled": True, "ExitCode": 137}
     ANSWERS[("GET", "/containers/datalab-sandbox-1/json")] = (
         200,
         {"Name": "/datalab-sandbox-1", "State": state, "Config": {"Labels": {"a": "b"}}},
@@ -78,13 +78,14 @@ def test_get_and_list_read_state_and_labels(docker: Docker) -> None:
     found = docker.get("datalab-sandbox-1")
     assert found is not None
     assert (found.status, found.oom_killed, found.labels) == ("exited", True, {"a": "b"})
+    assert found.exit_code == 137
     ANSWERS[("GET", "/containers/missing/json")] = (404, {"message": "no such container"})
     assert docker.get("missing") is None
     ANSWERS[("GET", "/containers/json")] = (
         200,
         [{"Names": ["/datalab-sandbox-1"], "State": "running", "Labels": {"datalab.sandbox": "1"}}],
     )
-    (listed,) = docker.containers("datalab.sandbox")
+    (listed,) = docker.containers(["datalab.sandbox", "datalab.installation=datalab"])
     assert (listed.name, listed.status, listed.oom_killed) == (
         "datalab-sandbox-1",
         "running",
@@ -122,3 +123,54 @@ def test_an_engine_error_is_a_failure_without_its_message(docker: Docker) -> Non
 def test_a_missing_socket_is_a_failure(tmp_path: Path) -> None:
     with pytest.raises(RuntimeFailureError):
         Docker(tmp_path / "none.sock").start("n")
+
+
+def frame(text: str) -> bytes:
+    data = text.encode()
+    return b"\x01\x00\x00\x00" + len(data).to_bytes(4, "big") + data
+
+
+@pytest.mark.req("NFR-SEC-020")
+def test_logs_are_read_from_the_framed_standard_output(docker: Docker) -> None:
+    ANSWERS[("GET", "/containers/c/logs")] = (200, frame("one\n") + frame('{"result": 1}\n'))
+    assert docker.logs("c") == 'one\n{"result": 1}\n'
+    assert "stdout=1" in CALLS[-1][1]
+    assert "stderr=0" in CALLS[-1][1]
+    ANSWERS[("GET", "/containers/c/logs")] = (200, frame("x" * 100_000))
+    assert len(docker.logs("c")) <= 65536
+
+
+@pytest.mark.req("NFR-SEC-020")
+def test_a_network_is_internal_labelled_and_joined_by_alias(docker: Docker) -> None:
+    labels = {"datalab.sandbox": "1", "datalab.installation": "datalab"}
+    docker.create_network("n", labels)
+    docker.connect("n", "api", "sandbox-api")
+    docker.disconnect("n", "api")
+    docker.remove_network("n")
+    assert [(c[0], c[1]) for c in CALLS] == [
+        ("POST", "/networks/create"),
+        ("POST", "/networks/n/connect"),
+        ("POST", "/networks/n/disconnect"),
+        ("DELETE", "/networks/n"),
+    ]
+    assert json.loads(CALLS[0][2]) == {
+        "Name": "n",
+        "Driver": "bridge",
+        "Internal": True,
+        "Labels": labels,
+    }
+    assert json.loads(CALLS[1][2]) == {
+        "Container": "api",
+        "EndpointConfig": {"Aliases": ["sandbox-api"]},
+    }
+    assert json.loads(CALLS[2][2]) == {"Container": "api", "Force": True}
+
+
+@pytest.mark.req("NFR-SEC-020")
+def test_networks_are_listed_by_label_and_a_missing_one_is_not_an_error(docker: Docker) -> None:
+    ANSWERS[("GET", "/networks")] = (200, [{"Name": "n", "Labels": {"datalab.sandbox": "1"}}])
+    (found,) = docker.networks(["datalab.sandbox", "datalab.installation=datalab"])
+    assert (found.name, found.labels) == ("n", {"datalab.sandbox": "1"})
+    assert "filters=" in CALLS[-1][1]
+    ANSWERS[("DELETE", "/networks/gone")] = (404, {"message": "no such network"})
+    docker.remove_network("gone")

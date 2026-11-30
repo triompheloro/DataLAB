@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The container runtime, reached through its socket (repository.md, backend rule 5).
 
-Only this module speaks to the engine, and only for the six operations the launcher needs. An
+Only this module speaks to the engine, and only for the operations the launcher needs. An
 engine's own error message is never passed on: it can name paths and images of the host.
 """
 
@@ -9,12 +9,15 @@ engine's own error message is never passed on: it can name paths and images of t
 import http.client
 import json
 import socket
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import quote
 
 TIMEOUT_SECONDS = 30
+# The most of a container's output that is read: a task's result is one short line.
+LOG_BYTES = 65536
 
 
 class RuntimeFailureError(Exception):
@@ -27,18 +30,40 @@ class Container:
     status: str
     oom_killed: bool
     labels: dict[str, str]
+    exit_code: int | None = None
+
+
+@dataclass(frozen=True)
+class Network:
+    name: str
+    labels: dict[str, str]
 
 
 class Runtime(Protocol):
     def create(self, name: str, spec: dict[str, Any]) -> None: ...
     def start(self, name: str) -> None: ...
     def get(self, name: str) -> Container | None: ...
-    def containers(self, label: str) -> list[Container]: ...
+    def containers(self, labels: Sequence[str]) -> list[Container]:
+        """The containers carrying every one of `labels`, each `key` or `key=value`."""
+        ...
+
+    def logs(self, name: str) -> str:
+        """What the container wrote to its standard output, the end of it, bounded."""
+        ...
+
     def usage(self, name: str) -> tuple[float, int]:
         """CPU seconds and the highest memory use (bytes) the engine reports."""
         ...
 
     def remove(self, name: str) -> None: ...
+    def create_network(self, name: str, labels: dict[str, str]) -> None:
+        """An internal network: no route out of it, and none to the other networks."""
+        ...
+
+    def networks(self, labels: Sequence[str]) -> list[Network]: ...
+    def connect(self, network: str, container: str, alias: str) -> None: ...
+    def disconnect(self, network: str, container: str) -> None: ...
+    def remove_network(self, name: str) -> None: ...
 
 
 class _Connection(http.client.HTTPConnection):
@@ -56,8 +81,11 @@ class Docker:
     def __init__(self, socket_path: Path) -> None:
         self._socket = socket_path
 
-    def _call(self, method: str, path: str, body: object = None, *, missing: bool = False) -> Any:
-        """The decoded answer; None when the thing is not there and `missing` allows it."""
+    def _answer(
+        self, method: str, path: str, body: object, missing: bool
+    ) -> tuple[bytes | None, str]:
+        """The answer's bytes and content type; None when the thing is not there and `missing`
+        allows it."""
         connection = _Connection(self._socket)
         try:
             data = None if body is None else json.dumps(body)
@@ -69,9 +97,18 @@ class Docker:
         finally:
             connection.close()
         if answer.status == 404 and missing:
-            return None
+            return None, ""
         if answer.status >= 300:
             raise RuntimeFailureError(f"the container engine answered {answer.status}")
+        return payload, answer.getheader("Content-Type") or ""
+
+    def _raw(self, method: str, path: str) -> bytes:
+        payload, _ = self._answer(method, path, None, False)
+        return payload or b""
+
+    def _call(self, method: str, path: str, body: object = None, *, missing: bool = False) -> Any:
+        """The decoded answer; None when the thing is not there and `missing` allows it."""
+        payload, _ = self._answer(method, path, body, missing)
         return json.loads(payload) if payload else None
 
     def create(self, name: str, spec: dict[str, Any]) -> None:
@@ -85,17 +122,33 @@ class Docker:
         if found is None:
             return None
         state = found["State"]
+        exit_code = state.get("ExitCode") if state["Status"] == "exited" else None
         return Container(
-            name, state["Status"], bool(state.get("OOMKilled")), found["Config"].get("Labels") or {}
+            name,
+            state["Status"],
+            bool(state.get("OOMKilled")),
+            found["Config"].get("Labels") or {},
+            exit_code,
         )
 
-    def containers(self, label: str) -> list[Container]:
-        filters = quote(json.dumps({"label": [label]}))
+    def containers(self, labels: Sequence[str]) -> list[Container]:
+        filters = quote(json.dumps({"label": list(labels)}))
         listed = self._call("GET", f"/containers/json?all=true&filters={filters}")
         return [
             Container(item["Names"][0].lstrip("/"), item["State"], False, item.get("Labels") or {})
             for item in listed
         ]
+
+    def logs(self, name: str) -> str:
+        raw = self._raw("GET", f"/containers/{quote(name)}/logs?stdout=1&stderr=0&tail=20")
+        # The engine frames each chunk: one byte for the stream, three zeros, four of length.
+        text = bytearray()
+        position = 0
+        while position + 8 <= len(raw) and len(text) < LOG_BYTES:
+            size = int.from_bytes(raw[position + 4 : position + 8], "big")
+            text += raw[position + 8 : position + 8 + size]
+            position += 8 + size
+        return text[:LOG_BYTES].decode("utf-8", errors="replace")
 
     def usage(self, name: str) -> tuple[float, int]:
         stats = self._call("GET", f"/containers/{quote(name)}/stats?stream=false&one-shot=true")
@@ -105,3 +158,33 @@ class Docker:
 
     def remove(self, name: str) -> None:
         self._call("DELETE", f"/containers/{quote(name)}?force=true&v=true", missing=True)
+
+    def create_network(self, name: str, labels: dict[str, str]) -> None:
+        self._call(
+            "POST",
+            "/networks/create",
+            {"Name": name, "Driver": "bridge", "Internal": True, "Labels": labels},
+        )
+
+    def networks(self, labels: Sequence[str]) -> list[Network]:
+        filters = quote(json.dumps({"label": list(labels)}))
+        listed = self._call("GET", f"/networks?filters={filters}")
+        return [Network(item["Name"], item.get("Labels") or {}) for item in listed]
+
+    def connect(self, network: str, container: str, alias: str) -> None:
+        self._call(
+            "POST",
+            f"/networks/{quote(network)}/connect",
+            {"Container": container, "EndpointConfig": {"Aliases": [alias]}},
+        )
+
+    def disconnect(self, network: str, container: str) -> None:
+        self._call(
+            "POST",
+            f"/networks/{quote(network)}/disconnect",
+            {"Container": container, "Force": True},
+            missing=True,
+        )
+
+    def remove_network(self, name: str) -> None:
+        self._call("DELETE", f"/networks/{quote(name)}", missing=True)

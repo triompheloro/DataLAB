@@ -294,7 +294,7 @@ async def test_a_sandbox_token_is_refused_on_the_main_api(site: Site) -> None:
     token = site.token()
     # The same call made with the token on its own listener is accepted.
     assert (await site.listener.get(CONTEXT, headers=bearer(token))).status_code == 200
-    for path in ("/api/v1/me", "/api/v1/workspaces", "/api/v1/me/tokens"):
+    for path in ("/api/v1/me", "/api/v1/workspaces", "/api/v1/folders?workspace_id=" + str(WORKSPACE)):
         refused = await site.client.get(path, headers=bearer(token))
         assert refused.status_code == 401, path
         assert refused.json()["code"] == "not_authenticated"
@@ -356,25 +356,27 @@ async def test_the_built_in_task_returns_its_result_and_the_sandbox_is_stopped(s
 
 @pytest.mark.req("NFR-SEC-020")
 async def test_the_token_the_sandbox_holds_is_the_one_the_listener_accepts(site: Site) -> None:
-    created: list[dict[str, Any]] = []
-    original = site.engine.create
+    reached, release = asyncio.Event(), asyncio.Event()
 
-    def watching(name: str, spec: dict[str, Any]) -> None:
-        created.append(spec)
-        original(name, spec)
+    async def gated(seconds: float) -> None:
+        # The task is running: the test looks at it, then lets its time run out.
+        reached.set()
+        await release.wait()
+        site.clock.advance(300)
 
-    site.engine.create = watching  # type: ignore[method-assign]
     site.engine.script = "hang"
-    site.clock.advance(0)
+    site.sandboxes.sleep = gated
     task = asyncio.create_task(run(site))
-    while not created:
-        await asyncio.sleep(0.01)
-    (variable,) = [item for item in created[0]["Env"] if item.startswith("DL_SANDBOX_TOKEN=")]
+    await reached.wait()
+    (name,) = site.engine.specs
+    (variable,) = [item for item in site.engine.specs[name]["Env"] if "TOKEN=" in item]
     held = variable.split("=", 1)[1]
     answer = await site.listener.get(CONTEXT, headers=bearer(held))
     assert answer.status_code == 200
     assert answer.json()["workspace_id"] == str(WORKSPACE)
-    assert answer.json()["sandbox_id"] == created[0]["Labels"]["datalab.sandbox"]
+    assert answer.json()["sandbox_id"] == name.removeprefix("datalab-sandbox-")
+    assert site.engine.specs[name]["Env"][1] == "DL_SANDBOX_URL=http://sandbox-api:8090"
+    release.set()
     with pytest.raises(sandbox_api.TaskLimitError):
         await task
     # The sandbox is stopped: its token is refused although it has not expired.
@@ -438,6 +440,7 @@ async def test_a_task_that_exhausts_memory_gives_the_caller_a_clear_error(site: 
 
 async def site_neighbour(site: Site) -> str:
     """A sandbox of another workspace, created through the launcher, left running."""
+    site.engine.script = "hang"
     created = await site.sandboxes.launcher.create(
         sandbox_id="b" * 32,
         workspace_id="ws-other",
@@ -447,6 +450,7 @@ async def site_neighbour(site: Site) -> str:
         token=None,
         seconds=300,
     )
+    site.engine.script = "pong"
     return created.sandbox_id
 
 

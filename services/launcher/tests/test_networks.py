@@ -187,3 +187,59 @@ async def test_status_tells_a_finished_task_s_exit_and_output(
     # What a task prints is bounded: the caller reads a result, not a log.
     assert killed.output is not None
     assert len(killed.output) <= 4096
+
+
+@pytest.mark.anyio
+@pytest.mark.req("NFR-SEC-020")
+async def test_stopping_a_sandbox_that_was_killed_or_timed_out_names_the_cause(
+    launcher: Launcher, runtime: FakeRuntime, clock: ManualClock
+) -> None:
+    killed = await launcher.create(made())
+    runtime.state[f"datalab-sandbox-{killed.sandbox_id}"].update(status="exited", oom=True)
+    assert (await launcher.stop(killed.sandbox_id)).reason == "resource_limit"
+    late = await launcher.create(made(resources={"seconds": 5}))
+    clock.advance(5)
+    assert (await launcher.stop(late.sandbox_id)).reason == "time_limit"
+    asked = await launcher.create(made())
+    assert (await launcher.stop(asked.sandbox_id)).reason == "requested"
+
+
+@pytest.mark.anyio
+@pytest.mark.req("NFR-SEC-020")
+async def test_a_create_whose_container_vanished_is_a_clean_error(
+    launcher: Launcher, runtime: FakeRuntime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datalab_launcher.runtime import RuntimeFailureError
+
+    real = runtime.get
+    calls = []
+
+    def vanishing(name: str) -> Any:
+        calls.append(name)
+        return None if len(calls) > 1 else real(name)
+
+    monkeypatch.setattr(runtime, "get", vanishing)
+    with pytest.raises(RuntimeFailureError):
+        await launcher.create(made())
+    assert launcher.owned == set()
+    assert runtime.network_labels == {}
+
+
+@pytest.mark.req("NFR-SEC-020")
+def test_the_settings_name_the_installation_the_api_container_and_the_listener_port() -> None:
+    from datalab_common import config
+    from datalab_launcher.testing import environment
+
+    found = config.load(LauncherSettings, environment())
+    assert (found.installation, found.api_container, found.listener_port) == (
+        "datalab",
+        "datalab-api-1",
+        8090,
+    )
+    for name, value in (
+        ("DL_LAUNCHER_INSTALLATION", "a b"),
+        ("DL_LAUNCHER_API_CONTAINER", "x/y"),
+        ("DL_LAUNCHER_LISTENER_PORT", "0"),
+    ):
+        with pytest.raises(config.ConfigurationError, match=name):
+            config.load(LauncherSettings, environment(**{name: value}))
