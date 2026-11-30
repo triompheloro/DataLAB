@@ -6,6 +6,7 @@ certificate of the service's expected callers (`tls.Files.accepted_callers`, NFR
 call without TLS, or with any other certificate, is refused during the handshake.
 """
 
+# datalab: internal-network — the service binds its own listening sockets
 import asyncio
 import socket
 import ssl
