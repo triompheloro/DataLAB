@@ -2,8 +2,8 @@
 """Which kinds of input a change touches, for the path filters of the pipeline (ci-cd.md).
 
 Usage: changes.py BASE HEAD. Prints `docs=…`, `code=…`, `requirements=…`, `query=…` and
-`sandbox=…` lines (true or false) for $GITHUB_OUTPUT. Documentation is docs/ and the Markdown files at the root;
-anything else counts as code, so an unknown kind of file runs every job. `requirements` marks the
+`sandbox=…` lines (true or false) for $GITHUB_OUTPUT. Documentation is docs/ and the Markdown
+files at the root; anything else counts as code, so an unknown kind of file runs every job. `requirements` marks the
 documents the requirement coverage report reads.
 """
 
