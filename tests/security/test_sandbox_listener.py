@@ -678,3 +678,75 @@ async def test_without_a_signing_key_no_token_is_issued_and_none_is_accepted(sit
     assert (await site.listener.get(CONTEXT, headers=bearer(token))).status_code == 401
     with pytest.raises(sandbox_api.SandboxUnavailableError):
         site.sandboxes.issue(sandbox_api.Subject(USER, WORKSPACE, OBJECT, "a" * 32))
+
+
+@pytest.mark.req("NFR-SEC-021")
+@pytest.mark.parametrize(
+    "bindings",
+    [
+        {},  # no binding at all
+        {"workspace": str(WORKSPACE), "object": str(OBJECT)},  # no sandbox
+        {"workspace": "not-a-uuid", "object": str(OBJECT), "sandbox": "a" * 32},
+        {"workspace": str(WORKSPACE), "object": str(OBJECT), "sandbox": "A" * 32},
+        {"workspace": str(WORKSPACE), "object": str(OBJECT), "sandbox": "../etc"},
+    ],
+)
+async def test_a_token_without_its_bindings_is_refused_as_malformed(
+    site: Site, bindings: dict[str, str]
+) -> None:
+    await site.token()
+    assert (
+        await site.listener.get(CONTEXT, headers=bearer(site.foreign(bindings=bindings)))
+    ).status_code == 401
+    (row,) = await site.audit("auth.token_rejected")
+    assert row.details == {"reason": "malformed"}
+
+
+@pytest.mark.req("NFR-SEC-020")
+def test_a_task_that_ended_oddly_gives_the_caller_an_error_and_never_a_result() -> None:
+    def ended(**changes: Any) -> sandbox_api.LauncherStatus:
+        found: dict[str, Any] = {
+            "sandbox_id": "a" * 32,
+            "kind": "task",
+            "state": "exited",
+            "workspace_id": "w",
+            "user_id": "u",
+            "object_id": "o",
+            "exit_code": 0,
+            "output": '{"result": "pong"}',
+        }
+        return sandbox_api.LauncherStatus.model_validate({**found, **changes})
+
+    identifier = uuid.uuid4()
+    outcome = sandbox_api.Sandboxes._outcome
+    assert outcome(identifier, ended(), "requested").result == "pong"
+    for found, reason, error in (
+        (None, "requested", sandbox_api.SandboxUnavailableError),  # lost
+        (ended(), "orphaned", sandbox_api.SandboxUnavailableError),
+        (ended(state="running"), "requested", sandbox_api.SandboxUnavailableError),
+        (ended(oom_killed=True), "requested", sandbox_api.TaskLimitError),
+        (ended(exit_code=2), "requested", sandbox_api.TaskFailedError),
+        (ended(output="not json"), "requested", sandbox_api.TaskFailedError),
+        (ended(output=""), "requested", sandbox_api.TaskFailedError),
+        (ended(output='{"nothing": 1}'), "requested", sandbox_api.TaskFailedError),
+    ):
+        with pytest.raises(error):
+            outcome(identifier, found, reason)
+
+
+@pytest.mark.req("NFR-SEC-021")
+def test_the_listener_server_has_no_access_log_and_trusts_no_forwarded_header() -> None:
+    running = sandbox_api.listener_server(object(), 8090, "info")  # type: ignore[arg-type]
+    assert running.config.port == 8090
+    assert running.config.access_log is False
+    assert running.config.proxy_headers is False
+    assert running.config.ssl_certfile is None
+
+
+@pytest.mark.req("NFR-SEC-021")
+async def test_a_refusal_from_a_host_that_is_not_an_address_is_still_audited(site: Site) -> None:
+    transport = httpx.ASGITransport(app=site.app.state.sandbox_listener, client=("not-an-ip", 1))
+    async with httpx.AsyncClient(transport=transport, base_url="http://sandbox-api") as odd:
+        assert (await odd.get(CONTEXT, headers=bearer("nonsense"))).status_code == 401
+    (row,) = await site.audit("auth.token_rejected")
+    assert row.source_addr is None
