@@ -65,7 +65,7 @@ def test_the_labels_carry_the_installation_and_each_sandbox_has_its_own_network(
     settings: LauncherSettings,
 ) -> None:
     body = spec(settings)
-    assert body["Labels"]["datalab.installation"] == settings.installation  # type: ignore[index]
+    assert body["Labels"]["datalab.installation"] == settings.installation
     other = spec(settings)
     assert body["HostConfig"]["NetworkMode"] == other["HostConfig"]["NetworkMode"]  # same id
     assert body["HostConfig"]["NetworkMode"] != "none"

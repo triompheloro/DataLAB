@@ -45,7 +45,7 @@ def verify(keys: auth.signed.SigningKeys, issuer: str, token: str, now: datetime
             object_id=uuid.UUID(str(claims.bindings[OBJECT])),
             sandbox_id=_sandbox_id(claims.bindings[SANDBOX_ID]),
         )
-    except (KeyError, ValueError, TypeError):
+    except KeyError, ValueError, TypeError:
         raise auth.signed.SignedTokenError("malformed") from None
 
 

@@ -53,6 +53,7 @@ class SandboxStatus(BaseModel):
     state: str
     isolation: str
     workspace_id: str
+    user_id: str
     object_id: str
     reason: Reason | None = None
     cpu_seconds: float = 0.0
@@ -89,6 +90,7 @@ class Launcher:
             state=container.status,
             isolation=self.settings.runtime,
             workspace_id=container.labels["datalab.workspace"],
+            user_id=container.labels["datalab.user"],
             object_id=container.labels["datalab.object"],
             cpu_seconds=cpu,
             peak_memory_bytes=peak,
@@ -101,7 +103,8 @@ class Launcher:
         name = PREFIX + sandbox_id
         spec = build(request, sandbox_id, self.settings, self.clock.now().timestamp())
         # Never replace, or remove on a failure, a sandbox that exists under this identifier.
-        if sandbox_id in self.owned or await asyncio.to_thread(self.runtime.get, name):
+        existing = await asyncio.to_thread(self.runtime.get, name)
+        if sandbox_id in self.owned or existing is not None:
             raise ConflictError("a sandbox with this identifier exists")
         # Owned before the container exists: the reaper runs between these calls and must not
         # take a sandbox that is still being started for an orphan.
@@ -109,7 +112,9 @@ class Launcher:
         try:
             if request.kind == "task":
                 labels = {LABEL: sandbox_id, INSTALLATION: self.settings.installation}
-                await asyncio.to_thread(self.runtime.create_network, network_name(sandbox_id), labels)
+                await asyncio.to_thread(
+                    self.runtime.create_network, network_name(sandbox_id), labels
+                )
             await asyncio.to_thread(self.runtime.create, name, spec)
             if request.kind == "task":
                 await asyncio.to_thread(
@@ -226,8 +231,7 @@ class Launcher:
     async def _sweep_networks(self) -> None:
         """Remove the networks of this installation whose sandbox is gone (after a crash)."""
         alive = {
-            c.labels[LABEL]
-            for c in await asyncio.to_thread(self.runtime.containers, self._filters)
+            c.labels[LABEL] for c in await asyncio.to_thread(self.runtime.containers, self._filters)
         }
         for network in await asyncio.to_thread(self.runtime.networks, self._filters):
             sandbox_id = network.labels.get(LABEL, "")

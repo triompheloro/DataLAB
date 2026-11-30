@@ -45,22 +45,35 @@ def image() -> Iterator[str]:
 
 
 @pytest.fixture(scope="module")
-def network() -> Iterator[str]:
-    name = f"datalab-test-sandbox-{RUN}"
-    docker_cli("network", "create", "--internal", name)
+def api_container(image: str) -> Iterator[str]:
+    """A container standing for the API service: the launcher connects it to each sandbox's own
+    network."""
+    name = f"datalab-test-api-{RUN}"
+    docker_cli(
+        "run",
+        "--detach",
+        "--name",
+        name,
+        "--read-only",
+        image,
+        "python",
+        "-c",
+        "import time; time.sleep(600)",
+    )
     yield name
-    docker_cli("network", "rm", name, check=False)
+    docker_cli("rm", "-f", name, check=False)
 
 
 @pytest.fixture
-def settings(image: str, network: str) -> LauncherSettings:
+def settings(image: str, api_container: str) -> LauncherSettings:
     return config.load(
         LauncherSettings,
         {
             "DL_LAUNCHER_RUNTIME": "development",
             "DL_LAUNCHER_ALLOW_DEVELOPMENT": "on",
             "DL_LAUNCHER_IMAGES": f"base={image}",
-            "DL_LAUNCHER_NETWORK": network,
+            "DL_LAUNCHER_INSTALLATION": f"test-{RUN}",
+            "DL_LAUNCHER_API_CONTAINER": api_container,
         },
     )
 
@@ -69,9 +82,12 @@ def settings(image: str, network: str) -> LauncherSettings:
 def launcher(settings: LauncherSettings) -> Iterator[Launcher]:
     clock = ManualClock(START)
     yield Launcher(Docker(SOCKET), settings, clock)
-    names = docker_cli("ps", "-aq", "--filter", "label=datalab.sandbox").split()
+    mine = f"label=datalab.installation={settings.installation}"
+    names = docker_cli("ps", "-aq", "--filter", mine).split()
     if names:
         docker_cli("rm", "-f", *names, check=False)
+    for network in docker_cli("network", "ls", "-q", "--filter", mine).split():
+        docker_cli("network", "rm", network, check=False)
 
 
 def body(image: str, **changes: Any) -> CreateRequest:
@@ -97,6 +113,8 @@ async def start(
     expires = launcher.clock.now().timestamp()
     spec = build(body(image, resources=resources), sandbox_id, settings, expires)
     spec["Cmd"] = command
+    labels = {"datalab.sandbox": sandbox_id, "datalab.installation": settings.installation}
+    launcher.runtime.create_network(name, labels)
     launcher.runtime.create(name, spec)
     launcher.runtime.start(name)
     launcher.owned.add(sandbox_id)
@@ -134,14 +152,18 @@ async def test_the_built_in_task_runs_in_a_labelled_hardened_container(
         '{{index .Config.Labels "datalab.workspace"}} {{index .Config.Labels "datalab.kind"}}',
         name,
     )
-    assert inspected == (
-        f"10001:10001 true [ALL] [no-new-privileges:true] false {settings.network} ws-1 task"
+    assert inspected == (f"10001:10001 true [ALL] [no-new-privileges:true] false {name} ws-1 task")
+    # The sandbox is alone on an internal network of its own, with the API service on it.
+    network = docker_cli(
+        "network", "inspect", "--format", "{{.Internal}} {{len .Containers}}", name
     )
+    assert network == "true 2"
     state = await launcher.status(sandbox)
     assert state.state == "exited"
     assert state.cpu_seconds >= 0
     await launcher.stop(sandbox)
     assert launcher.runtime.get(name) is None
+    assert docker_cli("network", "ls", "-q", "--filter", f"name={name}") == ""
 
 
 @pytest.mark.anyio

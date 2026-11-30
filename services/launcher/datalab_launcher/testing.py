@@ -80,11 +80,7 @@ class FakeRuntime:
         )
 
     def containers(self, labels: Sequence[str]) -> list[Container]:
-        return [
-            c
-            for name in self.specs
-            if (c := self.get(name)) and matching(c.labels, labels)
-        ]
+        return [c for name in self.specs if (c := self.get(name)) and matching(c.labels, labels)]
 
     def usage(self, name: str) -> tuple[float, int]:
         return self.state[name]["cpu"], self.state[name]["memory"]

@@ -21,7 +21,13 @@ class Handler(BaseHTTPRequestHandler):
         size = int(self.headers.get("Content-Length", 0))
         CALLS.append((self.command, self.path, self.rfile.read(size)))
         status, body = ANSWERS.get((self.command, self.path.split("?")[0]), (204, None))
-        data = body if isinstance(body, bytes) else json.dumps(body).encode() if body is not None else b""
+        data = (
+            body
+            if isinstance(body, bytes)
+            else json.dumps(body).encode()
+            if body is not None
+            else b""
+        )
         self.send_response(status)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Content-Type", "application/json")

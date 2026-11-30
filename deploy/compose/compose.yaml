@@ -5,8 +5,10 @@
 # runs as the DataLab user with a read-only root file system and no capability (NFR-SEC-032).
 # Each service mounts only its own part of the secrets volume, written at install.
 # Services added by later work packages (query, worker, egress-proxy) join the `internal` network
-# the same way. Sandboxes are created by the launcher on the `sandbox` network, which has no route
-# to it; the launcher and the sandbox images are in the `sandbox` profile (WP-M1-23).
+# the same way. Each task sandbox is created by the launcher on a network of its own, which has no
+# route out and none to the services; the launcher connects the API service to it for the time the
+# sandbox lives (#185, decision 6). The launcher and the sandbox images are in the `sandbox`
+# profile, which the operator tool enables (WP-M1-23, WP-M1-43).
 name: datalab
 
 x-hardening: &hardening
@@ -169,6 +171,148 @@ services:
 
   # The sandbox launcher (sandbox.md, "Launcher"): the only service with the container runtime
   # socket (T-LCH-02). It accepts only mutual TLS from the API service and the worker. `group_add`
+  # gives the DataLab user the socket's group, which the operator tool reads from the host. Its
+  # containers and networks carry the installation's name, and it touches no others (#185, 7).
+  launcher:
+    <<: [*hardening, *env]
+    image: datalab/launcher:dev
+    build: { context: ../.., dockerfile: images/launcher/Dockerfile }
+    profiles: [sandbox]
+    restart: unless-stopped
+    environment:
+      DL_LAUNCHER_INSTALLATION: ${COMPOSE_PROJECT_NAME:-datalab}
+      DL_LAUNCHER_API_CONTAINER: ${COMPOSE_PROJECT_NAME:-datalab}-api-1
+    healthcheck:
+      test: ["CMD", "python", "-m", "datalab_launcher.healthcheck"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    group_add: ["${DL_DOCKER_GID:-0}"]
+    networks: [internal]
+    tmpfs: [/tmp]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - {
+          type: volume,
+          source: secrets,
+          target: /run/secrets/datalab,
+          read_only: true,
+          volume: { subpath: launcher },
+        }
+
+  # The sandbox images, built with the stack and never run by Compose (no replica): the launcher
+  # starts containers from them, by digest, which the operator tool writes to DL_LAUNCHER_IMAGES.
+  sandbox-base:
+    <<: *hardening
+    image: datalab/sandbox-base:dev
+    build: { context: ../.., dockerfile: images/sandbox-base/Dockerfile }
+    profiles: [sandbox]
+    restart: "no"
+    deploy: { replicas: 0 }
+    network_mode: none
+
+  sandbox-parser:
+    <<: *hardening
+    image: datalab/sandbox-parser:dev
+    build: { context: ../.., dockerfile: images/sandbox-parser/Dockerfile }
+    profiles: [sandbox]
+    restart: "no"
+    deploy: { replicas: 0 }
+    network_mode: none
+
+  valkey: { condition: service_healthy }
+
+  # The sync service (#158): WebSocket on 8081 and probes and metrics on 9101, both over TLS and
+  # reached only by the gateway. Connects to PostgreSQL as `datalab_sync_login`, a member of
+  # `datalab_sync`, with a client certificate and its password (secrets `sync/`).
+  sync:
+    <<: [*hardening, *env]
+    image: datalab/sync:dev
+    build:
+      context: ../..
+      dockerfile: images/sync/Dockerfile
+      args: { DL_TEST_KINDS: "${DL_TEST_KINDS:-off}" }
+    restart: unless-stopped
+    environment:
+      DL_SYNC_DATABASE_PASSWORD_FILE: /run/secrets/datalab/database_password
+    networks: [internal]
+    volumes:
+      - {
+          type: volume,
+          source: secrets,
+          target: /run/secrets/datalab,
+          read_only: true,
+          volume: { subpath: sync },
+        }
+    # After the API: the API publishes the keys that verify document tokens when it starts, and
+    # the service reads them at its own start (it reads them again every 60 seconds at most).
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      api: { condition: service_healthy }
+
+  migrate:
+    <<: [*hardening, *env]
+    image: datalab/api:dev
+    command: ["python", "-m", "datalab_api.db", "migrate"]
+    restart: "no"
+    networks: [internal]
+    tmpfs: [/tmp]
+    healthcheck: { disable: true }
+    volumes:
+      - {
+          type: volume,
+          source: secrets,
+          target: /run/secrets/datalab,
+          read_only: true,
+          volume: { subpath: migrate },
+        }
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  postgres:
+    <<: *hardening
+    image: datalab/postgres:dev
+    build: { context: ../.., dockerfile: images/postgres/Dockerfile }
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/datalab/superuser_password
+    networks: [internal]
+    tmpfs: [/var/run/postgresql, /tmp]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - {
+          type: volume,
+          source: secrets,
+          target: /run/secrets/datalab,
+          read_only: true,
+          volume: { subpath: postgres },
+        }
+
+  # The bundled identity server (ADR-0013), in the `identity` profile: the operator tool starts it
+  # unless DL_AUTH_BUNDLED_IDP=false. Reached only through the gateway's sign-in paths.
+  keycloak:
+    <<: [*hardening, *env]
+    image: datalab/keycloak:dev
+    build: { context: ../.., dockerfile: images/keycloak/Dockerfile }
+    profiles: [identity]
+    restart: unless-stopped
+    networks: [internal]
+    tmpfs: ["/opt/keycloak/data:uid=10001,gid=10001,mode=0700", /tmp]
+    volumes:
+      - {
+          type: volume,
+          source: secrets,
+          target: /run/secrets/datalab,
+          read_only: true,
+          volume: { subpath: keycloak },
+        }
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # The sandbox launcher (sandbox.md, "Launcher"): the only service with the container runtime
+  # socket (T-LCH-02). It accepts only mutual TLS from the API service and the worker. `group_add`
   # gives the DataLab user the socket's group, which the operator tool reads from the host.
   launcher:
     <<: [*hardening, *env]
@@ -229,11 +373,6 @@ networks:
   edge: {}
   # No route out: only the gateway, also on `edge`, is reachable from outside.
   internal: { internal: true }
-  # Sandboxes only: no route to the services of `internal`, or out. The listener of the API service
-  # joins it with WP-M1-43.
-  sandbox:
-    internal: true
-    name: ${COMPOSE_PROJECT_NAME:-datalab}_sandbox
 
 volumes:
   pgdata: {}

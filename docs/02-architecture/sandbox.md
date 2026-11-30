@@ -24,10 +24,10 @@ the environments table, resource numbers within quota).
 | Runtime | gVisor (`runsc`) by default: system calls are handled by a user-space kernel, not the host's |
 | User | Non-root, fixed unprivileged user id; no new privileges; all Linux capabilities dropped |
 | File system | Read-only image; writable scratch volume with a size limit, deleted with the sandbox |
-| Network | Dedicated sandbox network with no route to internal services; one allowed destination: the data access endpoint of the API service. External destinations only if allow-listed by the platform administrator, through an egress proxy (`FR-NB-044`) |
+| Network | A network of its own per task sandbox, internal (no route out, none to internal services), which only the sandbox and the API service are on; one allowed destination: the sandbox listener of the API service (plain HTTP, since a sandbox holds no certificate). External destinations only if allow-listed by the platform administrator, through an egress proxy (`FR-NB-044`) |
 | Resources | CPU, memory, process count, open files and wall-clock limits from the workspace quota (`FR-WS-025`) |
 | Host | No host mounts, no container runtime socket, no devices except an assigned GPU |
-| Between sandboxes | No shared volume, no network path between sandboxes |
+| Between sandboxes | No shared volume, no network path between sandboxes: each has a network of its own, made and removed by the launcher with the sandbox |
 | Secrets | None in the image or environment except one short-lived sandbox token |
 
 **GPU.** GPU sandboxes get one GPU device through the NVIDIA container toolkit. gVisor's GPU
@@ -75,7 +75,11 @@ sequenceDiagram
 
 - The **sandbox token** is created by the API service when the sandbox starts, is bound to one
   user, one workspace and one object (notebook or job), lasts 15 minutes and is renewed by the
-  launcher while the sandbox lives. It is valid only on the sandbox endpoints.
+  launcher while the sandbox lives. It is valid only on the sandbox endpoints. The API service
+  chooses the sandbox's identifier, so that the token can name it, and accepts the token only
+  while that sandbox lives: stopping the sandbox ends the token's use at once. A task sandbox lasts
+  seconds, so it never needs renewal; how a new token reaches a kernel or a job that outlives its
+  first one is decided with the first of them (WP-M5-01, WP-M6-09).
 - In a **shared notebook**, the kernel's token is that of the user who runs the cell: the gateway
   swaps the active token before each execution, so data access is always authorised as the person
   who asked (`FR-NB-043`). Variables already in memory remain visible to all editors; the notebook

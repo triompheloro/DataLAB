@@ -7,7 +7,8 @@ sandbox and writes `sandbox.started` in the same transaction as the launcher cal
 event cannot record is stopped, and an event is never written for one that did not start. The task
 is awaited by asking the launcher how the sandbox is doing; the launcher reports a reaping the same
 way, in the answer. The sandbox is then stopped and `sandbox.stopped` written with the launcher's
-reason, in the transaction of the stop. The token is valid while the sandbox is in `live`.
+reason, in the transaction of the stop. The launcher is the one record of which sandboxes live, so
+that any process of the API service agrees: a token is good while its sandbox exists there.
 """
 
 import asyncio
@@ -97,8 +98,6 @@ class Sandboxes:
         self.clock = clock
         self.launcher = launcher
         self.images = images
-        # The sandboxes that live, by identifier: a token is good only for one of these.
-        self.live: dict[str, Subject] = {}
         self.sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
 
     # --- Tokens ---
@@ -108,31 +107,59 @@ class Sandboxes:
             raise SandboxUnavailableError("no signing key")
         return tokens.issue(self.signing.keys, self.signing.issuer, subject, self.clock.now())
 
-    def renew(self, sandbox_id: str) -> str:
-        """A new token for a sandbox that lives; the old one runs out on its own."""
-        subject = self.live.get(sandbox_id)
-        if subject is None:
-            raise UnknownSandboxError()
-        return self.issue(subject)
+    async def _lives(self, sandbox_id: str) -> LauncherStatus | None:
+        """The launcher's account of a sandbox that lives (not one that was removed)."""
+        if self.launcher is None:
+            return None
+        try:
+            found = await self.launcher.status(sandbox_id)
+        except UnavailableError:
+            return None
+        return found if found is not None and found.state != "stopped" else None
 
-    def authenticate(self, token: str) -> Subject:
-        """The subject of a token that is valid, of a sandbox that lives."""
+    async def renew(self, sandbox_id: str) -> str:
+        """A new token for a sandbox that lives; the old one runs out on its own."""
+        found = await self._lives(sandbox_id)
+        if found is None:
+            raise UnknownSandboxError()
+        return self.issue(
+            Subject(
+                uuid.UUID(found.user_id),
+                uuid.UUID(found.workspace_id),
+                uuid.UUID(found.object_id),
+                sandbox_id,
+            )
+        )
+
+    async def authenticate(self, token: str) -> Subject:
+        """The subject of a token that is valid, of a sandbox that lives, for the user, the
+        workspace and the object the launcher started it for."""
         if self.signing.keys is None or self.signing.issuer is None:
             raise TokenRejectedError("key")
         try:
-            subject = tokens.verify(
-                self.signing.keys, self.signing.issuer, token, self.clock.now()
-            )
+            subject = tokens.verify(self.signing.keys, self.signing.issuer, token, self.clock.now())
         except auth.signed.SignedTokenError as error:
             raise TokenRejectedError(error.reason) from None
-        if self.live.get(subject.sandbox_id) != subject:
+        found = await self._lives(subject.sandbox_id)
+        if found is None:
             raise TokenRejectedError("sandbox_ended")
+        if (found.user_id, found.workspace_id, found.object_id) != (
+            str(subject.user_id),
+            str(subject.workspace_id),
+            str(subject.object_id),
+        ):
+            raise TokenRejectedError("binding")
         return subject
 
     # --- The built-in task ---
 
     async def run_task(
-        self, database: Database, *, user_id: uuid.UUID, workspace_id: uuid.UUID, object_id: uuid.UUID
+        self,
+        database: Database,
+        *,
+        user_id: uuid.UUID,
+        workspace_id: uuid.UUID,
+        object_id: uuid.UUID,
     ) -> TaskResult:
         """Start a task sandbox for `user_id` on `object_id`, run the built-in task, return its
         result and stop the sandbox. A limit reached or an error gives a SandboxError."""
@@ -170,7 +197,6 @@ class Sandboxes:
                     token=token,
                     seconds=TASK_SECONDS,
                 )
-                self.live[subject.sandbox_id] = subject
                 await audit.record(
                     connection,
                     self._entry("sandbox.started", subject, identifier, None),
@@ -179,7 +205,6 @@ class Sandboxes:
         except BaseException as error:
             # The action and its event commit together or not at all: a sandbox the event does
             # not record is not left running.
-            self.live.pop(subject.sandbox_id, None)
             with contextlib.suppress(Exception):
                 await asyncio.shield(self.launcher.stop(subject.sandbox_id))
             if isinstance(error, UnavailableError):
@@ -210,23 +235,20 @@ class Sandboxes:
         """Stop the sandbox and write `sandbox.stopped` in the same transaction; the reason is
         the launcher's. One the launcher already removed is recorded with the reason it gives."""
         assert self.launcher is not None  # noqa: S101 - checked by the caller
-        try:
-            async with database.transaction() as connection:
-                if found is not None and found.state == "stopped":
-                    reason = found.reason or "orphaned"
-                else:
-                    try:
-                        ended = await self.launcher.stop(subject.sandbox_id)
-                    except UnavailableError as error:
-                        raise SandboxUnavailableError(str(error)) from None
-                    reason = (ended.reason if ended else None) or "orphaned"
-                await audit.record(
-                    connection,
-                    self._entry("sandbox.stopped", subject, identifier, reason),
-                    clock=self.clock,
-                )
-        finally:
-            self.live.pop(subject.sandbox_id, None)
+        async with database.transaction() as connection:
+            if found is not None and found.state == "stopped":
+                reason = found.reason or "orphaned"
+            else:
+                try:
+                    ended = await self.launcher.stop(subject.sandbox_id)
+                except UnavailableError as error:
+                    raise SandboxUnavailableError(str(error)) from None
+                reason = (ended.reason if ended else None) or "orphaned"
+            await audit.record(
+                connection,
+                self._entry("sandbox.stopped", subject, identifier, reason),
+                clock=self.clock,
+            )
         return reason
 
     def _entry(
@@ -261,6 +283,6 @@ class Sandboxes:
         try:
             printed = json.loads((found.output or "").splitlines()[-1])
             result, context = str(printed["result"]), dict(printed.get("context") or {})
-        except (IndexError, ValueError, KeyError, TypeError):
+        except IndexError, ValueError, KeyError, TypeError:
             raise TaskFailedError(found.exit_code) from None
         return TaskResult(identifier, result, {str(k): str(v) for k, v in context.items()})

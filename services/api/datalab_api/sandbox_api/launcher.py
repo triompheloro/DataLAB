@@ -26,6 +26,9 @@ class LauncherStatus(BaseModel):
     sandbox_id: str
     kind: str
     state: str
+    workspace_id: str
+    user_id: str
+    object_id: str
     reason: str | None = None
     exit_code: int | None = None
     oom_killed: bool = False
@@ -62,7 +65,7 @@ class LauncherClient:
             raise UnavailableError(f"the launcher answered {answer.status_code}")
         try:
             return LauncherStatus.model_validate(answer.json())
-        except (ValueError, ValidationError):
+        except ValueError, ValidationError:
             raise UnavailableError("the launcher answered with something unexpected") from None
 
     async def create(

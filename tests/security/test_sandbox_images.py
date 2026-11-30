@@ -65,7 +65,7 @@ def test_the_agent_asks_the_listener_for_its_context_with_its_token(tmp_path: Pa
     seen: list[str] = []
 
     class Listener(http.server.BaseHTTPRequestHandler):
-        def do_GET(self) -> None:  # noqa: N802
+        def do_GET(self) -> None:
             seen.append(f"{self.path} {self.headers['Authorization']}")
             body = json.dumps({"sandbox_id": "s"}).encode()
             self.send_response(200)

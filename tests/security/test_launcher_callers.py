@@ -10,6 +10,7 @@ import shutil
 import socket
 import ssl
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -59,7 +60,7 @@ class NoContainers:
     def create(self, name: str, spec: dict[str, Any]) -> None:
         raise AssertionError("a refused call never reaches the runtime")
 
-    def containers(self, label: str) -> list[Container]:
+    def containers(self, labels: Sequence[str]) -> list[Container]:
         return []
 
 
@@ -158,17 +159,36 @@ def test_only_the_launcher_has_the_container_runtime_socket() -> None:
 
 
 @pytest.mark.req("NFR-SEC-032")
-def test_the_launcher_is_hardened_and_the_sandbox_network_has_no_way_out() -> None:
+@pytest.mark.req("T-SBX-02")
+def test_the_launcher_is_hardened_and_no_service_is_on_a_shared_sandbox_network() -> None:
     launcher = COMPOSE["services"]["launcher"]
     assert launcher["read_only"] is True
     assert launcher["cap_drop"] == ["ALL"]
     assert "no-new-privileges:true" in launcher["security_opt"]
     assert list(launcher["networks"]) == ["internal"]
-    assert COMPOSE["networks"]["sandbox"]["internal"] is True
-    # Only the images, which Compose never runs, are declared on it: sandboxes are created by the
-    # launcher, and no service of the installation can reach them or be reached from them.
-    on_sandbox = [n for n, s in COMPOSE["services"].items() if "sandbox" in s.get("networks", {})]
-    assert on_sandbox == ["sandbox-base", "sandbox-parser"]
+    # Each task sandbox has a network of its own, made by the launcher (#185, decision 6): the
+    # Compose file declares none, and no service of it is on one.
+    assert "sandbox" not in COMPOSE["networks"]
+    assert all("sandbox" not in s.get("networks", {}) for s in COMPOSE["services"].values())
+    # The sandbox images are built with the stack and never run by it.
+    for name in ("sandbox-base", "sandbox-parser"):
+        image = COMPOSE["services"][name]
+        assert image["network_mode"] == "none"
+        assert image["deploy"]["replicas"] == 0
+
+
+@pytest.mark.req("NFR-OPS-001")
+def test_the_launcher_has_a_health_check_and_the_name_of_its_installation() -> None:
+    launcher = COMPOSE["services"]["launcher"]
+    assert launcher["healthcheck"]["test"] == [
+        "CMD",
+        "python",
+        "-m",
+        "datalab_launcher.healthcheck",
+    ]
+    # The compose project, so that no other installation's sandbox is touched (decision 7).
+    assert launcher["environment"]["DL_LAUNCHER_INSTALLATION"] == "datalab"
+    assert launcher["environment"]["DL_LAUNCHER_API_CONTAINER"] == "datalab-api-1"
 
 
 def openssl_verifies(authority: Path, certificate: Path) -> bool:

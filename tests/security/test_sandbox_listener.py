@@ -33,6 +33,7 @@ from datalab_common.testing_postgres import ScratchDatabase
 from datalab_launcher.app import build as build_launcher
 from datalab_launcher.service import Launcher
 from datalab_launcher.settings import LauncherSettings
+from datalab_launcher.templates import CreateRequest
 from datalab_launcher.testing import BASE, FakeRuntime, environment
 from sqlalchemy import select
 
@@ -80,15 +81,26 @@ class Site:
     async def audit(self, event: str | None = None) -> list[Any]:
         async with self.database.transaction() as connection:
             rows = (
-                await connection.execute(select(tables.audit_event).order_by(tables.audit_event.c.seq))
+                await connection.execute(
+                    select(tables.audit_event).order_by(tables.audit_event.c.seq)
+                )
             ).all()
         return [row for row in rows if event is None or row.event == event]
 
-    def token(self, **changes: Any) -> str:
-        """A sandbox token of a sandbox that lives."""
-        subject = sandbox_api.Subject(USER, WORKSPACE, OBJECT, changes.pop("sandbox_id", "a" * 32))
-        self.sandboxes.live[subject.sandbox_id] = subject
-        return self.sandboxes.issue(subject)
+    async def token(self, sandbox_id: str = "a" * 32) -> str:
+        """A sandbox token of a sandbox that lives: the launcher has started it for the subject."""
+        if (await self.sandboxes.launcher.status(sandbox_id)) is None:  # type: ignore[union-attr]
+            await self.core.create(
+                CreateRequest(
+                    kind="task",
+                    image=BASE,
+                    workspace_id=str(WORKSPACE),
+                    user_id=str(USER),
+                    object_id=str(OBJECT),
+                    sandbox_id=sandbox_id,
+                )
+            )
+        return self.sandboxes.issue(sandbox_api.Subject(USER, WORKSPACE, OBJECT, sandbox_id))
 
     def foreign(self, **changes: Any) -> str:
         """A token signed by this server's key, with the claims of `changes`."""
@@ -105,7 +117,9 @@ class Site:
 
 
 @pytest.fixture
-async def site(database: ScratchDatabase, clock: ManualClock, tmp_path: Path) -> AsyncIterator[Site]:
+async def site(
+    database: ScratchDatabase, clock: ManualClock, tmp_path: Path
+) -> AsyncIterator[Site]:
     await migrate.upgrade(database.engine)
     engine = Engine()
     launcher_settings = config.load(LauncherSettings, environment())
@@ -185,7 +199,7 @@ def bearer(value: str) -> dict[str, str]:
 async def test_a_sandbox_token_is_bound_to_user_workspace_object_and_sandbox_for_15_minutes(
     site: Site,
 ) -> None:
-    claims = jwt.decode(site.token(), options={"verify_signature": False})
+    claims = jwt.decode(await site.token(), options={"verify_signature": False})
     assert claims["aud"] == "sandbox"
     assert claims["iss"] == ORIGIN
     assert claims["sub"] == str(USER)
@@ -201,7 +215,7 @@ async def test_a_sandbox_token_is_bound_to_user_workspace_object_and_sandbox_for
 @pytest.mark.req("NFR-SEC-021")
 @pytest.mark.req("T-SBX-03")
 async def test_the_listener_returns_the_subject_of_a_valid_sandbox_token(site: Site) -> None:
-    answer = await site.listener.get(CONTEXT, headers=bearer(site.token()))
+    answer = await site.listener.get(CONTEXT, headers=bearer(await site.token()))
     assert answer.status_code == 200, answer.text
     assert answer.json() == {
         "user_id": str(USER),
@@ -228,16 +242,16 @@ LISTENER_MATRIX: Final = {
 }
 
 
-def credential(site: Site, persona: str) -> dict[str, str]:
+async def credential(site: Site, persona: str) -> dict[str, str]:
     if persona == "sandbox_token":
-        return bearer(site.token())
+        return bearer(await site.token())
     if persona == "expired_sandbox_token":
-        stale = site.token()
+        stale = await site.token()
         site.clock.advance(15 * 60)
         return bearer(stale)
     if persona == "stopped_sandbox_token":
-        found = site.token()
-        site.sandboxes.live.clear()
+        found = await site.token()
+        await site.core.stop("a" * 32)
         return bearer(found)
     if persona == "session_cookie":
         return {"Cookie": f"{sessions.COOKIE}={'s' * 43}"}
@@ -248,7 +262,7 @@ def credential(site: Site, persona: str) -> dict[str, str]:
     if persona == "other_issuer":
         return bearer(site.foreign(issuer="https://elsewhere.example"))
     if persona == "tampered":
-        header, payload, signature = site.token().split(".")
+        header, payload, signature = (await site.token()).split(".")
         return bearer(f"{header}.{payload}.{'A' if signature[0] != 'A' else 'B'}{signature[1:]}")
     return {}
 
@@ -262,7 +276,7 @@ def credential(site: Site, persona: str) -> dict[str, str]:
 async def test_the_listener_refuses_every_credential_but_a_live_sandbox_token(
     site: Site, persona: str, status: int
 ) -> None:
-    answer = await site.listener.get(CONTEXT, headers=credential(site, persona))
+    answer = await site.listener.get(CONTEXT, headers=await credential(site, persona))
     assert answer.status_code == status, answer.text
     if status == 401:
         # One answer for every refusal: the reason is for the audit log, not the caller.
@@ -273,7 +287,7 @@ async def test_the_listener_refuses_every_credential_but_a_live_sandbox_token(
 async def test_a_refused_token_is_audited_with_its_reason_and_never_with_its_value(
     site: Site,
 ) -> None:
-    expired = site.token()
+    expired = await site.token()
     site.clock.advance(15 * 60)
     wrong = site.foreign(audience="sync")
     for value in (expired, wrong, "dlp_" + "A" * 43):
@@ -291,10 +305,14 @@ async def test_a_refused_token_is_audited_with_its_reason_and_never_with_its_val
 @pytest.mark.req("NFR-SEC-021")
 @pytest.mark.req("T-SBX-03")
 async def test_a_sandbox_token_is_refused_on_the_main_api(site: Site) -> None:
-    token = site.token()
+    token = await site.token()
     # The same call made with the token on its own listener is accepted.
     assert (await site.listener.get(CONTEXT, headers=bearer(token))).status_code == 200
-    for path in ("/api/v1/me", "/api/v1/workspaces", "/api/v1/folders?workspace_id=" + str(WORKSPACE)):
+    for path in (
+        "/api/v1/me",
+        "/api/v1/workspaces",
+        "/api/v1/folders?workspace_id=" + str(WORKSPACE),
+    ):
         refused = await site.client.get(path, headers=bearer(token))
         assert refused.status_code == 401, path
         assert refused.json()["code"] == "not_authenticated"
@@ -306,20 +324,20 @@ async def test_the_listener_serves_no_session_and_no_api_route(site: Site) -> No
     paths = {route.path for route in listener.routes if hasattr(route, "methods")}
     assert paths - {"/healthz", "/readyz"} == {CONTEXT}
     # And the main API has no sandbox route.
-    assert (await site.client.get(CONTEXT, headers=bearer(site.token()))).status_code == 404
+    assert (await site.client.get(CONTEXT, headers=bearer(await site.token()))).status_code == 404
 
 
 @pytest.mark.req("NFR-SEC-021")
 async def test_a_token_is_renewed_while_the_sandbox_lives_and_not_after(site: Site) -> None:
-    first = site.token()
+    first = await site.token()
     site.clock.advance(10 * 60)
-    second = site.sandboxes.renew("a" * 32)
+    second = await site.sandboxes.renew("a" * 32)
     site.clock.advance(10 * 60)  # the first has now expired; the second has 5 minutes left
     assert (await site.listener.get(CONTEXT, headers=bearer(first))).status_code == 401
     assert (await site.listener.get(CONTEXT, headers=bearer(second))).status_code == 200
-    site.sandboxes.live.clear()
+    await site.core.stop("a" * 32)
     with pytest.raises(sandbox_api.UnknownSandboxError):
-        site.sandboxes.renew("a" * 32)
+        await site.sandboxes.renew("a" * 32)
     assert (await site.listener.get(CONTEXT, headers=bearer(second))).status_code == 401
 
 
@@ -341,7 +359,6 @@ async def test_the_built_in_task_returns_its_result_and_the_sandbox_is_stopped(s
     # Stopped afterwards: no container, no network, nothing live.
     assert site.engine.specs == {}
     assert site.engine.network_labels == {}
-    assert site.sandboxes.live == {}
     started, stopped = await site.audit("sandbox.started"), await site.audit("sandbox.stopped")
     assert [row.details for row in started] == [
         {"kind": "task", "sandbox_id": str(result.sandbox_id)}
@@ -395,26 +412,24 @@ async def test_a_started_event_is_not_written_for_a_sandbox_that_could_not_start
         await run(site)
     assert await site.audit("sandbox.started") == []
     assert site.engine.specs == {}
-    assert site.sandboxes.live == {}
 
 
 @pytest.mark.req("NFR-SEC-020")
 async def test_a_started_sandbox_without_its_audit_event_is_stopped(
     site: Site, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from datalab_api.audit import service as audit
+    from datalab_api.audit.schemas import AuditError
 
     async def failing(*arguments: Any, **keywords: Any) -> int:
-        raise audit.AuditError("no")
+        raise AuditError("no")
 
     monkeypatch.setattr(sandbox_api.audit, "record", failing)
-    with pytest.raises(audit.AuditError):
+    with pytest.raises(AuditError):
         await run(site)
     # Action and event commit together or not at all: the sandbox the event does not record is
     # not left running, and nothing was written.
     assert site.engine.specs == {}
     assert site.engine.network_labels == {}
-    assert site.sandboxes.live == {}
     assert await site.audit("sandbox.started") == []
 
 
@@ -441,6 +456,7 @@ async def test_a_task_that_exhausts_memory_gives_the_caller_a_clear_error(site: 
 async def site_neighbour(site: Site) -> str:
     """A sandbox of another workspace, created through the launcher, left running."""
     site.engine.script = "hang"
+    assert site.sandboxes.launcher is not None
     created = await site.sandboxes.launcher.create(
         sandbox_id="b" * 32,
         workspace_id="ws-other",
@@ -544,3 +560,121 @@ async def test_every_launcher_operation_is_recorded_as_service_only(site: Site) 
     for route in app.routes:
         extra = getattr(route, "openapi_extra", None) or {}
         assert not any(key.startswith("x-datalab") for key in extra)
+
+
+# --- What the token must agree with, and what happens when the launcher cannot answer -------
+
+
+@pytest.mark.req("NFR-SEC-021")
+@pytest.mark.req("T-SBX-03")
+async def test_a_token_naming_a_user_other_than_the_one_the_sandbox_runs_for_is_refused(
+    site: Site,
+) -> None:
+    await site.core.create(
+        CreateRequest(
+            kind="task",
+            image=BASE,
+            workspace_id=str(WORKSPACE),
+            user_id="someone-else",
+            object_id=str(OBJECT),
+            sandbox_id="c" * 32,
+        )
+    )
+    forged = site.sandboxes.issue(sandbox_api.Subject(USER, WORKSPACE, OBJECT, "c" * 32))
+    assert (await site.listener.get(CONTEXT, headers=bearer(forged))).status_code == 401
+    (row,) = await site.audit("auth.token_rejected")
+    assert row.details == {"reason": "binding"}
+
+
+@pytest.mark.req("NFR-SEC-021")
+async def test_a_token_is_refused_while_the_launcher_cannot_say_the_sandbox_lives(
+    site: Site,
+) -> None:
+    token = await site.token()
+    assert (await site.listener.get(CONTEXT, headers=bearer(token))).status_code == 200
+    launcher = site.sandboxes.launcher
+    assert launcher is not None
+    site.sandboxes.launcher = sandbox_api.LauncherClient(
+        httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda request: httpx.Response(503)),
+            base_url="https://launcher",
+        )
+    )
+    assert (await site.listener.get(CONTEXT, headers=bearer(token))).status_code == 401
+    site.sandboxes.launcher = None
+    assert (await site.listener.get(CONTEXT, headers=bearer(token))).status_code == 401
+    with pytest.raises(sandbox_api.UnknownSandboxError):
+        await site.sandboxes.renew("a" * 32)
+    assert {row.details["reason"] for row in await site.audit("auth.token_rejected")} == {
+        "sandbox_ended"
+    }
+
+
+def client_with(handler: Any) -> sandbox_api.LauncherClient:
+    return sandbox_api.LauncherClient(
+        httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="https://launcher")
+    )
+
+
+@pytest.mark.req("NFR-SEC-020")
+async def test_the_launcher_client_says_only_that_the_launcher_is_unavailable() -> None:
+    def refused(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(422, json={"detail": "image /var/lib/secret"})
+
+    def unreachable(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("launcher.internal:8000")
+
+    def nonsense(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"unexpected": True})
+
+    for handler in (refused, unreachable, nonsense):
+        client = client_with(handler)
+        with pytest.raises(sandbox_api.UnavailableError) as error:
+            await client.status("a" * 32)
+        assert "secret" not in str(error.value)
+        assert "internal" not in str(error.value)
+        with pytest.raises(sandbox_api.UnavailableError):
+            await client.create(
+                sandbox_id="a" * 32,
+                workspace_id="w",
+                user_id="u",
+                object_id="o",
+                image=BASE,
+                token=None,
+                seconds=5,
+            )
+    missing = client_with(lambda request: httpx.Response(404))
+    assert await missing.status("a" * 32) is None
+    assert await missing.stop("a" * 32) is None
+    await missing.close()
+
+
+@pytest.mark.req("NFR-SEC-020")
+def test_the_api_settings_name_the_listener_the_launcher_and_the_images() -> None:
+    found = config.load(ApiSettings, {})
+    assert (found.sandbox_port, found.launcher_url, found.launcher_images) == (
+        8090,
+        "https://launcher:8000",
+        (),
+    )
+    for name, value in (
+        ("DL_SANDBOX_PORT", "8000"),  # the main API's own port
+        ("DL_SANDBOX_PORT", "9100"),  # the metrics port
+        ("DL_LAUNCHER_URL", "http://launcher:8000"),
+        ("DL_LAUNCHER_IMAGES", "base=ubuntu:latest"),
+        ("DL_LAUNCHER_IMAGES", f"base={BASE},base={BASE}"),
+        ("DL_LAUNCHER_IMAGES", f"other={BASE}"),
+    ):
+        with pytest.raises(config.ConfigurationError, match=name):
+            config.load(ApiSettings, {name: value})
+    both = config.load(ApiSettings, {"DL_LAUNCHER_IMAGES": f"parser={BASE},base={BASE}"})
+    assert both.launcher_images == (("base", BASE), ("parser", BASE))
+
+
+@pytest.mark.req("NFR-SEC-021")
+async def test_without_a_signing_key_no_token_is_issued_and_none_is_accepted(site: Site) -> None:
+    token = await site.token()
+    site.sandboxes.signing.keys = None
+    assert (await site.listener.get(CONTEXT, headers=bearer(token))).status_code == 401
+    with pytest.raises(sandbox_api.SandboxUnavailableError):
+        site.sandboxes.issue(sandbox_api.Subject(USER, WORKSPACE, OBJECT, "a" * 32))

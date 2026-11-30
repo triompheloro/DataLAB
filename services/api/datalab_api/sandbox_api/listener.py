@@ -38,7 +38,7 @@ def build(sandboxes: Sandboxes, database: Database, clock: Clock) -> FastAPI:
         if header[: len(BEARER)].lower() != BEARER:
             raise NotAuthenticatedError()
         try:
-            return sandboxes.authenticate(header[len(BEARER) :].strip())
+            return await sandboxes.authenticate(header[len(BEARER) :].strip())
         except TokenRejectedError as error:
             await audit.record_refused(
                 database,

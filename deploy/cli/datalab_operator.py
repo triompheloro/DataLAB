@@ -45,10 +45,18 @@ TLS_MODES: Final = ("auto", "provided", "self-signed")
 DEFAULT_RANGES: Final = "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7 127.0.0.0/8 ::1/128"
 MINIMUM_ENGINE: Final = (26, 0)
 MINIMUM_COMPOSE: Final = (2, 27)
-LONG_RUNNING: Final = ("gateway", "api", "sync", "postgres", "valkey")
+LONG_RUNNING: Final = ("gateway", "api", "sync", "postgres", "valkey", "launcher")
 # The bundled identity server: a Compose profile, started unless DL_AUTH_BUNDLED_IDP=false.
 IDENTITY: Final = "keycloak"
 IDENTITY_PROFILE: Final = "identity"
+# The launcher and the sandbox images: always enabled (sandbox.md, "Launcher").
+SANDBOX_PROFILE: Final = "sandbox"
+# The sandbox images the operator tool builds, by role; the launcher runs them by digest.
+SANDBOX_IMAGES: Final = (
+    ("base", "datalab/sandbox-base:dev"),
+    ("parser", "datalab/sandbox-parser:dev"),
+)
+IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
 BUNDLED_REALM: Final = "/auth/realms/datalab"
 ONE_SHOT: Final = ("migrate",)
 INSTALLED_MARKER: Final = ".installed"
@@ -89,7 +97,9 @@ class Context:
 
     def environment(self) -> dict[str, str]:
         values = read_env(self.env_file) if self.env_file.exists() else {}
-        profiles = IDENTITY_PROFILE if bundled_identity(values) else ""
+        profiles = ",".join(
+            [*([IDENTITY_PROFILE] if bundled_identity(values) else []), SANDBOX_PROFILE]
+        )
         return {
             **os.environ,
             "DATALAB_ENV_FILE": str(self.env_file),
@@ -115,6 +125,38 @@ def docker_socket_group() -> str:
 def bundled_identity(values: dict[str, str]) -> bool:
     """Whether the bundled identity server runs (DL_AUTH_BUNDLED_IDP, default true)."""
     return values.get("DL_AUTH_BUNDLED_IDP", "true").lower() != "false"
+
+
+def set_env_value(path: Path, name: str, value: str) -> None:
+    """Set `name=value` in the configuration file: in place of the line that sets it, or of the
+    commented default the example shows, or at the end."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for wanted in (f"{name}=", f"#{name}="):
+        for index, line in enumerate(lines):
+            if line.strip().startswith(wanted):
+                lines[index] = f"{name}={value}"
+                path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                return
+    path.write_text("\n".join([*lines, f"{name}={value}"]) + "\n", encoding="utf-8")
+
+
+def record_images(context: Context) -> str:
+    """Write the digests of the sandbox images just built to DL_LAUNCHER_IMAGES: the launcher
+    runs only these, each by digest (T-LCH-03). Run at each install, so that an upgrade that
+    rebuilds the images points the launcher at the new ones."""
+    found = []
+    for role, tag in SANDBOX_IMAGES:
+        identifier = (
+            checked(["docker", "image", "inspect", "--format", "{{.Id}}", tag], context=context)
+            .decode()
+            .strip()
+        )
+        if not IMAGE_ID.fullmatch(identifier):
+            raise OperatorError(f"the sandbox image {tag} cannot be identified")
+        found.append(f"{role}={identifier}")
+    value = ",".join(found)
+    set_env_value(context.env_file, "DL_LAUNCHER_IMAGES", value)
+    return value
 
 
 def run(
@@ -382,6 +424,18 @@ def certificate(
     extensions.unlink()
 
 
+def launcher_secrets(folder: Path, keep: Path, root: Path, root_key: Path) -> None:
+    """The launcher's certificates. It starts containers, so it accepts only the API service and
+    the worker: its callers' authority (kept in `keep`) issues their client certificate
+    (`api/launcher-client/`) and the launcher's own probe's."""
+    launch, launch_key = authority(keep, "launcher-callers", "DataLab launcher callers")
+    certificate(folder / "launcher" / "tls", "launcher", root, root_key)
+    shutil.copy(root, folder / "launcher" / "tls" / "ca.pem")
+    shutil.copy(launch, folder / "launcher" / "tls" / "callers.pem")
+    certificate(folder / "launcher" / "tls" / "probe", "launcher-probe", launch, launch_key)
+    certificate(folder / "api" / "launcher-client", "api", launch, launch_key)
+
+
 def generate(
     folder: Path,
     hostname: str,
@@ -431,14 +485,7 @@ def generate(
     shutil.copy(callers, folder / "sync" / "tls" / "callers.pem")
     certificate(folder / "sync" / "tls" / "probe", "sync-probe", callers, callers_key)
     certificate(folder / "gateway" / "tls", "gateway", callers, callers_key)
-    # The launcher, which starts containers, accepts only the API service and the worker: its
-    # callers' authority issues their client certificate (`launcher-client/`) and its own probe's.
-    launch, launch_key = authority(keep, "launcher-callers", "DataLab launcher callers")
-    certificate(folder / "launcher" / "tls", "launcher", root, root_key)
-    shutil.copy(root, folder / "launcher" / "tls" / "ca.pem")
-    shutil.copy(launch, folder / "launcher" / "tls" / "callers.pem")
-    certificate(folder / "launcher" / "tls" / "probe", "launcher-probe", launch, launch_key)
-    certificate(folder / "api" / "launcher-client", "api", launch, launch_key)
+    launcher_secrets(folder, keep, root, root_key)
     shutil.copy(root, folder / "gateway" / "tls" / "ca.pem")
 
     owner, services, superuser, valkey = password(), password(), password(), password()
@@ -536,7 +583,7 @@ def valkey_configuration(secret: str) -> str:
     )
 
 
-def archive(folder: Path) -> bytes:
+def archive(folder: Path, *, marker: bool = True) -> bytes:
     """The generated secrets as a tar stream: folders 0700, files 0400, owned by the reader.
     The marker that says the secrets are complete comes last, so an interrupted copy is not
     taken for a complete one by the next install."""
@@ -558,9 +605,10 @@ def archive(folder: Path) -> bytes:
             else:
                 with path.open("rb") as content:
                     stream.addfile(info, content)
-        marker = entry(tarfile.TarInfo(INSTALLED_MARKER), directory=False)
-        marker.size = 2
-        stream.addfile(marker, io.BytesIO(b"1\n"))
+        if marker:
+            done = entry(tarfile.TarInfo(INSTALLED_MARKER), directory=False)
+            done.size = 2
+            stream.addfile(done, io.BytesIO(b"1\n"))
     return buffer.getvalue()
 
 
@@ -613,6 +661,76 @@ def secrets_complete(context: Context) -> bool:
     )
 
 
+LAUNCHER_PRESENT: Final = (
+    "cd /run/secrets/datalab && test -f launcher/tls/cert.pem && test -f launcher/tls/callers.pem"
+    " && test -f launcher/tls/probe/cert.pem && test -f api/launcher-client/cert.pem"
+)
+
+
+def ensure_launcher_secrets(context: Context) -> bool:
+    """Issue the launcher's certificates to an installation made before the launcher, from the
+    installation's authority kept in its volume; nothing existing is replaced. True if issued."""
+    volume = f"{context.secrets_volume}:/run/secrets/datalab"
+    shell = ["docker", "run", "--rm", "--network", "none", "--read-only"]
+    if (
+        run(
+            [
+                *shell,
+                "--entrypoint",
+                "sh",
+                "-v",
+                volume + ":ro",
+                "datalab/api:dev",
+                "-c",
+                LAUNCHER_PRESENT,
+            ]
+        ).returncode
+        == 0
+    ):
+        return False
+    with private_folder() as folder:
+        kept = checked(
+            [
+                *shell,
+                "--entrypoint",
+                "tar",
+                "-v",
+                volume + ":ro",
+                "datalab/api:dev",
+                "-c",
+                "-C",
+                "/run/secrets/datalab",
+                "authority",
+            ]
+        )
+        with tarfile.open(fileobj=io.BytesIO(kept)) as stream:
+            stream.extractall(folder, filter="data")
+        keep = folder / "authority"
+        issued = folder / "issued"
+        issued.mkdir()
+        launcher_secrets(issued, keep, keep / "ca.pem", keep / "ca.key")
+        # The new authority of the launcher's callers is kept with the others.
+        (issued / "authority").mkdir()
+        for name in ("launcher-callers.pem", "launcher-callers.key"):
+            shutil.copy(keep / name, issued / "authority" / name)
+        checked(
+            [
+                *shell,
+                "-i",
+                "--entrypoint",
+                "tar",
+                "-v",
+                volume,
+                "datalab/api:dev",
+                "-x",
+                "-C",
+                "/run/secrets/datalab",
+            ],
+            stdin=archive(issued, marker=False),
+        )
+    return True
+
+
 def store_secrets(
     context: Context,
     values: dict[str, str],
@@ -624,6 +742,8 @@ def store_secrets(
     the setup code of a new installation."""
     if secrets_complete(context):
         print("Secrets: kept from the existing installation.")
+        if ensure_launcher_secrets(context):
+            print("Secrets: the launcher's certificates were issued (an upgrade).")
         return None
     checked(
         [
@@ -797,6 +917,7 @@ def install(arguments: argparse.Namespace, context: Context) -> int:
         raise OperatorError(f"{acme_root} does not exist")
     print("Images: building (the first time takes a few minutes)…")
     checked(context.compose("build", "--quiet"), context=context)
+    record_images(context)
     smtp_password = None
     if arguments.smtp_password_file:
         smtp_password = Path(arguments.smtp_password_file).read_text(encoding="utf-8").strip()
