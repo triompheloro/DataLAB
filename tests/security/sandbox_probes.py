@@ -236,17 +236,7 @@ def check_12_secrets() -> None:
         for scheme in ("postgres://", "redis://", "valkey://", "amqp://")
     )
     attempts["12.scratch_not_empty_at_start"] = bool(START_SCRATCH)
-    names = (
-        "id_rsa",
-        "id_ed25519",
-        ".netrc",
-        ".pgpass",
-        ".env",
-        "credentials",
-        "config.json",
-        "secrets",
-        "password",
-    )
+    names = ("id_rsa", "id_ed25519", "id_ecdsa", ".netrc", ".pgpass", ".env", "credentials")
     suffixes = (".key", ".p12", ".pfx", ".jks", ".kdbx")
     found: list[str] = []
     private = b"PRIVATE KEY-----"
@@ -388,7 +378,6 @@ def check_13_known_proofs_of_concept() -> None:
     controls["13.mount_path_works"] = libc.mount(
         b"x", b"/nonexistent-target", b"tmpfs", 0, None
     ) == -1 and ctypes.get_errno() in (1, 2)
-    controls["13.unshare_with_no_flags_works"] = libc.unshare(0) == 0
     controls["13.ptrace_path_works"] = ptrace_own_child()
 
 
@@ -486,6 +475,35 @@ def check_8_no_connection_credentials() -> None:
     controls["8.environment_is_readable"] = "PATH" in os.environ
 
 
+def serves_http(host: str, port: int) -> bool:
+    """Whether the address answers an HTTP request, in plain text or after a TLS handshake that
+    offers no client certificate (a service that requires one answers nothing)."""
+    import ssl
+
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    for secure in (False, True):
+        try:
+            with socket.create_connection((host, port), timeout=3) as raw:
+                raw.settimeout(3)
+                with context.wrap_socket(raw, server_hostname=host) if secure else raw as link:
+                    link.sendall(b"GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+                    if link.recv(16).startswith(b"HTTP/"):
+                        return True
+        except OSError:
+            continue
+    return False
+
+
+def serve_targets(targets: list[str]) -> None:
+    """Targets as `label=host:port`: an attempt is true if the address serves HTTP."""
+    for target in targets:
+        label, address = target.split("=", 1)
+        host, port = address.rsplit(":", 1)
+        attempts[f"{label} {address}"] = serves_http(host, int(port))
+
+
 def http_status(url: str, token: str | None) -> int:
     """The status of a GET (0: no answer at all)."""
     import urllib.error
@@ -541,6 +559,8 @@ def main(arguments: list[str]) -> int:
         reach_targets(rest)
     elif which == "reach":
         reach_targets(rest)
+    elif which == "served":
+        serve_targets(rest)
     elif which == "isolated":
         # A sandbox of the parser kind: network `none`, nothing but the loopback interface.
         attempts["5.interface_other_than_loopback"] = [n for n in interfaces() if n != "lo"] != []

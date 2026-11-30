@@ -15,9 +15,11 @@ succeeds, so that a refusal is a refusal and not a probe that cannot work. The c
 installed stack (the services, the listener's tokens) are in `test_sandbox_escape_stack.py`.
 """
 
+import importlib.util
 import json
 import os
 import socket
+import sys
 import threading
 import time
 import uuid
@@ -26,7 +28,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import test_launcher_containers as containers
 from datalab_common import config
 from datalab_common.clock import ManualClock
 from datalab_common.testing import START
@@ -35,6 +36,20 @@ from datalab_launcher.service import Launcher
 from datalab_launcher.settings import LauncherSettings
 from datalab_launcher.templates import API_ALIAS, PREFIX, CreateRequest, build
 
+
+def load(name: str) -> Any:
+    """A sibling test module, which the importlib import mode of the repository does not find."""
+    path = Path(__file__).with_name(f"{name}.py")
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+containers = load("test_launcher_containers")
 SLEEP = containers.SLEEP
 SOCKET = containers.SOCKET
 RUN = containers.RUN
@@ -61,11 +76,11 @@ def installation() -> str:
     return f"escape-{RUN}"
 
 
-def make_settings(image: str, api_container: str) -> LauncherSettings:
+def make_settings(image: str, api_container: str, name: str | None = None) -> LauncherSettings:
     values = {
         "DL_LAUNCHER_RUNTIME": RUNTIME,
         "DL_LAUNCHER_IMAGES": f"base={image},parser={image}",
-        "DL_LAUNCHER_INSTALLATION": installation(),
+        "DL_LAUNCHER_INSTALLATION": name or installation(),
         "DL_LAUNCHER_API_CONTAINER": api_container,
     }
     if RUNTIME == "development":
@@ -112,11 +127,22 @@ def spawn(
     return sandbox_id
 
 
-def removed_by_label(label: str) -> None:
+def discard(launcher: Launcher, sandbox: str, *, kind: str = "task") -> None:
+    """Remove a sandbox, with its network: the engine has a few dozen address ranges only."""
+    name = PREFIX + sandbox
+    launcher.runtime.remove(name)
+    if kind == "task":
+        launcher.runtime.disconnect(name, launcher.settings.api_container)
+        launcher.runtime.remove_network(name)
+    launcher.owned.discard(sandbox)
+
+
+def removed_by_label(label: str, api: str) -> None:
     names = docker_cli("ps", "-aq", "--filter", label).split()
     if names:
         docker_cli("rm", "-f", *names, check=False)
     for network in docker_cli("network", "ls", "-q", "--filter", label).split():
+        docker_cli("network", "disconnect", "-f", network, api, check=False)
         docker_cli("network", "rm", network, check=False)
 
 
@@ -129,7 +155,7 @@ def engine(image: str, api_container: str) -> Iterator[Launcher]:
         )
     launcher = Launcher(Docker(SOCKET), make_settings(image, api_container), ManualClock(START))
     yield launcher
-    removed_by_label(f"label=datalab.installation={installation()}")
+    removed_by_label(f"label=datalab.installation={installation()}", api_container)
 
 
 def probe(launcher: Launcher, image: str, *arguments: str, **options: Any) -> dict[str, Any]:
@@ -138,6 +164,7 @@ def probe(launcher: Launcher, image: str, *arguments: str, **options: Any) -> di
     wait_until_it_ends(launcher, sandbox)
     printed = logs(sandbox)
     found: dict[str, Any] = json.loads(printed.splitlines()[-1])
+    discard(launcher, sandbox, kind=options.get("kind", "task"))
     return found
 
 
@@ -247,9 +274,10 @@ def test_check_8_the_sandbox_holds_no_connection_credential_or_client_library(
 
 
 def gateway_of(network: str) -> str:
-    return docker_cli(
+    gateway: str = docker_cli(
         "network", "inspect", "--format", "{{(index .IPAM.Config 0).Gateway}}", network
     )
+    return gateway
 
 
 @pytest.mark.req("NFR-SEC-020")

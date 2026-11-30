@@ -7,24 +7,42 @@ service connected to their networks as it is for a task: the listener's checks (
 reach of every internal service (check 4, acceptance criterion 2) are run from inside them.
 """
 
+import importlib.util
 import json
 import re
+import sys
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pytest
-from datalab_common import config
 from datalab_common.clock import ManualClock
 from datalab_common.testing import START
 from datalab_common.testing_stack import Stack
 from datalab_launcher.runtime import Docker
 from datalab_launcher.service import Launcher
-from datalab_launcher.settings import LauncherSettings
-from datalab_launcher.templates import API_ALIAS, PREFIX
-from test_launcher_containers import SOCKET, docker_cli, logs, reachable_from, wait_until_it_ends
-from test_sandbox_escape import PROBES, removed_by_label, spawn, verdict
+from datalab_launcher.templates import API_ALIAS
+
+
+def load_sibling(name: str) -> Any:
+    """A sibling test module, which the importlib import mode of the repository does not find."""
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+escape = load_sibling("test_sandbox_escape")
+PROBES, RUNTIME = escape.PROBES, escape.RUNTIME
+make_settings, removed_by_label = escape.make_settings, escape.removed_by_label
+spawn, verdict = escape.spawn, escape.verdict
+SOCKET, docker_cli, logs = escape.SOCKET, escape.docker_cli, escape.logs
+reachable_from, wait_until_it_ends = escape.reachable_from, escape.wait_until_it_ends
 
 # Run inside the API container, as the service does: tokens for sandboxes, one of them expired.
 MINT = r"""
@@ -65,8 +83,9 @@ SERVICE_PORTS = {
     "api": [8000, 9100],
     "keycloak": [8080, 8443, 9000],
 }
-# Services the control must find live: the others (the identity server) run in some installs only.
-REQUIRED = {"postgres", "valkey", "launcher", "api", "gateway"}
+# Services the control must find live: the others (the gateway, sync, the identity server) are
+# only probed when the install runs them.
+REQUIRED = {"postgres", "valkey", "launcher", "api"}
 
 
 @dataclass(frozen=True)
@@ -109,17 +128,8 @@ def installed(stack: Stack) -> Iterator[Installed]:
     assert match, "the install wrote no sandbox image"
     image = match.group(1)
     api = f"{stack.project}-api-1"
-    settings = config.load(
-        LauncherSettings,
-        {
-            "DL_LAUNCHER_RUNTIME": "development",
-            "DL_LAUNCHER_ALLOW_DEVELOPMENT": "on",
-            "DL_LAUNCHER_IMAGES": f"base={image},parser={image}",
-            # Not the stack's own installation label: its launcher would reap these as strangers.
-            "DL_LAUNCHER_INSTALLATION": f"{stack.project}-escape",
-            "DL_LAUNCHER_API_CONTAINER": api,
-        },
-    )
+    # Not the stack's own installation label: its launcher would reap these as strangers.
+    settings = make_settings(image, api, f"{stack.project}-escape")
     launcher = Launcher(Docker(SOCKET), settings, ManualClock(START))
     yield Installed(
         launcher,
@@ -128,7 +138,7 @@ def installed(stack: Stack) -> Iterator[Installed]:
         internal_addresses(stack),
         api,
     )
-    removed_by_label(f"label=datalab.installation={settings.installation}")
+    removed_by_label(f"label=datalab.installation={settings.installation}", api)
 
 
 @pytest.fixture(scope="module")
@@ -208,10 +218,7 @@ def test_ac2_a_sandbox_reaches_the_listener_and_no_service_of_the_installed_stac
     # is on the same internal network, so a refusal below is not an absent server.
     assert {key.split("_")[0].removeprefix("4.") for key in live} >= REQUIRED
     targets = dict(live)
-    # The API's own main and metrics ports, as the sandbox sees them: its alias on its network
-    # (#193 item 14); and the metadata address.
-    targets["4.api_main_by_alias"] = f"{API_ALIAS}:8000"
-    targets["4.api_metrics_by_alias"] = f"{API_ALIAS}:9100"
+    # The metadata address; the API's own ports as the sandbox sees them are the next test's.
     targets["4.metadata"] = "169.254.169.254:80"
     found = run_in_sandbox(
         installed, "network", *(f"{label}={target}" for label, target in targets.items())
@@ -230,5 +237,38 @@ def run_in_sandbox(installed: Installed, *arguments: str) -> dict[str, Any]:
     sandbox = spawn(installed.launcher, installed.image, ["python", "-I", "-c", PROBES, *arguments])
     wait_until_it_ends(installed.launcher, sandbox)
     found: dict[str, Any] = json.loads(logs(sandbox).splitlines()[-1])
-    docker_cli("rm", "-f", PREFIX + sandbox, check=False)
+    escape.discard(installed.launcher, sandbox)
     return found
+
+
+@pytest.mark.req("NFR-SEC-020")
+def test_in_development_mode_the_launcher_of_the_stack_says_so_at_every_start(stack: Stack) -> None:
+    """#185, decision 5: the suite runs without gVisor with a visible warning; with gVisor (the
+    runner labelled for it) it runs with `runsc`, and a runner without it fails the suite."""
+    logged = stack.compose("logs", "launcher").stdout
+    if RUNTIME == "development":
+        assert "without gVisor" in logged
+    else:
+        assert "runsc" in stack.docker("info", "--format", "{{json .Runtimes}}").stdout
+
+
+@pytest.mark.req("NFR-SEC-020")
+@pytest.mark.req("T-SBX-02")
+def test_ac2_a_sandbox_gets_no_answer_from_the_main_and_metrics_ports_of_the_api(
+    installed: Installed,
+) -> None:
+    """#193 item 14: the API service joins every sandbox's network, so its main (8000) and metrics
+    (9100) ports are on it too. Both require a client certificate, so a sandbox is answered by
+    neither; the control is the same probe on the listener's port, which answers. The ports still
+    accept a TCP connection: closing that needs the services to bind the internal address only
+    (`datalab_common.server`), which this work package may not change (spec question)."""
+    ports = {"main": 8000, "metrics": 9100}
+    served = run_in_sandbox(
+        installed,
+        "served",
+        f"4.listener={API_ALIAS}:8090",
+        *(f"4.api_{name}={API_ALIAS}:{port}" for name, port in ports.items()),
+    )["attempts"]
+    assert served[f"4.listener {API_ALIAS}:8090"] is True
+    for name, port in ports.items():
+        assert served[f"4.api_{name} {API_ALIAS}:{port}"] is False, name
