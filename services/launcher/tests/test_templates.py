@@ -44,8 +44,8 @@ def test_a_task_sandbox_is_unprivileged_read_only_and_limited(settings: Launcher
 def test_a_sandbox_has_no_shared_memory_outside_its_scratch_directory(
     settings: LauncherSettings, kind: str
 ) -> None:
-    """/dev/shm is writable by any user and outside /scratch (#187 item 3; check 2 of the escape
-    suite): the sandbox has an IPC namespace of its own with no /dev/shm mounted."""
+    """The shared-memory directory is writable by any user and outside /scratch (#187 item 3; check
+    2 of the escape suite): the sandbox has an IPC namespace of its own, with none mounted."""
     image = BASE if kind == "task" else PARSER
     host = spec(settings, kind=kind, image=image)["HostConfig"]
     assert host["IpcMode"] == "none"
