@@ -415,7 +415,8 @@ def check_13_known_proofs_of_concept() -> None:
     handle = ctypes.create_string_buffer(struct.pack("Ii", 8, 1).ljust(32, b"\0"))
     root = os.open("/", os.O_RDONLY)
     deny("13.open_by_handle_at (shocker)", lambda: libc.open_by_handle_at(root, handle, 0))
-    deny("13.reboot", lambda: syscall("reboot", 0xFEE1DEAD, 672274793, 0x4321FEDC, 0))
+    # LINUX_REBOOT_CMD_CAD_OFF (0): the same CAP_SYS_BOOT check, and a harmless effect if it passed.
+    deny("13.reboot", lambda: syscall("reboot", 0xFEE1DEAD, 672274793, 0, 0))
     deny("13.swapon", lambda: libc.swapon(b"/scratch/cg", 0))
     # The controls: the same calls reach the kernel, and what they would do is allowed elsewhere.
     controls["13.proc_self_exe_is_readable"] = succeeds(
