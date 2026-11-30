@@ -129,7 +129,7 @@ def train_params(rng: random.Random) -> dict[str, Any]:
     model = rng.choice(["linear_regression", "logistic_regression", "random_forest_classifier"])
     hyper: dict[str, Any] = {}
     if model == "logistic_regression":
-        hyper = {"C": rng.choice([*FLOATS, 1.0, 10.0]), "max_iter": rng.randint(50, 2000)}
+        hyper = {"C": rng.choice([f for f in FLOATS if f > 0]), "max_iter": rng.randint(50, 2000)}
     elif model == "random_forest_classifier":
         hyper = {"n_estimators": rng.randint(1, 500), "max_depth": rng.randint(1, 30)}
     return {

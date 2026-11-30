@@ -1,0 +1,43 @@
+technique          step type       correct  w.rejected  w.accepted  crash
+ast                rows.filter          50           0           0      0
+ast                reshape.group        50           0           0      0
+ast                combine.join         50           0           0      0
+ast                reshape.pivot        50           0           0      0
+ast                ml.impute            50           0           0      0
+ast                ml.train             50           0           0      0
+ast                ALL                 300           0           0      0
+text               rows.filter          43           5           2      0
+text               reshape.group        44           4           2      0
+text               combine.join         41           9           0      0
+text               reshape.pivot        45           5           0      0
+text               ml.impute            47           2           1      0
+text               ml.train             44           5           1      0
+text               ALL                 264          30           6      0
+text+validate      rows.filter          43           7           0      0
+text+validate      reshape.group        46           4           0      0
+text+validate      combine.join         41           9           0      0
+text+validate      reshape.pivot        45           5           0      0
+text+validate      ml.impute            48           2           0      0
+text+validate      ml.train             45           5           0      0
+text+validate      ALL                 268          32           0      0
+ast+verify         rows.filter          50           0           0      0
+ast+verify         reshape.group        50           0           0      0
+ast+verify         combine.join         50           0           0      0
+ast+verify         reshape.pivot        50           0           0      0
+ast+verify         ml.impute            50           0           0      0
+ast+verify         ml.train             50           0           0      0
+ast+verify         ALL                 300           0           0      0
+ast+verify+parse   rows.filter          50           0           0      0
+ast+verify+parse   reshape.group        50           0           0      0
+ast+verify+parse   combine.join         50           0           0      0
+ast+verify+parse   reshape.pivot        50           0           0      0
+ast+verify+parse   ml.impute            50           0           0      0
+ast+verify+parse   ml.train             50           0           0      0
+ast+verify+parse   ALL                 300           0           0      0
+
+WRONGLY ACCEPTED text rows.filter-31 [match] AND to OR: the nested OR is flattened
+WRONGLY ACCEPTED text rows.filter-32 [match] an AND nested in an AND is flattened
+WRONGLY ACCEPTED text reshape.group-33 [reject] two aggregates with one alias
+WRONGLY ACCEPTED text reshape.group-34 [reject] an alias that collides with a key
+WRONGLY ACCEPTED text ml.impute-33 [reject] a column filled twice
+WRONGLY ACCEPTED text ml.train-38 [reject] a float where an integer is required
