@@ -44,7 +44,7 @@ def build() -> dict[str, Any]:
                 "group_by": case.group_by,
                 "filters": case.filters,
                 "rls": case.rls,
-                "specification_gap": case.gap,
+                "specification_gaps": case.gap.split(",") if case.gap else [],
                 "reasoning": case.why,
                 "expected": jsonable(case.expected(data)),
             }

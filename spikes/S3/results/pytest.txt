@@ -1,12 +1,12 @@
 .................F...................................................... [ 32%]
 ........................................................................ [ 64%]
 ........................................................................ [ 96%]
-.......                                                                  [100%]
+........                                                                 [100%]
 =================================== FAILURES ===================================
 _______________________________ test_case[R-021] _______________________________
 
 raw = {'id': 'R-021', 'kind': 'column', 'expression': 'ROUND(1.005, 2)', 'dataset': 'Products', ...}
-con = <_duckdb.DuckDBPyConnection object at 0x7fd9c7c31c40>
+con = <_duckdb.DuckDBPyConnection object at 0x7fc695a2e440>
 
     @pytest.mark.req("FR-EXPR-005")
     @pytest.mark.req("FR-EXPR-006")
@@ -25,4 +25,4 @@ E         + fail
 test_reference.py:64: AssertionError
 =========================== short test summary info ============================
 FAILED test_reference.py::test_case[R-021] - AssertionError: R-021 ROUND(1.00...
-1 failed, 222 passed in 120.02s (0:02:00)
+1 failed, 223 passed in 134.41s (0:02:14)

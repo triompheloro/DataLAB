@@ -77,7 +77,7 @@ HAND = {
         "SELECT y, mo, (SELECT SUM(a) FROM m p WHERE p.y * 12 + p.mo = cur.y * 12 + cur.mo - 1) FROM m cur"
     ),
     "west share of orders by year": (
-        f'SELECT c."Year", COUNT(*) FILTER (WHERE s.Region = \'West\') / COUNT(*) {FROM} GROUP BY 1'
+        f'SELECT c."Year", COUNT(*) FILTER (WHERE s.Region = \'West\') / (SELECT COUNT(*) FROM raw_Sales) {FROM} GROUP BY 1'
     ),
 }  # fmt: skip
 
@@ -115,11 +115,39 @@ def blow_up(con: duckdb.DuckDBPyConnection, copies: int) -> None:
     )
 
 
+def check_same(con: duckdb.DuckDBPyConnection, name: str, generated: str, hand: str) -> None:
+    """The two queries must return the same rows before either is timed."""
+
+    def rows(sql: str) -> list[tuple[object, ...]]:
+        return sorted(
+            con.execute(sql).fetchall(), key=lambda r: [(v is None, str(v)) for v in r[:-1]]
+        )
+
+    got, want = rows(generated), rows(hand)
+    same = len(got) == len(want) and all(
+        a[:-1] == b[:-1]
+        and (
+            a[-1] == b[-1]
+            or (
+                a[-1] is not None
+                and b[-1] is not None
+                and abs(a[-1] - b[-1]) <= 1e-9 * max(1, abs(b[-1]))
+            )
+        )
+        for a, b in zip(got, want, strict=True)
+    )
+    if not same:
+        raise SystemExit(
+            f"{name}: the generated and hand-written queries differ:\n{got[:3]}\n{want[:3]}"
+        )
+
+
 def measure(label: str, con: duckdb.DuckDBPyConnection, repeat: int) -> list[dict[str, object]]:
     rows = []
     for name, gb, filters, expr in TEN:
         sql = compile_query(Security(), gb, filters, expr)
         hand = HAND[name]
+        check_same(con, name, sql, hand)
         row = {
             "measure": name,
             **stats(sql),
