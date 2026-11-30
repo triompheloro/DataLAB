@@ -27,7 +27,7 @@ async def test_the_service_and_its_metrics_are_served_on_their_ports(
     async def fake_serve(self: uvicorn.Server, sockets: list[socket.socket] | None = None) -> None:
         served.append(self.config.port)
 
-    monkeypatch.setattr(server, "_sockets", lambda port: [])
+    monkeypatch.setattr(server, "_sockets", lambda port, name: [])
 
     monkeypatch.setattr(uvicorn.Server, "serve", fake_serve)
     settings = config.load(
@@ -38,34 +38,56 @@ async def test_the_service_and_its_metrics_are_served_on_their_ports(
     assert sorted(served) == [8001, 9101]
 
 
+def answers(monkeypatch: pytest.MonkeyPatch, *addresses: str) -> None:
+    def resolve(name: str, *rest: object) -> list[tuple[int, int, int, str, tuple[str, int]]]:
+        if not addresses:
+            raise socket.gaierror("no such name")
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (a, 0)) for a in addresses]
+
+    monkeypatch.setattr(socket, "getaddrinfo", resolve)
+
+
 @pytest.mark.req("NFR-SEC-020")
-def test_a_service_listens_on_the_loopback_and_its_own_address_never_on_every_interface(
+def test_the_internal_address_is_the_one_of_the_service_name_never_a_loopback_one(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A sandbox's network is joined after the start: it must get no connection (#185, 16)."""
-    monkeypatch.setattr(socket, "gethostbyname", lambda name: "172.18.0.9")
-    assert server.bind_addresses() == ["127.0.0.1", "172.18.0.9"]
-    assert "0.0.0.0" not in server.bind_addresses()  # noqa: S104
-    monkeypatch.setattr(socket, "gethostbyname", lambda name: "127.0.0.1")
-    assert server.bind_addresses() == ["127.0.0.1"]
-
-    def unresolved(name: str) -> str:
-        raise OSError("no address")
-
-    monkeypatch.setattr(socket, "gethostbyname", unresolved)
-    assert server.bind_addresses() == ["127.0.0.1"]
+    """A container that still holds sandbox networks after a restart has several addresses: the
+    engine's DNS answers the service's name with the one of the internal network (#185, 16)."""
+    answers(monkeypatch, "172.18.0.9", "127.0.1.1")
+    assert server.internal_addresses("api") == ["172.18.0.9"]
+    assert server.internal_addresses("") == []
+    answers(monkeypatch)
+    assert server.internal_addresses("api") == []
 
 
 @pytest.mark.req("NFR-SEC-020")
-def test_the_sockets_of_a_service_are_bound_to_those_addresses_only() -> None:
-    probe = socket.socket()
-    probe.bind(("127.0.0.1", 0))
-    port = probe.getsockname()[1]
-    probe.close()
-    found = server._sockets(port)
-    try:
-        assert {sock.getsockname()[0] for sock in found} <= set(server.bind_addresses())
-        assert all(sock.getsockname()[0] != "0.0.0.0" for sock in found)  # noqa: S104
-    finally:
-        for sock in found:
-            sock.close()
+def test_a_service_without_an_internal_address_does_not_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    answers(monkeypatch)
+    with pytest.raises(server.BindError):
+        server._sockets(0, "api")
+    with pytest.raises(server.BindError):
+        server._sockets(0, "")
+
+
+@pytest.mark.req("NFR-SEC-020")
+def test_the_sockets_are_bound_to_the_loopback_and_the_internal_address_only() -> None:
+    found = server._sockets(0, server.LOOPBACK_ONLY)
+    names = [sock.getsockname()[0] for sock in found]
+    for sock in found:
+        sock.close()
+    # Never every interface: only the loopback here, and an internal address elsewhere.
+    assert names == ["127.0.0.1"]
+
+
+@pytest.mark.req("NFR-SEC-020")
+def test_an_address_of_the_name_that_is_not_this_containers_is_skipped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(server, "internal_addresses", lambda name: ["127.0.0.2", "203.0.113.5"])
+    found = server._sockets(0, "api")
+    names = [sock.getsockname()[0] for sock in found]
+    for sock in found:
+        sock.close()
+    assert names == ["127.0.0.1", "127.0.0.2"]

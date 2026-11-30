@@ -14,7 +14,9 @@ QUERY_PATHS = ("services/query/", "crates/dl-expr/", "benchmarks/")
 # The inputs of the sandbox escape suite (WP-M1-44): the launcher, the sandbox listener, the images,
 # the stack's definition, the suite itself and the pipeline that runs it.
 SANDBOX_PATHS = (
+    "services/common/",
     "services/launcher/",
+    "services/api/datalab_api/__main__.py",
     "services/api/datalab_api/sandbox_api/",
     "images/sandbox-",
     "images/launcher/",

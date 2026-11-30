@@ -88,6 +88,7 @@ async def test_the_api_process_migrates_starts_and_serves_health_metrics_and_log
         "DL_METRICS_PORT": str(metrics_port),
         "DL_STORAGE_PATH": str(tmp_path / "storage"),
         "DL_INTERNAL_TLS": "off",
+        "DL_BIND_NAME": "loopback",
         "DL_SECRETS_PATH": str(secrets_folder),
         "DL_DATABASE_HOST": postgres.host,
         "DL_DATABASE_PORT": str(postgres.port),

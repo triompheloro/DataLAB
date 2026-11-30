@@ -19,36 +19,65 @@ from starlette.types import ASGIApp
 
 from datalab_common import tls
 from datalab_common.config import ServiceSettings
+from datalab_common.logs import get_logger
 from datalab_common.web import metrics_app
 
-# The listeners bind the container's own address on its first network (the internal network, the
-# only one it has at start) and the loopback address of its health check, never every interface:
-# the API service joins the sandboxes' networks afterwards, and a sandbox must get no connection
-# on its main and metrics ports (#185, decision 16). The API service's sandbox listener is the
-# one that serves those networks (`datalab_api.sandbox_api.listener`).
+# The listeners bind the loopback address of the health check and the service's address on the
+# internal network, never every interface: the API service joins the sandboxes' networks
+# afterwards (and keeps them across a restart), and a sandbox must get no connection on its main
+# and metrics ports (#185, decision 16). The internal address is found by the service's own name
+# on that network (`DL_BIND_NAME`, its Compose service name): the container engine's DNS answers
+# with the address of the network that name belongs to, whatever other networks are attached. The
+# API service's sandbox listener is the one that serves the sandboxes' networks.
 LOOPBACK: Final = "127.0.0.1"
+# `DL_BIND_NAME=loopback`: listen on the loopback only, outside a container (development, tests).
+LOOPBACK_ONLY: Final = "loopback"
+log = get_logger(__name__)
 
 
-def bind_addresses() -> list[str]:
-    """The addresses a service listens on: the loopback and the container's own address."""
-    addresses = [LOOPBACK]
+class BindError(RuntimeError):
+    """The service has no address to listen on but the loopback: it must not start."""
+
+
+def internal_addresses(name: str) -> list[str]:
+    """The non-loopback IPv4 addresses that `name` has for this container."""
     try:
-        own = socket.gethostbyname(socket.gethostname())
+        found = socket.getaddrinfo(name, None, socket.AF_INET, socket.SOCK_STREAM) if name else []
     except OSError:
-        return addresses
-    if own not in addresses:
-        addresses.append(own)
-    return addresses
+        found = []
+    return sorted({str(item[4][0]) for item in found if not str(item[4][0]).startswith("127.")})
 
 
-def _sockets(port: int) -> list[socket.socket]:
+def _sockets(port: int, name: str) -> list[socket.socket]:
+    """Listening sockets on the loopback and on the internal address(es) of this container."""
     found = []
-    for address in bind_addresses():
+    only = name == LOOPBACK_ONLY
+    for address in [LOOPBACK, *([] if only else internal_addresses(name))]:
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind((address, port))
+        try:
+            sock.bind((address, port))
+        except OSError:
+            sock.close()  # an address of another replica of the name
+            if address == LOOPBACK:
+                raise
+            continue
         sock.set_inheritable(True)
         found.append(sock)
+    if len(found) < (1 if only else 2):
+        for sock in found:
+            sock.close()
+        raise BindError(
+            f"no internal address to listen on: DL_BIND_NAME={name!r} gives none of the container's"
+        )
+    if only:
+        log.warning("server.loopback_only", "Listening on the loopback only (DL_BIND_NAME)")
+    log.info(
+        "server.bound",
+        "Listening",
+        port=port,
+        addresses=[sock.getsockname()[0] for sock in found],
+    )
     return found
 
 
@@ -82,5 +111,6 @@ async def serve(app: FastAPI, settings: ServiceSettings) -> None:
     main = _server(app, settings.http_port, settings.log_level, secrets)
     metrics = _server(metrics_app(app), settings.metrics_port, settings.log_level, secrets)
     await asyncio.gather(
-        main.serve(_sockets(settings.http_port)), metrics.serve(_sockets(settings.metrics_port))
+        main.serve(_sockets(settings.http_port, settings.bind_name)),
+        metrics.serve(_sockets(settings.metrics_port, settings.bind_name)),
     )

@@ -92,6 +92,8 @@ def test_a_documentation_only_change_runs_no_code_job() -> None:
 def test_the_sandbox_escape_suite_runs_for_the_sandbox_paths_only() -> None:
     for path in (
         "services/launcher/datalab_launcher/templates.py",
+        "services/common/datalab_common/server.py",
+        "services/api/datalab_api/__main__.py",
         "services/api/datalab_api/sandbox_api/listener.py",
         "images/sandbox-base/Dockerfile",
         "deploy/compose/compose.yaml",

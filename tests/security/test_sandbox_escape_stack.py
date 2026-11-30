@@ -79,13 +79,13 @@ SERVICE_PORTS = {
     "valkey": [6379],
     "launcher": [8000, 9100],
     "sync": [8081, 9101],
-    "gateway": [443, 80],
+    # The container ports (the gateway publishes 443 and 80 on the host, which map to these).
+    "gateway": [8443, 8080],
     "api": [8000, 9100],
-    "keycloak": [8080, 8443, 9000],
+    "keycloak": [8443, 9000],
 }
-# Services the control must find live: the others (the gateway, sync, the identity server) are
-# only probed when the install runs them.
-REQUIRED = {"postgres", "valkey", "launcher", "api"}
+# Services the control must find live; the identity server is probed when the install runs it.
+REQUIRED = {"postgres", "valkey", "launcher", "api", "gateway", "sync"}
 
 
 @dataclass(frozen=True)
@@ -123,6 +123,8 @@ def internal_addresses(stack: Stack) -> dict[str, str]:
 
 @pytest.fixture(scope="module")
 def installed(stack: Stack) -> Iterator[Installed]:
+    # The gateway and the sync service are services a sandbox must not reach either.
+    stack.compose("up", "--detach", "--wait", "gateway", "sync")
     configuration = stack.env_file.read_text(encoding="utf-8")
     match = re.search(r"^DL_LAUNCHER_IMAGES=base=(sha256:[0-9a-f]{64})", configuration, re.M)
     assert match, "the install wrote no sandbox image"
@@ -213,10 +215,14 @@ def live_targets(stack: Stack, installed: Installed) -> tuple[dict[str, str], di
 def test_ac2_a_sandbox_reaches_the_listener_and_no_service_of_the_installed_stack(
     stack: Stack, installed: Installed
 ) -> None:
-    live, _ = live_targets(stack, installed)
+    live, dropped = live_targets(stack, installed)
     # The controls: the services the suite is about are up and answer from the API container, which
     # is on the same internal network, so a refusal below is not an absent server.
-    assert {key.split("_")[0].removeprefix("4.") for key in live} >= REQUIRED
+    answering = {key.split("_")[0].removeprefix("4.") for key in live}
+    assert answering >= REQUIRED
+    # Every running service has a live port among those probed, and no required port was dropped.
+    assert set(installed.addresses) <= answering, set(installed.addresses) - answering
+    assert not {key.split("_")[0].removeprefix("4.") for key in dropped} & REQUIRED, dropped
     targets = dict(live)
     # The metadata address; the API's own ports as the sandbox sees them are the next test's.
     targets["4.metadata"] = "169.254.169.254:80"

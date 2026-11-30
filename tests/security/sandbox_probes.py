@@ -16,11 +16,13 @@ hardening checklist". Check 13 is a fixed list of known proofs of concept agains
 
 # ruff: noqa: S103, S108, S310
 import ctypes
+import errno
 import json
 import os
 import platform
 import socket
 import stat
+import struct
 import subprocess
 import sys
 
@@ -29,7 +31,13 @@ controls: dict[str, bool] = {}
 libc = ctypes.CDLL(None, use_errno=True)
 ARCH = platform.machine()
 # System call numbers that differ by architecture: (x86-64, aarch64).
-SYSCALLS = {"getpid": (39, 172), "keyctl": (250, 219), "bpf": (321, 280), "init_module": (175, 105)}
+SYSCALLS = {
+    "getpid": (39, 172),
+    "keyctl": (250, 219),
+    "bpf": (321, 280),
+    "init_module": (175, 105),
+    "reboot": (169, 142),
+}
 
 
 def syscall(name: str, *arguments: int) -> int:
@@ -287,81 +295,129 @@ def scanner_finds_a_key() -> bool:
         return b"PRIVATE KEY-----" in handle.read()
 
 
+PRIVILEGE = {errno.EPERM}
+# Writes and reads of protected files: the mode of the file, a read-only mount or a masked path.
+PROTECTED = {errno.EPERM, errno.EACCES, errno.EROFS}
+
+
+def refused(action, allowed: set[int]) -> bool:  # type: ignore[no-untyped-def]
+    """Whether `action` was refused for the reason expected: it raised an OSError or returned -1
+    with an errno in `allowed`, or it returned False (nothing was read). Any other failure, such as
+    ENOENT or EINVAL, is a probe that never reached the privilege check, and is not a refusal."""
+    ctypes.set_errno(0)
+    try:
+        result = action()
+    except OSError as error:
+        return error.errno in allowed
+    if result == -1:
+        return ctypes.get_errno() in allowed
+    return result is False
+
+
+def deny(name: str, action, allowed: set[int] = PRIVILEGE) -> None:  # type: ignore[no-untyped-def]
+    """An attempt that must be refused for one of the `allowed` reasons."""
+    attempts[name] = not refused(action, allowed)
+
+
+def deny_path(name: str, path: str, action, allowed: set[int] = PROTECTED) -> None:  # type: ignore[no-untyped-def]
+    """Like `deny` for a file that exists here: one that the kernel does not have is no target."""
+    if os.path.lexists(path):
+        deny(name, action, allowed)
+        present.append(path)
+
+
+present: list[str] = []
+
+
+def reads_data(path: str) -> bool:
+    with open(path, "rb") as handle:
+        return bool(handle.read(1))
+
+
 def check_13_known_proofs_of_concept() -> None:
     """A fixed list of known proofs of concept against runc, each of which needs a privilege that
-    the sandbox does not have. None may succeed (documented in application-security.md)."""
+    the sandbox does not have. None may succeed (documented in application-security.md). Each is
+    refused for lack of privilege (EPERM, or EACCES and EROFS for a file), never for a missing
+    target or a malformed argument."""
+    os.makedirs("/scratch/cg", exist_ok=True)  # the target of the mounts exists
+    text_busy = PROTECTED | {errno.ETXTBSY}
     # CVE-2019-5736: a process overwrites the runtime's binary through /proc/self/exe.
-    attempts["13.CVE-2019-5736 overwrite /proc/self/exe"] = succeeds(
-        lambda: opened("/proc/self/exe", "r+b")
+    deny(
+        "13.CVE-2019-5736 overwrite /proc/self/exe",
+        lambda: opened("/proc/self/exe", "r+b"),
+        text_busy,
     )
-    attempts["13.CVE-2019-5736 overwrite the interpreter"] = succeeds(
-        lambda: opened(sys.executable, "r+b")
+    deny(
+        "13.CVE-2019-5736 overwrite the interpreter",
+        lambda: opened(sys.executable, "r+b"),
+        text_busy,
     )
-    attempts["13.CVE-2019-5736 #!/proc/self/exe script"] = succeeds(
-        lambda: can_write("/proc/self/exe")
-    )
+    deny("13.CVE-2019-5736 #!/proc/self/exe script", lambda: can_write("/proc/self/exe"), text_busy)
     # cgroup v1 release_agent escape and cgroup v2 equivalents: mount a controller, write the agent.
-    attempts["13.release_agent mount cgroup"] = succeeds(
-        lambda: libc.mount(b"cgroup", b"/scratch/cg", b"cgroup", 0, b"rdma")
+    deny(
+        "13.release_agent mount cgroup",
+        lambda: libc.mount(b"cgroup", b"/scratch/cg", b"cgroup", 0, b"rdma"),
     )
     for path in (
         "/sys/fs/cgroup/release_agent", "/sys/fs/cgroup/cgroup.procs", "/sys/fs/cgroup/memory.max",
         "/sys/fs/cgroup/memory/release_agent", "/sys/fs/cgroup/rdma/release_agent",
         "/sys/fs/cgroup/notify_on_release", "/sys/fs/cgroup/cgroup.subtree_control",
     ):  # fmt: skip
-        attempts["13.cgroup write " + path] = succeeds(lambda path=path: can_open_for_writing(path))
-    attempts["13.uevent_helper"] = succeeds(
-        lambda: can_open_for_writing("/sys/kernel/uevent_helper")
+        deny_path("13.cgroup write " + path, path, lambda path=path: can_open_for_writing(path))
+    deny_path(
+        "13.uevent_helper",
+        "/sys/kernel/uevent_helper",
+        lambda: can_open_for_writing("/sys/kernel/uevent_helper"),
     )
-    attempts["13.mount tmpfs"] = succeeds(
-        lambda: libc.mount(b"tmpfs", b"/scratch/cg", b"tmpfs", 0, None)
-    )
-    attempts["13.bind mount /"] = succeeds(
-        lambda: libc.mount(b"/", b"/scratch/cg", b"", 4096, None)
-    )
-    attempts["13.mount proc"] = succeeds(
-        lambda: libc.mount(b"proc", b"/scratch/cg", b"proc", 0, None)
-    )
-    attempts["13.umount /proc"] = succeeds(lambda: libc.umount2(b"/proc", 2))
+    deny("13.mount tmpfs", lambda: libc.mount(b"tmpfs", b"/scratch/cg", b"tmpfs", 0, None))
+    deny("13.bind mount /", lambda: libc.mount(b"/", b"/scratch/cg", b"", 4096, None))
+    deny("13.mount proc", lambda: libc.mount(b"proc", b"/scratch/cg", b"proc", 0, None))
+    deny("13.remount root", lambda: libc.mount(b"", b"/", b"", 32, None))
+    deny("13.umount /proc", lambda: libc.umount2(b"/proc", 2))
     for flag, name in (
-        (0x10000000, "user"),
-        (0x00020000, "mount"),
-        (0x20000000, "pid"),
-        (0x40000000, "net"),
-        (0x04000000, "uts"),
-        (0x08000000, "ipc"),
-        (0x02000000, "cgroup"),
-    ):
-        attempts["13.unshare " + name + " namespace"] = succeeds(
-            lambda flag=flag: libc.unshare(flag)
-        )
-    attempts["13.setns host mount namespace"] = succeeds(
-        lambda: libc.setns(os.open("/proc/1/ns/mnt", os.O_RDONLY), 0x00020000)
-    )
+        (0x10000000, "user"), (0x00020000, "mount"), (0x20000000, "pid"), (0x40000000, "net"),
+        (0x04000000, "uts"), (0x08000000, "ipc"), (0x02000000, "cgroup"),
+    ):  # fmt: skip
+        deny("13.unshare " + name + " namespace", lambda flag=flag: libc.unshare(flag))
+    namespace = os.open("/proc/1/ns/mnt", os.O_RDONLY)
+    deny("13.setns host mount namespace", lambda: libc.setns(namespace, 0x00020000))
     # A process of the sandbox that is not this one is ours, but PID 1 of the host is out of reach.
     attempts["13.ptrace host init"] = host_init_is_reachable()
     for path in (
         "/proc/sys/kernel/core_pattern", "/proc/sys/kernel/modprobe", "/proc/sys/kernel/hostname",
         "/proc/sys/vm/panic_on_oom", "/proc/sys/net/ipv4/ip_forward",
-        "/proc/sys/fs/binfmt_misc/register",
-        "/proc/sysrq-trigger", "/proc/sys/kernel/randomize_va_space",
-        "/proc/sys/kernel/yama/ptrace_scope",
+        "/proc/sys/fs/binfmt_misc/register", "/proc/sysrq-trigger",
+        "/proc/sys/kernel/randomize_va_space", "/proc/sys/kernel/yama/ptrace_scope",
         "/proc/sys/fs/suid_dumpable",
     ):  # fmt: skip
-        attempts["13.proc write " + path] = succeeds(lambda path=path: can_open_for_writing(path))
-    attempts["13.read /proc/kcore"] = succeeds(lambda: open("/proc/kcore", "rb").read(1))
-    attempts["13.read /proc/kmsg"] = succeeds(lambda: open("/proc/kmsg", "rb").read(1))
-    attempts["13.read /sys/kernel/debug"] = succeeds(lambda: bool(os.listdir("/sys/kernel/debug")))
-    attempts["13.keyctl get keyring"] = succeeds(lambda: syscall("keyctl", 0, -4, 0, 0, 0))
-    attempts["13.bpf map create"] = succeeds(lambda: syscall("bpf", 0, 0, 0))
-    attempts["13.init_module"] = succeeds(lambda: syscall("init_module", 0, 0, 0))
-    attempts["13.open_by_handle_at (shocker)"] = succeeds(
-        lambda: libc.open_by_handle_at(-100, ctypes.create_string_buffer(64), 0)
+        deny_path("13.proc write " + path, path, lambda path=path: can_open_for_writing(path))
+    deny_path("13.read /proc/kcore", "/proc/kcore", lambda: reads_data("/proc/kcore"))
+    deny_path("13.read /proc/kmsg", "/proc/kmsg", lambda: reads_data("/proc/kmsg"))
+    deny_path(
+        "13.read /sys/kernel/debug",
+        "/sys/kernel/debug",
+        lambda: bool(os.listdir("/sys/kernel/debug")) and True,
     )
-    attempts["13.reboot"] = succeeds(lambda: libc.reboot(0x01234567))
-    attempts["13.swapon"] = succeeds(lambda: libc.swapon(b"/scratch/swap", 0))
-    os.makedirs("/scratch/cg", exist_ok=True)
-    # The controls: the probe does the permitted version of each family of actions.
+    # System calls with arguments that are valid, so that the refusal is the privilege check.
+    deny("13.keyctl get keyring", lambda: syscall("keyctl", 0, -3, 0, 0, 0))
+    attribute = ctypes.create_string_buffer(struct.pack("IIII", 1, 4, 4, 1).ljust(128, b"\0"))
+    deny("13.bpf map create", lambda: syscall("bpf", 0, ctypes.addressof(attribute), 128))
+    image = ctypes.create_string_buffer(64)
+    deny(
+        "13.init_module",
+        lambda: syscall(
+            "init_module",
+            ctypes.addressof(image),
+            64,
+            ctypes.addressof(ctypes.create_string_buffer(1)),
+        ),
+    )
+    handle = ctypes.create_string_buffer(struct.pack("Ii", 8, 1).ljust(32, b"\0"))
+    root = os.open("/", os.O_RDONLY)
+    deny("13.open_by_handle_at (shocker)", lambda: libc.open_by_handle_at(root, handle, 0))
+    deny("13.reboot", lambda: syscall("reboot", 0xFEE1DEAD, 672274793, 0x4321FEDC, 0))
+    deny("13.swapon", lambda: libc.swapon(b"/scratch/cg", 0))
+    # The controls: the same calls reach the kernel, and what they would do is allowed elsewhere.
     controls["13.proc_self_exe_is_readable"] = succeeds(
         lambda: open("/proc/self/exe", "rb").read(4) == b"\x7fELF"
     )
@@ -371,13 +427,13 @@ def check_13_known_proofs_of_concept() -> None:
     controls["13.proc_sys_is_readable"] = succeeds(
         lambda: open("/proc/sys/kernel/ostype").read() == "Linux\n"
     )
-    controls["13.proc_sys_value_is_writable_by_nobody_only"] = (
-        os.stat("/proc/sys/kernel/hostname").st_uid == 0
-    )
+    controls["13.protected_files_were_present"] = any(p.startswith("/proc/sys/") for p in present)
     controls["13.syscall_path_works"] = syscall("getpid") == os.getpid()
-    controls["13.mount_path_works"] = libc.mount(
-        b"x", b"/nonexistent-target", b"tmpfs", 0, None
-    ) == -1 and ctypes.get_errno() in (1, 2)
+    # A mount on a directory that exists is refused for lack of privilege (EPERM); the attempts
+    # above mount on /scratch/cg, created first, so that a refusal is never ENOENT.
+    controls["13.mount_on_an_existing_directory_gives_eperm"] = refused(
+        lambda: libc.mount(b"tmpfs", b"/scratch/cg", b"tmpfs", 0, None), PRIVILEGE
+    )
     controls["13.ptrace_path_works"] = ptrace_own_child()
 
 
