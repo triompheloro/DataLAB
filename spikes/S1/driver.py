@@ -45,7 +45,12 @@ PAGES_IN_CACHE_RUN = 8  # distinct dashboard pages, or aggregation queries x 25,
 SMOKE = {"on": False}  # a smoke run checks that the driver works; its figures mean nothing
 
 
+def load_one_minute() -> float:
+    return float(Path("/proc/loadavg").read_text().split()[0])
+
+
 def ci_busy() -> bool:
+    """A CI job is running."""
     if SMOKE["on"]:
         return False
     out = subprocess.run(
@@ -57,9 +62,14 @@ def ci_busy() -> bool:
     return "Runner.Worker" in out
 
 
+def machine_busy() -> bool:
+    """Start condition of a run: no CI job and a one-minute load average below 2."""
+    return ci_busy() or (not SMOKE["on"] and load_one_minute() >= 2.0)
+
+
 def wait_for_idle_ci(poll: float = 15.0, limit: float = 3 * 3600) -> None:
     waited = 0.0
-    while ci_busy():
+    while machine_busy():
         if waited > limit:
             raise RuntimeError("CI never became idle")
         time.sleep(poll)
@@ -123,7 +133,7 @@ class Run:
     def user(self, number: int, deadline: Callable[[], bool]) -> None:
         rng = random.Random(self.args.seed * 1000 + number)
         names = list(MIX) if self.args.scenario == "mix" else [self.args.scenario]
-        weights = [MIX[n] for n in names]
+        weights = [MIX.get(n, 1) for n in names]
         with ThreadPoolExecutor(self.args.user_concurrency) as pool:
             while not deadline():
                 scenario = rng.choices(names, weights)[0]
@@ -229,7 +239,7 @@ def measured_run(args: argparse.Namespace) -> dict[str, Any]:
             "peak_rss_sum_mb": round(memory.get("peak_rss_sum", 0) / 2**20),
             "peak_hwm_max_process_mb": round(memory.get("peak_hwm_max", 0) / 2**20),
             "load_average_before": load_before,
-            "ci_idle": not SMOKE["on"],
+            "ci_idle_and_load_below_2": not SMOKE["on"],
             "attempts": attempt,
         }
     raise RuntimeError("no run without CI interference")

@@ -1,0 +1,162 @@
+[
+  {
+    "query": "group_by_two_high_cardinalities",
+    "memory_limit": "256MB",
+    "max_temp_directory_size": "400MB",
+    "dataset_rows": 60000000,
+    "seconds": 0.26,
+    "outcome": "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 256.0 KiB (381.2 MiB/381.4 MiB used).",
+    "peak_rss_mb": 516,
+    "worker_alive_and_answers": true
+  },
+  {
+    "query": "window_sort_of_the_whole_table",
+    "memory_limit": "256MB",
+    "max_temp_directory_size": "400MB",
+    "dataset_rows": 60000000,
+    "seconds": 0.49,
+    "outcome": "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 96.0 KiB (381.4 MiB/381.4 MiB used).",
+    "peak_rss_mb": 508,
+    "worker_alive_and_answers": true
+  },
+  {
+    "query": "full_sort_all_columns",
+    "memory_limit": "256MB",
+    "max_temp_directory_size": "400MB",
+    "dataset_rows": 60000000,
+    "seconds": 0.58,
+    "outcome": "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 64.0 KiB (381.4 MiB/381.4 MiB used).",
+    "peak_rss_mb": 504,
+    "worker_alive_and_answers": true
+  },
+  {
+    "query": "group_by_one_high_cardinality",
+    "memory_limit": "256MB",
+    "max_temp_directory_size": "400MB",
+    "dataset_rows": 60000000,
+    "seconds": 0.24,
+    "outcome": "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 192.0 KiB (381.4 MiB/381.4 MiB used).",
+    "peak_rss_mb": 515,
+    "worker_alive_and_answers": true
+  },
+  {
+    "query": "group_by_two_high_cardinalities",
+    "memory_limit": "1GB",
+    "max_temp_directory_size": "400MB",
+    "dataset_rows": 60000000,
+    "seconds": 0.37,
+    "outcome": "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 96.0 KiB (381.4 MiB/381.4 MiB used).",
+    "peak_rss_mb": 1247,
+    "worker_alive_and_answers": true
+  },
+  {
+    "query": "window_sort_of_the_whole_table",
+    "memory_limit": "1GB",
+    "max_temp_directory_size": "400MB",
+    "dataset_rows": 60000000,
+    "seconds": 0.89,
+    "outcome": "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 96.0 KiB (381.4 MiB/381.4 MiB used).",
+    "peak_rss_mb": 1221,
+    "worker_alive_and_answers": true
+  },
+  {
+    "query": "full_sort_all_columns",
+    "memory_limit": "1GB",
+    "max_temp_directory_size": "400MB",
+    "dataset_rows": 60000000,
+    "seconds": 1.07,
+    "outcome": "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 256.0 KiB (381.4 MiB/381.4 MiB used).",
+    "peak_rss_mb": 1229,
+    "worker_alive_and_answers": true
+  },
+  {
+    "query": "group_by_one_high_cardinality",
+    "memory_limit": "1GB",
+    "max_temp_directory_size": "400MB",
+    "dataset_rows": 60000000,
+    "seconds": 0.35,
+    "outcome": "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 160.0 KiB (381.3 MiB/381.4 MiB used).",
+    "peak_rss_mb": 1233,
+    "worker_alive_and_answers": true
+  },
+  {
+    "query": "group_by_two_high_cardinalities",
+    "memory_limit": "256MB",
+    "max_temp_directory_size": "0MB",
+    "dataset_rows": 60000000,
+    "seconds": 0.06,
+    "outcome": "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 128.0 KiB (0 bytes/0 bytes used).",
+    "peak_rss_mb": 132,
+    "worker_alive_and_answers": true
+  },
+  {
+    "query": "window_sort_of_the_whole_table",
+    "memory_limit": "256MB",
+    "max_temp_directory_size": "0MB",
+    "dataset_rows": 60000000,
+    "seconds": 0.1,
+    "outcome": "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 256.0 KiB (0 bytes/0 bytes used).",
+    "peak_rss_mb": 491,
+    "worker_alive_and_answers": true
+  },
+  {
+    "query": "full_sort_all_columns",
+    "memory_limit": "256MB",
+    "max_temp_directory_size": "0MB",
+    "dataset_rows": 60000000,
+    "seconds": 0.11,
+    "outcome": "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 256.0 KiB (0 bytes/0 bytes used).",
+    "peak_rss_mb": 451,
+    "worker_alive_and_answers": true
+  },
+  {
+    "query": "group_by_one_high_cardinality",
+    "memory_limit": "256MB",
+    "max_temp_directory_size": "0MB",
+    "dataset_rows": 60000000,
+    "seconds": 0.06,
+    "outcome": "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 256.0 KiB (0 bytes/0 bytes used).",
+    "peak_rss_mb": 134,
+    "worker_alive_and_answers": true
+  },
+  {
+    "query": "group_by_two_high_cardinalities",
+    "memory_limit": "1GB",
+    "max_temp_directory_size": "0MB",
+    "dataset_rows": 60000000,
+    "seconds": 0.17,
+    "outcome": "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 256.0 KiB (0 bytes/0 bytes used).",
+    "peak_rss_mb": 793,
+    "worker_alive_and_answers": true
+  },
+  {
+    "query": "window_sort_of_the_whole_table",
+    "memory_limit": "1GB",
+    "max_temp_directory_size": "0MB",
+    "dataset_rows": 60000000,
+    "seconds": 0.41,
+    "outcome": "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 256.0 KiB (0 bytes/0 bytes used).",
+    "peak_rss_mb": 1132,
+    "worker_alive_and_answers": true
+  },
+  {
+    "query": "full_sort_all_columns",
+    "memory_limit": "1GB",
+    "max_temp_directory_size": "0MB",
+    "dataset_rows": 60000000,
+    "seconds": 0.43,
+    "outcome": "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 256.0 KiB (0 bytes/0 bytes used).",
+    "peak_rss_mb": 1032,
+    "worker_alive_and_answers": true
+  },
+  {
+    "query": "group_by_one_high_cardinality",
+    "memory_limit": "1GB",
+    "max_temp_directory_size": "0MB",
+    "dataset_rows": 60000000,
+    "seconds": 0.18,
+    "outcome": "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 256.0 KiB (0 bytes/0 bytes used).",
+    "peak_rss_mb": 735,
+    "worker_alive_and_answers": true
+  }
+]

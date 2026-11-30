@@ -33,10 +33,10 @@ def cell(run: dict | None, scenario: str) -> str:
 
 
 def sizes() -> None:
-    print("| scenario | " + " | ".join(f"{n * 5}M" for n in (1, 2, 3, 4, 6)) + " |")
-    print("|---|---|---|---|---|---|")
+    print("| scenario | " + " | ".join(f"{n * 5}M" for n in (2, 4, 8, 20)) + " |")
+    print("|---|---|---|---|---|")
     for s in SCENARIOS:
-        row = [cell(load(f"size-{n}x5M-{s}"), s) for n in (1, 2, 3, 4, 6)]
+        row = [cell(load(f"size-{n}x5M-{s}"), s) for n in (2, 4, 8, 20)]
         print(f"| {s} | " + " | ".join(row) + " |")
 
 

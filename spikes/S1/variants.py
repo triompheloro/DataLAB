@@ -25,10 +25,10 @@ def build(source: Path, out: Path, name: str, files: int) -> Path:
     target.mkdir(parents=True, exist_ok=True)
     listing = ", ".join("'" + str(f) + "'" for f in sorted(source.glob("*.parquet"))[:files])
     con = duckdb.connect()
-    con.execute("SET threads = 8")
+    con.execute("SET threads = 2")
     con.execute("SET memory_limit = '3GB'")
     con.execute(f"SET temp_directory = '{out.resolve() / 'tmp'}'")
-    con.execute("SET max_temp_directory_size = '300MB'")
+    con.execute("SET max_temp_directory_size = '1GB'")
     destination = target / "part-00000.parquet"
     con.execute(
         f"COPY (SELECT * FROM read_parquet([{listing}]) {order}) TO '{destination}' "

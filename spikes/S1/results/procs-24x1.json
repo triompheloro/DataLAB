@@ -1,0 +1,97 @@
+{
+  "scenario": "mix",
+  "dataset_rows": 60000000,
+  "users": 20,
+  "think_seconds": 0.0,
+  "user_concurrency": 4,
+  "cache": false,
+  "cache_hit_ratio": null,
+  "engine": {
+    "files": 12,
+    "processes": 24,
+    "threads": 1,
+    "slots": 1,
+    "memory_limit": "250MB",
+    "operator_memory_limit": null,
+    "temp_directory": "/home/triomphe/Documents/DataLab/DataLAB/spikes/S1/data/ref/tmp",
+    "max_temp_directory_size": "1GB",
+    "metadata_cache": true
+  },
+  "seconds": 99.4,
+  "results": {
+    "aggregation": {
+      "requests": 168,
+      "per_second": 1.69,
+      "p50": 2.944,
+      "p95": 5.0286,
+      "p99": 6.3728,
+      "max": 6.7335
+    },
+    "window_offset": {
+      "requests": 60,
+      "per_second": 0.6,
+      "p50": 0.5515,
+      "p95": 1.7398,
+      "p99": 2.2194,
+      "max": 2.2194
+    },
+    "dashboard": {
+      "requests": 50,
+      "per_second": 0.5,
+      "p50": 7.9895,
+      "p95": 13.1163,
+      "p99": 15.1705,
+      "max": 15.1705
+    },
+    "sort_filter_narrow": {
+      "requests": 43,
+      "per_second": 0.43,
+      "p50": 6.9174,
+      "p95": 8.8768,
+      "p99": 9.9131,
+      "max": 9.9131
+    },
+    "sort_filter": {
+      "requests": 19,
+      "per_second": 0.19,
+      "p50": 16.6593,
+      "p95": 20.1813,
+      "p99": 20.1813,
+      "max": 20.1813
+    },
+    "window_id": {
+      "requests": 63,
+      "per_second": 0.63,
+      "p50": 0.4862,
+      "p95": 1.6361,
+      "p99": 2.176,
+      "max": 2.176
+    },
+    "sort_scroll": {
+      "requests": 16,
+      "per_second": 0.16,
+      "p50": 17.3893,
+      "p95": 19.0296,
+      "p99": 19.0296,
+      "max": 19.0296
+    }
+  },
+  "errors": {
+    "sort_scroll": 7
+  },
+  "error_messages": {
+    "OutOfMemoryException: Out of Memory Error: failed to allocate data of size 1.0 MiB (237.8 MiB/238.4 MiB used)": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to allocate data of size 1.1 MiB (237.8 MiB/238.4 MiB used)": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to allocate data of size 4.0 MiB (236.2 MiB/238.4 MiB used)": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to allocate data of size 4.0 MiB (235.3 MiB/238.4 MiB used)": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to allocate data of size 648.5 KiB (238.1 MiB/238.4 MiB used)": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to allocate data of size 647.5 KiB (237.9 MiB/238.4 MiB used)": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to allocate data of size 4.0 MiB (236.1 MiB/238.4 MiB used)": 1
+  },
+  "workers_alive_at_end": 24,
+  "peak_rss_sum_mb": 6584,
+  "peak_hwm_max_process_mb": 367,
+  "load_average_before": "1.66",
+  "ci_idle_and_load_below_2": true,
+  "attempts": 1
+}
