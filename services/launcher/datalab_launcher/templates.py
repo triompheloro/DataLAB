@@ -13,6 +13,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from datalab_launcher.settings import DIGEST, LauncherSettings
 
+LABEL: Final = "datalab.sandbox"
+INSTALLATION: Final = "datalab.installation"
+PREFIX: Final = "datalab-sandbox-"
+# The name under which the API service is reachable on a sandbox's own network.
+API_ALIAS: Final = "sandbox-api"
 # Anchored: a pattern of Pydantic matches anywhere in the value otherwise.
 IDENTIFIER: Final = r"^[A-Za-z0-9._:-]{1,64}$"
 TOKEN: Final = r"^[A-Za-z0-9._~+/=-]{1,2048}$"  # noqa: S105 - a pattern, not a secret
@@ -57,6 +62,13 @@ class CreateRequest(BaseModel):
     object_id: str = Field(pattern=IDENTIFIER)
     resources: Resources = Field(default_factory=lambda: Resources())
     token: str | None = Field(default=None, pattern=TOKEN, repr=False)
+    # Chosen by the caller, so that the token it issues can name the sandbox it is for.
+    sandbox_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+
+
+def network_name(sandbox_id: str) -> str:
+    """The sandbox's own network, named like its container."""
+    return PREFIX + sandbox_id
 
 
 def build(
@@ -69,12 +81,21 @@ def build(
     if request.kind == "parser" and request.token is not None:
         raise RefusalError("token")
     limits = request.resources
+    environment = (
+        []
+        if request.token is None
+        else [
+            f"DL_SANDBOX_TOKEN={request.token}",
+            f"DL_SANDBOX_URL=http://{API_ALIAS}:{settings.listener_port}",
+        ]
+    )
     return {
         "Image": request.image,
         "User": USER,
-        "Env": [] if request.token is None else [f"DL_SANDBOX_TOKEN={request.token}"],
+        "Env": environment,
         "Labels": {
-            "datalab.sandbox": sandbox_id,
+            LABEL: sandbox_id,
+            INSTALLATION: settings.installation,
             "datalab.kind": request.kind,
             "datalab.workspace": request.workspace_id,
             "datalab.user": request.user_id,
@@ -87,7 +108,7 @@ def build(
             "ReadonlyRootfs": True,
             "CapDrop": ["ALL"],
             "SecurityOpt": ["no-new-privileges:true"],
-            "NetworkMode": settings.network if request.kind == "task" else "none",
+            "NetworkMode": network_name(sandbox_id) if request.kind == "task" else "none",
             "Memory": limits.memory_mb * MIB,
             "MemorySwap": limits.memory_mb * MIB,
             "NanoCpus": int(limits.cpus * 1_000_000_000),

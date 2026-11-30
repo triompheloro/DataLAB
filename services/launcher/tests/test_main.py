@@ -149,7 +149,7 @@ def test_the_health_check_reports_the_readiness_it_is_given(
 
 
 @pytest.mark.req("NFR-SEC-020")
-def test_the_settings_refuse_an_unknown_runtime_and_a_bad_network_name() -> None:
-    for name, value in (("DL_LAUNCHER_RUNTIME", "docker"), ("DL_LAUNCHER_NETWORK", "a b")):
+def test_the_settings_refuse_an_unknown_runtime_and_a_bad_installation_name() -> None:
+    for name, value in (("DL_LAUNCHER_RUNTIME", "docker"), ("DL_LAUNCHER_INSTALLATION", "a b")):
         with pytest.raises(config.ConfigurationError, match=name):
             config.load(LauncherSettings, environment(**{name: value}))

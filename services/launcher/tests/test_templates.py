@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 from datalab_launcher.settings import LauncherSettings
-from datalab_launcher.templates import CreateRequest, RefusalError, build
+from datalab_launcher.templates import CreateRequest, RefusalError, build, network_name
 from datalab_launcher.testing import BASE, OTHER, PARSER, request_body
 from pydantic import ValidationError
 
@@ -33,7 +33,7 @@ def test_a_task_sandbox_is_unprivileged_read_only_and_limited(settings: Launcher
     assert not host.get("Devices")
     assert host["PidsLimit"] > 0
     assert host["Memory"] == host["MemorySwap"] > 0
-    assert host["NetworkMode"] == settings.network
+    assert host["NetworkMode"] == f"datalab-sandbox-{SANDBOX}"
     assert host["Tmpfs"]["/scratch"].startswith("rw,noexec,nosuid,nodev,size=")
     assert host["Runtime"] == "runc"
 
@@ -60,11 +60,28 @@ def test_a_container_is_labelled_for_accounting_and_reaping(settings: LauncherSe
     assert 1000.0 < float(labels["datalab.expires"]) <= 1000.0 + 300
 
 
+@pytest.mark.req("NFR-SEC-020")
+def test_the_labels_carry_the_installation_and_each_sandbox_has_its_own_network(
+    settings: LauncherSettings,
+) -> None:
+    body = spec(settings)
+    assert body["Labels"]["datalab.installation"] == settings.installation
+    other = spec(settings)
+    assert body["HostConfig"]["NetworkMode"] == other["HostConfig"]["NetworkMode"]  # same id
+    assert body["HostConfig"]["NetworkMode"] != "none"
+    assert network_name(SANDBOX) == f"datalab-sandbox-{SANDBOX}"
+
+
 @pytest.mark.req("NFR-SEC-021")
 def test_the_token_is_the_only_secret_of_the_environment(settings: LauncherSettings) -> None:
     assert spec(settings)["Env"] == []
     body = spec(settings, **{"token": TOKEN_VALUE})
-    assert body["Env"] == ["DL_SANDBOX_TOKEN=placeholder"]
+    # The credential, and the one address it is good for: the API service's sandbox listener,
+    # reached under the alias it has on this sandbox's own network.
+    assert body["Env"] == [
+        "DL_SANDBOX_TOKEN=placeholder",
+        f"DL_SANDBOX_URL=http://sandbox-api:{settings.listener_port}",
+    ]
     assert "placeholder" not in str(body["Labels"])
 
 

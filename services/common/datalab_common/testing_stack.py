@@ -26,6 +26,13 @@ HOSTNAME: Final = "localhost"
 TEST_KINDS: Final = {"DL_TEST_KINDS": "scratch"}
 
 
+def docker_socket_group() -> str:
+    try:
+        return str(Path("/var/run/docker.sock").stat().st_gid)
+    except OSError:
+        return "0"
+
+
 @dataclass(frozen=True)
 class Stack:
     root: Path
@@ -73,7 +80,10 @@ class Stack:
         environment = {
             **os.environ,
             "DATALAB_ENV_FILE": str(self.env_file),
-            "COMPOSE_PROFILES": "identity",
+            "COMPOSE_PROFILES": "identity,sandbox",
+            # The group of the runtime socket, which the launcher's container joins (as the
+            # operator tool does), so that it recreates the same container the install made.
+            "DL_DOCKER_GID": docker_socket_group(),
             **TEST_KINDS,
         }
         return subprocess.run(  # noqa: S603 - docker with fixed arguments
@@ -129,7 +139,12 @@ def stack(
         # them. Its default is tested in tests/security/test_rate_limits.py.
         with installed.env_file.open("a", encoding="utf-8") as configuration:
             configuration.write(f"\nDL_RATE_LIMIT_SIGN_IN={STACK_SIGN_IN_LIMIT}\n")
-        installed.compose("up", "--detach", "--wait", "api")
+            # No gVisor on the machines that run the tests: development mode, which the operator
+            # allows explicitly, with a warning at every start (#185, decisions 5 and 8; #186).
+            configuration.write(
+                "DL_LAUNCHER_RUNTIME=development\nDL_LAUNCHER_ALLOW_DEVELOPMENT=on\n"
+            )
+        installed.compose("up", "--detach", "--wait", "api", "launcher")
         yield dataclasses.replace(installed, install_output=result.stdout)
     finally:
         installed.compose("down", "--volumes", "--remove-orphans", check=False)

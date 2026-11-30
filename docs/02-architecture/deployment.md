@@ -57,17 +57,17 @@ flowchart TB
 | Service | Image | Networks | Volumes | Notes |
 |---|---|---|---|---|
 | `gateway` | Caddy + built web app | edge, internal | certificates | Only service with a published port (443, and 80 for redirect) |
-| `api` | Python | internal, sandbox (data access listener only) | storage, audit (the anchor), secrets (read-only) | Stateless; two listeners: main API and sandbox data access, on different ports and networks |
+| `api` | Python | internal, and each task sandbox's own network while the sandbox lives (sandbox listener only) | storage, audit (the anchor), secrets (read-only) | Stateless; two listeners: main API (8000, TLS, with a client certificate) and the sandbox listener (`DL_SANDBOX_PORT`, default 8090, plain HTTP: a sandbox holds no certificate, and only it and this service are on its network) |
 | `sync` | Rust (minimal image) | internal | secrets (read-only) | WebSocket on 8081 and `/healthz`, `/readyz`, `/metrics` on 9101, both TLS 1.3 with a client certificate of the callers' authority (the gateway, and the container's own `dl-sync healthcheck`); connects to PostgreSQL as the login role `datalab_sync_login`, a member of `datalab_sync`, with a client certificate and its password; reached only through the gateway's `/sync/v1/` route, which refuses a foreign `Origin`; no persistence of its own |
 | `query` | Python + DuckDB | internal | storage | Sized by `DL_QUERY_MEMORY`, `DL_QUERY_WORKERS` |
 | `worker` | Python | internal | storage | Also runs the scheduler (one leader by database lock) |
-| `launcher` | Python | internal | container runtime socket | The only service with the socket; read-only root file system |
+| `launcher` | Python | internal | container runtime socket | The only service with the socket; read-only root file system; TLS 1.3 with the client certificate `api/launcher-client` of its callers' authority; health check `python -m datalab_launcher.healthcheck`; Compose profile `sandbox`, which the operator tool always enables |
 | `keycloak` | Keycloak + DataLab theme | internal | secrets (read-only); tmpfs for its data folder | Identity server; database `keycloak` in `postgres`, reached with TLS and a client certificate naming the `keycloak` role; only the `datalab` realm's paths under `/auth` (its pages, their resources, its console and that console's interface) are routed by the gateway, every other `/auth` path is not found; the console only for platform administrators; Compose profile `identity`, not started when `DL_AUTH_BUNDLED_IDP=false` |
 | `migrate` | Python (the API image) | internal | secrets (read-only) | One-shot: applies the migrations as the schema owner, then exits; `api` starts after it |
 | `postgres` | PostgreSQL | internal | pgdata | Two databases: `datalab` and `keycloak`, separate roles |
 | `valkey` | Valkey | internal | — | No persistence |
-| `egress-proxy` | Forward proxy | sandbox, edge | — | Started only when the allow-list is not empty |
-| sandboxes | Environment images | sandbox | scratch (ephemeral) | Created by the launcher, not declared in the Compose file |
+| `egress-proxy` | Forward proxy | the sandboxes' networks, edge | — | Started only when the allow-list is not empty |
+| sandboxes | Environment images | one internal network each | scratch (ephemeral) | Created by the launcher, not declared in the Compose file; a task sandbox has a network of its own with no route out, and the API service joined to it as `sandbox-api` |
 
 The API and sync images are built without the test-only `scratch` document kind. The build
 argument `DL_TEST_KINDS=scratch`, passed only by the installs of the stack tests (`datalab_common.
@@ -141,7 +141,33 @@ One file, `datalab.env`, documented variable by variable (`NFR-OPS-003`). Main g
 | Network | `DL_ALLOWED_CLIENT_RANGES` (default: private ranges), `DL_TRUSTED_PROXIES`, `DL_OUTPUT_HOSTNAME`, `DL_EGRESS_ALLOW`, `DL_SMTP_URL`, `DL_PACKAGE_INDEX_URL`, `DL_CSP_REPORT_ONLY` (default `off`; **development only**: the content security policy is reported, not enforced, and the gateway warns at every start) |
 | Storage | `DL_STORAGE_PATH`, `DL_PGDATA_PATH` |
 | Metadata database | `DL_DATABASE_HOST`, `DL_DATABASE_PORT`, `DL_DATABASE_NAME`, `DL_DATABASE_USER` (the services' role, member of `datalab_app`; its password is the secret `database_password`), `DL_DATABASE_MIGRATION_USER` (owner of the schema; secret `database_migration_password`), `DL_DATABASE_POOL_SIZE`, `DL_DATABASE_POOL_MAX_OVERFLOW`, `DL_DATABASE_MIGRATE` (`auto`: the API service applies migrations at start with the migration role; `off`: `python -m datalab_api.db migrate` does) |
+| Sandboxes | `DL_LAUNCHER_*` and `DL_SANDBOX_PORT`, below |
 | Service | `DL_LOG_LEVEL` (default `info`), `DL_HTTP_PORT`, `DL_METRICS_PORT`, `DL_SECRETS_PATH`, `DL_CONFIG_FILE` (the file read when a variable is not in the environment) |
+
+### Sandboxes
+
+The operator tool enables the launcher and writes `DL_LAUNCHER_IMAGES` itself at every
+`datalab install`, with the digests of the sandbox images it has just built, so that an upgrade
+points the launcher at the new images; it also issues the launcher's certificates, to a new
+installation and to one made before the launcher (an upgrade never replaces a secret). The other
+settings have defaults that suit the Compose file; an operator changes only the first two.
+
+| Variable | Read by | Default | Meaning |
+|---|---|---|---|
+| `DL_LAUNCHER_RUNTIME` | launcher | `gvisor` | `gvisor`: sandboxes run under `runsc`. `development`: the standard runtime with the default seccomp profile, weaker isolation; refused unless `DL_LAUNCHER_ALLOW_DEVELOPMENT=on`, and logged as a warning at every start. Never for production |
+| `DL_LAUNCHER_ALLOW_DEVELOPMENT` | launcher | `off` | `on` lets the launcher run in development mode |
+| `DL_LAUNCHER_IMAGES` | launcher, API service | written by `datalab install` | `base=<digest>,parser=<digest>`: the only images a sandbox may run, each by digest; any other image is refused |
+| `DL_LAUNCHER_INSTALLATION` | launcher | the Compose project name | Every sandbox container and network is labelled `datalab.installation=<name>`, and every search of the launcher includes it: another installation on the same container engine, or a test run, never has its sandboxes reaped |
+| `DL_LAUNCHER_API_CONTAINER` | launcher | `<project>-api-1` | The API service's container, which the launcher connects to each task sandbox's network under the alias `sandbox-api`, and disconnects when the sandbox ends |
+| `DL_LAUNCHER_LISTENER_PORT` | launcher | `8090` | The port of the sandbox listener that a sandbox is told to call; the same as `DL_SANDBOX_PORT` |
+| `DL_LAUNCHER_SOCKET` | launcher | `/var/run/docker.sock` | The container runtime's socket, which only the launcher mounts |
+| `DL_SANDBOX_PORT` | API service | `8090` | The sandbox listener, on its own port; it must differ from `DL_HTTP_PORT` and `DL_METRICS_PORT` |
+| `DL_LAUNCHER_URL` | API service | `https://launcher:8000` | The launcher, called over mutual TLS |
+
+The launcher has the same `/healthz`, `/readyz` and `/metrics` as every service, and its container
+has a health check, so that `datalab status` and `datalab install` wait for it. Its metric
+`datalab_launcher_sandboxes` counts the sandboxes it owns. Without gVisor (`runsc`) on the host,
+`datalab install` and `datalab doctor` warn, and no sandbox runs until the operator installs it.
 
 Settings that administrators change at run time (quotas, environments, allowed destinations) are
 stored in the database and edited in the administration screens; the file holds only what is

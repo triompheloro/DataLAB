@@ -52,3 +52,57 @@ def test_the_agent_skeleton_runs_one_built_in_task_and_prints_its_result() -> No
         timeout=20,
     )
     assert json.loads(done.stdout) == {"result": "pong"}
+
+
+@pytest.mark.req("NFR-SEC-021")
+def test_the_agent_asks_the_listener_for_its_context_with_its_token(tmp_path: Path) -> None:
+    import http.server
+    import json
+    import subprocess
+    import sys
+    import threading
+
+    seen: list[str] = []
+
+    class Listener(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            seen.append(f"{self.path} {self.headers['Authorization']}")
+            body = json.dumps({"sandbox_id": "s"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Listener)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        environment = {
+            "DL_SANDBOX_TOKEN": "placeholder",
+            "DL_SANDBOX_URL": f"http://127.0.0.1:{server.server_port}",
+        }
+        done = subprocess.run(  # noqa: S603 - the repository's own script, fixed arguments
+            [sys.executable, "-I", str(ROOT / "images/sandbox-agent/agent.py")],
+            capture_output=True,
+            check=True,
+            text=True,
+            timeout=20,
+            env=environment,
+        )
+        assert json.loads(done.stdout) == {"result": "pong", "context": {"sandbox_id": "s"}}
+        assert seen == ["/sandbox/v1/context Bearer placeholder"]
+        # An address nothing listens on: the task fails, and says nothing of the credential.
+        failed = subprocess.run(  # noqa: S603
+            [sys.executable, "-I", str(ROOT / "images/sandbox-agent/agent.py")],
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=20,
+            env={**environment, "DL_SANDBOX_URL": "http://127.0.0.1:9"},
+        )
+        assert failed.returncode == 1
+        assert "placeholder" not in failed.stdout + failed.stderr
+    finally:
+        server.shutdown()

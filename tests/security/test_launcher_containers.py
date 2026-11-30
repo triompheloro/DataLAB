@@ -45,22 +45,36 @@ def image() -> Iterator[str]:
 
 
 @pytest.fixture(scope="module")
-def network() -> Iterator[str]:
-    name = f"datalab-test-sandbox-{RUN}"
-    docker_cli("network", "create", "--internal", name)
+def api_container(image: str) -> Iterator[str]:
+    """A container standing for the API service: the launcher connects it to each sandbox's own
+    network."""
+    name = f"datalab-test-api-{RUN}"
+    docker_cli(
+        "run",
+        "--detach",
+        "--name",
+        name,
+        "--read-only",
+        image,
+        "python",
+        "-m",
+        "http.server",
+        "8090",
+    )
     yield name
-    docker_cli("network", "rm", name, check=False)
+    docker_cli("rm", "-f", name, check=False)
 
 
 @pytest.fixture
-def settings(image: str, network: str) -> LauncherSettings:
+def settings(image: str, api_container: str) -> LauncherSettings:
     return config.load(
         LauncherSettings,
         {
             "DL_LAUNCHER_RUNTIME": "development",
             "DL_LAUNCHER_ALLOW_DEVELOPMENT": "on",
             "DL_LAUNCHER_IMAGES": f"base={image}",
-            "DL_LAUNCHER_NETWORK": network,
+            "DL_LAUNCHER_INSTALLATION": f"test-{RUN}",
+            "DL_LAUNCHER_API_CONTAINER": api_container,
         },
     )
 
@@ -69,9 +83,12 @@ def settings(image: str, network: str) -> LauncherSettings:
 def launcher(settings: LauncherSettings) -> Iterator[Launcher]:
     clock = ManualClock(START)
     yield Launcher(Docker(SOCKET), settings, clock)
-    names = docker_cli("ps", "-aq", "--filter", "label=datalab.sandbox").split()
+    mine = f"label=datalab.installation={settings.installation}"
+    names = docker_cli("ps", "-aq", "--filter", mine).split()
     if names:
         docker_cli("rm", "-f", *names, check=False)
+    for network in docker_cli("network", "ls", "-q", "--filter", mine).split():
+        docker_cli("network", "rm", network, check=False)
 
 
 def body(image: str, **changes: Any) -> CreateRequest:
@@ -97,7 +114,10 @@ async def start(
     expires = launcher.clock.now().timestamp()
     spec = build(body(image, resources=resources), sandbox_id, settings, expires)
     spec["Cmd"] = command
+    labels = {"datalab.sandbox": sandbox_id, "datalab.installation": settings.installation}
+    launcher.runtime.create_network(name, labels)
     launcher.runtime.create(name, spec)
+    launcher.runtime.connect(name, settings.api_container, "sandbox-api")
     launcher.runtime.start(name)
     launcher.owned.add(sandbox_id)
     return sandbox_id
@@ -134,14 +154,22 @@ async def test_the_built_in_task_runs_in_a_labelled_hardened_container(
         '{{index .Config.Labels "datalab.workspace"}} {{index .Config.Labels "datalab.kind"}}',
         name,
     )
-    assert inspected == (
-        f"10001:10001 true [ALL] [no-new-privileges:true] false {settings.network} ws-1 task"
+    assert inspected == (f"10001:10001 true [ALL] [no-new-privileges:true] false {name} ws-1 task")
+    # The network is internal and its own; the API service is on it (the finished task is not).
+    network = docker_cli(
+        "network",
+        "inspect",
+        "--format",
+        "{{.Internal}} {{range .Containers}}{{.Name}}{{end}}",
+        name,
     )
+    assert network == f"true {settings.api_container}"
     state = await launcher.status(sandbox)
     assert state.state == "exited"
     assert state.cpu_seconds >= 0
     await launcher.stop(sandbox)
     assert launcher.runtime.get(name) is None
+    assert docker_cli("network", "ls", "-q", "--filter", f"name={name}") == ""
 
 
 @pytest.mark.anyio
@@ -164,6 +192,7 @@ async def test_a_task_that_exhausts_memory_is_stopped_and_a_neighbour_is_not(
     assert (await launcher.status(neighbour)).state == "running"
 
 
+LISTEN = ["python", "-m", "http.server", "8090"]
 SLEEP = ["python", "-c", "import time; time.sleep(120)"]
 FORK = (
     "import os, time\n"
@@ -229,3 +258,90 @@ async def test_after_a_launcher_restart_sandboxes_without_an_owner_are_removed(
     restarted = Launcher(Docker(SOCKET), settings, launcher.clock)
     assert await restarted.reap() == [(first, "orphaned")]
     assert launcher.runtime.get(f"datalab-sandbox-{first}") is None
+
+
+REACH = (
+    "import socket, sys\n"
+    "def reach(host, port):\n"
+    "    try:\n"
+    "        socket.create_connection((host, port), timeout=3).close()\n"
+    "        return True\n"
+    "    except OSError:\n"
+    "        return False\n"
+    "print(*(reach(host, int(port)) for host, port in (a.split(':') for a in sys.argv[1:])))\n"
+)
+
+
+def address_on(container: str, network: str) -> str:
+    return docker_cli(
+        "inspect",
+        "--format",
+        f'{{{{(index .NetworkSettings.Networks "{network}").IPAddress}}}}',
+        container,
+    )
+
+
+@pytest.fixture
+def internal_service(image: str, api_container: str) -> Iterator[tuple[str, str]]:
+    """A stand-in for an internal service (PostgreSQL, the query service) on a second internal
+    network, which the API stand-in container is also on, as the API service is on `internal`.
+    Yields the network's name and the service's container."""
+    network, service = f"datalab-test-internal-{RUN}", f"datalab-test-service-{RUN}"
+    docker_cli("network", "create", "--internal", network)
+    docker_cli(
+        "run", "--detach", "--name", service, "--network", network, "--read-only", image,
+        "python", "-m", "http.server", "8090",
+    )  # fmt: skip
+    docker_cli("network", "connect", network, api_container)
+    yield network, service
+    docker_cli("rm", "-f", service, check=False)
+    docker_cli("network", "disconnect", "-f", network, api_container, check=False)
+    docker_cli("network", "rm", network, check=False)
+
+
+def reachable_from(container: str, *targets: str) -> list[str]:
+    """For each `host:port`, whether `container` connects to it."""
+    return docker_cli("exec", container, "python", "-c", REACH, *targets).split()
+
+
+@pytest.mark.anyio
+@pytest.mark.req("NFR-SEC-020")
+@pytest.mark.req("T-SBX-02")
+@pytest.mark.req("T-SBX-12")
+async def test_a_sandbox_reaches_the_listener_and_neither_another_sandbox_nor_anything_else(
+    launcher: Launcher,
+    image: str,
+    settings: LauncherSettings,
+    api_container: str,
+    internal_service: tuple[str, str],
+) -> None:
+    network, service = internal_service
+    # A neighbour sandbox that listens, with the API service connected to its network as to every
+    # sandbox's.
+    neighbour = await start(launcher, settings, image, LISTEN)
+    neighbour_name = f"datalab-sandbox-{neighbour}"
+    targets = {
+        "neighbour": f"{address_on(neighbour_name, neighbour_name)}:8090",
+        "internal service": f"{address_on(service, network)}:8090",
+        # The API container's address on the internal network: its own ports, not the listener's.
+        "api on the internal network": f"{address_on(api_container, network)}:8090",
+    }
+    # The controls: each target is live, reached from the API stand-in, which is on every one of
+    # these networks. Without them a refusal below could be an absent server.
+    for _ in range(50):
+        if reachable_from(api_container, *targets.values()) == ["True"] * 3:
+            break
+        time.sleep(0.2)
+    assert reachable_from(api_container, *targets.values()) == ["True"] * 3
+    probe = await start(
+        launcher, settings, image, ["python", "-c", REACH, "sandbox-api:8090", *targets.values()]
+    )
+    wait_until_it_ends(launcher, probe)
+    # The listener of the API service answers (the same port the API stand-in serves); none of the
+    # live targets does, from the sandbox's own network.
+    assert logs(probe) == "True False False False"
+    outside = await start(
+        launcher, settings, image, ["python", "-c", REACH, "8.8.8.8:53", "sandbox-api:8090"]
+    )
+    wait_until_it_ends(launcher, outside)
+    assert logs(outside) == "False True"

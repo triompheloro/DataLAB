@@ -19,6 +19,7 @@ from datalab_api.audit.schemas import AuditError
 from datalab_api.auth import service as auth_setup
 from datalab_api.catalogue import service as catalogue
 from datalab_api.db import migrate
+from datalab_api.sandbox_api import service as sandbox_api
 from datalab_api.settings import ApiSettings
 
 log = logs.get_logger(__name__)
@@ -45,6 +46,16 @@ async def _migrate(migrator: Database) -> bool:
     return True
 
 
+def _launcher(settings: ApiSettings) -> sandbox_api.LauncherClient | None:
+    """The client of the launcher; None where the installation has no client certificate for it
+    (an installation made before the launcher: no sandbox can be started)."""
+    found = tls.files(settings.secrets_path, sandbox_api.CLIENT_FOLDER)
+    if not settings.internal_tls or not found.certificate.is_file():
+        log.warning("sandbox.no_launcher", "No certificate for the launcher: no sandbox starts")
+        return None
+    return sandbox_api.LauncherClient.connect(settings.launcher_url, settings.secrets_path)
+
+
 async def _run(
     settings: ApiSettings,
     database: Database,
@@ -57,6 +68,7 @@ async def _run(
 ) -> int:
     http = auth_setup.http_client(settings) if client_secret is not None else None
     valkey = auth_setup.valkey_client(settings, valkey_password)
+    launcher = _launcher(settings)
     try:
         if migrator is not None and not await _migrate(migrator):
             return 1
@@ -87,6 +99,7 @@ async def _run(
                 masters=masters,
                 accounts=accounts,
                 valkey=valkey,
+                launcher=launcher,
             )
         except OSError as error:
             log.error("service.start_failed", "The storage volume cannot be prepared", error=error)
@@ -99,13 +112,22 @@ async def _run(
                 database, app.state.object_types, clock, app.state.recycle_bin
             )
         )
+        # The sandbox listener, on its own port: only the sandboxes' networks lead to it.
+        listener = sandbox_api.listener_server(
+            app.state.sandbox_listener, settings.sandbox_port, settings.log_level
+        )
+        listening = asyncio.create_task(listener.serve())
         try:
             await server.serve(app, settings)
         finally:
+            listener.should_exit = True
+            await listening
             purges.cancel()
             await audit.stop(checkpoints)
         return 0
     finally:
+        if launcher is not None:
+            await launcher.close()
         await valkey.aclose()
         if http is not None:
             await http.aclose()

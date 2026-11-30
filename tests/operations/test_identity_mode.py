@@ -91,9 +91,9 @@ def contexts(tmp_path: Path) -> tuple[object, object]:
 @pytest.mark.req("FR-WS-001")
 def test_the_identity_server_is_started_only_when_bundled(tmp_path: Path) -> None:
     bundled, external = contexts(tmp_path)
-    assert bundled.environment()["COMPOSE_PROFILES"] == "identity"  # type: ignore[attr-defined]
+    assert bundled.environment()["COMPOSE_PROFILES"] == "identity,sandbox"  # type: ignore[attr-defined]
     assert "keycloak" in bundled.long_running()  # type: ignore[attr-defined]
-    assert external.environment()["COMPOSE_PROFILES"] == ""  # type: ignore[attr-defined]
+    assert external.environment()["COMPOSE_PROFILES"] == "sandbox"  # type: ignore[attr-defined]
     assert "keycloak" not in external.long_running()  # type: ignore[attr-defined]
 
 
@@ -258,6 +258,7 @@ def test_the_setup_code_is_printed_even_when_the_services_do_not_start(
     monkeypatch.setattr(tool, "prerequisites", list)
     monkeypatch.setattr(tool, "sandbox_runtime", lambda: True)
     monkeypatch.setattr(tool, "checked", lambda *arguments, **options: b"")
+    monkeypatch.setattr(tool, "record_images", lambda *arguments: "")
     monkeypatch.setattr(tool, "store_secrets", lambda *arguments: "ABCD-EFGH")
     monkeypatch.setattr(tool, "wait_until_healthy", unhealthy)
     arguments = argparse.Namespace(
