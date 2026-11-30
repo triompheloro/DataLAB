@@ -26,6 +26,13 @@ HOSTNAME: Final = "localhost"
 TEST_KINDS: Final = {"DL_TEST_KINDS": "scratch"}
 
 
+def docker_socket_group() -> str:
+    try:
+        return str(Path("/var/run/docker.sock").stat().st_gid)
+    except OSError:
+        return "0"
+
+
 @dataclass(frozen=True)
 class Stack:
     root: Path
@@ -74,6 +81,9 @@ class Stack:
             **os.environ,
             "DATALAB_ENV_FILE": str(self.env_file),
             "COMPOSE_PROFILES": "identity,sandbox",
+            # The group of the runtime socket, which the launcher's container joins (as the
+            # operator tool does), so that it recreates the same container the install made.
+            "DL_DOCKER_GID": docker_socket_group(),
             **TEST_KINDS,
         }
         return subprocess.run(  # noqa: S603 - docker with fixed arguments

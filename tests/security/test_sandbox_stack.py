@@ -99,7 +99,7 @@ def test_a_task_sandbox_started_by_the_api_service_reaches_the_listener_with_its
     stack: Stack,
 ) -> None:
     done = stack.compose("exec", "-T", "api", "python", "-c", TASK, check=False)
-    assert done.returncode == 0, done.stderr
+    assert done.returncode == 0, done.stderr + stack.compose("logs", "launcher", "--tail", "20").stdout
     found: dict[str, Any] = json.loads(done.stdout.strip().splitlines()[-1])
     # The sandbox, on its own network, called the listener with the token it was given, and the
     # listener told it whom it runs for.
