@@ -30,10 +30,10 @@ tokio-postgres-rustls = "=0.14.0"
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
 uuid = { version = "=1.29.3", features = ["v4"] }
 # The `sync` feature makes the callbacks of a document Send, so that a document can live in a task.
-yrs = { version = "=0.28.1", features = ["sync"] }
+yrs = { version = "=0.28.2", features = ["sync"] }
 
 [dev-dependencies]
 dl-doc = { path = "../dl-doc", features = ["scratch"] }
 tokio = { version = "=1.54.1", features = ["test-util", "process", "fs"] }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect", "handshake"] }
-proptest = { version = "=1.11.0", default-features = false, features = ["std"] }
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
