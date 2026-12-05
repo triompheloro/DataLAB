@@ -5,6 +5,9 @@ name: Main
 on:
   push:
     branches: [main]
+    # A merge that changes only documents leaves the coverage baseline and the report as they are.
+    paths-ignore:
+      - "docs/**"
 
 permissions:
   contents: read
