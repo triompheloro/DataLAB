@@ -361,6 +361,7 @@ dependencies = [
     { name = "alembic" },
     { name = "datalab-common" },
     { name = "datalab-core" },
+    { name = "datalab-query" },
     { name = "pyjwt", extra = ["crypto"] },
 ]
 
@@ -369,6 +370,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.20.1" },
     { name = "datalab-common", editable = "services/common" },
     { name = "datalab-core", editable = "crates/dl-py" },
+    { name = "datalab-query", editable = "services/query" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.15.1" },
 ]
 

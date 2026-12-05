@@ -8,6 +8,7 @@ dependencies = [
     "alembic>=1.20.1",
     "datalab-common",
     "datalab-core",
+    "datalab-query",
     "pyjwt[crypto]>=2.15.1",
 ]
 
@@ -21,3 +22,4 @@ module-root = ""
 [tool.uv.sources]
 datalab-common = { workspace = true }
 datalab-core = { workspace = true }
+datalab-query = { workspace = true }

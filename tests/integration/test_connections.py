@@ -18,12 +18,13 @@ from datalab_common import egress
 from sqlalchemy import insert, select
 
 from .conftest import ApiSite, assert_conforms
-from .fake_connector import PASSWORD, USER, FakeConnector, registry_with
+from .fake_connector import PHRASE, USER, FakeConnector, registry_with
 
 pytestmark = pytest.mark.anyio
 HOST: Final = "db.example.test"
 ADDRESS: Final = ipaddress.ip_address("203.0.113.50")
 COLLECTION: Final = "/api/v1/connections"
+SETTINGS: Final = {"host": HOST, "port": 5432, "database": "other", "tls": {"verify": True}}
 
 
 class Site:
@@ -38,7 +39,7 @@ class Site:
 
     async def open(self) -> None:
         api = self.api
-        app: Any = api.transport.app  # type: ignore[attr-defined]
+        app: Any = api.transport.app
         app.state.connectors = registry_with(self.fake)
         app.state.egress_operator = (
             egress.Destination("data_source", HOST, frozenset({5432})),
@@ -53,9 +54,9 @@ class Site:
         )
         await api.person("ada", platform_admin=True)
         async with await api.session("ada") as ada:
-            self.workspace_id = (await ada.post("/api/v1/workspaces", json={"name": "Team"})).json()[
-                "id"
-            ]
+            self.workspace_id = (
+                await ada.post("/api/v1/workspaces", json={"name": "Team"})
+            ).json()["id"]
             for name, role in (("bob", "editor"), ("carol", "editor"), ("dan", "viewer")):
                 self.names[name] = await api.person(name)
                 await ada.put(
@@ -63,7 +64,7 @@ class Site:
                     json={"principal_type": "user", "role": role},
                 )
         self.names["ada"] = api.users["ada"]
-        await api.person("eve")  # outside the workspace
+        self.names["eve"] = await api.person("eve")  # outside the workspace
 
     def body(self, **changes: Any) -> dict[str, Any]:
         found: dict[str, Any] = {
@@ -71,9 +72,15 @@ class Site:
             "name": "CRM database",
             "connection_type": "fake",
             "settings": {"host": HOST, "port": 5432, "database": "crm", "tls": {"verify": True}},
-            "credentials": {"user": USER, "password": PASSWORD},
+            "credentials": {"user": USER, "password": PHRASE},
         }
         found.update(changes)
+        return found
+
+    def unsaved(self, **changes: Any) -> dict[str, Any]:
+        """The body of a test of a connection that is not saved: no name."""
+        found = self.body(**changes)
+        del found["name"]
         return found
 
     async def create(self, who: str = "bob", **changes: Any) -> str:
@@ -82,7 +89,9 @@ class Site:
         assert made.status_code == 201, made.text
         return str(made.json()["id"])
 
-    async def grant(self, who: str, scope: uuid.UUID | str | None = None, *, allowed: bool = True) -> None:
+    async def grant(
+        self, who: str, scope: uuid.UUID | str | None = None, *, allowed: bool = True
+    ) -> None:
         """A `connection.use` grant to a user, for one connection or all (`scope` None)."""
         async with self.api.database.transaction() as connection:
             await connection.execute(
@@ -173,11 +182,11 @@ async def test_an_editor_creates_a_connection_that_is_tested_and_whose_credentia
         assert shown["has_credentials"] is True
         assert "credentials" not in shown
     assert USER not in made.text + read.text
-    assert PASSWORD not in made.text + read.text
+    assert PHRASE not in made.text + read.text
     # It was tested before it was saved: the connector saw the credentials and the address.
     [(kind, target)] = site.fake.calls
     assert kind == "test"
-    assert target.credentials.password.reveal() == PASSWORD
+    assert target.credentials.password.reveal() == PHRASE
     assert (target.endpoint.host, target.endpoint.address, target.endpoint.port) == (
         HOST,
         ADDRESS,
@@ -191,10 +200,10 @@ async def test_credentials_are_stored_only_encrypted(site: Site) -> None:
     [row] = await stored_rows(site)
     sealed = bytes(row.credentials_enc)
     assert USER.encode() not in sealed
-    assert PASSWORD.encode() not in sealed
+    assert PHRASE.encode() not in sealed
     assert str(row.id) == connection_id
     # Every column the row has, as text: no credential in any of them.
-    assert PASSWORD not in json.dumps(row.settings)
+    assert PHRASE not in json.dumps(row.settings)
     assert USER not in json.dumps(row.settings)
 
 
@@ -218,7 +227,7 @@ async def test_the_audit_records_the_creation_with_no_credential_and_no_host(sit
     assert created.object_type == "connection"
     assert len(await site.audit("object.created")) == 1
     recorded = await site.everything_recorded()
-    assert PASSWORD not in recorded
+    assert PHRASE not in recorded
     assert USER not in recorded
     assert HOST not in recorded
 
@@ -240,12 +249,13 @@ async def test_a_connection_is_tested_before_saving_and_the_driver_message_is_sh
     site: Site,
 ) -> None:
     async with await site.api.session("bob") as bob:
-        good = await bob.post(f"{COLLECTION}/test", json=site.body())
+        good = await bob.post(f"{COLLECTION}/test", json=site.unsaved())
         assert good.status_code == 200
         assert_conforms(good, "POST", COLLECTION + "/test")
         assert good.json() == {"ok": True, "latency_ms": 3, "table_count": 2}
         bad = await bob.post(
-            f"{COLLECTION}/test", json=site.body(credentials={"user": USER, "password": "wrong-pw-1"})
+            f"{COLLECTION}/test",
+            json=site.unsaved(credentials={"user": USER, "password": "wrong-pw-1"}),
         )
     assert bad.status_code == 200
     assert bad.json()["ok"] is False
@@ -284,11 +294,12 @@ async def test_a_connection_that_is_tested_again_after_saving_uses_the_stored_cr
     site: Site,
 ) -> None:
     connection_id = await site.create()
+    await site.grant("bob")
     site.fake.calls.clear()
     async with await site.api.session("bob") as bob:
         result = await bob.post(f"{COLLECTION}/{connection_id}/test")
     assert result.json() == {"ok": True, "latency_ms": 3, "table_count": 2}
-    assert site.fake.calls[0][1].credentials.password.reveal() == PASSWORD
+    assert site.fake.calls[0][1].credentials.password.reveal() == PHRASE
 
 
 # --- Changing a connection -------------------------------------------------------------------
@@ -297,6 +308,7 @@ async def test_a_connection_that_is_tested_again_after_saving_uses_the_stored_cr
 @pytest.mark.req("FR-PREP-006")
 async def test_changing_the_password_tests_and_replaces_it_without_echoing_it(site: Site) -> None:
     connection_id = await site.create()
+    await site.grant("bob")
     async with await site.api.session("bob") as bob:
         refused = await bob.patch(
             f"{COLLECTION}/{connection_id}", json={"credentials": {"password": "wrong-pw-3"}}
@@ -306,14 +318,19 @@ async def test_changing_the_password_tests_and_replaces_it_without_echoing_it(si
         # The stored credentials are those they were.
         again = await bob.post(f"{COLLECTION}/{connection_id}/test")
         assert again.json()["ok"] is True
-        renamed = await bob.patch(f"{COLLECTION}/{connection_id}", json={"name": "Renamed"})
+        moved = await bob.patch(f"{COLLECTION}/{connection_id}", json={"settings": SETTINGS})
+        renamed = moved
+        replaced = await bob.patch(
+            f"{COLLECTION}/{connection_id}", json={"credentials": {"password": PHRASE}}
+        )
+        assert replaced.status_code == 200
     assert renamed.status_code == 200
-    assert renamed.json()["name"] == "Renamed"
+    assert renamed.json()["settings"]["database"] == "other"
     assert_conforms(renamed, "PATCH", COLLECTION + "/{connection_id}")
-    assert PASSWORD not in renamed.text
+    assert PHRASE not in renamed.text
     assert [e.details for e in await site.audit("connection.changed")] == [
         {"connection_type": "fake"}
-    ]
+    ] * 2
 
 
 @pytest.mark.req("FR-PREP-004")
@@ -328,17 +345,18 @@ async def test_a_user_name_can_change_alone_and_the_password_is_kept(site: Site)
     assert changed.status_code == 422
     [(_, target)] = site.fake.calls
     assert target.credentials.user.reveal() == "other_user"
-    assert target.credentials.password.reveal() == PASSWORD
+    assert target.credentials.password.reveal() == PHRASE
 
 
 @pytest.mark.req("FR-PREP-009")
 async def test_changing_a_connection_needs_edit_and_a_viewer_is_refused(site: Site) -> None:
     connection_id = await site.create()
     async with await site.api.session("dan") as dan:
-        refused = await dan.patch(f"{COLLECTION}/{connection_id}", json={"name": "Mine"})
+        refused = await dan.patch(f"{COLLECTION}/{connection_id}", json={"settings": SETTINGS})
     assert refused.status_code == 403
     async with await site.api.session("eve") as eve:
-        assert (await eve.patch(f"{COLLECTION}/{connection_id}", json={"name": "x"})).status_code == 404
+        hidden = await eve.patch(f"{COLLECTION}/{connection_id}", json={"settings": SETTINGS})
+        assert hidden.status_code == 404
 
 
 # --- Criterion 3: no credential anywhere -----------------------------------------------------
@@ -367,14 +385,15 @@ async def test_no_response_log_or_audit_entry_holds_a_credential(
             (
                 await bob.post(
                     f"{COLLECTION}/test",
-                    json=site.body(credentials={"user": USER, "password": "wrong-pw-4"}),
+                    json=site.unsaved(credentials={"user": USER, "password": "wrong-pw-4"}),
                 )
             ).text
         )
         answers.append(
             (
                 await bob.patch(
-                    f"{COLLECTION}/{connection_id}", json={"credentials": {"password": "wrong-pw-5"}}
+                    f"{COLLECTION}/{connection_id}",
+                    json={"credentials": {"password": "wrong-pw-5"}},
                 )
             ).text
         )
@@ -382,7 +401,7 @@ async def test_no_response_log_or_audit_entry_holds_a_credential(
             COLLECTION, json=site.body(credentials={"user": USER, "password": "wrong-pw-6"})
         )
     await site.grant("bob")
-    planted = [PASSWORD, "wrong-pw-4", "wrong-pw-5", "wrong-pw-6", USER]
+    planted = [PHRASE, "wrong-pw-4", "wrong-pw-5", "wrong-pw-6", USER]
     everything = (
         "\n".join(answers)
         + await site.everything_recorded()
@@ -586,12 +605,12 @@ async def test_the_use_of_a_connection_is_audited_once_per_user_and_window(site:
 async def test_a_source_that_does_not_answer_in_time_is_reported(
     site: Site, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from datalab_api.prepare import connections  # noqa: PLC0415 - patched for this test
+    from datalab_api.prepare import connections
 
     monkeypatch.setattr(connections, "DEADLINE_SECONDS", 0.2)
     site.fake.delay_seconds = 1.0
     async with await site.api.session("bob") as bob:
-        answer = await bob.post(f"{COLLECTION}/test", json=site.body())
+        answer = await bob.post(f"{COLLECTION}/test", json=site.unsaved())
     assert answer.status_code == 200
     assert answer.json()["ok"] is False
     assert answer.json()["code"] == "timeout"
@@ -611,7 +630,7 @@ async def test_a_destination_the_guard_forbids_is_refused_and_never_connected_to
 ) -> None:
     settings = {"host": host, "port": 5432, "database": "crm", "tls": {"verify": True}}
     async with await site.api.session("bob") as bob:
-        tested = await bob.post(f"{COLLECTION}/test", json=site.body(settings=settings))
+        tested = await bob.post(f"{COLLECTION}/test", json=site.unsaved(settings=settings))
         created = await bob.post(COLLECTION, json=site.body(settings=settings))
     assert tested.status_code == 200
     assert tested.json()["ok"] is False
@@ -627,7 +646,7 @@ async def test_a_destination_the_guard_forbids_is_refused_and_never_connected_to
 async def test_a_port_that_is_not_allowed_is_refused(site: Site) -> None:
     settings = {"host": HOST, "port": 6543, "database": "crm", "tls": {"verify": True}}
     async with await site.api.session("bob") as bob:
-        tested = await bob.post(f"{COLLECTION}/test", json=site.body(settings=settings))
+        tested = await bob.post(f"{COLLECTION}/test", json=site.unsaved(settings=settings))
     assert tested.json()["code"] == "destination_refused"
     assert site.fake.calls == []
 
@@ -637,19 +656,19 @@ async def test_an_allowed_name_that_resolves_to_an_internal_address_is_refused(s
     async def internal(name: str, port: int) -> list[egress.Address]:
         return [ipaddress.ip_address("127.0.0.1")]
 
-    app: Any = site.api.transport.app  # type: ignore[attr-defined]
+    app: Any = site.api.transport.app
     app.state.egress_guard = lambda allowed: egress.Guard(
         allowed, resolver=internal, container_networks=()
     )
     async with await site.api.session("bob") as bob:
-        tested = await bob.post(f"{COLLECTION}/test", json=site.body())
+        tested = await bob.post(f"{COLLECTION}/test", json=site.unsaved())
     assert tested.json()["code"] == "destination_refused"
     assert site.fake.calls == []
 
 
 @pytest.mark.req("NFR-SEC-022")
 async def test_the_networks_of_the_platform_are_refused_even_when_listed(site: Site) -> None:
-    app: Any = site.api.transport.app  # type: ignore[attr-defined]
+    app: Any = site.api.transport.app
 
     async def internal(name: str, port: int) -> list[egress.Address]:
         return [ipaddress.ip_address("172.18.0.7")]
@@ -660,7 +679,7 @@ async def test_the_networks_of_the_platform_are_refused_even_when_listed(site: S
         container_networks=(ipaddress.ip_network("172.18.0.0/16"),),
     )
     async with await site.api.session("bob") as bob:
-        tested = await bob.post(f"{COLLECTION}/test", json=site.body())
+        tested = await bob.post(f"{COLLECTION}/test", json=site.unsaved())
     assert tested.json()["code"] == "destination_refused"
     assert site.fake.calls == []
 
@@ -669,7 +688,7 @@ async def test_the_networks_of_the_platform_are_refused_even_when_listed(site: S
 async def test_a_destination_an_administrator_adds_is_then_allowed(site: Site) -> None:
     host = {"host": "newly.example.test", "port": 5432, "database": "crm", "tls": {"verify": True}}
     async with await site.api.session("bob") as bob:
-        before = await bob.post(f"{COLLECTION}/test", json=site.body(settings=host))
+        before = await bob.post(f"{COLLECTION}/test", json=site.unsaved(settings=host))
     assert before.json()["code"] == "destination_refused"
     async with await site.api.session("ada") as ada:
         current = await ada.get("/api/v1/admin/network")
@@ -682,7 +701,7 @@ async def test_a_destination_an_administrator_adds_is_then_allowed(site: Site) -
         )
         assert added.status_code == 200, added.text
     async with await site.api.session("bob") as bob:
-        after = await bob.post(f"{COLLECTION}/test", json=site.body(settings=host))
+        after = await bob.post(f"{COLLECTION}/test", json=site.unsaved(settings=host))
     assert after.json()["ok"] is True
 
 
@@ -773,7 +792,7 @@ async def test_an_invalid_connection_is_refused(site: Site, bad: dict[str, Any])
 async def test_a_viewer_creates_no_connection_and_a_stranger_sees_none(site: Site) -> None:
     async with await site.api.session("dan") as dan:
         assert (await dan.post(COLLECTION, json=site.body())).status_code == 403
-        assert (await dan.post(f"{COLLECTION}/test", json=site.body())).status_code == 403
+        assert (await dan.post(f"{COLLECTION}/test", json=site.unsaved())).status_code == 403
     async with await site.api.session("eve") as eve:
         assert (await eve.post(COLLECTION, json=site.body())).status_code == 404
     assert site.fake.calls == []

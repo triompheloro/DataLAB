@@ -23,7 +23,7 @@ from datalab_query.connectors import (
 from datalab_query.connectors.protocol import Column, TableRef, scrub
 
 USER = "svc_reader"
-PASSWORD = "placeholder-pw-7731"
+PHRASE = "placeholder-pw-7731"
 
 
 @dataclass
@@ -43,11 +43,14 @@ class FakeConnector:
         self.calls.append((kind, target))
         time.sleep(self.delay_seconds)
         user, password = target.credentials.user.reveal(), target.credentials.password.reveal()
-        if (user, password) != (USER, PASSWORD):
+        if (user, password) != (USER, PHRASE):
             # Like a driver: the message repeats what it was given.
             raise ConnectorError(
                 "authentication_failed",
-                scrub(f'password authentication failed for user "{user}" ({password})', target.credentials),
+                scrub(
+                    f'password authentication failed for user "{user}" ({password})',
+                    target.credentials,
+                ),
             )
 
     def test(self, target: Target) -> TestResult:
@@ -74,7 +77,7 @@ class FakeConnector:
         self._enter("read", target)
         if table.name != "orders":
             raise ConnectorError("unknown_table", "the table or view was not found")
-        import decimal  # noqa: PLC0415 - only this method needs it
+        import decimal
 
         rows = [(1, decimal.Decimal("1250.10")), (2, decimal.Decimal("0.07")), (3, None)]
         batch = pa.RecordBatch.from_arrays(
@@ -86,5 +89,5 @@ class FakeConnector:
 
 def registry_with(fake: FakeConnector) -> Registry:
     found = Registry()
-    found.add(fake)  # type: ignore[arg-type]  # the fake follows the protocol structurally
+    found.add(fake)
     return found

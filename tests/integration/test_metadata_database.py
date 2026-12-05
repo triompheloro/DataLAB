@@ -424,6 +424,9 @@ EXPECTED_PRIVILEGES = {
     # Uploads (WP-M2-03): inserted; only the state, what a parse found and the replacement change
     # (a column grant), and a row goes with its workspace by the foreign key.
     "upload": {"SELECT", "INSERT"},
+    # Connections (WP-M2-04): inserted; only the settings and the sealed credentials change (a
+    # column grant), and a row goes with its object by the foreign key.
+    "connection": {"SELECT", "INSERT"},
     "audit_inbox": {"SELECT", "DELETE"},
     # A setting is set and changed, never removed: absent means its default (#57).
     "platform_setting": {"SELECT", "INSERT", "UPDATE"},

@@ -252,9 +252,10 @@ erDiagram
 
     CONNECTION {
         uuid id PK
-        text driver
-        jsonb settings "host, port, database, tls"
-        bytea credentials_enc
+        uuid workspace_id FK "row-level security, as for SECRET"
+        text driver "the connector's type identifier: postgres, mysql, sqlserver"
+        jsonb settings "host, port, database, tls (verify, ca_certificate): never a credential"
+        bytea credentials_enc "user and password, sealed by the secrets envelope of the workspace"
     }
     DATASET {
         uuid id PK

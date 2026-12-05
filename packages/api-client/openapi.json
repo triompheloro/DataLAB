@@ -278,6 +278,43 @@
         "title": "Change",
         "type": "object"
       },
+      "ColumnEntries": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnEntry"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": ["items"],
+        "title": "ColumnEntries",
+        "type": "object"
+      },
+      "ColumnEntry": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nullable": {
+            "title": "Nullable",
+            "type": "boolean"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": ["name", "type", "nullable", "position"],
+        "title": "ColumnEntry",
+        "type": "object"
+      },
       "Command": {
         "description": "A restore or a discard, which the sync service carries out: `pending`, then `done` with the\nnumber of the version it made, or `failed` with a stable reason (WP-M1-41).",
         "properties": {
@@ -336,6 +373,338 @@
         },
         "required": ["changes"],
         "title": "Comparison",
+        "type": "object"
+      },
+      "Connection": {
+        "properties": {
+          "connection_type": {
+            "title": "Connection Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "has_credentials": {
+            "title": "Has Credentials",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ConnectionSettings"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "connection_type",
+          "settings",
+          "has_credentials",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "Connection",
+        "type": "object"
+      },
+      "ConnectionChange": {
+        "additionalProperties": false,
+        "description": "`PATCH /connections/{id}`: new settings and/or new credentials, tested before they are\nkept. The name and description are those of the object (`PATCH /objects/{id}`).",
+        "properties": {
+          "credentials": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CredentialsChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectionSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "ConnectionChange",
+        "type": "object"
+      },
+      "ConnectionCredentials": {
+        "additionalProperties": false,
+        "description": "Write-only: no response holds them (FR-PREP-006).",
+        "properties": {
+          "password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          },
+          "user": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "User",
+            "type": "string"
+          }
+        },
+        "required": ["user", "password"],
+        "title": "ConnectionCredentials",
+        "type": "object"
+      },
+      "ConnectionRequest": {
+        "additionalProperties": false,
+        "description": "`POST /connections`: tested, and saved only if the test succeeds.",
+        "properties": {
+          "connection_type": {
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "title": "Connection Type",
+            "type": "string"
+          },
+          "credentials": {
+            "$ref": "#/components/schemas/ConnectionCredentials"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Name",
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ConnectionSettings"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": ["workspace_id", "name", "connection_type", "settings", "credentials"],
+        "title": "ConnectionRequest",
+        "type": "object"
+      },
+      "ConnectionSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "database": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Database",
+            "type": "string"
+          },
+          "host": {
+            "pattern": "^[A-Za-z0-9._:\\[\\]-]{1,253}$",
+            "title": "Host",
+            "type": "string"
+          },
+          "port": {
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Port",
+            "type": "integer"
+          },
+          "tls": {
+            "$ref": "#/components/schemas/TlsSettings"
+          }
+        },
+        "required": ["host", "port", "database"],
+        "title": "ConnectionSettings",
+        "type": "object"
+      },
+      "ConnectionTest": {
+        "description": "The outcome of a test: `ok` with the time it took and the tables visible, or the driver's\nown message with a `code` for the hint to show (SCR-PREP-01).",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "unreachable",
+                  "authentication_failed",
+                  "tls_failed",
+                  "timeout",
+                  "failed",
+                  "destination_refused"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "table_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table Count"
+          }
+        },
+        "required": ["ok"],
+        "title": "ConnectionTest",
+        "type": "object"
+      },
+      "ConnectionTestRequest": {
+        "additionalProperties": false,
+        "description": "`POST /connections/test`: the values of a connection that is not saved.",
+        "properties": {
+          "connection_type": {
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "title": "Connection Type",
+            "type": "string"
+          },
+          "credentials": {
+            "$ref": "#/components/schemas/ConnectionCredentials"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ConnectionSettings"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": ["workspace_id", "connection_type", "settings", "credentials"],
+        "title": "ConnectionTestRequest",
+        "type": "object"
+      },
+      "ConnectorType": {
+        "properties": {
+          "config_schema": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Config Schema",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": ["id", "name", "config_schema"],
+        "title": "ConnectorType",
+        "type": "object"
+      },
+      "ConnectorTypes": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectorType"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": ["items"],
+        "title": "ConnectorTypes",
+        "type": "object"
+      },
+      "CredentialsChange": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User"
+          }
+        },
+        "title": "CredentialsChange",
         "type": "object"
       },
       "DirectoryUser": {
@@ -1461,6 +1830,46 @@
         "title": "Preferences",
         "type": "object"
       },
+      "Preview": {
+        "description": "The first rows of a table or view. A decimal, an integer beyond 2^53, a date or a time is\nits exact text; nothing is rounded.",
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewColumn"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": ["columns", "rows"],
+        "title": "Preview",
+        "type": "object"
+      },
+      "PreviewColumn": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": ["name", "type"],
+        "title": "PreviewColumn",
+        "type": "object"
+      },
       "Problem": {
         "description": "Something that blocks publishing: where and why, as stable words.",
         "properties": {
@@ -1698,6 +2107,31 @@
         "title": "ReportColumn",
         "type": "object"
       },
+      "SchemaName": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "title": "SchemaName",
+        "type": "object"
+      },
+      "SchemaNames": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SchemaName"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": ["items"],
+        "title": "SchemaNames",
+        "type": "object"
+      },
       "Secret": {
         "description": "A workspace secret as it can be read: its name and dates, never its value (FR-NB-046).",
         "properties": {
@@ -1850,6 +2284,61 @@
         },
         "required": ["location"],
         "title": "SignOut",
+        "type": "object"
+      },
+      "TableEntries": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TableEntry"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": ["items"],
+        "title": "TableEntries",
+        "type": "object"
+      },
+      "TableEntry": {
+        "properties": {
+          "kind": {
+            "enum": ["table", "view"],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": ["name", "kind"],
+        "title": "TableEntry",
+        "type": "object"
+      },
+      "TlsSettings": {
+        "additionalProperties": false,
+        "description": "TLS is always on. `verify` is on unless the connection turns it off (audited as\n`connection.tls_verification_disabled`); `ca_certificate` is a PEM bundle of the authority\nthat signed the server's certificate, instead of the system's (FR-PREP-008).",
+        "properties": {
+          "ca_certificate": {
+            "anyOf": [
+              {
+                "maxLength": 65536,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ca Certificate"
+          },
+          "verify": {
+            "default": true,
+            "title": "Verify",
+            "type": "boolean"
+          }
+        },
+        "title": "TlsSettings",
         "type": "object"
       },
       "Token": {
@@ -2932,6 +3421,495 @@
         "tags": ["auth"],
         "x-datalab-requires": "—",
         "x-datalab-scope": "none"
+      }
+    },
+    "/api/v1/connections": {
+      "post": {
+        "description": "Create a connection: tested first, saved only if the test succeeds, its credentials sealed\n(FR-PREP-004 to -006). The creation is audited in the transaction that makes it.",
+        "operationId": "create_connection_api_v1_connections_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Connection",
+        "tags": ["connections"],
+        "x-datalab-requires": "editor",
+        "x-datalab-scope": "write"
+      }
+    },
+    "/api/v1/connections/test": {
+      "post": {
+        "description": "Test the values of a connection that is not saved (FR-PREP-005); the driver's message when\nit fails, with no credential in it.",
+        "operationId": "test_unsaved_api_v1_connections_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionTestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionTest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Unsaved",
+        "tags": ["connections"],
+        "x-datalab-requires": "editor",
+        "x-datalab-scope": "write"
+      }
+    },
+    "/api/v1/connections/{connection_id}": {
+      "get": {
+        "description": "The connection, with no credential (FR-PREP-006).",
+        "operationId": "get_connection_api_v1_connections__connection_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Connection",
+        "tags": ["connections"],
+        "x-datalab-requires": "view",
+        "x-datalab-scope": "read"
+      },
+      "patch": {
+        "description": "New settings and/or credentials, tested before they replace the stored ones. A new user or\npassword alone keeps the other.",
+        "operationId": "change_connection_api_v1_connections__connection_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Connection",
+        "tags": ["connections"],
+        "x-datalab-requires": "edit",
+        "x-datalab-scope": "write"
+      }
+    },
+    "/api/v1/connections/{connection_id}/schemas": {
+      "get": {
+        "description": "The schemas of the source (FR-PREP-007).",
+        "operationId": "list_schemas_api_v1_connections__connection_id__schemas_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaNames"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Schemas",
+        "tags": ["connections"],
+        "x-datalab-requires": "connection.use",
+        "x-datalab-scope": "read"
+      }
+    },
+    "/api/v1/connections/{connection_id}/tables": {
+      "get": {
+        "description": "The tables and views of a schema.",
+        "operationId": "list_tables_api_v1_connections__connection_id__tables_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "schema",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Schema",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableEntries"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Tables",
+        "tags": ["connections"],
+        "x-datalab-requires": "connection.use",
+        "x-datalab-scope": "read"
+      }
+    },
+    "/api/v1/connections/{connection_id}/tables/{name}/columns": {
+      "get": {
+        "description": "The columns of a table or view, with their types.",
+        "operationId": "list_columns_api_v1_connections__connection_id__tables__name__columns_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "schema",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Schema",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColumnEntries"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Columns",
+        "tags": ["connections"],
+        "x-datalab-requires": "connection.use",
+        "x-datalab-scope": "read"
+      }
+    },
+    "/api/v1/connections/{connection_id}/tables/{name}/preview": {
+      "get": {
+        "description": "The first rows of a table or view, at most `limit` (1000).",
+        "operationId": "preview_table_api_v1_connections__connection_id__tables__name__preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "schema",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Schema",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Table",
+        "tags": ["connections"],
+        "x-datalab-requires": "connection.use",
+        "x-datalab-scope": "read"
+      }
+    },
+    "/api/v1/connections/{connection_id}/test": {
+      "post": {
+        "description": "Test a saved connection with its stored credentials (FR-PREP-005).",
+        "operationId": "test_saved_api_v1_connections__connection_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionTest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Saved",
+        "tags": ["connections"],
+        "x-datalab-requires": "connection.use",
+        "x-datalab-scope": "read"
+      }
+    },
+    "/api/v1/connector-types": {
+      "get": {
+        "description": "The connectors found in their directories (FR-PREP-011), with their settings schema.",
+        "operationId": "list_connector_types_api_v1_connector_types_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorTypes"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Connector Types",
+        "tags": ["connections"],
+        "x-datalab-requires": "signed in",
+        "x-datalab-scope": "read"
       }
     },
     "/api/v1/documents": {

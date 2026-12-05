@@ -164,19 +164,24 @@ def _wait(container: str, probe: list[str]) -> None:
 
 SEED: Final = {
     "postgres": (
+        "CREATE ROLE {user} LOGIN PASSWORD '{password}';"
         "CREATE SCHEMA sales;"
         "CREATE TABLE sales.orders (id integer PRIMARY KEY, customer text NOT NULL, "
         "amount numeric(12,2) NOT NULL, placed date, note text);"
         "INSERT INTO sales.orders VALUES (1, 'Acme', 1250.10, '2024-01-03', NULL),"
         "(2, 'Globex', 310.50, '2024-01-04', 'rush'),(3, 'Initech', 0.07, '2024-02-01', NULL);"
         "CREATE VIEW sales.large_orders AS SELECT id, amount FROM sales.orders WHERE amount > 1000;"
+        "GRANT USAGE ON SCHEMA sales TO {user};"
+        "GRANT SELECT ON ALL TABLES IN SCHEMA sales TO {user};"
     ),
     "mysql": (
+        "CREATE USER '{user}'@'%' IDENTIFIED BY '{password}';"
         "CREATE TABLE crm.orders (id integer PRIMARY KEY, customer varchar(100) NOT NULL, "
         "amount decimal(12,2) NOT NULL, placed date, note varchar(100));"
         "INSERT INTO crm.orders VALUES (1, 'Acme', 1250.10, '2024-01-03', NULL),"
         "(2, 'Globex', 310.50, '2024-01-04', 'rush'),(3, 'Initech', 0.07, '2024-02-01', NULL);"
         "CREATE VIEW crm.large_orders AS SELECT id, amount FROM crm.orders WHERE amount > 1000;"
+        "GRANT SELECT ON crm.* TO '{user}'@'%';"
     ),
     "sqlserver": (
         "CREATE DATABASE crm;\nGO\nUSE crm;\nGO\n"
@@ -184,11 +189,13 @@ SEED: Final = {
         "CREATE TABLE sales.orders (id int PRIMARY KEY, customer nvarchar(100) NOT NULL, "
         "amount decimal(12,2) NOT NULL, placed date, note nvarchar(100));\nGO\n"
         "INSERT INTO sales.orders VALUES (1, N'Acme', 1250.10, '2024-01-03', NULL),"
-        "(2, N'Globex', 310.50, '2024-01-04', N'rush'),(3, N'Initech', 0.07, '2024-02-01', NULL);\nGO\n"
-        "CREATE VIEW sales.large_orders AS SELECT id, amount FROM sales.orders WHERE amount > 1000;\nGO\n"
-        f"CREATE LOGIN {USER} WITH PASSWORD = '{{password}}', CHECK_POLICY = OFF;\nGO\n"
-        f"USE crm;\nGO\nCREATE USER {USER} FOR LOGIN {USER};\nGO\n"
-        f"ALTER ROLE db_datareader ADD MEMBER {USER};\nGO\n"
+        "(2, N'Globex', 310.50, '2024-01-04', N'rush'),"
+        "(3, N'Initech', 0.07, '2024-02-01', NULL);\nGO\n"
+        "CREATE VIEW sales.large_orders AS SELECT id, amount FROM sales.orders "
+        "WHERE amount > 1000;\nGO\n"
+        "CREATE LOGIN {user} WITH PASSWORD = '{password}', CHECK_POLICY = OFF;\nGO\n"
+        "USE crm;\nGO\nCREATE USER {user} FOR LOGIN {user};\nGO\n"
+        "ALTER ROLE db_datareader ADD MEMBER {user};\nGO\n"
     ),
 }
 
@@ -209,7 +216,8 @@ def start(kind: str, authority: Authority) -> Iterator[Source]:
             IMAGES[kind],
             "sh", "-c",
             "cp /certs/server.crt /certs/server.key /var/lib/postgresql/ && "
-            "chown postgres /var/lib/postgresql/server.* && chmod 600 /var/lib/postgresql/server.key && "
+            "chown postgres /var/lib/postgresql/server.* && "
+            "chmod 600 /var/lib/postgresql/server.key && "
             "exec docker-entrypoint.sh postgres -c ssl=on "
             "-c ssl_cert_file=/var/lib/postgresql/server.crt "
             "-c ssl_key_file=/var/lib/postgresql/server.key",
@@ -241,26 +249,29 @@ def start(kind: str, authority: Authority) -> Iterator[Source]:
 def _ready(kind: str, name: str, password: str, authority: Authority) -> Source:
     if kind == "postgres":
         _wait(name, ["pg_isready", "-h", "127.0.0.1", "-U", "postgres"])
-        sql = (
-            f"CREATE ROLE {USER} LOGIN PASSWORD '{password}';" + SEED[kind]
-            + f"GRANT USAGE ON SCHEMA sales TO {USER};GRANT SELECT ON ALL TABLES IN SCHEMA sales TO {USER};"
-        )  # fmt: skip
+        sql = SEED[kind].replace("{user}", USER).replace("{password}", password)
         docker("exec", name, "psql", "-U", "postgres", "-d", DATABASE,
                "-v", "ON_ERROR_STOP=1", "-c", sql)  # fmt: skip
     elif kind == "mysql":
         root = ["mariadb", "-h127.0.0.1", "-uroot", f"-p{password}"]
         _wait(name, [*root, "-e", "SELECT 1"])
-        sql = (
-            f"CREATE USER '{USER}'@'%' IDENTIFIED BY '{password}';" + SEED[kind]
-            + f"GRANT SELECT ON crm.* TO '{USER}'@'%';"
-        )  # fmt: skip
+        sql = SEED[kind].replace("{user}", USER).replace("{password}", password)
         docker("exec", name, *root, "-e", sql)
     else:
-        sqlcmd = ["/opt/mssql-tools18/bin/sqlcmd", "-C", "-S", "127.0.0.1", "-U", "sa", "-P", f"{password}A1!"]
+        sqlcmd = [
+            "/opt/mssql-tools18/bin/sqlcmd",
+            "-C",
+            "-S",
+            "127.0.0.1",
+            "-U",
+            "sa",
+            "-P",
+            f"{password}A1!",
+        ]
         _wait(name, [*sqlcmd, "-Q", "SELECT 1"])
         # `GO` is the tool's batch separator: the script goes through its standard input.
-        docker("exec", "--interactive", name, *sqlcmd, "-b",
-               stdin=SEED[kind].replace("{password}", password))  # fmt: skip
+        script = SEED[kind].replace("{password}", password).replace("{user}", USER)
+        docker("exec", "--interactive", name, *sqlcmd, "-b", stdin=script)
     return Source(
         kind=kind,
         address=_address(name),

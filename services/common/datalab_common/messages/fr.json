@@ -121,7 +121,15 @@
     "column_type_changed": "Cette colonne a un autre type dans le nouveau fichier.",
     "column_order_changed": "Les colonnes sont dans un autre ordre dans le nouveau fichier.",
     "invalid_json_file": "Le fichier n'est pas du JSON valide, ou sa structure n'est pas prise en charge.",
-    "source_in_use": "Ce fichier est déjà une source qui en a remplacé une autre, ou qui a été remplacée : il ne peut plus être analysé."
+    "source_in_use": "Ce fichier est déjà une source qui en a remplacé une autre, ou qui a été remplacée : il ne peut plus être analysé.",
+    "connection_test_failed": "La connexion n'a pas pu être établie. Testez la connexion pour lire le message de la base de données.",
+    "destination_refused": "Cette destination n'est pas autorisée. Un administrateur de la plateforme peut l'ajouter aux destinations autorisées.",
+    "invalid_certificate": "Ce n'est pas une autorité de certification au format PEM.",
+    "unknown_connection_type": "Ce type de connexion n'est pas disponible."
+  },
+  "connection": {
+    "destination_refused": "Cette destination n'est pas autorisée. Un administrateur de la plateforme peut l'ajouter aux destinations autorisées.",
+    "timeout": "La base de données n'a pas répondu à temps."
   },
   "query": {
     "cause": {
