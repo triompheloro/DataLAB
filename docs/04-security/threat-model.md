@@ -183,6 +183,69 @@ whose strength is being validated or on operator behaviour.
 | T-STO-05 | T, E | Compromised dependency or build | Pinned versions, vulnerability scan, software bill of materials, signed and reproducible releases (`NFR-SEC-030`, `-031`) | Medium |
 | T-STO-06 | I | Loss of the master key makes secrets unrecoverable; leak of it exposes them | Key on a separate volume with restrictive permissions; included, encrypted, in backups; rotation command | Low |
 
+## Review against milestone M1
+
+Reviewed on 2026-12-05 by WP-M1-24 (`NFR-SEC-034`): each threat whose control belongs to M1 was
+read against the code and linked to the tests that prove it. Tests are named `path::test`, in
+`tests/security` unless a path says otherwise; the nightly runs them (development phase,
+[ci-cd.md](../06-quality/ci-cd.md)). "Checked" means the control exists as written and a passing
+test shows it; every difference found is in the last column and in the list below the table.
+
+| Threat | M1 control checked | Tests | Result |
+|---|---|---|---|
+| T-NET-01 | Lockout with growing waits, common-password list, two-factor settings of the realm | `test_identity_server.py::test_setting_brute_force_protection`, `::test_setting_password_policy`, `::test_setting_two_factor`, `::test_an_account_is_locked_after_five_failures_without_revealing_it` | Checked; differences D1, D2 |
+| T-NET-02 | HttpOnly session cookie, policy on every response, sanitiser | `test_browser_policy.py::test_every_response_carries_the_headers_and_the_policy`, `test_sign_in.py::test_the_session_cookie_has_exactly_the_specified_attributes`, `test_sanitiser.py::test_every_payload_of_the_corpus_is_neutralised` | Checked |
+| T-NET-03 | SameSite cookie, forgery token, `Origin` check | `test_sign_in.py::test_a_state_changing_request_without_the_forgery_checks_is_refused`, `test_sign_in.py::test_a_token_of_another_session_is_refused` | Checked |
+| T-NET-04 | TLS on every hop, HSTS, only 443 and 80 published | `test_network_exposure.py::test_only_443_and_80_are_published_on_ipv4_and_80_only_redirects`, `::test_the_api_accepts_only_its_callers_over_tls`, `::test_postgres_accepts_each_role_only_from_its_service_over_tls`, `::test_valkey_needs_tls_a_certificate_of_the_installation_and_its_password` | Checked; difference D3 |
+| T-NET-05 | Hashed storage, scope, expiry, revocation, last use, address binding | `test_api_tokens.py::test_the_value_is_returned_once_and_only_its_hash_is_kept`, `::test_a_token_bound_to_an_address_range_works_only_from_it`, `::test_revoked_expired_malformed_or_unknown_tokens_get_the_same_refusal`, `::test_a_read_token_is_refused_on_a_state_changing_operation` | Checked |
+| T-NET-06 | Per-address and per-user rate limits, one-megabyte body limit, bounded request fields | `test_rate_limits.py::test_a_token_over_its_limit_is_refused_until_the_next_minute`, `::test_sign_in_is_limited_per_address`, `test_browser_policy.py::test_a_body_over_one_megabyte_is_refused_by_the_gateway_as_a_problem`, `test_request_bounds.py::test_every_request_string_and_list_is_bounded` | Checked for M1; query admission control comes with M2 (`NFR-PERF-013`) |
+| T-NET-07 | One sign-in error for unknown email and wrong password; "not found" for what the caller cannot see; UUID identifiers | `test_identity_server.py::test_setting_one_sign_in_error_for_unknown_email_and_wrong_password`, `test_authz_matrix.py::test_each_persona_gets_the_status_of_its_row` (the rows give 404 to a session without access) | Checked |
+| T-NET-08 | `frame-ancestors 'none'` on every response | `test_browser_policy.py::test_every_response_carries_the_headers_and_the_policy` | Checked; the embed route and its allow-list do not exist before M3 |
+| T-NET-09 | Sign-out ends the identity server's session | `test_sign_in.py::test_signing_out_sends_the_browser_to_end_the_identity_servers_session`, `test_identity_server.py::test_after_signing_out_the_identity_server_asks_for_the_password_again` | Checked |
+| T-API-01, T-API-02 | Every operation declares a permission; an undeclared route stops the start; lookups scoped by workspace in the same query (row-level security) | `test_authz_matrix.py::test_each_persona_gets_the_status_of_its_row`, `::test_an_undeclared_route_keeps_the_application_from_starting`, `test_authz_rls.py::test_a_scoped_transaction_sees_only_its_workspaces` | Checked |
+| T-API-05 | Parameterised queries; the lint refuses SQL built from values | `tools/tests/test_sql_strings.py::test_sql_built_from_values_is_reported`, `test_request_bounds.py::test_every_request_string_and_list_is_bounded` | Checked (user SQL, `NFR-SEC-007`, comes with M2) |
+| T-API-08 | Document token, schema validation of updates, revocation | the 66 tests citing `T-API-08`, among them `test_document_revocation.py::test_a_member_removed_from_the_workspace_loses_their_session` and `crates/dl-sync/tests/auth.rs::a_first_message_that_is_not_auth_closes_with_4400_t_api_08` | Checked |
+| T-API-10 | Sanitiser and a policy without inline script | `test_sanitiser.py::test_fuzz_any_input_comes_out_within_the_allow_list`, `test_browser_policy.py::test_no_policy_names_another_origin_and_the_application_allows_no_inline_code` | Checked for the rich text M1 has; Markdown cells and HTML outputs come with M5 |
+| T-API-11 | Audit entry with user, address, object and outcome, in the action's transaction; hash chain | `test_audit.py::test_an_action_and_its_entry_commit_together_or_not_at_all`, `::test_changing_any_field_of_any_entry_is_detected_at_its_sequence` | Checked |
+| T-API-15 | TLS 1.3 and a client certificate on the sync service's listeners; `Origin` check | `test_sync_listener.py::test_the_listeners_answer_only_the_gateway_and_the_probe_over_tls`, `::test_a_foreign_or_missing_origin_is_refused_at_the_gateway` | Checked |
+| T-API-16 | Own login role of the sync service, nothing else | `test_sync_listener.py::test_the_sync_services_role_is_a_member_of_datalab_sync_and_holds_nothing_else` | Checked |
+| T-SBX-01 | Unprivileged, read-only, no capability, no host mount; the 13 checks | `test_sandbox_escape.py::test_check_1_the_sandbox_cannot_become_root_or_gain_a_capability` to `::test_check_13_none_of_the_known_container_escape_proofs_of_concept_succeeds` | Checked in development mode; difference D4 |
+| T-SBX-02 | Internal networks with no route; the listener is the only reachable service | `test_sandbox_escape.py::test_check_4_a_sandbox_reaches_the_listener_and_no_internal_service_or_other_sandbox`, `test_sandbox_escape_stack.py::test_ac2_a_sandbox_reaches_the_listener_and_no_service_of_the_installed_stack` | Checked; the nightly, not continuous integration, runs them (D5) |
+| T-SBX-03 | Sandbox token bound to user, workspace, object and sandbox, 15 minutes | `test_sandbox_listener.py::test_a_sandbox_token_is_bound_to_user_workspace_object_and_sandbox_for_15_minutes`, `test_sandbox_escape_stack.py::test_check_6_the_listener_refuses_no_token_an_expired_token_and_another_sandboxs_token` | Checked; no data operation exists before M2 (checks 7 and 8) |
+| T-SBX-04 | No network by default | `test_sandbox_escape.py::test_check_5_a_sandbox_resolves_and_reaches_nothing_outside` | Checked; the egress allow-list (`FR-NB-044`) comes with M5 |
+| T-SBX-07 | Process, memory and disk limits | `test_launcher_containers.py::test_a_fork_bomb_is_held_to_the_process_limit`, `test_sandbox_escape.py::test_check_9_a_sandbox_at_its_memory_process_or_disk_limit_is_stopped_alone` | Checked; quotas per workspace come with M2 |
+| T-SBX-12 | Separate networks and scratch volumes; no secret in a new sandbox | `test_sandbox_escape.py::test_check_12_a_new_sandbox_holds_no_secret_in_its_image_environment_or_scratch` | Checked; GPU memory is spike S4 (partial) |
+| T-LCH-01 | Fixed templates, no pass-through | `services/launcher/tests/test_templates.py::test_a_value_outside_the_template_is_refused`, `services/launcher/tests/test_launcher_app.py::test_a_request_outside_the_template_is_refused_and_starts_nothing` | Checked |
+| T-LCH-02 | Only the launcher holds the runtime socket; mutual authentication | `test_launcher_callers.py::test_only_the_launcher_has_the_container_runtime_socket`, `::test_only_the_certificates_of_the_callers_authority_are_served` | Checked |
+| T-LCH-03 | Images by digest from a registered table | `services/launcher/tests/test_service.py::test_an_unregistered_image_creates_nothing`, `services/launcher/tests/test_settings.py::test_an_image_that_is_not_a_pinned_digest_is_refused` | Checked; signed release images (`NFR-SEC-031`) come with M8 |
+| T-SRC-01 | Envelope encryption of stored secrets | `services/common/tests/test_envelope.py::test_a_dump_without_the_master_key_reveals_nothing`, `tests/integration/test_encryption_keys.py::test_a_stored_secret_is_not_in_a_dump_of_the_database` | Checked for the mechanism; no connection exists before M2 |
+| T-SRC-02 | Outgoing guard: allow-list, address check at connect time, redirects | `services/common/tests/test_egress.py::test_a_name_resolving_to_an_internal_address_is_refused`, `::test_a_redirect_to_a_refused_address_is_refused`, `::test_a_second_resolution_that_differs_is_never_made` | Checked |
+| T-SRC-05 | Signature, issuer, audience, nonce and state of the identity token; groups only from the configured claim | `test_sign_in.py::test_an_identity_token_that_fails_a_check_is_refused`, `::test_a_token_with_no_signature_is_refused`, `::test_a_replayed_code_is_refused`, `::test_groups_of_the_claim_are_the_users_federated_groups` | Checked |
+| T-STO-03 | Hash chain, daily checkpoints with an anchor | `test_audit.py::test_removing_an_entry_is_detected`, `::test_a_forged_checkpoint_is_detected`, `::test_removing_the_newest_entries_with_their_checkpoints_is_detected` | Checked for the mechanism; difference D6 |
+| T-STO-05 | Pinned versions, vulnerability scan, licence check | `tools/tests/test_audit_deps.py::test_high_vulnerability_with_a_fix_blocks_and_moderate_only_warns`, `tools/tests/test_licence_check.py::test_a_licence_outside_the_allow_list_is_refused_and_named` | Checked for pins and scan; SBOM and signed releases come with M8 |
+| T-STO-06 | Master key on its own volume with restrictive permissions; rotation | `test_envelope.py::test_master_keys_are_refused_when_missing_unreadable_or_exposed`, `tests/operations/test_rotation.py::test_a_rotation_interrupted_at_every_step_resumes_and_loses_nothing` | Checked; the key in backups comes with the backup command (M8) |
+
+The other threats (`T-API-03`, `-04`, `-06`, `-07`, `-09`, `-12`, `-13`, `-14`, `T-SBX-05`, `-06`,
+`-08`, `-09`, `-10`, `-11`, `T-SRC-03`, `-04`, `T-STO-01`, `-02`, `-04`) have their controls in
+later milestones; they are reviewed when their work packages add the entry point.
+
+Differences found, none of which is a code defect of M1:
+
+- **D1** (`T-NET-01`): "the user and administrators are informed" of a lockout is not built; it
+  needs notifications that no M1 work package provides (issue #28, open). Residual risk: Medium
+  until decided.
+- **D2** (`T-NET-01`): the per-address limit of ten attempts a minute covers the API's sign-in
+  start, not the identity server's own pages (issue #25, open); the account lockout still applies.
+- **D3** (`T-NET-04`): the HSTS header is `max-age=31536000` without `includeSubDomains`; ASVS 5.0
+  level 2 (V3.4.1) asks for the subdomains too. Specification question in the milestone report.
+- **D4** (`T-SBX-01`): the escape suite of this review ran with the development runtime (runc);
+  the run with gVisor (`DL_ESCAPE_RUNTIME=gvisor`) is recorded in the milestone report. Spike S4
+  could not measure GPU sandboxes under gVisor (partial), so the residual risk stays Medium.
+- **D5** (`T-SBX-02`): the table says the network tests run in continuous integration; during the
+  development phase they run locally and in the nightly (ci-cd.md).
+- **D6** (`T-STO-03`): continuous forwarding to an external collector (`FR-WS-054`) is not built;
+  residual risk is Medium until it is.
+
 ## Accepted risks
 
 Decisions taken knowingly; each is shown to the operator in the administrator guide and on the
