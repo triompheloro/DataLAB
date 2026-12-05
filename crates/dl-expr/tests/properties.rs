@@ -13,7 +13,9 @@ use proptest::test_runner::{Config, FileFailurePersistence};
 fn config() -> Config {
     Config {
         cases: 256,
-        failure_persistence: Some(Box::new(FileFailurePersistence::WithSource("proptest-regressions"))),
+        failure_persistence: Some(Box::new(FileFailurePersistence::WithSource(
+            "proptest-regressions",
+        ))),
         ..Config::default()
     }
 }
@@ -29,21 +31,36 @@ fn expression() -> impl Strategy<Value = String> {
         Just("false".to_owned()),
         "[A-Z]{1,2}[1-9][0-9]{0,2}".prop_map(|s| s),
         "[A-Z]{1,2}[1-9][0-9]{0,2}:[A-Z]{1,2}[1-9][0-9]{0,2}".prop_map(|s| s),
-        "[A-Za-z][A-Za-z0-9_]{0,6}".prop_filter("not a cell", |s| !s.is_empty()).prop_map(|s| format!("[{s}]")),
+        "[A-Za-z][A-Za-z0-9_]{0,6}"
+            .prop_filter("not a cell", |s| !s.is_empty())
+            .prop_map(|s| format!("[{s}]")),
         ("[A-Za-z][A-Za-z0-9_]{0,5}", "[A-Za-z ]{1,6}").prop_map(|(d, c)| format!("{d}[{c}]")),
         "[a-z ]{1,8}".prop_map(|s| format!("'{}'[x]", s.replace('\'', "''"))),
         Just("{1,2;3,4}".to_owned()),
     ];
     leaf.prop_recursive(5, 48, 4, |inner| {
         prop_oneof![
-            (inner.clone(), prop::sample::select(vec!["+", "-", "*", "/", "^", "&", "=", "<>", "<", "<=", ">", ">="]), inner.clone())
+            (
+                inner.clone(),
+                prop::sample::select(vec![
+                    "+", "-", "*", "/", "^", "&", "=", "<>", "<", "<=", ">", ">="
+                ]),
+                inner.clone()
+            )
                 .prop_map(|(a, op, b)| format!("{a}{op}{b}")),
-            (inner.clone(), prop::sample::select(vec![" ", "\n", " /* c */ ", " // c\n"]), inner.clone())
+            (
+                inner.clone(),
+                prop::sample::select(vec![" ", "\n", " /* c */ ", " // c\n"]),
+                inner.clone()
+            )
                 .prop_map(|(a, gap, b)| format!("{a}{gap}+{gap}{b}")),
             inner.clone().prop_map(|a| format!("({a})")),
             inner.clone().prop_map(|a| format!("-{a}")),
             inner.clone().prop_map(|a| format!("{a}%")),
-            (prop::sample::select(vec!["SUM", "if", "Round", "XLOOKUP", "F1"]), prop::collection::vec(prop_oneof![inner.clone(), Just(String::new())], 0..4))
+            (
+                prop::sample::select(vec!["SUM", "if", "Round", "XLOOKUP", "F1"]),
+                prop::collection::vec(prop_oneof![inner.clone(), Just(String::new())], 0..4)
+            )
                 .prop_map(|(f, args)| format!("{f}({})", args.join(","))),
         ]
     })

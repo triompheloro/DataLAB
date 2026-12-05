@@ -15,8 +15,14 @@ fn every_grammar_example_parses_to_its_tree_fr_expr_001_fr_expr_003() {
     assert!(cases.len() >= 100, "the corpus lost cases: {}", cases.len());
     for case in cases {
         let source = text(case, "text");
-        let parsed = parse(source).unwrap_or_else(|error| panic!("{}: {source:?}: {error}", text(case, "id")));
-        assert_eq!(parsed.tree().to_sexp(), text(case, "tree"), "{}: {source:?}", text(case, "id"));
+        let parsed = parse(source)
+            .unwrap_or_else(|error| panic!("{}: {source:?}: {error}", text(case, "id")));
+        assert_eq!(
+            parsed.tree().to_sexp(),
+            text(case, "tree"),
+            "{}: {source:?}",
+            text(case, "id")
+        );
     }
 }
 
@@ -33,9 +39,20 @@ fn every_malformed_expression_fails_at_its_first_error_fr_expr_009() {
             Ok(parsed) => panic!("{id}: {source:?} parsed as {}", parsed.tree().to_sexp()),
             Err(error) => error,
         };
-        assert_eq!(error.code.as_str(), text(expected, "code"), "{id}: {source:?}");
-        let span = (expected["start"].as_u64().unwrap(), expected["end"].as_u64().unwrap());
-        assert_eq!((error.span.start as u64, error.span.end as u64), span, "{id}: {source:?}");
+        assert_eq!(
+            error.code.as_str(),
+            text(expected, "code"),
+            "{id}: {source:?}"
+        );
+        let span = (
+            expected["start"].as_u64().unwrap(),
+            expected["end"].as_u64().unwrap(),
+        );
+        assert_eq!(
+            (error.span.start as u64, error.span.end as u64),
+            span,
+            "{id}: {source:?}"
+        );
     }
 }
 
@@ -50,7 +67,11 @@ fn the_canonical_text_parses_to_the_same_tree_fr_expr_001() {
             assert_eq!(canonical, expected, "{source:?}");
         }
         let again = parse(&canonical).unwrap_or_else(|error| panic!("{canonical:?}: {error}"));
-        assert_eq!(again.tree().to_sexp(), parsed.tree().to_sexp(), "{source:?} -> {canonical:?}");
+        assert_eq!(
+            again.tree().to_sexp(),
+            parsed.tree().to_sexp(),
+            "{source:?} -> {canonical:?}"
+        );
         assert_eq!(again.canonical(), canonical, "{source:?}");
     }
 }
@@ -82,18 +103,29 @@ fn a_leading_equals_is_optional_and_ignored_fr_expr_001() {
 
 #[test]
 fn function_names_and_booleans_are_case_insensitive_fr_expr_002() {
-    for (lower, upper) in [("sum(1,2)", "SUM(1,2)"), ("If(true,1,2)", "IF(TRUE,1,2)"), ("a1:b2", "A1:B2"), ("sheet2!a1", "sheet2!A1")] {
+    for (lower, upper) in [
+        ("sum(1,2)", "SUM(1,2)"),
+        ("If(true,1,2)", "IF(TRUE,1,2)"),
+        ("a1:b2", "A1:B2"),
+        ("sheet2!a1", "sheet2!A1"),
+    ] {
         let (lower, upper) = (parse(lower).unwrap(), parse(upper).unwrap());
         assert_eq!(lower.tree().to_sexp(), upper.tree().to_sexp());
     }
     // The stored form has the function names in upper case.
-    assert_eq!(parse("round(sum(1),Sin(2))").unwrap().canonical(), "ROUND(SUM(1), SIN(2))");
+    assert_eq!(
+        parse("round(sum(1),Sin(2))").unwrap().canonical(),
+        "ROUND(SUM(1), SIN(2))"
+    );
 }
 
 #[test]
 fn column_and_dataset_names_keep_their_case_fr_expr_003() {
     let parsed = parse("sales[Amount]+[Net Price]").unwrap();
-    assert_eq!(parsed.tree().to_sexp(), "(+ (col \"sales\" \"Amount\") (col \"Net Price\"))");
+    assert_eq!(
+        parsed.tree().to_sexp(),
+        "(+ (col \"sales\" \"Amount\") (col \"Net Price\"))"
+    );
     assert_eq!(parsed.canonical(), "sales[Amount]+[Net Price]");
     let quoted = parse("'Order lines'[Unit price]").unwrap();
     assert_eq!(quoted.canonical(), "'Order lines'[Unit price]");
@@ -107,7 +139,10 @@ fn quoting_follows_the_lexical_rules_fr_expr_003() {
     }
     // A name that is not an identifier is quoted when printed.
     assert_eq!(parse("'Q3 data'!A1").unwrap().canonical(), "'Q3 data'!A1");
-    assert_eq!(parse("'Sales'[Amount]").unwrap().canonical(), "Sales[Amount]");
+    assert_eq!(
+        parse("'Sales'[Amount]").unwrap().canonical(),
+        "Sales[Amount]"
+    );
 }
 
 #[test]
@@ -115,7 +150,10 @@ fn true_and_false_are_the_only_reserved_words_fr_expr_001() {
     assert_eq!(parse("TRUE").unwrap().tree().to_sexp(), "TRUE");
     assert_eq!(parse("TRUE()").unwrap().tree().to_sexp(), "(TRUE)");
     // Quoted, a reserved word is a dataset name.
-    assert_eq!(parse("'TRUE'[x]").unwrap().tree().to_sexp(), "(col \"TRUE\" \"x\")");
+    assert_eq!(
+        parse("'TRUE'[x]").unwrap().tree().to_sexp(),
+        "(col \"TRUE\" \"x\")"
+    );
     assert_eq!(parse("TRUE[x]").unwrap_err().code, Code::UnexpectedToken);
 }
 

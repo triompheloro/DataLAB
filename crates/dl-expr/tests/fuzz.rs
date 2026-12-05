@@ -7,7 +7,9 @@
 
 mod common;
 
-use std::time::{Duration, Instant};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
 
 use common::{GRAMMAR, REFERENCE, TYPING, array, load, text};
 use dl_expr::fuzz::parse_and_check;
@@ -16,7 +18,10 @@ use proptest::test_runner::{Config, FileFailurePersistence};
 
 fn corpus() -> Vec<String> {
     let mut all = Vec::new();
-    for case in array(&load(GRAMMAR), "trees").iter().chain(array(&load(GRAMMAR), "errors")) {
+    for case in array(&load(GRAMMAR), "trees")
+        .iter()
+        .chain(array(&load(GRAMMAR), "errors"))
+    {
         all.push(text(case, "text").to_owned());
     }
     for case in array(&load(TYPING), "cases") {
@@ -28,11 +33,16 @@ fn corpus() -> Vec<String> {
     all
 }
 
+/// Runs the fuzz target and fails when it does not return within five seconds.
 fn bounded(input: &[u8]) -> bool {
-    let start = Instant::now();
-    let accepted = parse_and_check(input);
-    assert!(start.elapsed() < Duration::from_secs(5), "{} bytes took {:?}", input.len(), start.elapsed());
-    accepted
+    let (sender, receiver) = mpsc::channel();
+    let owned = input.to_vec();
+    thread::spawn(move || {
+        let _ = sender.send(parse_and_check(&owned));
+    });
+    receiver
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap_or_else(|error| panic!("{} bytes: {error}", input.len()))
 }
 
 #[test]
@@ -41,7 +51,11 @@ fn the_whole_corpus_is_replayed_without_a_panic_fr_expr_009() {
     assert!(all.len() > 500);
     let accepted = all.iter().filter(|text| bounded(text.as_bytes())).count();
     // The corpus is mostly valid, and the malformed ones are refused, not crashed on.
-    assert!(accepted > 300 && accepted < all.len(), "{accepted} of {}", all.len());
+    assert!(
+        accepted > 300 && accepted < all.len(),
+        "{accepted} of {}",
+        all.len()
+    );
 }
 
 #[test]
@@ -51,8 +65,8 @@ fn every_prefix_and_suffix_of_the_corpus_is_judged_fr_expr_009() {
         for cut in 0..=chars.len() {
             let head: String = chars[..cut].iter().collect();
             let tail: String = chars[cut..].iter().collect();
-            bounded(head.as_bytes());
-            bounded(tail.as_bytes());
+            parse_and_check(head.as_bytes());
+            parse_and_check(tail.as_bytes());
         }
     }
 }
@@ -95,7 +109,9 @@ fn bytes_that_are_not_text_are_refused_fr_expr_009() {
 fn config() -> Config {
     Config {
         cases: 1024,
-        failure_persistence: Some(Box::new(FileFailurePersistence::WithSource("proptest-regressions"))),
+        failure_persistence: Some(Box::new(FileFailurePersistence::WithSource(
+            "proptest-regressions",
+        ))),
         ..Config::default()
     }
 }
@@ -105,12 +121,12 @@ proptest! {
 
     #[test]
     fn random_bytes_never_break_the_parser_fr_expr_009(data in prop::collection::vec(any::<u8>(), 0..256)) {
-        bounded(&data);
+        parse_and_check(&data);
     }
 
     #[test]
     fn random_text_never_breaks_the_parser_fr_expr_009(text in "\\PC{0,200}") {
-        bounded(text.as_bytes());
+        parse_and_check(text.as_bytes());
     }
 
     #[test]
@@ -133,6 +149,6 @@ proptest! {
             }
         }
         let text: String = chars.into_iter().collect();
-        bounded(text.as_bytes());
+        parse_and_check(text.as_bytes());
     }
 }

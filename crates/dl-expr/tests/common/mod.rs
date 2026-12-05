@@ -13,11 +13,13 @@ pub const REFERENCE: &str = include_str!("../../../../tests/conformance/expressi
 pub const SPECIFICATION: &str = include_str!("../../../../docs/05-api/expression-language.md");
 
 pub fn load(text: &str) -> Value {
-    serde_json::from_str(text).expect("the corpus is valid JSON")
+    serde_json::from_str(text).unwrap_or_else(|error| panic!("the corpus is valid JSON: {error}"))
 }
 
 pub fn text<'a>(value: &'a Value, key: &str) -> &'a str {
-    value[key].as_str().unwrap_or_else(|| panic!("no string {key} in {value}"))
+    value[key]
+        .as_str()
+        .unwrap_or_else(|| panic!("no string {key} in {value}"))
 }
 
 pub fn ty(name: &str) -> Type {
@@ -25,7 +27,9 @@ pub fn ty(name: &str) -> Type {
 }
 
 pub fn array<'a>(value: &'a Value, key: &str) -> &'a Vec<Value> {
-    value[key].as_array().unwrap_or_else(|| panic!("no array {key}"))
+    value[key]
+        .as_array()
+        .unwrap_or_else(|| panic!("no array {key}"))
 }
 
 /// The schema of the corpus; the owner dataset is set by the caller.
@@ -54,7 +58,10 @@ pub fn schema(corpus: &Value, owner: Option<&str>) -> Schema {
             .collect(),
         names: array(schema, "names")
             .iter()
-            .map(|name| NameSchema { name: text(name, "name").to_owned(), ty: ty(text(name, "type")) })
+            .map(|name| NameSchema {
+                name: text(name, "name").to_owned(),
+                ty: ty(text(name, "type")),
+            })
             .collect(),
         owner: owner.map(str::to_owned),
     }

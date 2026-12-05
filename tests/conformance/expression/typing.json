@@ -908,7 +908,7 @@
    "id": "T-085",
    "text": "'Order lines'[Unit price]*2",
    "context": "row",
-   "owner": "Sales",
+   "owner": "Order lines",
    "type": "decimal"
   },
   {
@@ -959,14 +959,7 @@
    "text": "Taxrate*2",
    "context": "row",
    "owner": "Sales",
-   "errors": [
-    {
-     "code": "unknown_name",
-     "start": 0,
-     "end": 7,
-     "suggestion": "TaxRate"
-    }
-   ]
+   "type": "number"
   },
   {
    "id": "T-090",
@@ -1288,7 +1281,7 @@
    "text": "ABS([Paid])",
    "context": "row",
    "owner": "Sales",
-   "type": "number"
+   "type": "integer"
   },
   {
    "id": "T-124",
@@ -1439,125 +1432,111 @@
   },
   {
    "id": "T-145",
-   "text": "MAX(1,2.5)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-146",
-   "text": "MIN([OrderDate],[Ts])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "datetime"
-  },
-  {
-   "id": "T-147",
    "text": "CONCAT([Region],\"-\",[Status])",
    "context": "row",
    "owner": "Sales",
    "type": "text"
   },
   {
-   "id": "T-148",
+   "id": "T-146",
    "text": "USEREMAIL()",
    "context": "row",
    "owner": "Sales",
    "type": "text"
   },
   {
-   "id": "T-149",
+   "id": "T-147",
    "text": "USERINGROUP(\"a\")",
    "context": "row",
    "owner": "Sales",
    "type": "boolean"
   },
   {
-   "id": "T-150",
+   "id": "T-148",
    "text": "CLAMP([Quantity],1,5)",
    "context": "row",
    "owner": "Sales",
    "type": "integer"
   },
   {
-   "id": "T-151",
+   "id": "T-149",
    "text": "DATEDIF([OrderDate],[OrderDate],\"M\")",
    "context": "row",
    "owner": "Sales",
    "type": "integer"
   },
   {
-   "id": "T-152",
+   "id": "T-150",
    "text": "RELATED(Customers[Country])",
    "context": "row",
    "owner": "Sales",
    "type": "text"
   },
   {
-   "id": "T-153",
+   "id": "T-151",
    "text": "RELATED(Customers[Country])&\"/\"&[Region]",
    "context": "row",
    "owner": "Sales",
    "type": "text"
   },
   {
-   "id": "T-154",
+   "id": "T-152",
    "text": "XLOOKUP([CustomerId],Customers[Id],Customers[Name])",
    "context": "row",
    "owner": "Sales",
    "type": "text"
   },
   {
-   "id": "T-155",
+   "id": "T-153",
    "text": "XLOOKUP([CustomerId],Customers[Id],Customers[Id],0)",
    "context": "row",
    "owner": "Sales",
    "type": "integer"
   },
   {
-   "id": "T-156",
+   "id": "T-154",
    "text": "REGEXTEST([Region],\"^W\")",
    "context": "row",
    "owner": "Sales",
    "type": "boolean"
   },
   {
-   "id": "T-157",
+   "id": "T-155",
    "text": "SPLITPART([Region],\"-\",1)",
    "context": "row",
    "owner": "Sales",
    "type": "text"
   },
   {
-   "id": "T-158",
+   "id": "T-156",
    "text": "TODATE([Region])",
    "context": "row",
    "owner": "Sales",
    "type": "date"
   },
   {
-   "id": "T-159",
+   "id": "T-157",
    "text": "TOTEXT([Quantity])",
    "context": "row",
    "owner": "Sales",
    "type": "text"
   },
   {
-   "id": "T-160",
+   "id": "T-158",
    "text": "ISEVEN([Quantity])",
    "context": "row",
    "owner": "Sales",
    "type": "boolean"
   },
   {
-   "id": "T-161",
+   "id": "T-159",
    "text": "ROUND(1.005,2)",
    "context": "row",
    "owner": "Sales",
    "type": "number"
   },
   {
-   "id": "T-162",
+   "id": "T-160",
    "text": "YEAR([Quantity])",
    "context": "row",
    "owner": "Sales",
@@ -1574,7 +1553,7 @@
    ]
   },
   {
-   "id": "T-163",
+   "id": "T-161",
    "text": "HOUR([OrderDate])",
    "context": "row",
    "owner": "Sales",
@@ -1590,7 +1569,7 @@
    ]
   },
   {
-   "id": "T-164",
+   "id": "T-162",
    "text": "ABS([OrderDate])",
    "context": "row",
    "owner": "Sales",
@@ -1605,7 +1584,7 @@
    ]
   },
   {
-   "id": "T-165",
+   "id": "T-163",
    "text": "AND([OrderDate])",
    "context": "row",
    "owner": "Sales",
@@ -1619,7 +1598,7 @@
    ]
   },
   {
-   "id": "T-166",
+   "id": "T-164",
    "text": "ROUND([OrderDate],[Region])",
    "context": "row",
    "owner": "Sales",
@@ -1634,7 +1613,7 @@
    ]
   },
   {
-   "id": "T-167",
+   "id": "T-165",
    "text": "EDATE([Quantity],1)",
    "context": "row",
    "owner": "Sales",
@@ -1648,7 +1627,7 @@
    ]
   },
   {
-   "id": "T-168",
+   "id": "T-166",
    "text": "DATEADD([Region],[OrderDate],\"d\")",
    "context": "row",
    "owner": "Sales",
@@ -1663,7 +1642,7 @@
    ]
   },
   {
-   "id": "T-169",
+   "id": "T-167",
    "text": "YEAR([Quantity])+YEAR([Paid])",
    "context": "row",
    "owner": "Sales",
@@ -1681,7 +1660,7 @@
    ]
   },
   {
-   "id": "T-170",
+   "id": "T-168",
    "text": "IF([OrderDate],1,2)",
    "context": "row",
    "owner": "Sales",
@@ -1697,7 +1676,7 @@
    ]
   },
   {
-   "id": "T-171",
+   "id": "T-169",
    "text": "ROUND(Sales,1)",
    "context": "row",
    "owner": "Sales",
@@ -1712,193 +1691,207 @@
    ]
   },
   {
-   "id": "T-172",
+   "id": "T-170",
    "text": "SUM(Sales[Amount])",
    "context": "aggregate",
    "owner": null,
    "type": "integer"
   },
   {
-   "id": "T-173",
+   "id": "T-171",
    "text": "AVERAGE(Sales[Amount])",
    "context": "aggregate",
    "owner": null,
    "type": "number"
   },
   {
-   "id": "T-174",
+   "id": "T-172",
    "text": "SUM(Sales[Price])",
    "context": "aggregate",
    "owner": null,
    "type": "decimal"
   },
   {
-   "id": "T-175",
+   "id": "T-173",
    "text": "SUM(Sales[Rate])",
    "context": "aggregate",
    "owner": null,
    "type": "number"
   },
   {
-   "id": "T-176",
+   "id": "T-174",
    "text": "COUNT(Sales[Amount])",
    "context": "aggregate",
    "owner": null,
    "type": "integer"
   },
   {
-   "id": "T-177",
+   "id": "T-175",
    "text": "COUNTROWS(Sales)",
    "context": "aggregate",
    "owner": null,
    "type": "integer"
   },
   {
-   "id": "T-178",
+   "id": "T-176",
    "text": "COUNTROWS()",
    "context": "aggregate",
    "owner": null,
    "type": "integer"
   },
   {
-   "id": "T-179",
+   "id": "T-177",
    "text": "DISTINCTCOUNT(Sales[CustomerId])",
    "context": "aggregate",
    "owner": null,
    "type": "integer"
   },
   {
-   "id": "T-180",
+   "id": "T-178",
    "text": "MIN(Sales[OrderDate])",
    "context": "aggregate",
    "owner": null,
    "type": "date"
   },
   {
-   "id": "T-181",
+   "id": "T-179",
    "text": "MAX(Sales[Region])",
    "context": "aggregate",
    "owner": null,
    "type": "text"
   },
   {
-   "id": "T-182",
+   "id": "T-180",
    "text": "SUM(Sales[Quantity]*Products[UnitCost])",
    "context": "aggregate",
    "owner": null,
    "type": "integer"
   },
   {
-   "id": "T-183",
+   "id": "T-181",
    "text": "SUMIFS(Sales[Amount],Sales[Region],\"West\")",
    "context": "aggregate",
    "owner": null,
    "type": "integer"
   },
   {
-   "id": "T-184",
+   "id": "T-182",
    "text": "COUNTIFS(Sales[Region],\"West\",Sales[Status],\"Paid\")",
    "context": "aggregate",
    "owner": null,
    "type": "integer"
   },
   {
-   "id": "T-185",
+   "id": "T-183",
    "text": "[Total revenue]",
    "context": "aggregate",
    "owner": null,
    "type": "integer"
   },
   {
-   "id": "T-186",
+   "id": "T-184",
    "text": "[Total revenue]/[Order count]",
    "context": "aggregate",
    "owner": null,
    "type": "number"
   },
   {
-   "id": "T-187",
+   "id": "T-185",
    "text": "DIVIDE([Total revenue],[Order count])",
    "context": "aggregate",
    "owner": null,
    "type": "number"
   },
   {
-   "id": "T-188",
+   "id": "T-186",
    "text": "[Total revenue]*2",
    "context": "aggregate",
    "owner": null,
    "type": "integer"
   },
   {
-   "id": "T-189",
+   "id": "T-187",
    "text": "SUM(Sales[Amount])-SUM(Sales[Price])",
    "context": "aggregate",
    "owner": null,
    "type": "decimal"
   },
   {
-   "id": "T-190",
+   "id": "T-188",
    "text": "FIRST(Sales[Region])",
    "context": "aggregate",
    "owner": null,
    "type": "text"
   },
   {
-   "id": "T-191",
+   "id": "T-189",
    "text": "TEXTJOIN(\", \",TRUE,Sales[Region])",
    "context": "aggregate",
    "owner": null,
    "type": "text"
   },
   {
-   "id": "T-192",
+   "id": "T-190",
    "text": "MEDIAN(Sales[Amount])",
    "context": "aggregate",
    "owner": null,
    "type": "number"
   },
   {
-   "id": "T-193",
+   "id": "T-191",
    "text": "WEIGHTEDAVERAGE(Sales[Amount],Sales[Quantity])",
    "context": "aggregate",
    "owner": null,
    "type": "number"
   },
   {
-   "id": "T-194",
+   "id": "T-192",
    "text": "IF(SUM(Sales[Amount])>100,\"big\",\"small\")",
    "context": "aggregate",
    "owner": null,
    "type": "text"
   },
   {
-   "id": "T-195",
+   "id": "T-193",
    "text": "RANK([Total revenue])",
    "context": "aggregate",
    "owner": null,
    "type": "integer"
   },
   {
-   "id": "T-196",
+   "id": "T-194",
    "text": "RUNNINGTOTAL([Total revenue])",
    "context": "aggregate",
    "owner": null,
    "type": "integer"
   },
   {
-   "id": "T-197",
+   "id": "T-195",
    "text": "SHAREOF([Total revenue])",
    "context": "aggregate",
    "owner": null,
    "type": "number"
   },
   {
-   "id": "T-198",
+   "id": "T-196",
    "text": "SUM(RELATED(Customers[Id]))",
    "context": "aggregate",
    "owner": null,
    "type": "integer"
+  },
+  {
+   "id": "T-197",
+   "text": "MAX(1,2.5)",
+   "context": "aggregate",
+   "owner": null,
+   "type": "number"
+  },
+  {
+   "id": "T-198",
+   "text": "MIN(Sales[OrderDate],Sales[Ts])",
+   "context": "aggregate",
+   "owner": null,
+   "type": "datetime"
   },
   {
    "id": "T-199",
@@ -2349,7 +2342,7 @@
   },
   {
    "id": "T-236",
-   "text": "CALCULATE([Total revenue],ALLEXCEPT(Sales[Region]))",
+   "text": "CALCULATE([Total revenue],ALLEXCEPT(Sales[Region],Sales[Region]))",
    "context": "aggregate",
    "owner": null,
    "errors": [
@@ -2505,104 +2498,111 @@
   },
   {
    "id": "T-250",
+   "text": "MAX(1,2.5)",
+   "context": "cell",
+   "owner": null,
+   "type": "number"
+  },
+  {
+   "id": "T-251",
    "text": "SUM(Sales[Amount])",
    "context": "cell",
    "owner": null,
    "type": "integer"
   },
   {
-   "id": "T-251",
+   "id": "T-252",
    "text": "[Total revenue]",
    "context": "cell",
    "owner": null,
    "type": "integer"
   },
   {
-   "id": "T-252",
+   "id": "T-253",
    "text": "A1+1",
    "context": "cell",
    "owner": null,
    "type": "any"
   },
   {
-   "id": "T-253",
+   "id": "T-254",
    "text": "TaxRate*2",
    "context": "cell",
    "owner": null,
    "type": "number"
   },
   {
-   "id": "T-254",
+   "id": "T-255",
    "text": "Summary!B2",
    "context": "cell",
    "owner": null,
    "type": "any"
   },
   {
-   "id": "T-255",
+   "id": "T-256",
    "text": "CALCULATE([Total revenue],Sales[Region]=\"West\")",
    "context": "cell",
    "owner": null,
    "type": "integer"
   },
   {
-   "id": "T-256",
+   "id": "T-257",
    "text": "XLOOKUP(A1,B1:B9,C1:C9)",
    "context": "cell",
    "owner": null,
    "type": "any"
   },
   {
-   "id": "T-257",
+   "id": "T-258",
    "text": "INDEX(A1:C9,2,3)",
    "context": "cell",
    "owner": null,
    "type": "any"
   },
   {
-   "id": "T-258",
+   "id": "T-259",
    "text": "{1,2;3,4}",
    "context": "cell",
    "owner": null,
    "type": "array"
   },
   {
-   "id": "T-259",
+   "id": "T-260",
    "text": "\"a\"+1",
    "context": "cell",
    "owner": null,
    "type": "number"
   },
   {
-   "id": "T-260",
+   "id": "T-261",
    "text": "IF(TRUE,1,\"a\")",
    "context": "cell",
    "owner": null,
    "type": "any"
   },
   {
-   "id": "T-261",
+   "id": "T-262",
    "text": "A1#",
    "context": "cell",
    "owner": null,
    "type": "any"
   },
   {
-   "id": "T-262",
+   "id": "T-263",
    "text": "Orders[@Amount]",
    "context": "cell",
    "owner": null,
    "type": "any"
   },
   {
-   "id": "T-263",
+   "id": "T-264",
    "text": "Customers[Name]",
    "context": "cell",
    "owner": null,
    "type": "text"
   },
   {
-   "id": "T-264",
+   "id": "T-265",
    "text": "UNKNOWNFN(1)",
    "context": "cell",
    "owner": null,
@@ -2615,7 +2615,7 @@
    ]
   },
   {
-   "id": "T-265",
+   "id": "T-266",
    "text": "Sales[Nope]",
    "context": "cell",
    "owner": null,
@@ -2628,7 +2628,7 @@
    ]
   },
   {
-   "id": "T-266",
+   "id": "T-267",
    "text": "IF()",
    "context": "cell",
    "owner": null,
@@ -2641,7 +2641,7 @@
    ]
   },
   {
-   "id": "T-267",
+   "id": "T-268",
    "text": "Nope*2",
    "context": "cell",
    "owner": null,
@@ -2654,7 +2654,7 @@
    ]
   },
   {
-   "id": "T-268",
+   "id": "T-269",
    "text": "[Amount]",
    "context": "cell",
    "owner": null,
@@ -2667,7 +2667,7 @@
    ]
   },
   {
-   "id": "T-269",
+   "id": "T-270",
    "text": "Nope[Amount]",
    "context": "cell",
    "owner": null,

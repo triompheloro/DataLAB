@@ -1,4 +1,199 @@
 {
+ "schema": {
+  "datasets": [
+   {
+    "name": "Sales",
+    "columns": [
+     {
+      "name": "OrderId",
+      "type": "integer"
+     },
+     {
+      "name": "OrderDate",
+      "type": "date"
+     },
+     {
+      "name": "CustomerId",
+      "type": "integer"
+     },
+     {
+      "name": "ProductId",
+      "type": "integer"
+     },
+     {
+      "name": "Region",
+      "type": "text"
+     },
+     {
+      "name": "Status",
+      "type": "text"
+     },
+     {
+      "name": "Quantity",
+      "type": "integer"
+     },
+     {
+      "name": "UnitPrice",
+      "type": "integer"
+     },
+     {
+      "name": "Amount",
+      "type": "integer"
+     },
+     {
+      "name": "DiscountPct",
+      "type": "integer"
+     }
+    ]
+   },
+   {
+    "name": "Customers",
+    "columns": [
+     {
+      "name": "Id",
+      "type": "integer"
+     },
+     {
+      "name": "Name",
+      "type": "text"
+     },
+     {
+      "name": "Country",
+      "type": "text"
+     },
+     {
+      "name": "Segment",
+      "type": "text"
+     }
+    ]
+   },
+   {
+    "name": "Products",
+    "columns": [
+     {
+      "name": "Id",
+      "type": "integer"
+     },
+     {
+      "name": "Name",
+      "type": "text"
+     },
+     {
+      "name": "Category",
+      "type": "text"
+     },
+     {
+      "name": "ListPrice",
+      "type": "integer"
+     },
+     {
+      "name": "UnitCost",
+      "type": "integer"
+     }
+    ]
+   },
+   {
+    "name": "Calendar",
+    "columns": [
+     {
+      "name": "Date",
+      "type": "date"
+     },
+     {
+      "name": "Year",
+      "type": "integer"
+     },
+     {
+      "name": "Quarter",
+      "type": "integer"
+     },
+     {
+      "name": "Month",
+      "type": "integer"
+     },
+     {
+      "name": "MonthName",
+      "type": "text"
+     },
+     {
+      "name": "YearMonth",
+      "type": "text"
+     },
+     {
+      "name": "Day",
+      "type": "integer"
+     }
+    ]
+   }
+  ],
+  "measures": [
+   {
+    "name": "Total revenue",
+    "type": "integer"
+   },
+   {
+    "name": "Order count",
+    "type": "integer"
+   },
+   {
+    "name": "Units",
+    "type": "integer"
+   },
+   {
+    "name": "Customer count",
+    "type": "integer"
+   },
+   {
+    "name": "Average basket",
+    "type": "number"
+   },
+   {
+    "name": "Total cost",
+    "type": "integer"
+   },
+   {
+    "name": "Margin",
+    "type": "integer"
+   },
+   {
+    "name": "Margin pct",
+    "type": "number"
+   },
+   {
+    "name": "Revenue West",
+    "type": "integer"
+   },
+   {
+    "name": "Revenue all",
+    "type": "integer"
+   },
+   {
+    "name": "Share of total",
+    "type": "number"
+   },
+   {
+    "name": "Revenue last year",
+    "type": "integer"
+   },
+   {
+    "name": "Growth",
+    "type": "number"
+   },
+   {
+    "name": "Revenue YTD",
+    "type": "integer"
+   },
+   {
+    "name": "Loop A",
+    "type": "number"
+   },
+   {
+    "name": "Loop B",
+    "type": "number"
+   }
+  ],
+  "names": []
+ },
  "source": "Spike S3 reference suite (commit 99bdf78, spikes/S3/reference.jsonl): expressions and contexts only; the expected values are not used here",
  "cases": [
   {

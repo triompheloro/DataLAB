@@ -6,7 +6,7 @@
 
 mod common;
 
-use common::{REFERENCE, TYPING, array, context, load, schema, text};
+use common::{REFERENCE, array, context, load, schema, text};
 use dl_expr::{check, parse};
 
 #[test]
@@ -28,7 +28,6 @@ fn every_expression_of_the_s3_suite_parses_fr_expr_001() {
 #[test]
 fn the_s3_suite_is_typed_as_the_specification_says_fr_expr_001_fr_expr_009() {
     let corpus = load(REFERENCE);
-    let typing = load(TYPING);
     let mut accepted = 0;
     let mut rejected = 0;
     let mut deferred = Vec::new();
@@ -41,7 +40,7 @@ fn the_s3_suite_is_typed_as_the_specification_says_fr_expr_001_fr_expr_009() {
             continue;
         }
         let owner = (text(case, "context") == "row").then(|| text(case, "dataset"));
-        let schema = schema(&typing, owner);
+        let schema = schema(&corpus, owner);
         let found = match parse(source) {
             Err(error) => vec![error.code.as_str().to_owned()],
             Ok(parsed) => check(&parsed, &schema, context(text(case, "context")))
@@ -54,7 +53,11 @@ fn the_s3_suite_is_typed_as_the_specification_says_fr_expr_001_fr_expr_009() {
             assert!(found.is_empty(), "{id}: {source}: {found:?}");
             accepted += 1;
         } else {
-            assert_eq!(found.first().map(String::as_str), expect["code"].as_str(), "{id}: {source}: {found:?}");
+            assert_eq!(
+                found.first().map(String::as_str),
+                expect["code"].as_str(),
+                "{id}: {source}: {found:?}"
+            );
             rejected += 1;
         }
     }
