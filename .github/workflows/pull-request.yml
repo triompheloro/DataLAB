@@ -211,6 +211,12 @@ jobs:
           parts: all
       - if: needs.changes.outputs.code != 'false'
         run: just test
+      - if: always() && needs.changes.outputs.code != 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: test-results-unit
+          path: target/test-results
+          if-no-files-found: ignore
       - if: needs.changes.outputs.code == 'false'
         run: echo "Not needed for this change."
 
@@ -243,6 +249,12 @@ jobs:
           parts: all
       - if: needs.changes.outputs.code != 'false'
         run: just test-integration
+      - if: always() && needs.changes.outputs.code != 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: test-results-integration
+          path: target/test-results
+          if-no-files-found: ignore
       - if: needs.changes.outputs.code == 'false'
         run: echo "Not needed for this change."
 
@@ -424,6 +436,13 @@ jobs:
         if: needs.changes.outputs.code != 'false' || needs.changes.outputs.requirements != 'false'
         with:
           parts: all
+      # The unit and integration jobs already ran the suites: their reports are reused, not rerun.
+      - if: needs.changes.outputs.code != 'false'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: test-results-*
+          path: target/test-results
+          merge-multiple: true
       # The work package the pull request cites must have a passing test for each requirement.
       - if: needs.changes.outputs.code != 'false' || needs.changes.outputs.requirements != 'false'
         env:
@@ -435,7 +454,12 @@ jobs:
             echo "The pull request description cites no work package (WP-…)."; exit 1
           fi
           # In the merge queue the pull request was already checked; done packages still are.
-          just test test-integration coverage-requirements "$work_package"
+          # Only a change of the requirements alone has no reports to reuse: run the suites then.
+          if [[ "${{ needs.changes.outputs.code }}" != false ]]; then
+            just coverage-requirements "$work_package"
+          else
+            just test test-integration coverage-requirements "$work_package"
+          fi
       - if: needs.changes.outputs.code == 'false' && needs.changes.outputs.requirements == 'false'
         run: echo "Not needed for this change."
       - if: always() && (needs.changes.outputs.code != 'false' || needs.changes.outputs.requirements != 'false')
