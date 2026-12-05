@@ -631,6 +631,7 @@ async def test_pins_of_something_that_does_not_exist_are_refused(world: World) -
         await world.registry.pin(uuid.uuid7(), 1)
     with pytest.raises(NotFoundError):
         await world.registry.unpin(world.dataset_id, 9)
+    assert [event for event, _ in await world.audit()] == ["data.written"]
 
 
 @pytest.mark.req("FR-PREP-063")
@@ -647,13 +648,15 @@ async def test_every_change_is_audited_in_its_transaction_without_a_data_value(
     assert [event for event, _ in events] == [
         "data.written",
         "data.written",
+        "dataset.version_pinned",
         "data.written",
         "object.purged",
     ]
     dataset = str(world.dataset_id)
     assert events[0][1] == {"dataset_id": dataset, "row_count": 10, "version": 1}
-    assert events[2][1] == {"dataset_id": dataset, "row_count": 30, "version": 3}
-    assert events[3][1] == {}
+    assert events[2][1] == {"dataset_id": dataset, "version": 1}
+    assert events[3][1] == {"dataset_id": dataset, "row_count": 30, "version": 3}
+    assert events[4][1] == {}
     async with world.database.transaction() as connection:
         rows = (
             await connection.execute(
@@ -700,3 +703,17 @@ async def test_parallel_readers_see_one_whole_version_while_versions_switch(worl
     final = await world.store.open(world.dataset_id)
     assert final is not None
     assert final.version == 6
+
+
+@pytest.mark.req("FR-PREP-067")
+async def test_an_unpin_is_audited_and_a_pin_is_refused_on_nothing(world: World) -> None:
+    await world.build(0, 10)
+    await world.registry.pin(world.dataset_id, 1)
+    await world.registry.unpin(world.dataset_id, 1)
+    events = await world.audit()
+    assert [event for event, _ in events] == [
+        "data.written",
+        "dataset.version_pinned",
+        "dataset.version_unpinned",
+    ]
+    assert events[2][1] == {"dataset_id": str(world.dataset_id), "version": 1}

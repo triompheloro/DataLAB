@@ -68,6 +68,10 @@ def upgrade() -> None:
         sa.Column("expires_at", postgresql.TIMESTAMP(timezone=True), nullable=True),
         sa.CheckConstraint("number > 0", name=op.f("ck_dataset_version_number")),
         sa.CheckConstraint("row_count >= 0 AND bytes >= 0", name=op.f("ck_dataset_version_size")),
+        # A pinned version never expires (FR-PREP-067).
+        sa.CheckConstraint(
+            "NOT pinned OR expires_at IS NULL", name=op.f("ck_dataset_version_pinned_no_expiry")
+        ),
         sa.ForeignKeyConstraint(
             ["dataset_id"],
             ["dataset.id"],

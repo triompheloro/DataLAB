@@ -650,5 +650,6 @@ dataset_version = Table(
     timestamp("expires_at"),
     CheckConstraint("number > 0", name="number"),
     CheckConstraint("row_count >= 0 AND bytes >= 0", name="size"),
+    CheckConstraint("NOT pinned OR expires_at IS NULL", name="pinned_no_expiry"),
     UniqueConstraint("dataset_id", "number", name="uq_dataset_version_dataset_number"),
 )

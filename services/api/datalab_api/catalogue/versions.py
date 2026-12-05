@@ -273,6 +273,17 @@ class ExtractVersions:
                 .where(dataset_version.c.id == version.id)
                 .values(pinned=pinned, expires_at=expires)
             )
+            await audit.record(
+                connection,
+                self._entry(
+                    "dataset.version_pinned" if pinned else "dataset.version_unpinned",
+                    row.workspace_id,
+                    dataset_id,
+                    dataset_id=dataset_id,
+                    version=number,
+                ),
+                clock=self._clock,
+            )
 
     async def versions(self, dataset_id: uuid.UUID) -> list[VersionInfo]:
         """The versions of a dataset, newest first."""

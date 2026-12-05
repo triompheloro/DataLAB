@@ -11,13 +11,16 @@ from collections.abc import Sequence
 from typing import Any, Final
 
 import duckdb
+from datalab_common.errors import ValidationFailedError
 
 NESTED: Final = ("STRUCT", "MAP", "UNION")
 
 
 def _quote(name: str) -> str:
     """A column name as a DuckDB identifier (any length, unlike PostgreSQL's)."""
-    return '"' + name.replace("\0", "").replace('"', '""') + '"'
+    if "\0" in name:
+        raise ValidationFailedError("a column name has no NUL character")
+    return '"' + name.replace('"', '""') + '"'
 
 
 def _ordered(type_name: str) -> bool:
@@ -28,6 +31,8 @@ def compute(
     engine: duckdb.DuckDBPyConnection, files: Sequence[str]
 ) -> tuple[list[dict[str, str]], dict[str, Any]]:
     """The schema (`[{name, type}]`) and statistics of Parquet files, read by path."""
+    # Dates and times render the same on every server: in UTC.
+    engine.execute("SET TimeZone = 'UTC'")
     source = engine.read_parquet(list(files))
     columns = [
         (str(name), str(kind)) for name, kind in zip(source.columns, source.types, strict=True)

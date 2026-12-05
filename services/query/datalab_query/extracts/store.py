@@ -28,7 +28,7 @@ import pyarrow as pa  # type: ignore[import-untyped]  # pyarrow ships no type st
 import pyarrow.parquet as pq  # type: ignore[import-untyped]  # pyarrow ships no type stubs
 from datalab_common import layout
 from datalab_common.errors import NotFoundError, ValidationFailedError
-from datalab_common.storage import LocalStorage
+from datalab_common.storage import LocalStorage, ObjectNotFoundError
 
 from datalab_query.extracts import statistics, writer
 from datalab_query.planner.plan import ExtractSource
@@ -123,7 +123,7 @@ class ExtractStore:
                 rows_per_file=self._rows_per_file,
             )
 
-        return await self._build(dataset_id, keep, write, schema)
+        return await self._build(dataset_id, keep, write)
 
     async def build_from_plan(
         self,
@@ -140,14 +140,13 @@ class ExtractStore:
                 engine, sql, staging, number=first, row_group_rows=self._row_group_rows
             )
 
-        return await self._build(dataset_id, keep, write, None)
+        return await self._build(dataset_id, keep, write)
 
     async def _build(
         self,
         dataset_id: uuid.UUID,
         keep: Sequence[int],
         write: Callable[[Path, int], None],
-        schema: pa.Schema | None,
     ) -> Built:
         expected = await self._registry.current(dataset_id)
         if keep and expected is None:
@@ -159,7 +158,7 @@ class ExtractStore:
             base = self._storage.local_path(layout.extract_version(dataset_id, expected))
         staging = await asyncio.to_thread(self._storage.new_staging)
         try:
-            version = await asyncio.to_thread(self._stage, staging, base, keep, write, schema)
+            version = await asyncio.to_thread(self._stage, staging, base, keep, write)
             published: list[int] = []
 
             async def publish(number: int) -> str:
@@ -193,16 +192,19 @@ class ExtractStore:
         base: Path | None,
         keep: Sequence[int],
         write: Callable[[Path, int], None],
-        schema: pa.Schema | None,
     ) -> NewVersion:
         """Write the new files next to the hard links of the kept ones, then measure the whole."""
         if keep and base is not None:
             writer.link_parts(base, staging, keep)
-            for number in keep if schema is not None else ():
-                if not pq.read_schema(staging / writer.part_name(number)).equals(schema):
-                    raise ValidationFailedError("new rows do not have the schema of the kept files")
         write(staging, max(keep, default=-1) + 1)
         files = sorted(staging.iterdir())
+        if keep:
+            # The new rows must have exactly the columns and types of the kept files: a plan's
+            # result is checked as a stream is, after it is written.
+            reference = pq.read_schema(staging / writer.part_name(keep[0]))
+            for file in files:
+                if not pq.read_schema(file).equals(reference):
+                    raise ValidationFailedError("new rows do not have the schema of the kept files")
         with duckdb.connect(":memory:") as engine:
             columns, found = statistics.compute(engine, [str(file) for file in files])
         return NewVersion(
@@ -257,13 +259,21 @@ class ExtractStore:
     async def _remove(self, dataset_id: uuid.UUID, number: int) -> None:
         prefix = layout.extract_version(dataset_id, number)
         if await asyncio.to_thread(self._exists, prefix):
-            await asyncio.to_thread(self._storage.delete_folder, prefix)
+            # Already gone (a removal that ran twice) is a success.
+            with contextlib.suppress(ObjectNotFoundError):
+                await asyncio.to_thread(self._storage.delete_folder, prefix)
 
     async def sweep(self, dataset_id: uuid.UUID) -> int:
         """Remove the version folders no version names: what a killed build or a failed removal
         left."""
         keys = await self._storage.list(f"extracts/{dataset_id}")
-        present = sorted({int(key.split("/")[2]) for key in keys if key.split("/")[2].isdigit()})
+        present = sorted(
+            {
+                int(key.split("/")[2])
+                for key in keys
+                if key.split("/")[2].isdecimal() and key.split("/")[2].isascii()
+            }
+        )
         return await self._registry.sweep(
             dataset_id, present, lambda number: self._remove(dataset_id, number)
         )
