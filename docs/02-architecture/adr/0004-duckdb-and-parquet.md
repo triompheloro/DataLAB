@@ -21,3 +21,5 @@ Extracts are immutable Parquet files. Queries are executed by DuckDB embedded in
 ## Consequences
 
 One machine is the scaling limit of R1; this is accepted (see the scope document). The storage interface and immutable files keep the door open to object storage and several query nodes. Spike S1 verifies the performance targets before dependent work starts.
+
+Spike S1 ([report](../spikes/S1.md)) confirmed DuckDB over Parquet with changes, now in [query-engine.md](../query-engine.md): with 20 users querying without pause, the aggregation and window targets are met only up to about 50 million rows and dashboards up to about 13 million rows without the result cache, on a 24-thread, 15 GB development machine. The verdict is provisional until a run on the reference server.

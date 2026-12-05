@@ -34,8 +34,9 @@ appear below.
 
 | Requirement | Screen | Component | Work package |
 |---|---|---|---|
-| `FR-CODE-001`…`-004` | `SCR-PREP-03`, `SCR-NB-02` | `steps/`, `api/prepare` | M2-09; S5 |
-| `FR-CODE-005`, `-006` | `SCR-PREP-03`, `SCR-NB-02` (form/code switch) | `steps/` (matcher), `web/editors/shared` | M2-09; S5 |
+| `FR-CODE-001`…`-003` | `SCR-PREP-03`, `SCR-NB-02` | `steps/`, `api/prepare` | M2-24; S5 |
+| `FR-CODE-004` | `SCR-PREP-03`, `SCR-NB-02` | `steps/`, `api/prepare` | M2-09; S5 |
+| `FR-CODE-005`, `-006` | `SCR-PREP-03`, `SCR-NB-02` (form/code switch) | `steps/` (matcher), `web/editors/shared` | M2-24; S5 |
 | `FR-CODE-007` | `SCR-PREP-03`, `SCR-NB-01` | `steps/` | M2-09 |
 | `FR-CODE-008` | `SCR-PREP-03`, `SCR-NB-01` (export menu) | `packages/client-python`, `api/prepare`, `api/notebooks` | M2-21, M5-13 |
 | `FR-CODE-009` | Code editor component | `packages/ui`, `web/editors/shared` | M2-08 |
@@ -95,9 +96,10 @@ appear below.
 |---|---|---|---|
 | `FR-PREP-001`…`-003`, `-010` | `SCR-PREP-02` | `api/prepare`, `images/sandbox-parser`, `query/connectors` | M2-03, M2-16 |
 | `FR-PREP-004`…`-009`, `-011` | `SCR-PREP-01` | `api/prepare`, `query/connectors` | M2-04, M2-16 |
-| `FR-PREP-020`, `-022`, `-024`, `-025`, `-027`, `-028` | `SCR-PREP-03` | `api/prepare`, `query/planner` | M2-14 |
+| `FR-PREP-020`, `-022`, `-024` | `SCR-PREP-03` | `api/prepare`, `query/planner` | M2-14 |
+| `FR-PREP-025`, `-027`, `-028` | `SCR-PREP-03` | `api/prepare`, `query/planner` | M2-25 |
 | `FR-PREP-021`, `-023`, `-026`, `-029` | `SCR-PREP-03` | `web/editors` (recipe) | M2-15 |
-| `FR-PREP-040`, `-041` | `SCR-PREP-03` (step forms) | `steps/sql` | M2-10 |
+| `FR-PREP-040`, `-041` | `SCR-PREP-03` (step forms) | `steps/sql` | M2-10 (with M2-24) |
 | `FR-PREP-042`, `-043`, `-046` | `SCR-PREP-03` (step forms) | `steps/sql` | M2-11 |
 | `FR-PREP-044`, `-045`, `-048` | `SCR-PREP-03` (step forms) | `steps/sql` | M2-12 |
 | `FR-PREP-047` | `SCR-PREP-03` (code step) | `steps/`, `query/guard` | M2-09 |

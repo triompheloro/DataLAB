@@ -121,6 +121,28 @@ result carries a warning with the number of rows affected. `IFERROR` and `IFNA` 
 contexts, so the same expression behaves consistently. `DIVIDE(a, b, [otherwise])` is the
 recommended division for measures.
 
+## Decided behaviours (row context)
+
+Decisions of the M1 sheet-writing work package, from the questions raised by spike S3
+([S3 report](../02-architecture/spikes/S3.md)). They apply in every context; a test cites each.
+
+| Topic | Rule |
+|---|---|
+| `SUM`, `AVERAGE`, `MIN`, `MAX` over no row | Empty. `COUNT`, `COUNTA`, `DISTINCTCOUNT` over no row are 0. Arithmetic treats empty as 0, so `[Revenue] - [Cost]` over no row is 0 (S3 G2, #198) |
+| Comparison with empty | Empty equals only empty (`[Discount] = 0` is false for an empty value, `[Note] = ""` is true). Ordered comparisons (`<`, `<=`, `>`, `>=`) with an empty operand are false. `<>` is the negation of `=`, so `[Status] <> "Paid"` is true for an empty status (S3 G3, #199) |
+| `IF` without an else branch | Empty, in datasets; `FALSE` in a sheet cell, as Excel (S3 G4, #200) |
+| `IFERROR`, `IFNA` | Replace only an error or a failed operation, never an empty value that is in the data (#200) |
+| Result type of `IF`, `IFS`, `SWITCH`, `IFERROR` | The branches must have one type, or types that widen without loss (`integer` to `number` to `decimal`-with-`number`: `number`; `date` to `datetime`). Mixing text with a number, a date or a boolean is a type error that names the function and the branch (`FR-EXPR-009`); the author converts explicitly with `TEXT` or `VALUE`. Empty is allowed in any branch (S3 G18, #214) |
+| `FIND` and `CONTAINS` | Case-sensitive. `SEARCH` and the comparison operators are case-insensitive, as in Excel. The filter operators `contains`, `starts_with`, `ends_with` of [data-queries.md](data-queries.md) are case-insensitive unless `case_sensitive` is true (S3 G8, #204) |
+| `DISTINCTCOUNT` | Does not count empty values (S3 G9, #205) |
+| `DATEDIF` in months or years | Complete units, counted as Excel does: from 31 January to 28 February is 0 months; the end day must reach the start day of the month (S3 G12, #208) |
+| `ROUND`, `ROUNDUP`, `ROUNDDOWN` | Applied to the decimal representation of the value, as Excel: the value is first limited to 15 significant digits, then rounded half away from zero. `ROUND(1.005, 2)` is 1.01 (S3 G13, #209) |
+| Row-level security rule reading a user attribute the user lacks | The rule grants no row (deny by default), whatever the comparison. Stated also in [authorization.md](../04-security/authorization.md) (S3 G15, #211) |
+
+Questions about measures, filter modification, periods and relationships (S3 G1, G5 to G7, G10,
+G11, G14, G16, G17, G19, G20; issues #197, #201 to #203, #206, #207, #210, #212, #213, #215,
+#217) concern milestone M3 and are decided when its sheets are written.
+
 ## Filter modification and periods
 
 Measures can change the filters under which an aggregation is evaluated (`FR-EXPR-005`). The

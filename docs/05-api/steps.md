@@ -87,6 +87,9 @@ POST /api/v1/steps/match      { "type", "language", "code", "context" }
 | Deterministic | Same parameters and context → byte-identical code (`FR-CODE-002`) |
 | Readable | One operation per statement, the user's column names, no internal identifier (`FR-CODE-003`) |
 | Round trip | `match(generate(p)) == p` for every valid `p`; property-tested per type |
+| What matches (`FR-CODE-005`) | Code matches a step type when its **canonical form** equals the canonical form of the code generated from the parameters read out of it. Differences that do not change the canonical form are kept: formatting, comments, letter case of keywords, parentheses, reordering of commutative operands, aliases, constants. Equivalent rewrites outside the generated grammar are refused (for example `BETWEEN` for two comparisons, `NOT (…)`, `USING`, `FILTER`, `COUNT(1)`, `GROUP BY` ordinals, unquoted names), as is any clause or argument the type does not name. A refusal gives `reason` and, when one exists, `closest_type` |
+| How matching is verified | Three steps in order: tree pattern matching reads candidate parameters; the parameters are validated (schema and invariants); the code regenerated from them is compared with the edited code by canonical form. For SQL, the engine's own parser must also accept the edited code before the match is returned |
+| Parameter invariants | Rules that a JSON Schema cannot state (unique aliases, alternating condition groups, integer against decimal values, pivot values with distinct text forms) are a `validate(params)` function in the step type's directory, called with the schema validation on the form, the API, generation and matching. The schema remains the single definition of structure |
 | Edited code | On leaving the code editor: if it matches, `params` are updated and the form follows; if not, the user is asked to confirm conversion to a code step (`FR-CODE-005`, `-006`) |
 | Where it runs | In the browser for instant feedback where the generator is available as WebAssembly or TypeScript; the server is the authority and re-validates on publish |
 
@@ -116,8 +119,9 @@ generates Polars code. Each step type must provide both.
 
 ## Catalogue of step types (R1)
 
-Identifiers are stable. The parameter schemas are written with each type's work package; this
-table fixes the list, names and coverage.
+Identifiers are stable. The parameter schemas of the recipe and notebook transformations are in
+[step-parameters.md](step-parameters.md); the notebook-only and machine learning types get theirs
+with their work packages. This table fixes the list, names and coverage.
 
 ### Recipe and notebook transformations
 

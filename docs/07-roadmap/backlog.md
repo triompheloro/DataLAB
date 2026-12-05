@@ -102,13 +102,15 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | WP-M2-06 | Expression functions for the row context, part 1, with the SQL back end | `FR-EXPR-004` (logical, math, type conversion), `-006` | M2-05 | listed |
 | WP-M2-07 | Expression functions for the row context, part 2 | `FR-EXPR-004` (text, date and time) | M2-06 | listed |
 | WP-M2-08 | Build the expression input and the code editor component | `FR-EXPR-010`, `FR-CODE-009` | M2-05 | listed |
-| WP-M2-09 | Build the step framework: definitions, generation, matching, code steps, plan building | `FR-CODE-001`…`-007`, `FR-PREP-047` | M2-01; S5 | listed |
-| WP-M2-10 | Recipe step types: columns and rows | `FR-PREP-040`, `-041` | M2-09 | listed |
-| WP-M2-11 | Recipe step types: values, new column, text and dates | `FR-PREP-042`, `-043`, `-046` | M2-09, M2-07 | listed |
-| WP-M2-12 | Recipe step types: combine, reshape, quality rules | `FR-PREP-044`, `-045`, `-048` | M2-09 | listed |
+| WP-M2-09 | Build the step framework: definitions, catalogue endpoint, code steps, plan building | `FR-CODE-004`, `-007`, `FR-PREP-047` | M2-01; S5 | listed |
+| WP-M2-24 | Generate code from steps and match edited code back to the form | `FR-CODE-001`…`-003`, `-005`, `-006` | M2-09; S5 | listed |
+| WP-M2-10 | Recipe step types: columns and rows | `FR-PREP-040`, `-041` | M2-24 | listed |
+| WP-M2-11 | Recipe step types: values, new column, text and dates | `FR-PREP-042`, `-043`, `-046` | M2-24, M2-07 | listed |
+| WP-M2-12 | Recipe step types: combine, reshape, quality rules | `FR-PREP-044`, `-045`, `-048` | M2-24 | listed |
 | WP-M2-13 | Rows and SQL queries: security context, user SQL guard, result cache | `NFR-SEC-007`, `NFR-SEC-004` (queries), `FR-WS-045` (mechanism) | M2-02 | listed |
-| WP-M2-14 | Recipe document and preview: sampling, step status, profiles, pushdown, parameters | `FR-PREP-020`, `-022`, `-024`, `-025`, `-027`, `-028` | M2-10…-13 | listed |
-| WP-M2-15 | Build the recipe editor (`SCR-PREP-03`) | `FR-PREP-021`, `-023`, `-026`, `-029` | M2-14, M2-08 | listed |
+| WP-M2-14 | Recipe document and preview: inputs, sampling, step status | `FR-PREP-020`, `-022`, `-024` | M2-10…-13 | listed |
+| WP-M2-25 | Recipe column profiles, pushdown display and parameters | `FR-PREP-025`, `-027`, `-028` | M2-14 | listed |
+| WP-M2-15 | Build the recipe editor (`SCR-PREP-03`) | `FR-PREP-021`, `-023`, `-026`, `-029` | M2-25, M2-08 | listed |
 | WP-M2-16 | Build the connection dialog and the file import screen (`SCR-PREP-01`, `-02`) | `FR-PREP-002`, `-003`, `-005`, `-007` (screens) | M2-03, M2-04 | listed |
 | WP-M2-17 | Publish datasets: extract or live, column metadata, sensitive columns and masking | `FR-PREP-060`, `-061`, `-068` | M2-14 | listed |
 | WP-M2-18 | Build the job queue and worker; refresh datasets | `FR-PREP-062` (manual, API), `-064`, `-065`, `-066`, `NFR-REL-003` | M2-17 | listed |

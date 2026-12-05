@@ -150,6 +150,7 @@ requires `view` on the dataset itself; *access through documents* never applies 
 | User attributes | `USEREMAIL()`, `USERGROUPS()`, `USERATTRIBUTE("name")` are replaced by literal values from the security context before execution (`FR-WS-041`). Attributes are set by administrators or mapped from identity provider claims; a user cannot edit their own |
 | Combination | A user matched by several rules sees the union of their rows |
 | No match | A dataset with at least one rule shows no rows to a user matched by none (`FR-WS-044`) |
+| Missing user attribute | A rule that reads a user attribute the user does not have grants no row to that user, whatever the comparison (an empty attribute never equals an empty value) |
 | Exempt principals | A rule with the expression `TRUE` gives full access; there is no implicit exemption for owners, editors or administrators |
 | Propagation | Through data model relationships in filter direction (`FR-WS-043`) |
 | Where applied | On every scan of the dataset, in the query plan, before joins, aggregation and caching ([query-engine.md](../02-architecture/query-engine.md)) |
