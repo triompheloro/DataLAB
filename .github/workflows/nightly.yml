@@ -24,7 +24,9 @@ jobs:
       - uses: ./.github/actions/setup
       # test-e2e takes an optional story argument: called as `just test-e2e coverage` it would
       # read "coverage" as the story and find no test, so each recipe runs in its own step.
+      # The only place the integration and security suites run (ci-cd.md, "Development phase").
       - run: just test test-integration
+      - run: just static-analysis
       - run: just test-e2e
       - run: just coverage
 
