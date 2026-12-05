@@ -96,6 +96,11 @@ export async function changeRole(
   expect(changed.status).toBeLessThan(300);
 }
 
+/** Whether the engine lets a test read the clipboard (Chromium only). */
+export function canReadClipboard(browser: Browser | null | undefined): boolean {
+  return browser?.browserType().name() === "chromium";
+}
+
 /** A browser of its own: the settings of the suite's own pages, and the clipboard. */
 export function newContext(browser: Browser): Promise<BrowserContext> {
   return browser.newContext({
@@ -105,7 +110,8 @@ export function newContext(browser: Browser): Promise<BrowserContext> {
     timezoneId: "UTC",
     reducedMotion: "reduce",
     viewport: { width: 1280, height: 720 },
-    permissions: ["clipboard-read", "clipboard-write"],
+    // Only Chromium has these permissions; the other engines refuse to know them.
+    permissions: canReadClipboard(browser) ? ["clipboard-read", "clipboard-write"] : [],
   });
 }
 
