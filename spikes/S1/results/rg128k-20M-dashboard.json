@@ -1,0 +1,39 @@
+{
+  "scenario": "dashboard",
+  "dataset_rows": 20000000,
+  "users": 20,
+  "think_seconds": 0.0,
+  "user_concurrency": 4,
+  "cache": false,
+  "cache_hit_ratio": null,
+  "engine": {
+    "files": 1,
+    "processes": 4,
+    "threads": 6,
+    "slots": 6,
+    "memory_limit": "1500MB",
+    "operator_memory_limit": null,
+    "temp_directory": "/home/triomphe/Documents/DataLab/DataLAB/spikes/S1/data/var-rg128k/rg128k-unsorted/tmp",
+    "max_temp_directory_size": "1GB",
+    "metadata_cache": true
+  },
+  "seconds": 65.1,
+  "results": {
+    "dashboard": {
+      "requests": 156,
+      "per_second": 2.4,
+      "p50": 9.0092,
+      "p95": 10.8513,
+      "p99": 11.4877,
+      "max": 14.5944
+    }
+  },
+  "errors": {},
+  "error_messages": {},
+  "workers_alive_at_end": 4,
+  "peak_rss_sum_mb": 3292,
+  "peak_hwm_max_process_mb": 1605,
+  "load_average_before": "1.58",
+  "ci_idle_and_load_below_2": true,
+  "attempts": 1
+}

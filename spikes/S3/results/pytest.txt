@@ -1,0 +1,28 @@
+.................F...................................................... [ 32%]
+........................................................................ [ 64%]
+........................................................................ [ 96%]
+........                                                                 [100%]
+=================================== FAILURES ===================================
+_______________________________ test_case[R-021] _______________________________
+
+raw = {'id': 'R-021', 'kind': 'column', 'expression': 'ROUND(1.005, 2)', 'dataset': 'Products', ...}
+con = <_duckdb.DuckDBPyConnection object at 0x7fc695a2e440>
+
+    @pytest.mark.req("FR-EXPR-005")
+    @pytest.mark.req("FR-EXPR-006")
+    @pytest.mark.parametrize("raw", CASES, ids=[c["id"] for c in CASES])
+    def test_case(raw: dict[str, Any], con: Any) -> None:
+        case = as_case(raw)
+        security = SCENARIOS[case.rls].security if case.rls else Security()
+        outcome = run(case, con, security, raw["expected"])
+>       assert outcome.status == "pass", f"{case.id} {case.expr}: {outcome.reason}"
+E       AssertionError: R-021 ROUND(1.005, 2): 6 of 6 rows differ, first 1: got 1.0, expected 1.01
+E       assert 'fail' == 'pass'
+E         
+E         - pass
+E         + fail
+
+test_reference.py:64: AssertionError
+=========================== short test summary info ============================
+FAILED test_reference.py::test_case[R-021] - AssertionError: R-021 ROUND(1.00...
+1 failed, 223 passed in 134.41s (0:02:14)

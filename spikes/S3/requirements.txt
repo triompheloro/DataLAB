@@ -1,0 +1,4 @@
+# Spike-only dependencies (WP-S3). None of them is in the workspace lock; none ships with DataLab.
+# duckdb: MIT (the analytical engine of ADR-0005, the version spike S1 pinned). pytest: MIT.
+duckdb==2.0.1
+pytest==9.2.0
