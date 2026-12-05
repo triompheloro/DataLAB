@@ -1,0 +1,1149 @@
+{
+ "note": "Grammar examples of expression-language.md with their trees (s-expression form of README.md) and malformed ones with the position (in characters) of the first error",
+ "trees": [
+  {
+   "id": "G-001",
+   "text": "12",
+   "tree": "12"
+  },
+  {
+   "id": "G-002",
+   "text": "3.5",
+   "tree": "3.5"
+  },
+  {
+   "id": "G-003",
+   "text": "1e6",
+   "tree": "1e6"
+  },
+  {
+   "id": "G-004",
+   "text": "1E+6",
+   "tree": "1E+6"
+  },
+  {
+   "id": "G-005",
+   "text": ".5",
+   "tree": ".5"
+  },
+  {
+   "id": "G-006",
+   "text": "1.",
+   "tree": "1."
+  },
+  {
+   "id": "G-007",
+   "text": "50%",
+   "tree": "(% 50)"
+  },
+  {
+   "id": "G-008",
+   "text": "\"say \"\"hi\"\"\"",
+   "tree": "\"say \\\"hi\\\"\""
+  },
+  {
+   "id": "G-009",
+   "text": "\"\"",
+   "tree": "\"\""
+  },
+  {
+   "id": "G-010",
+   "text": "\"a\nb\"",
+   "tree": "\"a\\nb\""
+  },
+  {
+   "id": "G-011",
+   "text": "TRUE",
+   "tree": "TRUE"
+  },
+  {
+   "id": "G-012",
+   "text": "true",
+   "tree": "TRUE"
+  },
+  {
+   "id": "G-013",
+   "text": "False",
+   "tree": "FALSE"
+  },
+  {
+   "id": "G-014",
+   "text": "=1+2",
+   "tree": "(+ 1 2)"
+  },
+  {
+   "id": "G-015",
+   "text": "  = 1",
+   "tree": "1"
+  },
+  {
+   "id": "G-016",
+   "text": "1",
+   "tree": "1"
+  },
+  {
+   "id": "G-017",
+   "text": "1+2*3",
+   "tree": "(+ 1 (* 2 3))"
+  },
+  {
+   "id": "G-018",
+   "text": "1-2-3",
+   "tree": "(- (- 1 2) 3)"
+  },
+  {
+   "id": "G-019",
+   "text": "8/4/2",
+   "tree": "(/ (/ 8 4) 2)"
+  },
+  {
+   "id": "G-020",
+   "text": "2^3^2",
+   "tree": "(^ (^ 2 3) 2)"
+  },
+  {
+   "id": "G-021",
+   "text": "-2^2",
+   "tree": "(^ (neg 2) 2)"
+  },
+  {
+   "id": "G-022",
+   "text": "1+2&3",
+   "tree": "(& (+ 1 2) 3)"
+  },
+  {
+   "id": "G-023",
+   "text": "1&2=3",
+   "tree": "(= (& 1 2) 3)"
+  },
+  {
+   "id": "G-024",
+   "text": "1<2<>3",
+   "tree": "(<> (< 1 2) 3)"
+  },
+  {
+   "id": "G-025",
+   "text": "1=2",
+   "tree": "(= 1 2)"
+  },
+  {
+   "id": "G-026",
+   "text": "1<>2",
+   "tree": "(<> 1 2)"
+  },
+  {
+   "id": "G-027",
+   "text": "1<=2",
+   "tree": "(<= 1 2)"
+  },
+  {
+   "id": "G-028",
+   "text": "1>=2",
+   "tree": "(>= 1 2)"
+  },
+  {
+   "id": "G-029",
+   "text": "1>2",
+   "tree": "(> 1 2)"
+  },
+  {
+   "id": "G-030",
+   "text": "-5%",
+   "tree": "(neg (% 5))"
+  },
+  {
+   "id": "G-031",
+   "text": "50%%",
+   "tree": "(% (% 50))"
+  },
+  {
+   "id": "G-032",
+   "text": "2*-3",
+   "tree": "(* 2 (neg 3))"
+  },
+  {
+   "id": "G-033",
+   "text": "--1",
+   "tree": "(neg (neg 1))"
+  },
+  {
+   "id": "G-034",
+   "text": "+1",
+   "tree": "(pos 1)"
+  },
+  {
+   "id": "G-035",
+   "text": "(1+2)*3",
+   "tree": "(* (group (+ 1 2)) 3)"
+  },
+  {
+   "id": "G-036",
+   "text": "1 +/* c */ 2",
+   "tree": "(+ 1 2)"
+  },
+  {
+   "id": "G-037",
+   "text": "1 // c\n+2",
+   "tree": "(+ 1 2)"
+  },
+  {
+   "id": "G-038",
+   "text": "1/*a*/+/*b*/2",
+   "tree": "(+ 1 2)"
+  },
+  {
+   "id": "G-039",
+   "text": "1\n+\n2",
+   "tree": "(+ 1 2)"
+  },
+  {
+   "id": "G-040",
+   "text": "/* all */ 7 // end",
+   "tree": "7"
+  },
+  {
+   "id": "G-041",
+   "text": "2*3%",
+   "tree": "(* 2 (% 3))"
+  },
+  {
+   "id": "G-042",
+   "text": "1-2*3^2",
+   "tree": "(- 1 (* 2 (^ 3 2)))"
+  },
+  {
+   "id": "G-043",
+   "text": "sum(1,2)",
+   "tree": "(SUM 1 2)",
+   "canonical": "SUM(1, 2)"
+  },
+  {
+   "id": "G-044",
+   "text": "PI()",
+   "tree": "(PI)"
+  },
+  {
+   "id": "G-045",
+   "text": "IF(A1,,3)",
+   "tree": "(IF (cell A1) _ 3)"
+  },
+  {
+   "id": "G-046",
+   "text": "IF(,1)",
+   "tree": "(IF _ 1)"
+  },
+  {
+   "id": "G-047",
+   "text": "F(,)",
+   "tree": "(F _ _)"
+  },
+  {
+   "id": "G-048",
+   "text": "IF(1,2,)",
+   "tree": "(IF 1 2 _)"
+  },
+  {
+   "id": "G-049",
+   "text": "TRUE()",
+   "tree": "(TRUE)"
+  },
+  {
+   "id": "G-050",
+   "text": "LOG10(100)",
+   "tree": "(LOG10 100)"
+  },
+  {
+   "id": "G-051",
+   "text": "Round (1.5, 0)",
+   "tree": "(ROUND 1.5 0)"
+  },
+  {
+   "id": "G-052",
+   "text": "IF(1,SUM(2,3),MAX(4))",
+   "tree": "(IF 1 (SUM 2 3) (MAX 4))"
+  },
+  {
+   "id": "G-053",
+   "text": "ROUND(A1,-1)",
+   "tree": "(ROUND (cell A1) (neg 1))"
+  },
+  {
+   "id": "G-054",
+   "text": "SUM( 1 , 2 )",
+   "tree": "(SUM 1 2)",
+   "canonical": "SUM(1, 2)"
+  },
+  {
+   "id": "G-055",
+   "text": "[Amount]",
+   "tree": "(col \"Amount\")"
+  },
+  {
+   "id": "G-056",
+   "text": "Sales[Amount]",
+   "tree": "(col \"Sales\" \"Amount\")"
+  },
+  {
+   "id": "G-057",
+   "text": "'Order lines'[Unit price]",
+   "tree": "(col \"Order lines\" \"Unit price\")"
+  },
+  {
+   "id": "G-058",
+   "text": "[a]]b]",
+   "tree": "(col \"a]b\")"
+  },
+  {
+   "id": "G-059",
+   "text": "'it''s'[x]",
+   "tree": "(col \"it's\" \"x\")"
+  },
+  {
+   "id": "G-060",
+   "text": "[]",
+   "tree": "(col \"\")"
+  },
+  {
+   "id": "G-061",
+   "text": "[Montant €]",
+   "tree": "(col \"Montant €\")"
+  },
+  {
+   "id": "G-062",
+   "text": "Sales [Amount]",
+   "tree": "(col \"Sales\" \"Amount\")",
+   "canonical": "Sales[Amount]"
+  },
+  {
+   "id": "G-063",
+   "text": "été[prix]",
+   "tree": "(col \"été\" \"prix\")"
+  },
+  {
+   "id": "G-064",
+   "text": "SUM(Sales[Amount])/COUNT(Sales[Amount])",
+   "tree": "(/ (SUM (col \"Sales\" \"Amount\")) (COUNT (col \"Sales\" \"Amount\")))"
+  },
+  {
+   "id": "G-065",
+   "text": "Sales[Amount]*(1-Sales[DiscountPct]%)",
+   "tree": "(* (col \"Sales\" \"Amount\") (group (- 1 (% (col \"Sales\" \"DiscountPct\")))))"
+  },
+  {
+   "id": "G-066",
+   "text": "[a\nb]",
+   "tree": "(col \"a\\nb\")"
+  },
+  {
+   "id": "G-067",
+   "text": "A1",
+   "tree": "(cell A1)"
+  },
+  {
+   "id": "G-068",
+   "text": "a1",
+   "tree": "(cell A1)",
+   "canonical": "A1"
+  },
+  {
+   "id": "G-069",
+   "text": "$A$1",
+   "tree": "(cell $A$1)"
+  },
+  {
+   "id": "G-070",
+   "text": "A$1",
+   "tree": "(cell A$1)"
+  },
+  {
+   "id": "G-071",
+   "text": "$A1",
+   "tree": "(cell $A1)"
+  },
+  {
+   "id": "G-072",
+   "text": "A1:B10",
+   "tree": "(range A1 B10)"
+  },
+  {
+   "id": "G-073",
+   "text": "A1 : B10",
+   "tree": "(range A1 B10)",
+   "canonical": "A1:B10"
+  },
+  {
+   "id": "G-074",
+   "text": "A:A",
+   "tree": "(cols A A)"
+  },
+  {
+   "id": "G-075",
+   "text": "$A:$C",
+   "tree": "(cols $A $C)"
+  },
+  {
+   "id": "G-076",
+   "text": "3:3",
+   "tree": "(rows 3 3)"
+  },
+  {
+   "id": "G-077",
+   "text": "$3:5",
+   "tree": "(rows $3 5)"
+  },
+  {
+   "id": "G-078",
+   "text": "Summary!B2",
+   "tree": "(ref \"Summary\" (cell B2))"
+  },
+  {
+   "id": "G-079",
+   "text": "'Q3 data'!A1:C9",
+   "tree": "(ref \"Q3 data\" (range A1 C9))"
+  },
+  {
+   "id": "G-080",
+   "text": "Sheet2!A:A",
+   "tree": "(ref \"Sheet2\" (cols A A))"
+  },
+  {
+   "id": "G-081",
+   "text": "Sheet2!2:4",
+   "tree": "(ref \"Sheet2\" (rows 2 4))"
+  },
+  {
+   "id": "G-082",
+   "text": "A1#",
+   "tree": "(spill (cell A1))"
+  },
+  {
+   "id": "G-083",
+   "text": "Sheet2!A1#",
+   "tree": "(spill (ref \"Sheet2\" (cell A1)))"
+  },
+  {
+   "id": "G-084",
+   "text": "A1:B2#",
+   "tree": "(spill (range A1 B2))"
+  },
+  {
+   "id": "G-085",
+   "text": "XFD1048576",
+   "tree": "(cell XFD1048576)"
+  },
+  {
+   "id": "G-086",
+   "text": "SUM(A1:A10)",
+   "tree": "(SUM (range A1 A10))"
+  },
+  {
+   "id": "G-087",
+   "text": "=SUM(A1:A10)",
+   "tree": "(SUM (range A1 A10))"
+  },
+  {
+   "id": "G-088",
+   "text": "'it''s'!A1",
+   "tree": "(ref \"it's\" (cell A1))"
+  },
+  {
+   "id": "G-089",
+   "text": "Sheet1!A1+Sheet2!A1",
+   "tree": "(+ (ref \"Sheet1\" (cell A1)) (ref \"Sheet2\" (cell A1)))"
+  },
+  {
+   "id": "G-090",
+   "text": "TaxRate",
+   "tree": "(name \"TaxRate\")"
+  },
+  {
+   "id": "G-091",
+   "text": "XFE1",
+   "tree": "(name \"XFE1\")"
+  },
+  {
+   "id": "G-092",
+   "text": "A0",
+   "tree": "(name \"A0\")"
+  },
+  {
+   "id": "G-093",
+   "text": "A1B",
+   "tree": "(name \"A1B\")"
+  },
+  {
+   "id": "G-094",
+   "text": "tax_rate.x",
+   "tree": "(name \"tax_rate.x\")"
+  },
+  {
+   "id": "G-095",
+   "text": "ABCD1",
+   "tree": "(name \"ABCD1\")"
+  },
+  {
+   "id": "G-096",
+   "text": "A1048577",
+   "tree": "(name \"A1048577\")"
+  },
+  {
+   "id": "G-097",
+   "text": "été",
+   "tree": "(name \"été\")"
+  },
+  {
+   "id": "G-098",
+   "text": "_x",
+   "tree": "(name \"_x\")"
+  },
+  {
+   "id": "G-099",
+   "text": "Orders[@Amount]",
+   "tree": "(table \"Orders\" @ \"Amount\")"
+  },
+  {
+   "id": "G-100",
+   "text": "Orders[#Totals]",
+   "tree": "(table \"Orders\" #Totals)"
+  },
+  {
+   "id": "G-101",
+   "text": "Orders[#Headers,Amount]",
+   "tree": "(table \"Orders\" #Headers \"Amount\")"
+  },
+  {
+   "id": "G-102",
+   "text": "Orders[#Data,@Amount]",
+   "tree": "(table \"Orders\" #Data @ \"Amount\")"
+  },
+  {
+   "id": "G-103",
+   "text": "{1,2,3;4,5,6}",
+   "tree": "(array (1 2 3) (4 5 6))"
+  },
+  {
+   "id": "G-104",
+   "text": "{1}",
+   "tree": "(array (1))"
+  },
+  {
+   "id": "G-105",
+   "text": "{\"a\",TRUE,-1}",
+   "tree": "(array (\"a\" TRUE -1))"
+  },
+  {
+   "id": "G-106",
+   "text": "{1;2;3}",
+   "tree": "(array (1) (2) (3))"
+  },
+  {
+   "id": "G-107",
+   "text": "{ 1 , 2 }",
+   "tree": "(array (1 2))",
+   "canonical": "{1, 2}"
+  },
+  {
+   "id": "G-108",
+   "text": "SUM({1,2;3,4})",
+   "tree": "(SUM (array (1 2) (3 4)))"
+  },
+  {
+   "id": "G-109",
+   "text": "{+1,-2.5}",
+   "tree": "(array (+1 -2.5))"
+  },
+  {
+   "id": "G-110",
+   "text": "A1B2!C3",
+   "tree": "(ref \"A1B2\" (cell C3))"
+  },
+  {
+   "id": "G-111",
+   "text": "((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))",
+   "tree": "(group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group 1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))"
+  },
+  {
+   "id": "G-112",
+   "text": "----------------------------------------------------------------1",
+   "tree": "(neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg 1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))"
+  }
+ ],
+ "errors": [
+  {
+   "id": "B-001",
+   "text": "",
+   "error": {
+    "code": "empty_expression",
+    "start": 0,
+    "end": 0
+   }
+  },
+  {
+   "id": "B-002",
+   "text": "=",
+   "error": {
+    "code": "empty_expression",
+    "start": 1,
+    "end": 1
+   }
+  },
+  {
+   "id": "B-003",
+   "text": "   ",
+   "error": {
+    "code": "empty_expression",
+    "start": 3,
+    "end": 3
+   }
+  },
+  {
+   "id": "B-004",
+   "text": "/* only a comment */",
+   "error": {
+    "code": "empty_expression",
+    "start": 20,
+    "end": 20
+   }
+  },
+  {
+   "id": "B-005",
+   "text": "1+",
+   "error": {
+    "code": "unexpected_end",
+    "start": 2,
+    "end": 2
+   }
+  },
+  {
+   "id": "B-006",
+   "text": "(1+2",
+   "error": {
+    "code": "unexpected_end",
+    "start": 4,
+    "end": 4
+   }
+  },
+  {
+   "id": "B-007",
+   "text": "1+2)",
+   "error": {
+    "code": "unexpected_token",
+    "start": 3,
+    "end": 4
+   }
+  },
+  {
+   "id": "B-008",
+   "text": "1 2",
+   "error": {
+    "code": "unexpected_token",
+    "start": 2,
+    "end": 3
+   }
+  },
+  {
+   "id": "B-009",
+   "text": "IF([Quantity] > 1",
+   "error": {
+    "code": "unexpected_end",
+    "start": 17,
+    "end": 17
+   }
+  },
+  {
+   "id": "B-010",
+   "text": "*1",
+   "error": {
+    "code": "unexpected_token",
+    "start": 0,
+    "end": 1
+   }
+  },
+  {
+   "id": "B-011",
+   "text": "1 +* 2",
+   "error": {
+    "code": "unexpected_token",
+    "start": 3,
+    "end": 4
+   }
+  },
+  {
+   "id": "B-012",
+   "text": "\"abc",
+   "error": {
+    "code": "unterminated_text",
+    "start": 0,
+    "end": 4
+   }
+  },
+  {
+   "id": "B-013",
+   "text": "1+\"abc",
+   "error": {
+    "code": "unterminated_text",
+    "start": 2,
+    "end": 6
+   }
+  },
+  {
+   "id": "B-014",
+   "text": "[abc",
+   "error": {
+    "code": "unterminated_bracket",
+    "start": 0,
+    "end": 4
+   }
+  },
+  {
+   "id": "B-015",
+   "text": "Sales[Amount",
+   "error": {
+    "code": "unterminated_bracket",
+    "start": 5,
+    "end": 12
+   }
+  },
+  {
+   "id": "B-016",
+   "text": "'abc",
+   "error": {
+    "code": "unterminated_quote",
+    "start": 0,
+    "end": 4
+   }
+  },
+  {
+   "id": "B-017",
+   "text": "1 /* abc",
+   "error": {
+    "code": "unterminated_comment",
+    "start": 2,
+    "end": 8
+   }
+  },
+  {
+   "id": "B-018",
+   "text": "1 # 2",
+   "error": {
+    "code": "unexpected_token",
+    "start": 2,
+    "end": 3
+   }
+  },
+  {
+   "id": "B-019",
+   "text": "#",
+   "error": {
+    "code": "unexpected_token",
+    "start": 0,
+    "end": 1
+   }
+  },
+  {
+   "id": "B-020",
+   "text": "1 ? 2",
+   "error": {
+    "code": "unexpected_character",
+    "start": 2,
+    "end": 3
+   }
+  },
+  {
+   "id": "B-021",
+   "text": "1 @ 2",
+   "error": {
+    "code": "unexpected_character",
+    "start": 2,
+    "end": 3
+   }
+  },
+  {
+   "id": "B-022",
+   "text": "1 . 2",
+   "error": {
+    "code": "unexpected_character",
+    "start": 2,
+    "end": 3
+   }
+  },
+  {
+   "id": "B-023",
+   "text": "'abc'",
+   "error": {
+    "code": "unexpected_end",
+    "start": 5,
+    "end": 5
+   }
+  },
+  {
+   "id": "B-024",
+   "text": "'abc'+1",
+   "error": {
+    "code": "unexpected_token",
+    "start": 5,
+    "end": 6
+   }
+  },
+  {
+   "id": "B-025",
+   "text": "Sheet2!",
+   "error": {
+    "code": "unexpected_end",
+    "start": 7,
+    "end": 7
+   }
+  },
+  {
+   "id": "B-026",
+   "text": "Sheet2!foo",
+   "error": {
+    "code": "unexpected_token",
+    "start": 7,
+    "end": 10
+   }
+  },
+  {
+   "id": "B-027",
+   "text": "{1,2;3}",
+   "error": {
+    "code": "array_not_rectangular",
+    "start": 5,
+    "end": 6
+   }
+  },
+  {
+   "id": "B-028",
+   "text": "{1,A1}",
+   "error": {
+    "code": "unexpected_token",
+    "start": 3,
+    "end": 5
+   }
+  },
+  {
+   "id": "B-029",
+   "text": "{}",
+   "error": {
+    "code": "unexpected_token",
+    "start": 1,
+    "end": 2
+   }
+  },
+  {
+   "id": "B-030",
+   "text": "{1,}",
+   "error": {
+    "code": "unexpected_token",
+    "start": 3,
+    "end": 4
+   }
+  },
+  {
+   "id": "B-031",
+   "text": "{1,2",
+   "error": {
+    "code": "unexpected_end",
+    "start": 4,
+    "end": 4
+   }
+  },
+  {
+   "id": "B-032",
+   "text": "{(1)}",
+   "error": {
+    "code": "unexpected_token",
+    "start": 1,
+    "end": 2
+   }
+  },
+  {
+   "id": "B-033",
+   "text": "IF(1,2",
+   "error": {
+    "code": "unexpected_end",
+    "start": 6,
+    "end": 6
+   }
+  },
+  {
+   "id": "B-034",
+   "text": "IF(1 2)",
+   "error": {
+    "code": "unexpected_token",
+    "start": 5,
+    "end": 6
+   }
+  },
+  {
+   "id": "B-035",
+   "text": "SUM(1,,",
+   "error": {
+    "code": "unexpected_end",
+    "start": 7,
+    "end": 7
+   }
+  },
+  {
+   "id": "B-036",
+   "text": "x(",
+   "error": {
+    "code": "unexpected_end",
+    "start": 2,
+    "end": 2
+   }
+  },
+  {
+   "id": "B-037",
+   "text": "IF(1;2)",
+   "error": {
+    "code": "unexpected_token",
+    "start": 4,
+    "end": 5
+   }
+  },
+  {
+   "id": "B-038",
+   "text": "1,2",
+   "error": {
+    "code": "unexpected_token",
+    "start": 1,
+    "end": 2
+   }
+  },
+  {
+   "id": "B-039",
+   "text": "[A]B",
+   "error": {
+    "code": "unexpected_token",
+    "start": 3,
+    "end": 4
+   }
+  },
+  {
+   "id": "B-040",
+   "text": "TRUE FALSE",
+   "error": {
+    "code": "unexpected_token",
+    "start": 5,
+    "end": 10
+   }
+  },
+  {
+   "id": "B-041",
+   "text": "==1",
+   "error": {
+    "code": "unexpected_token",
+    "start": 1,
+    "end": 2
+   }
+  },
+  {
+   "id": "B-042",
+   "text": "1e999",
+   "error": {
+    "code": "number_out_of_range",
+    "start": 0,
+    "end": 5
+   }
+  },
+  {
+   "id": "B-043",
+   "text": "1_000",
+   "error": {
+    "code": "unexpected_token",
+    "start": 1,
+    "end": 5
+   }
+  },
+  {
+   "id": "B-044",
+   "text": "A1:",
+   "error": {
+    "code": "unexpected_end",
+    "start": 3,
+    "end": 3
+   }
+  },
+  {
+   "id": "B-045",
+   "text": "A1:foo",
+   "error": {
+    "code": "unexpected_token",
+    "start": 3,
+    "end": 6
+   }
+  },
+  {
+   "id": "B-046",
+   "text": "A1:3",
+   "error": {
+    "code": "unexpected_token",
+    "start": 3,
+    "end": 4
+   }
+  },
+  {
+   "id": "B-047",
+   "text": "A:",
+   "error": {
+    "code": "unexpected_end",
+    "start": 2,
+    "end": 2
+   }
+  },
+  {
+   "id": "B-048",
+   "text": "1:",
+   "error": {
+    "code": "unexpected_end",
+    "start": 2,
+    "end": 2
+   }
+  },
+  {
+   "id": "B-049",
+   "text": "A1:B2:C3",
+   "error": {
+    "code": "unexpected_token",
+    "start": 5,
+    "end": 6
+   }
+  },
+  {
+   "id": "B-050",
+   "text": "A:3",
+   "error": {
+    "code": "unexpected_token",
+    "start": 2,
+    "end": 3
+   }
+  },
+  {
+   "id": "B-051",
+   "text": "3:A",
+   "error": {
+    "code": "unexpected_token",
+    "start": 2,
+    "end": 3
+   }
+  },
+  {
+   "id": "B-052",
+   "text": "$",
+   "error": {
+    "code": "invalid_reference",
+    "start": 0,
+    "end": 1
+   }
+  },
+  {
+   "id": "B-053",
+   "text": "$1",
+   "error": {
+    "code": "invalid_reference",
+    "start": 0,
+    "end": 1
+   }
+  },
+  {
+   "id": "B-054",
+   "text": "A$",
+   "error": {
+    "code": "invalid_reference",
+    "start": 1,
+    "end": 2
+   }
+  },
+  {
+   "id": "B-055",
+   "text": "$A$",
+   "error": {
+    "code": "invalid_reference",
+    "start": 2,
+    "end": 3
+   }
+  },
+  {
+   "id": "B-056",
+   "text": "Sheet2!A0",
+   "error": {
+    "code": "unexpected_token",
+    "start": 7,
+    "end": 9
+   }
+  },
+  {
+   "id": "B-057",
+   "text": "A1#B",
+   "error": {
+    "code": "unexpected_token",
+    "start": 3,
+    "end": 4
+   }
+  },
+  {
+   "id": "B-058",
+   "text": "(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))",
+   "error": {
+    "code": "too_deep",
+    "start": 64,
+    "end": 65
+   }
+  },
+  {
+   "id": "B-059",
+   "text": "-----------------------------------------------------------------1",
+   "error": {
+    "code": "too_deep",
+    "start": 64,
+    "end": 65
+   }
+  },
+  {
+   "id": "B-060",
+   "text": "Orders[#Totals",
+   "error": {
+    "code": "unterminated_bracket",
+    "start": 6,
+    "end": 14
+   }
+  },
+  {
+   "id": "B-061",
+   "text": "1)",
+   "error": {
+    "code": "unexpected_token",
+    "start": 1,
+    "end": 2
+   }
+  },
+  {
+   "id": "B-062",
+   "text": "SUM(1))",
+   "error": {
+    "code": "unexpected_token",
+    "start": 6,
+    "end": 7
+   }
+  },
+  {
+   "id": "B-063",
+   "text": "1!A1",
+   "error": {
+    "code": "unexpected_token",
+    "start": 1,
+    "end": 2
+   }
+  },
+  {
+   "id": "B-064",
+   "text": "\"a\" \"b\"",
+   "error": {
+    "code": "unexpected_token",
+    "start": 4,
+    "end": 7
+   }
+  }
+ ]
+}
