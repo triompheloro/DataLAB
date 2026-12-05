@@ -41,6 +41,7 @@ escape = load_sibling("test_sandbox_escape")
 PROBES, RUNTIME = escape.PROBES, escape.RUNTIME
 make_settings, removed_by_label = escape.make_settings, escape.removed_by_label
 spawn, verdict = escape.spawn, escape.verdict
+no_sandbox_object_is_left_behind = escape.containers.no_sandbox_object_is_left_behind
 SOCKET, docker_cli, logs = escape.SOCKET, escape.docker_cli, escape.logs
 reachable_from, wait_until_it_ends = escape.reachable_from, escape.wait_until_it_ends
 
@@ -131,7 +132,7 @@ def installed(stack: Stack) -> Iterator[Installed]:
     image = match.group(1)
     api = f"{stack.project}-api-1"
     # Not the stack's own installation label: its launcher would reap these as strangers.
-    settings = make_settings(image, api, f"{stack.project}-escape")
+    settings = make_settings(image, api, f"{stack.project}-escape-{escape.RUN}")
     launcher = Launcher(Docker(SOCKET), settings, ManualClock(START))
     yield Installed(
         launcher,
