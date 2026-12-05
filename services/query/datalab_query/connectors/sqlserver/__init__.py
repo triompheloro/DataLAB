@@ -9,6 +9,7 @@ explicitly turns verification off, accept any certificate.
 
 from typing import Any, ClassVar, Final
 
+import OpenSSL.SSL
 import pytds  # type: ignore[import-untyped]  # the driver ships no types
 
 from datalab_query.connectors import errors
@@ -85,7 +86,7 @@ class SqlServerConnector(SqlConnector):
         settings = target.settings
         with _tls.arranged(settings.tls, target.endpoint.host) as authorities:
             return pytds.connect(
-                server=str(target.endpoint.address),
+                dsn=str(target.endpoint.address),
                 port=target.endpoint.port,
                 database=settings.database,
                 user=target.credentials.user.reveal(),
@@ -103,6 +104,10 @@ class SqlServerConnector(SqlConnector):
         message = (
             str(error.args[0]) if error.args and isinstance(error.args[0], str) else str(error)
         )
+        if not message or message == "()":
+            message = type(error).__name__
+        if code is None and isinstance(error, OpenSSL.SSL.Error):
+            code = "tls_failed"
         if code is None and (
             isinstance(error, pytds.LoginError) or message.lower().startswith("login failed")
         ):

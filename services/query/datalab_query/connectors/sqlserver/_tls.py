@@ -2,13 +2,15 @@
 """TLS of python-tds, arranged for one connection (FR-PREP-008).
 
 python-tds takes a file of certificate authorities and checks the server's name against the host
-it is given, which is the checked address, never a name. Two of its functions are wrapped, once,
+it is given, which is the checked address, never a name. Two of its functions are replaced, once,
 and act only on the thread that opens a connection through `arranged`: the name checked is the
-server's own name, and a connection that turns verification off accepts any certificate. On any
-other thread the original functions run unchanged.
+server's own name (`names_match`, because python-tds' own check uses a pyOpenSSL method that no
+longer exists), and a connection that turns verification off accepts any certificate. On any other
+thread a call is handled as python-tds does.
 """
 
 import contextlib
+import ipaddress
 import os
 import ssl
 import tempfile
@@ -18,6 +20,8 @@ from pathlib import Path
 from typing import Any, Final
 
 import OpenSSL.SSL
+from cryptography import x509
+from cryptography.x509.oid import NameOID
 from pytds import tls as pytds_tls  # type: ignore[import-untyped]  # no types
 
 from datalab_query.connectors.protocol import ConnectorError, Tls
@@ -25,13 +29,42 @@ from datalab_query.connectors.protocol import ConnectorError, Tls
 _state = threading.local()
 _lock = threading.Lock()
 _installed: list[bool] = []
-_original_validate: Final = pytds_tls.validate_host
 _original_context: Final = pytds_tls.create_context
 
 
+def _label_matches(pattern: str, name: str) -> bool:
+    """One name of the certificate against the server's name: exact, or `*.` standing for exactly
+    one label (RFC 6125), case-insensitive."""
+    pattern, name = pattern.lower().rstrip("."), name.lower().rstrip(".")
+    if not pattern.startswith("*."):
+        return pattern == name
+    first, _, rest = name.partition(".")
+    return bool(first) and rest == pattern[2:]
+
+
+def names_match(certificate: x509.Certificate, name: str) -> bool:
+    """Whether `certificate` is valid for the server called `name` (a host name or an address):
+    by its subject alternative names, or by its common name only when it has none. python-tds'
+    own check reads the certificate through a method that pyOpenSSL no longer has."""
+    try:
+        address = ipaddress.ip_address(name.strip("[]"))
+    except ValueError:
+        address = None
+    try:
+        san = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    except x509.ExtensionNotFound:
+        if address is not None:
+            return False
+        common = certificate.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
+        return any(_label_matches(str(item.value), name) for item in common)
+    if address is not None:
+        return address in san.get_values_for_type(x509.IPAddress)
+    return any(_label_matches(dns, name) for dns in san.get_values_for_type(x509.DNSName))
+
+
 def _validate(cert: Any, name: bytes) -> bool:
-    expected = getattr(_state, "name", None)
-    return bool(_original_validate(cert, expected.encode("ascii") if expected else name))
+    expected = getattr(_state, "name", None) or name.decode("ascii")
+    return names_match(cert.to_cryptography(), expected)
 
 
 def _context(cafile: str) -> Any:

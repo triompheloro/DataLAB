@@ -310,3 +310,50 @@ def test_the_server_is_named_by_its_own_name_whatever_host_the_driver_gives(
     context = tls.context(Tls(), "db.example")
     assert context.wrap_socket(object(), server_hostname="192.0.2.9") == "wrapped"
     assert seen["server_hostname"] == "db.example"
+
+
+def leaf(common: str | None, dns: tuple[str, ...], addresses: tuple[str, ...] = ()) -> Any:
+    key = ec.generate_private_key(ec.SECP256R1())
+    now = datetime.now(UTC)
+    builder = (
+        x509.CertificateBuilder()
+        .subject_name(
+            x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common)] if common else [])
+        )
+        .issuer_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Issuer")]))
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=1))
+        .not_valid_after(now + timedelta(days=1))
+    )
+    names: list[x509.GeneralName] = [x509.DNSName(name) for name in dns]
+    names += [x509.IPAddress(ipaddress.ip_address(address)) for address in addresses]
+    if names:
+        builder = builder.add_extension(x509.SubjectAlternativeName(names), critical=False)
+    return builder.sign(key, hashes.SHA256())
+
+
+@pytest.mark.req("FR-PREP-008")
+@pytest.mark.parametrize(
+    ("certificate", "name", "matches"),
+    [
+        (leaf(None, ("db.example",)), "db.example", True),
+        (leaf(None, ("DB.Example",)), "db.example.", True),
+        (leaf(None, ("db.example",)), "other.example", False),
+        (leaf("db.example", ("other.example",)), "db.example", False),
+        (leaf("db.example", ()), "db.example", True),
+        (leaf("db.example", ()), "other.example", False),
+        (leaf(None, ("*.example",)), "db.example", True),
+        (leaf(None, ("*.example",)), "a.db.example", False),
+        (leaf(None, ("*.example",)), "example", False),
+        (leaf(None, ("db.example",), ("192.0.2.9",)), "192.0.2.9", True),
+        (leaf(None, ("db.example",), ("192.0.2.9",)), "192.0.2.10", False),
+        (leaf("192.0.2.9", ()), "192.0.2.9", False),
+    ],
+)
+def test_a_certificate_is_valid_for_the_servers_name_by_its_alternative_names(
+    certificate: Any, name: str, matches: bool
+) -> None:
+    from datalab_query.connectors.sqlserver import _tls
+
+    assert _tls.names_match(certificate, name) is matches
