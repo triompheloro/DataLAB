@@ -183,7 +183,7 @@ interface; no module computes measures on its own.
 ## Step model and generated code
 
 A recipe, a notebook graphical cell and a machine learning preprocessing step are all stored as a
-**step**: `{ type, version, params, input(s), output }` with a schema per step type.
+**step**: `{ type, type_version, params, inputs, output }` with a schema per step type.
 
 ```mermaid
 flowchart LR

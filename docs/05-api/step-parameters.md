@@ -99,8 +99,11 @@ notebooks; the Python form changes no parameter.
 
 ## Code steps
 
-`code.sql` and `code.python` have the contract of [steps.md](steps.md), "Code steps". Their only
-parameter is `inputs` (names for `{name}`), because the code is the step.
+`code.sql` and `code.python` have the contract of [steps.md](steps.md), "Code steps". They have no
+parameters of their own: the code is the step, and the inputs are the step's top-level `inputs`
+(their names are those usable as `{name}`). `transform(df, params)` of a Python recipe step
+receives the first input as `df` and the recipe parameters as `params`; several inputs are not
+supported in R1.
 
 ## Versions
 

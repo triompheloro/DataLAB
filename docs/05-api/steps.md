@@ -114,7 +114,7 @@ generates Polars code. Each step type must provide both.
 | Type | Contract |
 |---|---|
 | `code.sql` | One `SELECT` statement. `{input}` (or `{name}` for a named input) refers to inputs. Goes through the user SQL guard |
-| `code.python` (recipe) | Body of `def transform(df, params):` returning a dataframe; runs in a task sandbox; marks the recipe as not fully pushable |
+| `code.python` (recipe) | Body of `def transform(df, params):` returning a dataframe. The query service hands the secured result of the previous steps to a task sandbox as a file and takes the returned dataframe back as a file; the sandbox has no data access of its own. Marks the recipe as not fully pushable |
 | `code.python` (notebook) | An ordinary Python cell |
 
 ## Catalogue of step types (R1)

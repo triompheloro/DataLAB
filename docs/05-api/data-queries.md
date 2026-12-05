@@ -8,7 +8,7 @@ rewriter and return the same result format.
 |---|---|---|
 | `POST /api/v1/query/semantic` | Measures and fields of a data model or dataset | Visuals, pivot tables, sheet formulas over datasets, external tools (`FR-MODEL-022`) |
 | `POST /api/v1/query/rows` | Rows of a dataset, a recipe step or a dataframe output | Dataset views, previews, grids, exports |
-| `POST /api/v1/query/sql` | SQL text over datasets | SQL cells, SQL code steps, the Python library |
+| `POST /api/v1/query/sql` | SQL text over datasets; needs the `code.run` capability in addition to `view` on every dataset read, because it runs user-written code | SQL cells, SQL code steps, the Python library |
 | `POST /api/v1/query/batch` | Several of the above | A dashboard page |
 
 ## Common parts
@@ -132,6 +132,7 @@ expression language. Filters on measures go in `having`.
 | `{ "notebook_id", "output_id" }` | A dataframe output kept by the kernel (`FR-NB-007`) |
 | `{ "connection_id", "table" }` | A source table, for browsing before a recipe exists |
 | `{ "upload_id" }` | A parsed upload |
+| `{ "result_id" }` | The result of an earlier SQL query, for 10 minutes (see "SQL query") |
 
 | Field | Rule |
 |---|---|

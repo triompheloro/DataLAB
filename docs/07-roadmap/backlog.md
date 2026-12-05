@@ -102,12 +102,12 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M2-06](work-packages/WP-M2-06.md) | Expression functions for the row context, part 1, with the SQL back end | `FR-EXPR-004` (logical, math, type conversion), `-006` | M2-05 | ready |
 | [WP-M2-07](work-packages/WP-M2-07.md) | Expression functions for the row context, part 2 | `FR-EXPR-004` (text, date and time) | M2-06 | ready |
 | [WP-M2-08](work-packages/WP-M2-08.md) | Build the expression input and the code editor component | `FR-EXPR-010`, `FR-CODE-009` | M2-05 | ready |
-| [WP-M2-09](work-packages/WP-M2-09.md) | Build the step framework: definitions, catalogue endpoint, code steps, plan building | `FR-CODE-004`, `-007`, `FR-PREP-047` | M2-01; S5 | ready |
+| [WP-M2-09](work-packages/WP-M2-09.md) | Build the step framework: definitions, catalogue endpoint, code steps, plan building | `FR-CODE-004`, `-007`, `FR-PREP-047` | M2-01, M2-02; S5 | ready |
 | [WP-M2-24](work-packages/WP-M2-24.md) | Generate code from steps and match edited code back to the form | `FR-CODE-001`…`-003`, `-005`, `-006` | M2-09; S5 | ready |
 | [WP-M2-10](work-packages/WP-M2-10.md) | Recipe step types: columns and rows | `FR-PREP-040`, `-041` | M2-24 | ready |
 | [WP-M2-11](work-packages/WP-M2-11.md) | Recipe step types: values, new column, text and dates | `FR-PREP-042`, `-043`, `-046` | M2-24, M2-07 | ready |
 | [WP-M2-12](work-packages/WP-M2-12.md) | Recipe step types: combine, reshape, quality rules | `FR-PREP-044`, `-045`, `-048` | M2-24 | ready |
-| [WP-M2-13](work-packages/WP-M2-13.md) | Rows and SQL queries: security context, user SQL guard, result cache | `NFR-SEC-007`, `NFR-SEC-004` (queries), `FR-WS-045` (mechanism) | M2-02 | ready |
+| [WP-M2-13](work-packages/WP-M2-13.md) | Rows and SQL queries: security context, user SQL guard, result cache | `NFR-SEC-007`, `NFR-SEC-004` (queries), `FR-WS-045` (mechanism) | M2-02, M2-07, M2-09 | ready |
 | [WP-M2-14](work-packages/WP-M2-14.md) | Recipe document and preview: inputs, sampling, step status | `FR-PREP-020`, `-022`, `-024` | M2-10…-13 | ready |
 | [WP-M2-25](work-packages/WP-M2-25.md) | Recipe column profiles, pushdown display and parameters | `FR-PREP-025`, `-027`, `-028` | M2-14 | ready |
 | [WP-M2-15](work-packages/WP-M2-15.md) | Build the recipe editor (`SCR-PREP-03`) | `FR-PREP-021`, `-023`, `-026`, `-029` | M2-25, M2-08 | ready |
@@ -180,7 +180,7 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | WP-M5-06 | Outputs: sandboxed output frame, tables, charts, HTML, errors, dataframe grid | `FR-NB-006`, `-007`, `NFR-SEC-010` (output frame) | M5-05 | listed |
 | WP-M5-07 | SQL cells and rich text cells | `FR-NB-008`, `-012` | M5-05 | listed |
 | WP-M5-08 | Code assistance, variable panel, resource meter | `FR-NB-010`, `-011`, `-048` | M5-05 | listed |
-| WP-M5-09 | Graphical cell framework (`SCR-NB-02`): form, code, both; validation; suggestions | `FR-NB-020`, `-028`, `-029`, `-030` | M5-05, M2-09 | listed |
+| WP-M5-09 | Graphical cell framework (`SCR-NB-02`): form, code, both; validation; suggestions | `FR-NB-020`, `-028`, `-029`, `-030` | M5-05, M2-09, M2-24 | listed |
 | WP-M5-10 | Python step types: load, save and every recipe transformation | `FR-NB-021`, `-022`, `-027` | M5-09 | listed |
 | WP-M5-11 | Python step types: chart, descriptive statistics, statistical tests | `FR-NB-023`, `-024`, `-025` | M5-09, M3-12 | listed |
 | WP-M5-12 | Additional environments and network allow-list for kernels | `FR-NB-042`, `-044` | M5-01 | listed |
