@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Admission control without processes: who starts first, and who is refused."""
+
+import uuid
+
+import pytest
+from datalab_query.executor.admission import Admission, Ticket
+from datalab_query.executor.errors import TooManyQueriesError
+
+ALICE, BOB = uuid.uuid4(), uuid.uuid4()
+
+
+def ticket(name: str, user: uuid.UUID = ALICE, priority: str = "interactive") -> Ticket:
+    return Ticket(query_id=name, user_id=user, priority=priority)  # type: ignore[arg-type]
+
+
+def names(units: list[list[Ticket]]) -> list[list[str]]:
+    return [[item.query_id for item in unit] for unit in units]
+
+
+@pytest.mark.req("NFR-PERF-013")
+def test_an_interactive_query_is_admitted_before_a_queued_refresh_and_export() -> None:
+    admission = Admission(pool_size=1, per_user_limit=4)
+    admission.enter([ticket("refresh", BOB, "refresh")])
+    admission.enter([ticket("export", BOB, "export")])
+    admission.enter([ticket("page", ALICE)])
+    assert names(admission.admit(free=1)) == [["page"]]
+    admission.leave("page")
+    assert names(admission.admit(free=1)) == [["refresh"]]
+    admission.leave("refresh")
+    assert names(admission.admit(free=1)) == [["export"]]
+
+
+@pytest.mark.req("NFR-PERF-013")
+def test_background_work_waits_while_an_interactive_group_waits_for_workers() -> None:
+    admission = Admission(pool_size=3, per_user_limit=4)
+    admission.enter([ticket("a"), ticket("b"), ticket("c")])
+    admission.enter([ticket("refresh", BOB, "refresh")])
+    assert admission.admit(free=2) == []
+    assert names(admission.admit(free=3)) == [["a", "b", "c"]]
+
+
+@pytest.mark.req("NFR-PERF-013")
+def test_the_queries_of_one_group_are_admitted_together() -> None:
+    admission = Admission(pool_size=4, per_user_limit=4)
+    admission.enter([ticket("v1"), ticket("v2"), ticket("v3")])
+    assert admission.admit(free=2) == []
+    assert names(admission.admit(free=4)) == [["v1", "v2", "v3"]]
+
+
+@pytest.mark.req("NFR-PERF-013")
+def test_a_group_larger_than_the_pool_runs_in_pool_sized_parts() -> None:
+    admission = Admission(pool_size=2, per_user_limit=4)
+    admission.enter([ticket("v1"), ticket("v2"), ticket("v3")])
+    assert names(admission.admit(free=2)) == [["v1", "v2"]]
+    assert admission.admit(free=0) == []  # the rest waits for a worker
+    assert names(admission.admit(free=1)) == [["v3"]]
+
+
+@pytest.mark.req("NFR-PERF-013")
+def test_one_user_cannot_hold_more_than_the_limit_and_others_are_unaffected() -> None:
+    admission = Admission(pool_size=2, per_user_limit=4)
+    admission.enter([ticket(f"q{i}") for i in range(4)])
+    with pytest.raises(TooManyQueriesError):
+        admission.enter([ticket("q5")])
+    admission.enter([ticket("bob", BOB)])
+    admission.leave("q0")
+    admission.enter([ticket("q6")])
+
+
+@pytest.mark.req("NFR-PERF-013")
+def test_a_group_over_the_limit_is_refused_whole_and_leaves_nothing_behind() -> None:
+    admission = Admission(pool_size=2, per_user_limit=2)
+    with pytest.raises(TooManyQueriesError):
+        admission.enter([ticket("a"), ticket("b"), ticket("c")])
+    admission.enter([ticket("a"), ticket("b")])
+
+
+@pytest.mark.req("NFR-PERF-013")
+def test_a_cancelled_queued_query_leaves_the_queue_and_frees_its_user_slot() -> None:
+    admission = Admission(pool_size=1, per_user_limit=1)
+    admission.enter([ticket("queued")])
+    assert admission.withdraw("queued") is True
+    admission.enter([ticket("next")])
+    assert names(admission.admit(free=1)) == [["next"]]
+    assert admission.withdraw("next") is False  # already admitted
