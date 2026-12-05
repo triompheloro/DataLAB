@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Real parser sandboxes started by the launcher on the local container engine, in development mode
-(runc) as #185 decision 5 says: each format is parsed in the sandbox, the file is read-only, nothing
-else of the storage is visible, there is no network, and what the parser's own checks do not stop the
-sandbox's limits do (WP-M2-03, acceptance criteria 3 and 4; NFR-SEC-009, T-SBX-08, T-SBX-07).
+(runc) as #185 decision 5 says: each format is parsed in the sandbox, the file is read-only,
+nothing else of the storage is visible, there is no network, and what the parser's own checks do
+not stop the sandbox's limits do (WP-M2-03, acceptance criteria 3 and 4; NFR-SEC-009, T-SBX-08,
+T-SBX-07).
 
 The storage volume is a volume of the local driver bound to a folder of the test, so that the test
 can prepare the upload's folders and read what the parser wrote, as the API service does on the
