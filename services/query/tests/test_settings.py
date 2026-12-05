@@ -15,7 +15,7 @@ def test_the_defaults_are_the_figures_of_spike_s1() -> None:
     assert limits.threads <= 6
     assert limits.memory_mb >= 400 * limits.threads
     assert limits.spill_mb >= 2048
-    assert limits.extract_root.name == "extracts"
+    assert limits.storage_root == settings.storage_path
 
 
 @pytest.mark.req("NFR-PERF-013")

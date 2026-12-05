@@ -88,8 +88,9 @@ def test_every_node_of_the_vocabulary_can_be_built() -> None:
     "document",
     [
         '{"node": "drop_table"}',
-        '{"node": "scan", "source": {"kind": "extract", "dataset_id": "x", "version": 1, "files": []}}',
-        '{"node": "limit", "input": {"node": "scan", "source": {"kind": "connector", "stream_id": "s"}}, "count": -1}',
+        '{"node": "scan", "source": {"kind": "extract", "dataset_id": "x", "version": 1}}',
+        '{"node": "limit", "count": -1, "input": {"node": "scan",'
+        ' "source": {"kind": "connector", "stream_id": "s"}}}',
         "not json",
     ],
 )

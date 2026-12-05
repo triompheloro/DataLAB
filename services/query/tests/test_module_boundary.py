@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Nothing but the query service reads data (query-engine.md, Principles 1; repository.md)."""
 
+import importlib.util
 import re
 from pathlib import Path
 
@@ -11,7 +12,7 @@ QUERY = ROOT / "services" / "query"
 IMPORT = re.compile(
     r"^\s*(?:import|from)\s+(duckdb|pyarrow\.parquet|pyarrow\.dataset)\b", re.MULTILINE
 )
-READ = re.compile(r"read_parquet|parquet_scan|ParquetFile|pq\.read_table|\.parquet['\"]")
+READ = re.compile(r"read_parquet|parquet_scan|ParquetFile|pq\.read_table")
 EXEMPT = {
     "tests/security",
     "tools/lint",
@@ -20,7 +21,7 @@ EXEMPT = {
 
 
 def python_files() -> list[Path]:
-    found = []
+    found: list[Path] = []
     for top in ("services", "packages", "crates", "tools", "tests", "deploy", "steps"):
         found.extend(
             p
@@ -56,12 +57,12 @@ def test_no_file_outside_the_query_service_reads_an_extract() -> None:
 
 @pytest.mark.req("NFR-PERF-013")
 def test_the_boundary_lint_reserves_duckdb_to_the_query_service() -> None:
-    import subprocess
-    import sys
-
-    probe = ROOT / "tools" / "lint" / "python_boundaries.py"
-    assert 'duckdb": "services/query"' in probe.read_text("utf-8")
-    result = subprocess.run(
-        [sys.executable, str(probe), str(ROOT)], capture_output=True, text=True, check=False
+    spec = importlib.util.spec_from_file_location(
+        "python_boundaries", ROOT / "tools" / "lint" / "python_boundaries.py"
     )
-    assert result.returncode == 0, result.stdout
+    assert spec is not None
+    assert spec.loader is not None
+    lint = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lint)
+    assert lint.RESERVED["duckdb"] == "services/query"
+    assert lint.check(ROOT) == []

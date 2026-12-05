@@ -59,6 +59,26 @@
     "service_unavailable": {
       "title": "The service is not available right now",
       "detail": "It may be starting or under maintenance. Try again in a moment."
+    },
+    "query_timeout": {
+      "title": "The query took too long",
+      "detail": "The query went over its time budget and was stopped. Add a filter or aggregate, then try again."
+    },
+    "query_too_large": {
+      "title": "The query is too large",
+      "detail": "The query needs more than its allowance. Add a filter, select fewer columns or aggregate, then try again."
+    },
+    "query_cancelled": {
+      "title": "The query was cancelled",
+      "detail": "The query was cancelled by you or because the page was closed. Run it again if you still need it."
+    },
+    "too_many_queries": {
+      "title": "Too many queries at once",
+      "detail": "You already have the maximum number of queries running. Wait for one to finish, then try again."
+    },
+    "query_worker_lost": {
+      "title": "The query stopped unexpectedly",
+      "detail": "The process running the query stopped and was replaced. Try again; if it happens again, give the reference to your administrator."
     }
   },
   "fields": {
@@ -67,5 +87,14 @@
     "invalid_json": "The body is not valid JSON",
     "invalid_value": "This value is not valid",
     "too_deep": "Nested too deeply: at most 32 levels."
+  },
+  "query": {
+    "cause": {
+      "memory": "The query ran out of memory. Add a filter, select fewer columns or aggregate, then try again.",
+      "spill": "The query needed more temporary disk space than allowed. Add a filter, select fewer columns or aggregate, then try again.",
+      "time": "The query went over its time budget. Add a filter or aggregate, then try again.",
+      "cancelled": "The query was cancelled. Run it again if you still need it.",
+      "worker_lost": "The worker running the query stopped and was replaced. Try again."
+    }
   }
 }

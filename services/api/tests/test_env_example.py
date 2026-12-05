@@ -7,6 +7,7 @@ from datalab_api.settings import ApiSettings
 from datalab_common import config
 from datalab_common.database import DatabaseSettings
 from datalab_launcher.settings import LauncherSettings
+from datalab_query.executor.settings import QuerySettings
 
 EXAMPLE = Path(__file__).resolve().parents[3] / "deploy/compose/datalab.env.example"
 GATEWAY = {
@@ -31,7 +32,7 @@ def test_the_example_file_documents_every_variable_with_its_default() -> None:
     }
     declared = {
         variable.name: (variable.description, variable.default or "")
-        for settings in (ApiSettings, DatabaseSettings, LauncherSettings)
+        for settings in (ApiSettings, DatabaseSettings, LauncherSettings, QuerySettings)
         for variable in config.variables(settings)
     }
     # The gateway and the identity server read their variables themselves (their entry points);
@@ -45,7 +46,7 @@ def test_the_example_file_loads_as_a_valid_configuration(tmp_path: Path) -> None
     active = tmp_path / "datalab.env"
     text = EXAMPLE.read_text(encoding="utf-8")
     active.write_text(re.sub(r"^#(DL_)", r"\1", text, flags=re.MULTILINE), encoding="utf-8")
-    for settings in (ApiSettings, DatabaseSettings, LauncherSettings):
+    for settings in (ApiSettings, DatabaseSettings, LauncherSettings, QuerySettings):
         loaded = config.load(settings, {"DL_CONFIG_FILE": str(active)})
         assert loaded == config.load(settings, {})
 
