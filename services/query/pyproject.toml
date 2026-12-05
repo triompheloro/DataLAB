@@ -4,7 +4,10 @@ version = "0.0.0"
 description = "DataLab query service"
 license = "AGPL-3.0-or-later"
 requires-python = "==3.14.*"
-dependencies = []
+dependencies = [
+    "duckdb==1.5.4",
+    "pyarrow==26.0.1",
+]
 
 [build-system]
 requires = ["uv_build>=0.13.8,<0.14"]

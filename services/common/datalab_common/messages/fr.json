@@ -59,6 +59,26 @@
     "service_unavailable": {
       "title": "Le service n'est pas disponible pour le moment",
       "detail": "Il est peut-être en cours de démarrage ou de maintenance. Réessayez dans un instant."
+    },
+    "query_timeout": {
+      "title": "La requête a pris trop de temps",
+      "detail": "La requête a dépassé son temps alloué et a été arrêtée. Ajoutez un filtre ou une agrégation, puis réessayez."
+    },
+    "query_too_large": {
+      "title": "La requête est trop volumineuse",
+      "detail": "La requête demande plus que ce qui lui est alloué. Ajoutez un filtre, choisissez moins de colonnes ou agrégez, puis réessayez."
+    },
+    "query_cancelled": {
+      "title": "La requête a été annulée",
+      "detail": "La requête a été annulée par vous ou parce que la page a été fermée. Relancez-la si vous en avez encore besoin."
+    },
+    "too_many_queries": {
+      "title": "Trop de requêtes en même temps",
+      "detail": "Vous avez déjà le nombre maximal de requêtes en cours. Attendez la fin de l'une d'elles, puis réessayez."
+    },
+    "query_worker_lost": {
+      "title": "La requête s'est arrêtée de façon inattendue",
+      "detail": "Le processus qui exécutait la requête s'est arrêté et a été remplacé. Réessayez; si cela se reproduit, donnez la référence à votre administrateur."
     }
   },
   "fields": {
@@ -67,5 +87,15 @@
     "invalid_json": "Le corps n'est pas du JSON valide",
     "invalid_value": "Cette valeur n'est pas valide",
     "too_deep": "Imbrication trop profonde : 32 niveaux au plus."
+  },
+  "query": {
+    "cause": {
+      "memory": "La requête a manqué de mémoire. Ajoutez un filtre, choisissez moins de colonnes ou agrégez, puis réessayez.",
+      "spill": "La requête a demandé plus d'espace disque temporaire que permis. Ajoutez un filtre, choisissez moins de colonnes ou agrégez, puis réessayez.",
+      "time": "La requête a dépassé son temps alloué. Ajoutez un filtre ou une agrégation, puis réessayez.",
+      "cancelled": "La requête a été annulée. Relancez-la si vous en avez encore besoin.",
+      "worker_lost": "Le processus qui exécutait la requête s'est arrêté et a été remplacé. Réessayez.",
+      "size": "Le résultat est plus grand que permis. Ajoutez un filtre, choisissez moins de colonnes ou agrégez, puis réessayez."
+    }
   }
 }
