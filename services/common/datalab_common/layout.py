@@ -29,6 +29,21 @@ def upload_parsed(workspace_id: object, upload_id: object) -> str:
     return _key("uploads", workspace_id, upload_id, "parsed.parquet")
 
 
+def upload_part(workspace_id: object, upload_id: object, number: int) -> str:
+    """A part of an upload being received; the parts are joined into `original` and removed."""
+    return _key("uploads", workspace_id, upload_id, f"part-{number}")
+
+
+def upload_run(workspace_id: object, upload_id: object, role: str, sandbox_id: str) -> str:
+    """The folder one parser sandbox reads (`in`: the raw file) or writes (`out`: the Parquet file
+    and the report). It lives for the parse and is removed after it."""
+    if role not in ("in", "out"):
+        raise ValueError("a parse folder is `in` or `out`")
+    key = f"uploads/{workspace_id}/{upload_id}/{role}-{sandbox_id}"
+    check_key(key, prefix=True)
+    return key
+
+
 def model_file(run_id: object, name: str) -> str:
     return _key("models", run_id, "model", name)
 

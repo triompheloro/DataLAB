@@ -185,6 +185,9 @@ services:
       DL_BIND_NAME: launcher
       DL_LAUNCHER_INSTALLATION: ${COMPOSE_PROJECT_NAME:-datalab}
       DL_LAUNCHER_API_CONTAINER: ${COMPOSE_PROJECT_NAME:-datalab}-api-1
+      # The storage volume (named by Compose after the project): a parser sandbox mounts, by
+      # sub-path, the folders of one upload from it (WP-M2-03).
+      DL_LAUNCHER_STORAGE_VOLUME: ${COMPOSE_PROJECT_NAME:-datalab}_storage
     healthcheck:
       test: ["CMD", "python", "-m", "datalab_launcher.healthcheck"]
       interval: 10s

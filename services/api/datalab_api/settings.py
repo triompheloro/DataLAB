@@ -97,6 +97,12 @@ def sandbox_images(raw: str) -> tuple[tuple[str, str], ...]:
     return tuple(sorted(found.items()))
 
 
+def byte_count(raw: str) -> int:
+    if not (raw.isascii() and raw.isdigit()) or not 1 <= int(raw) <= 1024**4:
+        raise InvalidValueError("must be a number of bytes from 1 to 1099511627776")
+    return int(raw)
+
+
 def per_minute(raw: str) -> int:
     if not (raw.isascii() and raw.isdigit()) or not 1 <= int(raw) <= 1_000_000:
         raise InvalidValueError("must be a number of requests from 1 to 1000000")
@@ -218,6 +224,14 @@ class ApiSettings(ServiceSettings):
             parse=per_minute,
             default="1200",
             doc="Requests a minute with the sessions of one user",
+        )
+    )
+    upload_max_bytes: int = field(
+        metadata=env(
+            "DL_UPLOAD_MAX_BYTES",
+            parse=byte_count,
+            default="5368709120",
+            doc="The largest file a user may upload, in bytes (FR-PREP-001); 5 GiB by default",
         )
     )
     sandbox_port: int = field(

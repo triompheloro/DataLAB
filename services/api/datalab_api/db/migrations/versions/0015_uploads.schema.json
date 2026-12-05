@@ -1,0 +1,17 @@
+{
+  "upload": {
+    "id": "uuid",
+    "workspace_id": "uuid",
+    "uploader_id": "uuid",
+    "filename": "text",
+    "size_bytes": "int8",
+    "part_bytes": "int4",
+    "state": "text",
+    "columns": "jsonb null",
+    "row_count": "int8 null",
+    "parsed_bytes": "int8 null",
+    "replaced_by": "uuid null",
+    "created_at": "timestamptz",
+    "updated_at": "timestamptz"
+  }
+}

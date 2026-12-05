@@ -61,6 +61,9 @@ BINNED: Final = uuid.UUID("01900000-0000-7000-8000-000000000007")
 DOCUMENT: Final = uuid.UUID("01900000-0000-7000-8000-000000000008")
 # A restore of the document's first version, waiting for the sync service.
 COMMAND: Final = uuid.UUID("01900000-0000-7000-8000-000000000009")
+# Two uploads of the shared workspace, uploaded by the editor and still being received.
+UPLOAD: Final = uuid.UUID("01900000-0000-7000-8000-00000000000a")
+OTHER_UPLOAD: Final = uuid.UUID("01900000-0000-7000-8000-00000000000b")
 # The query an operation needs, beside its path.
 QUERIES: Final = {
     ("GET", "/api/v1/documents/{document_id}/content"): {"version": "draft"},
@@ -379,6 +382,36 @@ MATRIX: Final[dict[tuple[str, str], dict[str, int]]] = {
 }
 
 
+def uploader_only(editor: int) -> dict[str, int]:
+    """An operation on an upload: only its uploader (the editor, whose token is `token_write`)
+    knows it and gets `editor`; everyone else does not know it."""
+    return {
+        **row(anonymous=401, session=404, deactivated=401, token_write=editor),
+        "editor": editor,
+    }
+
+
+# Uploads (WP-M2-03): declaring one is as creating a document at the root; the rest is the
+# uploader's alone. The editor's calls end in the refusals of an upload still being received: a
+# part of no bytes (422), parts missing (422), an upload not complete (409) or not parsed (409).
+MATRIX.update(
+    {
+        ("POST", "/api/v1/uploads"): {
+            **row(anonymous=401, session=404, deactivated=401, token_write=201),
+            "wadmin": 201,
+            "editor": 201,
+            "viewer": 403,
+            "grantee": 404,
+        },
+        ("PUT", "/api/v1/uploads/{upload_id}/parts/{number}"): uploader_only(415),
+        ("POST", "/api/v1/uploads/{upload_id}/complete"): uploader_only(422),
+        ("POST", "/api/v1/uploads/{upload_id}/inspect"): uploader_only(409),
+        ("POST", "/api/v1/uploads/{upload_id}/parse"): uploader_only(409),
+        ("POST", "/api/v1/uploads/{upload_id}/replace"): uploader_only(409),
+    }
+)
+
+
 def bodies(clock: ManualClock) -> dict[tuple[str, str], Any]:
     """A valid body for each operation that takes one."""
     return {
@@ -398,6 +431,12 @@ def bodies(clock: ManualClock) -> dict[tuple[str, str], Any]:
             "workspace_id": str(SHARED),
             "folder_id": str(TOP),
         },
+        ("POST", "/api/v1/uploads"): {
+            "workspace_id": str(SHARED),
+            "filename": "matrix.csv",
+            "size_bytes": 10,
+        },
+        ("POST", "/api/v1/uploads/{upload_id}/replace"): {"replaces": str(OTHER_UPLOAD)},
         ("POST", "/api/v1/documents/{document_id}/token"): {"access": "write"},
         ("POST", "/api/v1/documents/{document_id}/versions"): {"name": "Matrix"},
         ("POST", "/api/v1/folders"): {
@@ -532,6 +571,17 @@ async def _people(
                 kind="automatic",
             )
         )
+        for upload_id in (UPLOAD, OTHER_UPLOAD):
+            await connection.execute(
+                insert(tables.upload).values(
+                    id=upload_id,
+                    workspace_id=shared,
+                    uploader_id=ids["editor"],
+                    filename="matrix.csv",
+                    size_bytes=10,
+                    part_bytes=16 * 1024 * 1024,
+                )
+            )
         await connection.execute(
             insert(tables.doc_command).values(
                 id=COMMAND,
@@ -668,6 +718,7 @@ def path_of(method: str, template: str) -> str:
         .replace("{workspace_id}", str(SHARED))
         .replace("{folder_id}", str(TOP))
         .replace("{document_id}", str(DOCUMENT))
+        .replace("{upload_id}", str(UPLOAD))
         .replace("{number}", "1")
         .replace("{command_id}", str(COMMAND))
         .replace("{object_id}", str(BINNED if binned else OBJECT))

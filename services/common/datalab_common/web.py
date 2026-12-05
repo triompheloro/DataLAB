@@ -11,6 +11,7 @@
 - a Prometheus registry, served by `metrics_app()` on the internal metrics port.
 """
 
+import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Final, Literal, cast
@@ -140,6 +141,11 @@ MAX_BODY_BYTES: Final = 1024 * 1024
 MAX_DEPTH: Final = 32
 BODY_METHODS: Final = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 JSON_TYPE: Final = "application/json"
+# The one route whose body is a file part, streamed to the storage by its handler, which checks the
+# size against the one declared for the upload: it is not read whole here (FR-PREP-001, T-NET-06).
+UPLOAD_PART: Final = re.compile(
+    r"/api/v1/uploads/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/parts/[0-9]{1,5}"
+)
 
 
 def too_deep(body: bytes, limit: int = MAX_DEPTH) -> bool:
@@ -174,7 +180,11 @@ class LimitsMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope["method"] not in BODY_METHODS:
+        if (
+            scope["type"] != "http"
+            or scope["method"] not in BODY_METHODS
+            or (scope["method"] == "PUT" and UPLOAD_PART.fullmatch(scope["path"]))
+        ):
             await self.app(scope, receive, send)
             return
         body = await self._body(scope, receive)

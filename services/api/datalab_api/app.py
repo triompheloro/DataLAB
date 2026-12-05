@@ -20,6 +20,7 @@ from datalab_api.catalogue import service as catalogue
 from datalab_api.db import migrate
 from datalab_api.documents import service as documents
 from datalab_api.events import service as event_stream
+from datalab_api.prepare import service as prepare
 from datalab_api.sandbox_api import service as sandbox_api
 from datalab_api.settings import ApiSettings
 
@@ -88,10 +89,15 @@ def build(
     app.state.sandboxes = sandbox_api.Sandboxes(
         app.state.signing, clock or SystemClock(), launcher, dict(settings.launcher_images)
     )
+    # The parser sandboxes of the file uploads (WP-M2-03), over the same sandboxes.
+    app.state.parsers = sandbox_api.ParserRunner(app.state.sandboxes)
     app.state.sandbox_listener = sandbox_api.listener(
         app.state.sandboxes, database, clock or SystemClock()
     )
     app.include_router(documents.router)
+    app.include_router(prepare.router)
+    # The largest file a user may upload (FR-PREP-001).
+    app.state.upload_max_bytes = settings.upload_max_bytes
     app.include_router(documents.versions_router)
     app.include_router(documents.commands_router)
     app.include_router(admin.invitation_router)

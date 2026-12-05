@@ -8,6 +8,7 @@ from datalab_api.sandbox_api.launcher import LauncherClient, LauncherStatus, Una
 from datalab_api.sandbox_api.listener import build as listener
 from datalab_api.sandbox_api.listener import server as listener_server
 from datalab_api.sandbox_api.sandboxes import (
+    ParserRunner,
     SandboxError,
     Sandboxes,
     SandboxUnavailableError,
@@ -23,6 +24,7 @@ __all__ = [
     "Context",
     "LauncherClient",
     "LauncherStatus",
+    "ParserRunner",
     "SandboxError",
     "SandboxUnavailableError",
     "Sandboxes",

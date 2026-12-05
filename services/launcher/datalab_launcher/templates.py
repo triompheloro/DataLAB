@@ -6,10 +6,12 @@ be one of the installation's own, by digest. Nothing else reaches the container'
 there is no command, mount, device, capability or runtime option in a request.
 """
 
-from typing import Final, Literal
+import json
+import re
+from typing import Any, Final, Literal
 
 from datalab_common.errors import FieldProblem, ValidationFailedError
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from datalab_launcher.settings import DIGEST, LauncherSettings
 
@@ -31,6 +33,14 @@ PIDS: Final = 128
 SCRATCH_MB: Final = 256
 SECONDS: Final = 300
 FILES: Final = 256
+# The parser profile (WP-M2-03): one upload's raw file mounted read-only at /input, one folder of
+# its own mounted at /output, for the Parquet file and the report; the job (the user's overrides)
+# arrives in the environment. No file the parser writes is larger than FSIZE_BYTES.
+UUID: Final = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+JOB_CHARACTERS: Final = 16384
+FSIZE_BYTES: Final = 2048 * MIB + 64 * MIB
+INPUT: Final = "/input"
+OUTPUT: Final = "/output"
 
 
 class RefusalError(ValidationFailedError):
@@ -64,6 +74,20 @@ class CreateRequest(BaseModel):
     token: str | None = Field(default=None, pattern=TOKEN, repr=False)
     # Chosen by the caller, so that the token it issues can name the sandbox it is for.
     sandbox_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    # A parser sandbox's job: a JSON object, the mode and the user's overrides (parser profile).
+    job: str | None = Field(default=None, max_length=JOB_CHARACTERS, repr=False)
+
+    @field_validator("job")
+    @classmethod
+    def _job_is_an_object(cls, value: str | None) -> str | None:
+        if value is not None:
+            try:
+                found = json.loads(value)
+            except ValueError:
+                raise ValueError("a job is JSON") from None
+            if not isinstance(found, dict):
+                raise ValueError("a job is a JSON object")
+        return value
 
 
 def network_name(sandbox_id: str) -> str:
@@ -89,7 +113,13 @@ def build(
             f"DL_SANDBOX_URL=http://{API_ALIAS}:{settings.listener_port}",
         ]
     )
-    return {
+    mounts: list[dict[str, object]] = []
+    ulimits = [{"Name": "nofile", "Soft": FILES, "Hard": FILES}]
+    if request.job is not None:
+        mounts = parser_mounts(request, sandbox_id, settings)
+        environment += [f"DL_PARSE_JOB={request.job}", "TMPDIR=/scratch"]
+        ulimits.append({"Name": "fsize", "Soft": FSIZE_BYTES, "Hard": FSIZE_BYTES})
+    spec: dict[str, Any] = {
         "Image": request.image,
         "User": USER,
         "Env": environment,
@@ -116,7 +146,7 @@ def build(
             "MemorySwap": limits.memory_mb * MIB,
             "NanoCpus": int(limits.cpus * 1_000_000_000),
             "PidsLimit": limits.pids,
-            "Ulimits": [{"Name": "nofile", "Soft": FILES, "Hard": FILES}],
+            "Ulimits": ulimits,
             "Tmpfs": {
                 "/scratch": f"rw,noexec,nosuid,nodev,size={limits.scratch_mb}m,uid=10001,"
                 "gid=10001,mode=0700"
@@ -124,3 +154,33 @@ def build(
             "RestartPolicy": {"Name": "no"},
         },
     }
+    if mounts:
+        spec["HostConfig"]["Mounts"] = mounts
+    return spec
+
+
+def parser_mounts(
+    request: CreateRequest, sandbox_id: str, settings: LauncherSettings
+) -> list[dict[str, object]]:
+    """The two mounts of a parser sandbox: of the storage volume, only the folders of one upload
+    that the caller prepared, built from validated identifiers and never from a path: the raw file
+    (read-only) and the folder for the results."""
+    if request.kind != "parser" or not settings.storage_volume:
+        raise RefusalError("job")
+    if request.sandbox_id is None:
+        raise RefusalError("sandbox_id")
+    for value in (request.workspace_id, request.object_id):
+        if not re.fullmatch(UUID, value):
+            raise RefusalError("object_id")
+    base = f"uploads/{request.workspace_id}/{request.object_id}"
+
+    def mount(target: str, folder: str, *, read_only: bool) -> dict[str, object]:
+        return {
+            "Type": "volume",
+            "Source": settings.storage_volume,
+            "Target": target,
+            "ReadOnly": read_only,
+            "VolumeOptions": {"NoCopy": True, "Subpath": f"{base}/{folder}-{sandbox_id}"},
+        }
+
+    return [mount(INPUT, "in", read_only=True), mount(OUTPUT, "out", read_only=False)]

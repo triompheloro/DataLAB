@@ -86,7 +86,42 @@
     "unknown_field": "This field is not accepted",
     "invalid_json": "The body is not valid JSON",
     "invalid_value": "This value is not valid",
-    "too_deep": "Nested too deeply: at most 32 levels."
+    "too_deep": "Nested too deeply: at most 32 levels.",
+    "archive_too_dense": "The file decompresses to far more than it holds, so it was not opened.",
+    "archive_too_large": "The file is too large once decompressed, or holds too many parts.",
+    "cell_too_large": "A cell is longer than the limit.",
+    "empty_file": "The file is empty or holds no data.",
+    "invalid_csv": "A cell is longer than the limit, or the quoting is broken.",
+    "invalid_encoding": "The file is not valid in the chosen character encoding.",
+    "invalid_excel": "The file is not a valid Excel workbook.",
+    "invalid_job": "The parse request is not valid.",
+    "invalid_option": "This choice is not valid for the file.",
+    "invalid_parquet": "The file is not a valid Parquet file.",
+    "no_input": "There is no file to read.",
+    "not_found": "The sheet or table you chose is not in the file.",
+    "option_not_applicable": "This choice does not apply to this kind of file.",
+    "output_too_large": "The result is larger than the limit.",
+    "parse_failed": "The file could not be read.",
+    "parse_limit": "The file is larger or more complex than the parser allows.",
+    "ragged_row": "This row has a different number of cells than the header.",
+    "record_too_large": "A record is longer than the limit.",
+    "resource_limit": "Reading the file needs more memory than allowed.",
+    "too_many_columns": "The file has more columns than allowed.",
+    "too_many_rows": "The file has more rows than allowed.",
+    "unknown_column": "A column type names a column the file does not have.",
+    "unsafe_xml": "The workbook declares entities or a document type, which are refused.",
+    "unsupported_type": "A column has a type that cannot be imported.",
+    "missing_part": "This part of the file has not been received, or is not the right size.",
+    "wrong_part_size": "This part is not the size it must be.",
+    "size_mismatch": "The file received is not the size that was declared.",
+    "not_complete": "The file has not been completely uploaded.",
+    "not_parsed": "The file has not been parsed yet.",
+    "column_removed": "This column is in the current source and not in the new file.",
+    "column_added": "This column is in the new file and not in the current source.",
+    "column_type_changed": "This column has another type in the new file.",
+    "column_order_changed": "The columns are in another order in the new file.",
+    "invalid_json_file": "The file is not valid JSON, or not in a supported layout.",
+    "source_in_use": "This file is already a source that replaced another, or was replaced, so it cannot be parsed again."
   },
   "query": {
     "cause": {
@@ -97,5 +132,16 @@
       "worker_lost": "The worker running the query stopped and was replaced. Try again.",
       "size": "The result is larger than allowed. Add a filter, select fewer columns or aggregate, then try again."
     }
+  },
+  "warnings": {
+    "macros_dropped": "Macros were not read or run.",
+    "external_links_dropped": "Links to other workbooks were not followed.",
+    "embedded_objects_dropped": "Embedded objects were not read.",
+    "renamed_columns": "Some columns had no name or a repeated name and were renamed.",
+    "mixed_types": "Some columns hold values of several kinds, or numbers a float cannot hold exactly, and are text.",
+    "nested_values_as_text": "Nested objects and lists are kept as text.",
+    "error_cells": "Some cells hold an error value, kept as text.",
+    "xls_errors_not_distinguished": "In an .xls file an error cell (such as #DIV/0!) cannot be told from an empty cell: it is imported empty.",
+    "uncalculated_formulas": "Some formulas have no stored value because the workbook was never calculated: those cells are empty."
   }
 }

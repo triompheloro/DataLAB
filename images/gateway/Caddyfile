@@ -67,6 +67,7 @@ http://:8080 {
 	# In this order: Caddy would otherwise run the redirect before the refusal.
 	route {
 		abort @outside
+		respond @upload_non_canonical 400
 		redir https://{host}{uri} 308
 	}
 }
@@ -96,7 +97,27 @@ https://{$DL_HOSTNAME}:8443 {
 	import application_policy @application
 	import identity_policy @identity_pages
 	# 1 MB for JSON (application-security.md, "API"): a larger body is answered here.
-	request_body {
+	# The one exception is a part of an upload (conventions.md, "Content types"): at most 128 MiB,
+	# the largest part of the largest file DL_UPLOAD_MAX_BYTES allows (1 TiB in 10,000 parts); the
+	# API checks each part against the size declared for its upload.
+	@upload_part {
+		method PUT
+		path_regexp ^/api/v1/uploads/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/parts/[0-9]{1,5}$
+	}
+	@not_upload_part {
+		not {
+			method PUT
+			path_regexp ^/api/v1/uploads/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/parts/[0-9]{1,5}$
+		}
+	}
+	# A path that is not written in its canonical form, under the upload routes, is refused: a
+	# request must not reach the part route by a spelling the 1 MiB rule does not recognise.
+	# (the original path: the matchers of a path see it cleaned)
+	@upload_non_canonical expression `{http.request.orig_uri.path}.matches("^/api/v1/uploads(/.*)?(//|/\\./|/\\.\\./|/\\.\\.$|/\\.$)")`
+	request_body @upload_part {
+		max_size 128MiB
+	}
+	request_body @not_upload_part {
 		max_size 1MiB
 	}
 	import problems
