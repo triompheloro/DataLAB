@@ -3,10 +3,12 @@
 # change runs no step and reports success; when the classification is missing, every job runs.
 name: Pull request
 
+# Development phase (owner decision 2026-12-05): no pipeline runs on a pull request. Every check
+# passes locally before a merge, and only the nightly runs the suites. To bring the pipeline back,
+# restore the triggers `pull_request: {branches: [main]}` and `merge_group:` (ci-cd.md, "Development
+# phase").
 on:
-  pull_request:
-    branches: [main]
-  merge_group:
+  workflow_dispatch:
 
 permissions:
   contents: read

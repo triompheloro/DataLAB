@@ -5,6 +5,19 @@ of their own: each job installs the pinned toolchains and calls a `just` command
 checks run on a developer machine and the project can move to another forge by rewriting only the
 workflow files.
 
+## Development phase
+
+While the project is in development (owner decision, 2026-12-05) the pipeline is reduced:
+
+- No workflow runs on a pull request or after a merge. `pull-request.yml` and `main.yml` only run
+  by hand (`workflow_dispatch`); their jobs and the required-check names are unchanged, so
+  restoring the triggers brings the full pipeline back.
+- Every check passes locally before a merge: `just check`, `just static-analysis`, and
+  `just test-visual` when `packages/ui` changed. When they pass, the change is merged and pushed.
+- The integration and security suites run once a day in the nightly, with the end-to-end suite
+  and the coverage. The daily vulnerability scan is disabled.
+- Before the first release this section is removed and the triggers are restored.
+
 ## Commands
 
 | Command | Does |

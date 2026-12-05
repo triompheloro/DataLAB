@@ -11,13 +11,13 @@ It tells you how to work; the specification under `docs/` tells you what to buil
    section lists**, before writing anything.
 3. Work on a branch `wp/<id>-<short-name>`. Set the status to `in progress` in your first commit.
 4. In a core area (the sheet says so), write the failing tests first.
-5. Run `just check` until it passes.
+5. Run `just check` and `just static-analysis` (and `just test-visual` when `packages/ui`
+   changed) until they pass. No CI runs on a pull request: the local run is the gate
+   ([ci-cd.md](docs/06-quality/ci-cd.md), "Development phase").
 6. Open a pull request with the checklist of
    [definition-of-done.md](docs/06-quality/definition-of-done.md). Set the status to `in review`.
-7. Stop. Review and merge are done by another agent and, on sensitive paths, by the project owner
-   ([review.md](docs/06-quality/review.md)).
-
-A work package without a sheet (status `listed`) must not be started.
+7. When the review ([review.md](docs/06-quality/review.md)) has no fatal finding and the local
+   checks pass, merge and push, then continue. The nightly runs the integration suites.
 
 ## The specification decides
 
