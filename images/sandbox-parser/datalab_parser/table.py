@@ -30,7 +30,6 @@ class Source:
     rows: Rows
     # Text cells are read for what they contain (a delimited file), or are text (Excel, JSON).
     texts: bool
-    integral_floats: bool = False
     warnings: list[dict[str, object]] = field(default_factory=list)
     # Warnings only known once the rows have been read.
     after: Callable[[], list[dict[str, object]]] | None = None
@@ -103,7 +102,7 @@ def read_types(
     types: list[str] = []
     mixed: list[str] = []
     for name, inferrer in zip(source.names, inferrers, strict=True):
-        found, was_mixed = inferrer.result(integral_floats=source.integral_floats)
+        found, was_mixed = inferrer.result()
         types.append(wanted.get(name, found))
         if was_mixed and name not in wanted:
             mixed.append(name)

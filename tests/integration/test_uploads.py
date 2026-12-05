@@ -609,7 +609,7 @@ PARSER_LIBRARIES = {
     "pandas",
     "polars",
     "openpyxl",
-    "xlrd",
+    "python_calamine",
     "duckdb",
     "defusedxml",
     "csv",

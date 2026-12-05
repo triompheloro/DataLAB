@@ -14,7 +14,7 @@ import re
 import zipfile
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Final, Protocol
+from typing import Final, Protocol
 
 from datalab_parser import limits
 from datalab_parser.errors import ParseError
@@ -195,81 +195,77 @@ class XlsxGrid:
 
 
 class XlsGrid:
-    def __init__(self, path: Path) -> None:
-        import xlrd
+    """The binary `.xls` format, read by calamine, a library in a memory-safe language, from the
+    values stored in the file."""
 
-        self.xlrd = xlrd
+    def __init__(self, path: Path) -> None:
+        from python_calamine import CalamineWorkbook
+
         if path.stat().st_size > limits.XLS_MAX_BYTES:
             raise ParseError("archive_too_large", "the file is larger than the limit")
         try:
-            self.book = xlrd.open_workbook(str(path), formatting_info=False)
+            self.book = CalamineWorkbook.from_path(str(path))
         except MemoryError:
             raise ParseError(
                 "resource_limit", "the workbook needs more memory than allowed"
             ) from None
         except Exception:
             raise ParseError("invalid_excel", "the file is not a valid workbook") from None
+        self._loaded: dict[str, tuple[int, int, list[list[object]]]] = {}
 
     def sheets(self) -> list[dict[str, object]]:
         return [
-            {"name": sheet.name, "visible": sheet.visibility == 0} for sheet in self.book.sheets()
+            {"name": sheet.name, "visible": str(sheet.visible).endswith("Visible")}
+            for sheet in self.book.sheets_metadata
         ]
 
     def tables(self) -> list[dict[str, str]]:
         return []
 
-    def _value(self, kind: int, value: Any) -> object:
-        xlrd = self.xlrd
-        if kind in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK):
-            return None
-        if kind == xlrd.XL_CELL_BOOLEAN:
-            return bool(value)
-        if kind == xlrd.XL_CELL_ERROR:
-            return xlrd.error_text_from_code.get(value, "#VALUE!")
-        if kind == xlrd.XL_CELL_DATE:
+    def _sheet(self, name: str) -> tuple[int, int, list[list[object]]]:
+        """The sheet's rows, from its first stored row and column (0-based), read once."""
+        if name not in self._loaded:
             try:
-                return xlrd.xldate.xldate_as_datetime(value, self.book.datemode)
-            except ValueError, OverflowError:
-                raise ParseError("invalid_value", "not a valid date") from None
-        if kind == xlrd.XL_CELL_NUMBER:
-            return float(value)
-        return str(value) if value != "" else None
+                data = self.book.get_sheet_by_name(name)
+                first_row, first_column = data.start or (0, 0)
+                rows = data.to_python(skip_empty_area=False)
+            except MemoryError:
+                raise ParseError("resource_limit", "the workbook needs more memory") from None
+            except Exception:
+                raise ParseError("invalid_excel", "the sheet cannot be read") from None
+            self._loaded[name] = (first_row, first_column, rows)
+        return self._loaded[name]
 
     def used(self, sheet: str) -> Bounds | None:
+        first_row, first_column, rows = self._sheet(sheet)
         found: list[int] | None = None
-        data = self.book.sheet_by_name(sheet)
-        for index in range(data.nrows):
-            filled = [
-                column + 1
-                for column in range(data.ncols)
-                if self._value(data.cell_type(index, column), data.cell_value(index, column))
-                is not None
-            ]
+        for index, row in enumerate(rows):
+            filled = [i for i, value in enumerate(row) if value not in (None, "")]
             if not filled:
                 continue
+            number = first_row + index + 1
+            low, high = first_column + filled[0] + 1, first_column + filled[-1] + 1
             if found is None:
-                found = [index + 1, filled[0], index + 1, filled[-1]]
+                found = [number, low, number, high]
             else:
-                found = [found[0], min(found[1], filled[0]), index + 1, max(found[3], filled[-1])]
+                found = [found[0], min(found[1], low), number, max(found[3], high)]
         return None if found is None else (found[0], found[1], found[2], found[3])
 
     def cells(self, sheet: str, bounds: Bounds) -> Iterator[tuple[int, list[object]]]:
-        data = self.book.sheet_by_name(sheet)
-        first_row, first_column, last_row, last_column = bounds
-        for number in range(first_row, last_row + 1):
-            index = number - 1
-            row: list[object] = []
-            for column in range(first_column - 1, last_column):
-                if index < data.nrows and column < data.ncols:
-                    row.append(
-                        self._value(data.cell_type(index, column), data.cell_value(index, column))
-                    )
-                else:
-                    row.append(None)
-            yield number, row
+        first_row, first_column, rows = self._sheet(sheet)
+        low_row, low_column, high_row, high_column = bounds
+        for number in range(low_row, high_row + 1):
+            index = number - 1 - first_row
+            row = rows[index] if 0 <= index < len(rows) else []
+            cells: list[object] = []
+            for column in range(low_column, high_column + 1):
+                position = column - 1 - first_column
+                value = row[position] if 0 <= position < len(row) else None
+                cells.append(None if value == "" else value)
+            yield number, cells
 
     def close(self) -> None:
-        self.book.release_resources()
+        self._loaded.clear()
 
 
 def is_xls(sample: bytes) -> bool:
@@ -319,9 +315,7 @@ def open_source(
             {"code": "error_cells", "count": len(errors), "row": row, "column": names[position]}
         ]
 
-    source = Source(
-        names, rows, texts=False, integral_floats=xls, warnings=warnings, after=error_cells
-    )
+    source = Source(names, rows, texts=False, warnings=warnings, after=error_cells)
     return source, detected
 
 

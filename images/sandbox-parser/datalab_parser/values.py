@@ -200,7 +200,6 @@ class Inferrer:
         self.seen = 0
         self.kinds: set[str] = set()
         self.only_midnight = True
-        self.integral = True
 
     def add(self, value: object) -> None:
         if value is None:
@@ -217,8 +216,6 @@ class Inferrer:
         self.kinds.add(kind)
         if isinstance(value, datetime.datetime) and value.time() != datetime.time(0):
             self.only_midnight = False
-        if isinstance(value, float) and not value.is_integer():
-            self.integral = False
 
     @staticmethod
     def _kind(value: object) -> str:
@@ -234,22 +231,21 @@ class Inferrer:
             return "date"
         return "text"
 
-    def result(self, *, integral_floats: bool = False) -> tuple[str, bool]:
+    def result(self) -> tuple[str, bool]:
         """The type, and whether the column mixed kinds (and became text for that)."""
         if self.texts:
             for candidate in ("integer", "float", "boolean", "date", "datetime"):
                 if self.seen and candidate in self.possible:
                     return candidate, False
             return "text", False
-        return self._of_kinds(integral_floats)
+        return self._of_kinds()
 
-    def _of_kinds(self, integral_floats: bool) -> tuple[str, bool]:
+    def _of_kinds(self) -> tuple[str, bool]:
         kinds = self.kinds
         if not kinds:
             return "text", False
         if kinds <= {"integer", "float"}:
-            whole = kinds == {"integer"} or (integral_floats and self.integral)
-            return ("integer" if whole else "float"), False
+            return ("integer" if kinds == {"integer"} else "float"), False
         if kinds <= {"date", "datetime"}:
             return ("date" if self.only_midnight else "datetime"), False
         if len(kinds) == 1:

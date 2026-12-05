@@ -188,6 +188,7 @@ def parquet() -> bytes:
     [
         (b"k;v\na;1\n", "csv"),
         (xlsx(), "excel"),
+        ((ROOT / "tests/fixtures/parser/sales.xls").read_bytes(), "excel"),
         (parquet(), "parquet"),
         (b'{"k": "a", "v": 1}\n', "json"),
     ],
@@ -200,9 +201,12 @@ async def test_each_format_is_parsed_in_a_real_sandbox_to_parquet(
     report = report_of(outputs)
     assert report["ok"], report
     assert report["detected"]["format"] == expected
-    table = pq.read_table(outputs / "parsed.parquet")
-    assert table.to_pylist() == [{"k": "a", "v": 1}]
     assert (outputs / "parsed.parquet").stat().st_size == report["bytes"]
+    table = pq.read_table(outputs / "parsed.parquet")
+    if content[:4] == b"\xd0\xcf\x11\xe0":  # the old binary format
+        assert table.column("produit").to_pylist() == ["stylo", "cahier"]
+    else:
+        assert table.to_pylist() == [{"k": "a", "v": 1}]
 
 
 @pytest.mark.anyio
