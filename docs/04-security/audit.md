@@ -46,6 +46,11 @@ duration, not by its SQL.
 | Platform | `settings.changed` (name of the setting, not secret values), `auth_settings.changed`, `egress.allow_list_changed`, `key.rotated`, `audit.exported`, `audit.retention_applied`, `audit.verified`, `audit.reanchored`, `backup.completed`, `restore.completed`, `upgrade.completed`, `operator.admin_reset` |
 | Privacy | `privacy.export_requested`, `privacy.deletion_requested`, `privacy.deletion_completed` |
 
+`connection.used` is written once per user, connection and five-minute window (`window_start`, in
+seconds; `query_count` and `row_count` of the first use of the window); a refusal for lack of
+`connection.use` is a denied `connection.used`. `connection.tls_verification_disabled` follows
+`connection.created` or `connection.changed` when verification goes off.
+
 Denied attempts are recorded for every action in the catalogue. Read access to documents
 (`object.opened`) is recorded per user, object and day, to keep volume reasonable.
 

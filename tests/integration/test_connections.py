@@ -797,3 +797,46 @@ async def test_a_viewer_creates_no_connection_and_a_stranger_sees_none(site: Sit
         assert (await eve.post(COLLECTION, json=site.body())).status_code == 404
     assert site.fake.calls == []
     assert await object_count(site) == 0
+
+
+@pytest.mark.req("FR-PREP-007")
+def test_a_cell_of_a_preview_is_its_exact_value() -> None:
+    import datetime
+    import decimal
+
+    from datalab_api.prepare import connections
+
+    cell = connections.cell
+    assert cell(None) is None
+    assert cell(True) is True
+    assert cell(12) == 12
+    assert cell(2**53 - 1) == 2**53 - 1
+    # Past what a JSON number carries exactly in a browser: the text.
+    assert cell(2**53) == str(2**53)
+    assert cell(-(2**60)) == str(-(2**60))
+    assert cell(decimal.Decimal("1250.10")) == "1250.10"
+    assert cell(decimal.Decimal("0.1") + decimal.Decimal("0.2")) == "0.3"
+    assert cell(1.5) == 1.5
+    assert cell(float("nan")) == "nan"
+    assert cell(float("inf")) == "inf"
+    assert cell(datetime.date(2024, 1, 3)) == "2024-01-03"
+    assert cell(datetime.datetime(2024, 1, 3, 4, 5, 6, tzinfo=datetime.UTC)) == (
+        "2024-01-03T04:05:06+00:00"
+    )
+    assert cell(b"\x00\xff") == "AP8="
+    assert cell(uuid.UUID(int=5)) == str(uuid.UUID(int=5))
+
+
+@pytest.mark.req("NFR-SEC-022")
+async def test_without_a_test_guard_the_application_uses_the_real_one(api_site: ApiSite) -> None:
+    """The seam of these tests is absent from a real application: its guard is the plain one, which
+    refuses what no one allowed."""
+    from datalab_api.prepare import outgoing
+    from starlette.requests import Request
+
+    app: Any = api_site.transport.app
+    assert getattr(app.state, "egress_guard", None) is None
+    request = Request({"type": "http", "app": app, "headers": []})
+    guard = outgoing.guard(request, egress.AllowList())
+    with pytest.raises(egress.RefusedError):
+        await guard.check("data_source", "10.1.2.3", 5432)

@@ -166,15 +166,8 @@ async def _unseal(
     return SecretValue(found["user"]), SecretValue(found["password"])
 
 
-async def _load(
-    connection: AsyncConnection,
-    who: authz.SecurityContext,
-    connection_id: uuid.UUID,
-    level: authz.Level = "view",
-    scope: authz.Scope = "read",
-) -> Any:
-    """The connection for a caller who may `level` it; for anyone else it does not exist."""
-    await catalogue.require(connection, who, level, authz.Target.object(connection_id), scope=scope)
+async def _fetch(connection: AsyncConnection, connection_id: uuid.UUID) -> Any:
+    """The row of a connection, after the caller's right to it was checked."""
     row = (
         await connection.execute(
             select(
@@ -193,6 +186,18 @@ async def _load(
     if row is None:
         raise catalogue.UnknownError()
     return row
+
+
+async def _load(
+    connection: AsyncConnection,
+    who: authz.SecurityContext,
+    connection_id: uuid.UUID,
+    level: authz.Level = "view",
+    scope: authz.Scope = "read",
+) -> Any:
+    """The connection for a caller who may `level` it; for anyone else it does not exist."""
+    await catalogue.require(connection, who, level, authz.Target.object(connection_id), scope=scope)
+    return await _fetch(connection, connection_id)
 
 
 @dataclass(frozen=True)
@@ -473,7 +478,7 @@ async def create_connection(
                 ),
                 clock=context.clock,
             )
-        row = await _load(database, who, connection_id)
+        row = await _fetch(database, connection_id)
     response.headers["Location"] = f"/api/v1/connections/{connection_id}"
     return _shown(row)
 
@@ -567,7 +572,7 @@ async def change_connection(
                 _entry(who, event, row.workspace_id, connection_id, row.driver, caller.address),
                 clock=context.clock,
             )
-        changed = await _load(database, who, connection_id)
+        changed = await _fetch(database, connection_id)
     return _shown(changed)
 
 
