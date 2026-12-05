@@ -87,7 +87,7 @@ No M1 screen runs user code; the isolation is shown by its test suite.
 | # | Do | See |
 |---|---|---|
 | 8.1 | In the repository, `just test-sandbox-escape` | The 13 checks of the hardening checklist pass; the run says which runtime it used (development mode is announced with its warning) |
-| 8.2 | With gVisor installed, `DL_ESCAPE_RUNTIME=gvisor just test-sandbox-escape` | The same checks pass under `runsc`; the run fails if `runsc` is missing. Known to fail under runsc today: D-2 (#237) |
+| 8.2 | With gVisor installed, `DL_ESCAPE_RUNTIME=gvisor just test-sandbox-escape` | Expected: the same checks pass under `runsc` and the run fails if `runsc` is missing. Today 12 of 19 checks fail under `runsc` (D-2, #237) |
 
 ## 9. Audit and secrets (`FR-WS-050`…`-052`, `NFR-SEC-002`)
 
