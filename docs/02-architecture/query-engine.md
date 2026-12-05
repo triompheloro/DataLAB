@@ -127,7 +127,7 @@ Rules propagate along relationships (`FR-WS-043`) because a filtered scan filter
   returns the engine's error translated into a message that names the cause and the action, and
   the worker continues. These figures are to be confirmed on the reference server and at 100
   million rows.
-- The queries of one dashboard page are admitted as one unit (at most four in flight per user).
+- The queries of one dashboard page are admitted as one unit; the per-user limit counts running queries (default 3, always below the pool size) and a unit larger than the free capacity runs in parts. Waiting queries per user are capped (default 64). Results are sent to the caller with flow control (a bounded buffer); a result nobody reads is cancelled as abandoned, and a result over the size limit (default 1 GiB) fails as `query_too_large`. Callers read the results of a group concurrently.
 - Each query has a time budget and can be cancelled; cancellation is propagated when the client
   disconnects or the user presses cancel (`NFR-USE-007`).
 - Admission control: interactive queries have priority over refreshes and exports; a per-user

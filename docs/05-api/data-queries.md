@@ -243,6 +243,7 @@ In addition to the common errors ([conventions.md](conventions.md)):
 | `sql_not_allowed` | 422 | Statement kind, function or table rejected by the guard; names the element |
 | `step_failed` | 422 | Recipe preview: names the step; later steps are not evaluated |
 | `query_timeout` | 422 | Time budget exceeded |
+| `query_worker_lost` | 503 | The worker running the query died; retry |
 | `query_too_large` | 422 | Memory budget or result limit exceeded, with advice (add a filter, aggregate) |
 | `query_cancelled` | 409 | Cancelled by the user or by disconnection |
 | `source_unavailable` | 503 | Live dataset or connection unreachable; the driver's message is included (`FR-PREP-005`) |
