@@ -79,9 +79,11 @@ class LauncherClient:
         image: str,
         token: str | None,
         seconds: int,
+        kind: str = "task",
+        job: str | None = None,
     ) -> LauncherStatus:
-        body = {
-            "kind": "task",
+        body: dict[str, object] = {
+            "kind": kind,
             "image": image,
             "workspace_id": workspace_id,
             "user_id": user_id,
@@ -90,6 +92,8 @@ class LauncherClient:
             "token": token,
             "resources": {"seconds": seconds},
         }
+        if job is not None:
+            body["job"] = job
         created = await self._call("POST", "/v1/sandboxes", body=body)
         assert created is not None  # noqa: S101 - a 404 is only allowed for `missing`
         return created

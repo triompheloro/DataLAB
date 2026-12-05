@@ -653,3 +653,30 @@ dataset_version = Table(
     CheckConstraint("NOT pinned OR expires_at IS NULL", name="pinned_no_expiry"),
     UniqueConstraint("dataset_id", "number", name="uq_dataset_version_dataset_number"),
 )
+
+# A file a user uploads, to be parsed in a sandbox into Parquet (WP-M2-03; FR-PREP-001). The raw
+# file and the parsed one are in the file storage (`uploads/{workspace}/{id}/`); this row holds
+# what the API needs to serve them: who uploaded it, how far it is, and the columns of its last
+# parse (names and types, never a value), which "replace a file" compares. Migration 0015.
+UPLOAD_STATES: Final = ("receiving", "complete", "parsed")
+upload = Table(
+    "upload",
+    metadata,
+    uuid_pk(),
+    fk("workspace_id", "workspace.id"),
+    fk("uploader_id", "user.id"),
+    Column("filename", Text, nullable=False),
+    Column("size_bytes", BigInteger, nullable=False),
+    Column("part_bytes", Integer, nullable=False),
+    Column("state", Text, nullable=False, server_default="receiving"),
+    Column("columns", JSONB),
+    Column("row_count", BigInteger),
+    Column("parsed_bytes", BigInteger),
+    Column("replaced_by", UUID(as_uuid=True), ForeignKey("upload.id", ondelete="SET NULL")),
+    timestamp("created_at", nullable=False, now=True),
+    timestamp("updated_at", nullable=False, now=True),
+    CheckConstraint(one_of("state", UPLOAD_STATES), name="state"),
+    CheckConstraint("size_bytes >= 0 AND part_bytes > 0", name="size"),
+    Index("ix_upload_workspace_id", "workspace_id"),
+    Index("ix_upload_uploader_id", "uploader_id"),
+)

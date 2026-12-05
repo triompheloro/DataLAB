@@ -2,7 +2,7 @@
 """Real parser sandboxes started by the launcher on the local container engine, in development mode
 (runc) as #185 decision 5 says: each format is parsed in the sandbox, the file is read-only,
 nothing else of the storage is visible, there is no network, and what the parser's own checks do
-not stop the sandbox's limits do (WP-M2-03, acceptance criteria 3 and 4; NFR-SEC-009, T-SBX-08,
+not stop the sandbox's limits do (WP-M2-03, acceptance criteria 3 and 4; NFR-SEC-009,
 T-SBX-07).
 
 The storage volume is a volume of the local driver bound to a folder of the test, so that the test
@@ -261,7 +261,6 @@ print(json.dumps(found))
 
 @pytest.mark.anyio
 @pytest.mark.req("NFR-SEC-009")
-@pytest.mark.req("T-SBX-08")
 async def test_the_sandbox_reads_only_its_file_writes_only_its_output_and_reaches_nothing(
     launcher: Launcher, storage: Path
 ) -> None:
@@ -295,7 +294,6 @@ async def test_the_sandbox_reads_only_its_file_writes_only_its_output_and_reache
 
 @pytest.mark.anyio
 @pytest.mark.req("NFR-SEC-009")
-@pytest.mark.req("T-SBX-08")
 async def test_a_zip_bomb_is_stopped_in_the_sandbox_with_a_named_error(
     launcher: Launcher, storage: Path
 ) -> None:

@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 import httpx
 import pytest
@@ -131,9 +131,18 @@ class ApiSite:
         )
 
 
+IMAGES: Final = "base=sha256:" + "0" * 64 + ",parser=sha256:" + "1" * 64
+
+
+@pytest.fixture
+def launcher_client() -> Any:
+    """The launcher the application is given: none, unless a module provides one."""
+    return None
+
+
 @pytest.fixture
 async def api_site(
-    database: ScratchDatabase, clock: ManualClock, tmp_path: Path
+    database: ScratchDatabase, clock: ManualClock, tmp_path: Path, launcher_client: Any
 ) -> AsyncIterator[ApiSite]:
     await migrate.upgrade(database.engine)
 
@@ -161,7 +170,11 @@ async def api_site(
     )
     settings = config.load(
         ApiSettings,
-        {"DL_STORAGE_PATH": str(tmp_path / "storage"), "DL_HOSTNAME": "datalab.example"},
+        {
+            "DL_STORAGE_PATH": str(tmp_path / "storage"),
+            "DL_HOSTNAME": "datalab.example",
+            "DL_LAUNCHER_IMAGES": IMAGES,
+        },
     )
     write_master_key(tmp_path / "secrets")
     masters = envelope.MasterKeys.load(tmp_path / "secrets" / envelope.MASTER_FOLDER)
@@ -180,6 +193,7 @@ async def api_site(
         valkey=(valkey := MemoryValkey(clock)),
         # A stream of the endpoint ends quickly, so that a test reads its whole answer.
         event_timing=events.Timing(keep_alive=0.05, lifetime=0.2, retry=0.05, block_ms=20),
+        launcher=launcher_client,
     )
     transport = httpx.ASGITransport(app=app, client=("203.0.113.7", 50000))
     yield ApiSite(database, clock, transport, accounts, valkey, keys)

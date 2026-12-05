@@ -42,6 +42,7 @@ REQUIREMENTS: Final = frozenset(
         "editor (own) or workspace admin",
         "view (published) / edit (draft, history)",
         "view (read token) / edit (write token)",
+        "uploader",
     }
 )
 SCOPES: Final = frozenset({"read", "write", "run", "admin"})

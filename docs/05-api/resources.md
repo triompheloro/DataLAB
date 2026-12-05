@@ -110,8 +110,12 @@ Common to recipes, data models, sheets, dashboards, notebooks and experiments.
 | `POST /connections`, `GET /connections/{id}`, `PATCH /connections/{id}` | Connections; credentials are write-only (`FR-PREP-004`, `-006`) | editor / view / edit | `connection.created`, `connection.changed` |
 | `POST /connections/test` , `POST /connections/{id}/test` | Test before or after saving (`FR-PREP-005`) | editor / `connection.use` | `connection.used` |
 | `GET /connections/{id}/schemas`, `GET /connections/{id}/tables?schema=…`, `GET /connections/{id}/tables/{name}/columns` | Browse the source | `connection.use` | `connection.used` |
-| `POST /uploads` … | Upload a file ([conventions.md](conventions.md)); parsed in a sandbox | editor | `object.created` |
-| `POST /uploads/{id}/inspect` | Detected format, delimiter, encoding, header, column types, first rows | uploader | — |
+| `POST /uploads` (201) | Declare a file to upload: `{workspace_id, filename, size_bytes}`. 413 above `DL_UPLOAD_MAX_BYTES` (default 5 GiB). The answer gives `part_bytes` (each part but the last has exactly that size) and `part_count`. The name is metadata; the file is stored under a generated name | editor | `object.created` (object type `upload`) |
+| `PUT /uploads/{id}/parts/{n}` (204) | One part, `n` from 1, as `application/octet-stream`, streamed to the storage and exactly the size it must be (413 above, 422 below); sending a part again replaces it, so a failed part is sent again | uploader | — |
+| `POST /uploads/{id}/complete` | Join the parts into the raw file. 422 lists each part that is missing or of the wrong size (`/parts/{n}`), so that a client that lost its place sends only those; completing twice gives the same answer | uploader | `object.details_changed` (`fields: [state]`) |
+| `POST /uploads/{id}/inspect` | Detected format, delimiter, encoding, header, column types, first rows, in a parser sandbox; the optional body holds the overrides below, so that the preview shows a choice before it is kept. Nothing is stored. 409 until the upload is complete | uploader | — |
+| `POST /uploads/{id}/parse` | Read the file in a parser sandbox with the overrides below and keep the Parquet file it writes (`uploads/{workspace}/{id}/parsed.parquet`), in place of an earlier parse; the answer holds the columns, the first rows, the row count and the Parquet size. The service only ever reads Parquet after this (`NFR-SEC-009`) | uploader | `object.details_changed` (`fields: [state, columns, row_count]`) |
+| `POST /uploads/{id}/replace` | `{replaces}`: this parsed upload takes the place of the upload `replaces` as a source when its columns have the same names, types and order, so that what is built on the source is not rebuilt (`FR-PREP-010`); otherwise 422 lists the differences (`/columns/{name}`: `column_removed`, `column_added`, `column_type_changed`; `/columns`: `column_order_changed`) | uploader | `object.details_changed` (`fields: [source]`) |
 | `GET /datasets/{id}` | Dataset details: columns, tags, storage mode, current version, statistics | view | — |
 | `PATCH /datasets/{id}/columns/{name}` | Display name, description, format, sensitive and personal tags (`FR-PREP-068`, `FR-WS-085`) | edit; workspace admin for sensitive | `dataset.sensitive_changed` |
 | `GET /datasets/{id}/profile` | Column profiles of the current version (`FR-PREP-025`) | view | — |
@@ -126,6 +130,27 @@ Common to recipes, data models, sheets, dashboards, notebooks and experiments.
 | `GET /recipes/{id}/pushdown` | The query sent to the source (`FR-PREP-027`) | edit | — |
 | `GET /step-types` | Catalogue of step types with parameter schemas and form descriptions ([steps.md](steps.md)) | signed in | — |
 | `POST /steps/generate`, `POST /steps/match` | Code from parameters; parameters from edited code (`FR-CODE-005`, `-006`) | signed in | — |
+
+### Parsing an upload
+
+The body of `inspect` and `parse` is the same and every field is optional; each one replaces what was
+detected (`FR-PREP-002`, `-003`):
+
+| Field | Applies to | Meaning |
+|---|---|---|
+| `format` | all | `csv`, `tsv`, `excel`, `parquet` or `json`; by default decided from the file's content, never its name |
+| `encoding` | CSV, TSV, JSON | `utf-8`, `utf-8-sig`, `utf-16`, `utf-16-le`, `utf-16-be`, `windows-1252` or `iso-8859-1` |
+| `delimiter`, `quote` | CSV, TSV | One character among `,` `;` tab `|`; the quote character `"`, `'`, or empty for none |
+| `header_row` | CSV, TSV, Excel | The row, from 1, that names the columns, the rows above it being skipped; 0 for none (`column_1`, `column_2`…) |
+| `column_types` | all but Parquet | `{column: integer, float, boolean, date, datetime or text}`; a value that does not fit is an error with its row and column |
+| `sheet`, `table`, `range` | Excel | The sheet by name, a named table, or cells such as `B2:D20` (a table and a range are exclusive) |
+
+A field that does not apply to the file's format is refused, not ignored. An error of the file is a 422 whose
+`errors` entry has the parser's `code`, and as `path` a JSON Pointer into the file: `/file`, or
+`/file/rows/{row}/columns/{name}` where the row (of the sheet for Excel, of the record otherwise, the header
+counted) and the column are known; never a value. A file the sandbox stopped at its limits (memory, time,
+size, decompression) is `parse_limit`; an unreachable launcher is 503. Macros, external links and embedded
+objects of a workbook are not read and are reported in `warnings`.
 
 ## Data model and expressions
 

@@ -878,6 +878,132 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/uploads": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Upload
+     * @description Declare a file to upload; the answer says how to send it in parts (`part_bytes`).
+     */
+    post: operations["create_upload_api_v1_uploads_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/uploads/{upload_id}/complete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Complete Upload
+     * @description Join the parts into the raw file. A part that is missing, or not the size it must be, is a
+     *     409 that lists it, so that a client that lost its place sends only those.
+     */
+    post: operations["complete_upload_api_v1_uploads__upload_id__complete_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/uploads/{upload_id}/inspect": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Inspect Upload
+     * @description What a parser sandbox finds in the file: its format, encoding, delimiter, quote, header,
+     *     column types and the first rows, with the overrides applied. Nothing is kept.
+     */
+    post: operations["inspect_upload_api_v1_uploads__upload_id__inspect_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/uploads/{upload_id}/parse": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Parse Upload
+     * @description Read the file as the overrides say, in a sandbox, and keep the Parquet file it writes as
+     *     the upload's parsed file, in place of an earlier parse (FR-PREP-002). The service only ever
+     *     reads Parquet after this.
+     */
+    post: operations["parse_upload_api_v1_uploads__upload_id__parse_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/uploads/{upload_id}/parts/{number}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Put Part
+     * @description One part of the file, as `application/octet-stream`, streamed to the storage. Sending a
+     *     part again replaces it: a failed part is sent again, and so is one the client is unsure of.
+     */
+    put: operations["put_part_api_v1_uploads__upload_id__parts__number__put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/uploads/{upload_id}/replace": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Replace Upload
+     * @description This parsed upload takes the place of `replaces` as a source when its columns have the
+     *     same names, types and order (FR-PREP-010); otherwise 422 lists the differences.
+     */
+    post: operations["replace_upload_api_v1_uploads__upload_id__replace_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/users": {
     parameters: {
       query?: never;
@@ -1580,6 +1706,33 @@ export interface components {
       detail?: components["schemas"]["ValidationError"][];
     };
     /**
+     * Inspection
+     * @description `POST /uploads/{id}/inspect`: how the file is read, and its first rows.
+     */
+    Inspection: {
+      /** Columns */
+      columns: components["schemas"]["ReportColumn"][];
+      /** Detected */
+      detected: {
+        [key: string]: components["schemas"]["JsonValue"];
+      };
+      /** Row Count */
+      row_count: number | null;
+      /** Rows */
+      rows: components["schemas"]["JsonValue"][][];
+      /** Rows Scanned */
+      rows_scanned: number;
+      /**
+       * Upload Id
+       * Format: uuid
+       */
+      upload_id: string;
+      /** Warnings */
+      warnings: {
+        [key: string]: components["schemas"]["JsonValue"];
+      }[];
+    };
+    /**
      * Invitation
      * @description The new account, and its temporary password, shown this once.
      */
@@ -1598,6 +1751,7 @@ export interface components {
       /** Email */
       email: string;
     };
+    JsonValue: unknown;
     /**
      * Member
      * @description A user or a group with a role in a workspace (FR-WS-023).
@@ -1705,6 +1859,65 @@ export interface components {
       /** Tags */
       tags?: string[] | null;
     };
+    /**
+     * Overrides
+     * @description The user's choices for a parse, each one replacing what was detected (FR-PREP-002, -003).
+     *     A choice that does not apply to the file's format is refused by the parser.
+     */
+    Overrides: {
+      /** Column Types */
+      column_types?: {
+        [key: string]: "integer" | "float" | "boolean" | "date" | "datetime" | "text";
+      } | null;
+      /** Delimiter */
+      delimiter?: string | null;
+      /** Encoding */
+      encoding?: string | null;
+      /** Format */
+      format?: ("csv" | "tsv" | "excel" | "parquet" | "json") | null;
+      /** Header Row */
+      header_row?: number | null;
+      /** Quote */
+      quote?: string | null;
+      /** Range */
+      range?: string | null;
+      /** Sheet */
+      sheet?: string | null;
+      /** Table */
+      table?: string | null;
+    };
+    /**
+     * Parsed
+     * @description `POST /uploads/{id}/parse`: the file read as the overrides say, and written as Parquet.
+     */
+    Parsed: {
+      /** Bytes */
+      bytes: number;
+      /** Columns */
+      columns: components["schemas"]["ReportColumn"][];
+      /** Detected */
+      detected: {
+        [key: string]: components["schemas"]["JsonValue"];
+      };
+      /** Row Count */
+      row_count: number;
+      /** Rows */
+      rows: components["schemas"]["JsonValue"][][];
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "receiving" | "complete" | "parsed";
+      /**
+       * Upload Id
+       * Format: uuid
+       */
+      upload_id: string;
+      /** Warnings */
+      warnings: {
+        [key: string]: components["schemas"]["JsonValue"];
+      }[];
+    };
     /** PlatformSettings */
     PlatformSettings: {
       /** Etag */
@@ -1811,6 +2024,40 @@ export interface components {
     ReauthenticationRequest: {
       /** Return To */
       return_to?: string | null;
+    };
+    /**
+     * ReplaceRequest
+     * @description `POST /uploads/{id}/replace`: this parsed upload takes the place of `replaces`.
+     */
+    ReplaceRequest: {
+      /**
+       * Replaces
+       * Format: uuid
+       */
+      replaces: string;
+    };
+    /** Replaced */
+    Replaced: {
+      /**
+       * Replaced Id
+       * Format: uuid
+       */
+      replaced_id: string;
+      /**
+       * Source Id
+       * Format: uuid
+       */
+      source_id: string;
+    };
+    /** ReportColumn */
+    ReportColumn: {
+      /** Name */
+      name: string;
+      /**
+       * Type
+       * @enum {string}
+       */
+      type: "integer" | "float" | "boolean" | "date" | "datetime" | "text";
     };
     /**
      * Secret
@@ -1974,6 +2221,52 @@ export interface components {
     Tokens: {
       /** Items */
       items: components["schemas"]["Token"][];
+    };
+    /** Upload */
+    Upload: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Filename */
+      filename: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Part Bytes */
+      part_bytes: number;
+      /** Part Count */
+      part_count: number;
+      /** Size Bytes */
+      size_bytes: number;
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "receiving" | "complete" | "parsed";
+      /**
+       * Workspace Id
+       * Format: uuid
+       */
+      workspace_id: string;
+    };
+    /**
+     * UploadRequest
+     * @description `POST /uploads`: the file to come. The name is metadata; the bytes are in the parts.
+     */
+    UploadRequest: {
+      /** Filename */
+      filename: string;
+      /** Size Bytes */
+      size_bytes: number;
+      /**
+       * Workspace Id
+       * Format: uuid
+       */
+      workspace_id: string;
     };
     /**
      * UserAdministration
@@ -3890,6 +4183,205 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CatalogueObjects"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_upload_api_v1_uploads_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UploadRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Upload"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  complete_upload_api_v1_uploads__upload_id__complete_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        upload_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Upload"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  inspect_upload_api_v1_uploads__upload_id__inspect_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        upload_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["Overrides"] | null;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Inspection"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  parse_upload_api_v1_uploads__upload_id__parse_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        upload_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["Overrides"] | null;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Parsed"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  put_part_api_v1_uploads__upload_id__parts__number__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        upload_id: string;
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  replace_upload_api_v1_uploads__upload_id__replace_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        upload_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReplaceRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Replaced"];
         };
       };
       /** @description Validation Error */

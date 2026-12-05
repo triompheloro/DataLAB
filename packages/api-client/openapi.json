@@ -829,6 +829,76 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "Inspection": {
+        "description": "`POST /uploads/{id}/inspect`: how the file is read, and its first rows.",
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ReportColumn"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "detected": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Detected",
+            "type": "object"
+          },
+          "row_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Count"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "rows_scanned": {
+            "title": "Rows Scanned",
+            "type": "integer"
+          },
+          "upload_id": {
+            "format": "uuid",
+            "title": "Upload Id",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "upload_id",
+          "detected",
+          "columns",
+          "rows",
+          "rows_scanned",
+          "row_count",
+          "warnings"
+        ],
+        "title": "Inspection",
+        "type": "object"
+      },
       "Invitation": {
         "description": "The new account, and its temporary password, shown this once.",
         "properties": {
@@ -865,6 +935,7 @@
         "title": "InvitationRequest",
         "type": "object"
       },
+      "JsonValue": {},
       "Member": {
         "description": "A user or a group with a role in a workspace (FR-WS-023).",
         "properties": {
@@ -1102,6 +1173,200 @@
           }
         },
         "title": "ObjectChange",
+        "type": "object"
+      },
+      "Overrides": {
+        "additionalProperties": false,
+        "description": "The user's choices for a parse, each one replacing what was detected (FR-PREP-002, -003).\nA choice that does not apply to the file's format is refused by the parser.",
+        "properties": {
+          "column_types": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "enum": ["integer", "float", "boolean", "date", "datetime", "text"],
+                  "type": "string"
+                },
+                "maxProperties": 4096,
+                "propertyNames": {
+                  "maxLength": 255
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column Types"
+          },
+          "delimiter": {
+            "anyOf": [
+              {
+                "maxLength": 1,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delimiter"
+          },
+          "encoding": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encoding"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "enum": ["csv", "tsv", "excel", "parquet", "json"],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          },
+          "header_row": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Header Row"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "maxLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "range": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Range"
+          },
+          "sheet": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sheet"
+          },
+          "table": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table"
+          }
+        },
+        "title": "Overrides",
+        "type": "object"
+      },
+      "Parsed": {
+        "description": "`POST /uploads/{id}/parse`: the file read as the overrides say, and written as Parquet.",
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ReportColumn"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "detected": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Detected",
+            "type": "object"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "state": {
+            "enum": ["receiving", "complete", "parsed"],
+            "title": "State",
+            "type": "string"
+          },
+          "upload_id": {
+            "format": "uuid",
+            "title": "Upload Id",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "upload_id",
+          "state",
+          "detected",
+          "columns",
+          "rows",
+          "row_count",
+          "bytes",
+          "warnings"
+        ],
+        "title": "Parsed",
         "type": "object"
       },
       "PlatformSettings": {
@@ -1381,6 +1646,56 @@
           }
         },
         "title": "ReauthenticationRequest",
+        "type": "object"
+      },
+      "ReplaceRequest": {
+        "additionalProperties": false,
+        "description": "`POST /uploads/{id}/replace`: this parsed upload takes the place of `replaces`.",
+        "properties": {
+          "replaces": {
+            "format": "uuid",
+            "title": "Replaces",
+            "type": "string"
+          }
+        },
+        "required": ["replaces"],
+        "title": "ReplaceRequest",
+        "type": "object"
+      },
+      "Replaced": {
+        "properties": {
+          "replaced_id": {
+            "format": "uuid",
+            "title": "Replaced Id",
+            "type": "string"
+          },
+          "source_id": {
+            "format": "uuid",
+            "title": "Source Id",
+            "type": "string"
+          }
+        },
+        "required": ["source_id", "replaced_id"],
+        "title": "Replaced",
+        "type": "object"
+      },
+      "ReportColumn": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 263,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "enum": ["integer", "float", "boolean", "date", "datetime", "text"],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": ["name", "type"],
+        "title": "ReportColumn",
         "type": "object"
       },
       "Secret": {
@@ -1765,6 +2080,84 @@
         },
         "required": ["items"],
         "title": "Tokens",
+        "type": "object"
+      },
+      "Upload": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "part_bytes": {
+            "title": "Part Bytes",
+            "type": "integer"
+          },
+          "part_count": {
+            "title": "Part Count",
+            "type": "integer"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "state": {
+            "enum": ["receiving", "complete", "parsed"],
+            "title": "State",
+            "type": "string"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "filename",
+          "size_bytes",
+          "part_bytes",
+          "part_count",
+          "state",
+          "created_at"
+        ],
+        "title": "Upload",
+        "type": "object"
+      },
+      "UploadRequest": {
+        "additionalProperties": false,
+        "description": "`POST /uploads`: the file to come. The name is metadata; the bytes are in the parts.",
+        "properties": {
+          "filename": {
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Filename",
+            "type": "string"
+          },
+          "size_bytes": {
+            "minimum": 1.0,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": ["workspace_id", "filename", "size_bytes"],
+        "title": "UploadRequest",
         "type": "object"
       },
       "UserAdministration": {
@@ -5033,6 +5426,316 @@
         "tags": ["search"],
         "x-datalab-requires": "signed in",
         "x-datalab-scope": "read"
+      }
+    },
+    "/api/v1/uploads": {
+      "post": {
+        "description": "Declare a file to upload; the answer says how to send it in parts (`part_bytes`).",
+        "operationId": "create_upload_api_v1_uploads_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Upload"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Upload",
+        "tags": ["uploads"],
+        "x-datalab-requires": "editor",
+        "x-datalab-scope": "write"
+      }
+    },
+    "/api/v1/uploads/{upload_id}/complete": {
+      "post": {
+        "description": "Join the parts into the raw file. A part that is missing, or not the size it must be, is a\n409 that lists it, so that a client that lost its place sends only those.",
+        "operationId": "complete_upload_api_v1_uploads__upload_id__complete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Upload Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Upload"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Complete Upload",
+        "tags": ["uploads"],
+        "x-datalab-requires": "uploader",
+        "x-datalab-scope": "write"
+      }
+    },
+    "/api/v1/uploads/{upload_id}/inspect": {
+      "post": {
+        "description": "What a parser sandbox finds in the file: its format, encoding, delimiter, quote, header,\ncolumn types and the first rows, with the overrides applied. Nothing is kept.",
+        "operationId": "inspect_upload_api_v1_uploads__upload_id__inspect_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Upload Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Overrides"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Overrides"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inspection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inspect Upload",
+        "tags": ["uploads"],
+        "x-datalab-requires": "uploader",
+        "x-datalab-scope": "write"
+      }
+    },
+    "/api/v1/uploads/{upload_id}/parse": {
+      "post": {
+        "description": "Read the file as the overrides say, in a sandbox, and keep the Parquet file it writes as\nthe upload's parsed file, in place of an earlier parse (FR-PREP-002). The service only ever\nreads Parquet after this.",
+        "operationId": "parse_upload_api_v1_uploads__upload_id__parse_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Upload Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Overrides"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Overrides"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Parsed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Parse Upload",
+        "tags": ["uploads"],
+        "x-datalab-requires": "uploader",
+        "x-datalab-scope": "write"
+      }
+    },
+    "/api/v1/uploads/{upload_id}/parts/{number}": {
+      "put": {
+        "description": "One part of the file, as `application/octet-stream`, streamed to the storage. Sending a\npart again replaces it: a failed part is sent again, and so is one the client is unsure of.",
+        "operationId": "put_part_api_v1_uploads__upload_id__parts__number__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Upload Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Part",
+        "tags": ["uploads"],
+        "x-datalab-requires": "uploader",
+        "x-datalab-scope": "write"
+      }
+    },
+    "/api/v1/uploads/{upload_id}/replace": {
+      "post": {
+        "description": "This parsed upload takes the place of `replaces` as a source when its columns have the\nsame names, types and order (FR-PREP-010); otherwise 422 lists the differences.",
+        "operationId": "replace_upload_api_v1_uploads__upload_id__replace_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Upload Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Replaced"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replace Upload",
+        "tags": ["uploads"],
+        "x-datalab-requires": "uploader",
+        "x-datalab-scope": "write"
       }
     },
     "/api/v1/users": {

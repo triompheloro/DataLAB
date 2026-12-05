@@ -137,7 +137,7 @@ One file, `datalab.env`, documented variable by variable (`NFR-OPS-003`). Main g
 | Public address and TLS | `DL_HOSTNAME`, `DL_TLS_MODE` (`auto`, `provided`, `self-signed`; default `self-signed`), `DL_ACME_CA` (the internal ACME server's directory, for `auto`), `DL_INTERNAL_TLS` (default `on`: TLS 1.3 between services; `off` only for development and tests) |
 | Authentication | `DL_AUTH_BUNDLED_IDP` (default `true`), `DL_OIDC_ISSUER` (default: the bundled Keycloak realm), `DL_OIDC_CLIENT_ID`, `DL_OIDC_GROUPS_CLAIM` |
 | Resources | `DL_QUERY_MEMORY`, `DL_QUERY_WORKERS`, `DL_SANDBOX_DEFAULT_MEMORY`, `DL_GPU_ENABLED` |
-| Limits | `DL_UPLOAD_MAX_BYTES`, `DL_SESSION_IDLE_MINUTES` (default 480), `DL_SESSION_MAX_HOURS` (default 168), `DL_RECYCLE_BIN_DAYS` (default 30, `FR-VER-004`), `DL_RATE_LIMIT_SIGN_IN` (default 10), `DL_RATE_LIMIT_TOKEN` (default 600), `DL_RATE_LIMIT_SESSION` (default 1200), `DL_AUDIT_RETENTION_DAYS` |
+| Limits | `DL_UPLOAD_MAX_BYTES` (default 5 GiB, `FR-PREP-001`), `DL_SESSION_IDLE_MINUTES` (default 480), `DL_SESSION_MAX_HOURS` (default 168), `DL_RECYCLE_BIN_DAYS` (default 30, `FR-VER-004`), `DL_RATE_LIMIT_SIGN_IN` (default 10), `DL_RATE_LIMIT_TOKEN` (default 600), `DL_RATE_LIMIT_SESSION` (default 1200), `DL_AUDIT_RETENTION_DAYS` |
 | Network | `DL_ALLOWED_CLIENT_RANGES` (default: private ranges), `DL_TRUSTED_PROXIES`, `DL_OUTPUT_HOSTNAME`, `DL_EGRESS_ALLOW`, `DL_SMTP_URL`, `DL_PACKAGE_INDEX_URL`, `DL_CSP_REPORT_ONLY` (default `off`; **development only**: the content security policy is reported, not enforced, and the gateway warns at every start) |
 | Storage | `DL_STORAGE_PATH`, `DL_PGDATA_PATH` |
 | Metadata database | `DL_DATABASE_HOST`, `DL_DATABASE_PORT`, `DL_DATABASE_NAME`, `DL_DATABASE_USER` (the services' role, member of `datalab_app`; its password is the secret `database_password`), `DL_DATABASE_MIGRATION_USER` (owner of the schema; secret `database_migration_password`), `DL_DATABASE_POOL_SIZE`, `DL_DATABASE_POOL_MAX_OVERFLOW`, `DL_DATABASE_MIGRATE` (`auto`: the API service applies migrations at start with the migration role; `off`: `python -m datalab_api.db migrate` does) |
@@ -161,6 +161,7 @@ settings have defaults that suit the Compose file; an operator changes only the 
 | `DL_LAUNCHER_API_CONTAINER` | launcher | `<project>-api-1` | The API service's container, which the launcher connects to each task sandbox's network under the alias `sandbox-api`, and disconnects when the sandbox ends |
 | `DL_LAUNCHER_LISTENER_PORT` | launcher | `8090` | The port of the sandbox listener that a sandbox is told to call; the same as `DL_SANDBOX_PORT` |
 | `DL_LAUNCHER_SOCKET` | launcher | `/var/run/docker.sock` | The container runtime's socket, which only the launcher mounts |
+| `DL_LAUNCHER_STORAGE_VOLUME` | launcher | `<project>_storage` (set by the Compose file) | The container engine's volume that holds the file storage. A parser sandbox mounts from it, by sub-path, only the folders of one upload: the raw file read-only and an empty folder for the Parquet file and the report. Empty: no file can be parsed |
 | `DL_SANDBOX_PORT` | API service | `8090` | The sandbox listener, on its own port; it must differ from `DL_HTTP_PORT` and `DL_METRICS_PORT` |
 | `DL_LAUNCHER_URL` | API service | `https://launcher:8000` | The launcher, called over mutual TLS |
 

@@ -27,6 +27,7 @@ from datalab_api.audit import service as audit
 from datalab_api.audit.schemas import Actor, Auth, Entry
 from datalab_api.auth import service as auth
 from datalab_api.documents import service as documents
+from datalab_api.prepare import service as prepare
 from datalab_api.sandbox_api import tokens
 from datalab_api.sandbox_api.launcher import LauncherClient, LauncherStatus, UnavailableError
 from datalab_api.sandbox_api.schemas import Subject, TaskResult
@@ -34,6 +35,8 @@ from datalab_api.sandbox_api.schemas import Subject, TaskResult
 log = get_logger(__name__)
 # The built-in task has this long, from its start; the launcher removes it when it is up.
 TASK_SECONDS: Final = 30
+# A parser sandbox has the most the launcher's template allows (WP-M2-03).
+PARSE_SECONDS: Final = 300
 POLL_SECONDS: Final = 0.2
 FINISHED: Final = frozenset({"exited", "stopped"})
 
@@ -181,13 +184,44 @@ class Sandboxes:
             reason = await self._finish(database, subject, identifier, finished)
         return self._outcome(identifier, finished, reason)
 
+    async def run_parser(
+        self,
+        database: Database,
+        *,
+        user_id: uuid.UUID,
+        workspace_id: uuid.UUID,
+        upload_id: uuid.UUID,
+        identifier: uuid.UUID,
+        job: str,
+    ) -> LauncherStatus:
+        """Start a parser sandbox, which has no token and no network, for the upload's file
+        (the caller has prepared the folders named by `identifier`), wait for it and stop it. A
+        limit reached or an error gives a SandboxError; otherwise the launcher's last account of
+        the sandbox, whose results are in the folder the caller prepared."""
+        image = self.images.get("parser")
+        if self.launcher is None or image is None:
+            raise SandboxUnavailableError("no launcher or no parser image")
+        subject = Subject(user_id, workspace_id, upload_id, identifier.hex)
+        await self._start(database, subject, identifier, None, image, kind="parser", job=job)
+        finished: LauncherStatus | None = None
+        try:
+            finished = await self._await(subject.sandbox_id, PARSE_SECONDS)
+        finally:
+            reason = await self._finish(database, subject, identifier, finished, kind="parser")
+        self._outcome_of_parser(finished, reason)
+        assert finished is not None  # noqa: S101 - `_outcome_of_parser` refuses a lost sandbox
+        return finished
+
     async def _start(
         self,
         database: Database,
         subject: Subject,
         identifier: uuid.UUID,
-        token: str,
+        token: str | None,
         image: str,
+        *,
+        kind: str = "task",
+        job: str | None = None,
     ) -> None:
         assert self.launcher is not None  # noqa: S101 - checked by the caller
         try:
@@ -199,11 +233,13 @@ class Sandboxes:
                     object_id=str(subject.object_id),
                     image=image,
                     token=token,
-                    seconds=TASK_SECONDS,
+                    seconds=PARSE_SECONDS if kind == "parser" else TASK_SECONDS,
+                    kind=kind,
+                    job=job,
                 )
                 await audit.record(
                     connection,
-                    self._entry("sandbox.started", subject, identifier, None),
+                    self._entry("sandbox.started", subject, identifier, None, kind),
                     clock=self.clock,
                 )
         except BaseException as error:
@@ -215,11 +251,11 @@ class Sandboxes:
                 raise SandboxUnavailableError(str(error)) from None
             raise
 
-    async def _await(self, sandbox_id: str) -> LauncherStatus | None:
+    async def _await(self, sandbox_id: str, seconds: int = TASK_SECONDS) -> LauncherStatus | None:
         """How the sandbox is when it has finished or its time is up (None: the launcher lost
         it)."""
         assert self.launcher is not None  # noqa: S101 - checked by the caller
-        deadline = self.clock.now() + timedelta(seconds=TASK_SECONDS)
+        deadline = self.clock.now() + timedelta(seconds=seconds)
         while True:
             try:
                 found = await self.launcher.status(sandbox_id)
@@ -235,6 +271,8 @@ class Sandboxes:
         subject: Subject,
         identifier: uuid.UUID,
         found: LauncherStatus | None,
+        *,
+        kind: str = "task",
     ) -> str:
         """Stop the sandbox and write `sandbox.stopped` in the same transaction; the reason is
         the launcher's. One the launcher already removed is recorded with the reason it gives."""
@@ -250,15 +288,20 @@ class Sandboxes:
                 reason = (ended.reason if ended else None) or "orphaned"
             await audit.record(
                 connection,
-                self._entry("sandbox.stopped", subject, identifier, reason),
+                self._entry("sandbox.stopped", subject, identifier, reason, kind),
                 clock=self.clock,
             )
         return reason
 
     def _entry(
-        self, event: str, subject: Subject, identifier: uuid.UUID, reason: str | None
+        self,
+        event: str,
+        subject: Subject,
+        identifier: uuid.UUID,
+        reason: str | None,
+        kind: str = "task",
     ) -> Entry:
-        details: dict[str, object] = {"kind": "task", "sandbox_id": identifier}
+        details: dict[str, object] = {"kind": kind, "sandbox_id": identifier}
         if reason is not None:
             details["reason"] = reason
         return Entry(
@@ -266,11 +309,22 @@ class Sandboxes:
             actor=Actor.system(),
             auth=Auth.service(),
             workspace_id=subject.workspace_id,
-            object_type="task",
+            object_type="upload" if kind == "parser" else "task",
             object_id=subject.object_id,
             on_behalf_of=subject.user_id,
             details=details,
         )
+
+    @staticmethod
+    def _outcome_of_parser(found: LauncherStatus | None, reason: str) -> None:
+        """Refuse what is not a parser that finished: a limit, a loss, a crash. A parser that
+        ends well has written its report, which says whether the file was good."""
+        if reason in ("time_limit", "resource_limit") or (found is not None and found.oom_killed):
+            raise TaskLimitError("resource_limit" if reason != "time_limit" else reason)
+        if found is None or reason == "orphaned" or found.state != "exited":
+            raise SandboxUnavailableError("the sandbox was lost")
+        if found.exit_code != 0:
+            raise TaskFailedError(found.exit_code)
 
     @staticmethod
     def _outcome(identifier: uuid.UUID, found: LauncherStatus | None, reason: str) -> TaskResult:
@@ -290,3 +344,37 @@ class Sandboxes:
         except IndexError, ValueError, KeyError, TypeError:
             raise TaskFailedError(found.exit_code) from None
         return TaskResult(identifier, result, {str(k): str(v) for k, v in context.items()})
+
+
+class ParserRunner:
+    """The prepare module's `Runner`, over the sandboxes: a limit, a loss or a crash of a parser
+    sandbox in the words of that module."""
+
+    def __init__(self, sandboxes: Sandboxes) -> None:
+        self.sandboxes = sandboxes
+
+    async def run(
+        self,
+        database: Database,
+        *,
+        user_id: uuid.UUID,
+        workspace_id: uuid.UUID,
+        upload_id: uuid.UUID,
+        identifier: uuid.UUID,
+        job: str,
+    ) -> None:
+        try:
+            await self.sandboxes.run_parser(
+                database,
+                user_id=user_id,
+                workspace_id=workspace_id,
+                upload_id=upload_id,
+                identifier=identifier,
+                job=job,
+            )
+        except TaskLimitError:
+            raise prepare.ParserLimitError() from None
+        except TaskFailedError:
+            raise prepare.ParserCrashedError() from None
+        except SandboxError:
+            raise prepare.ParserUnavailableError() from None

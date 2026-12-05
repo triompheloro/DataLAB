@@ -3,6 +3,8 @@
 parser sandbox for one upload mounts, from the storage volume, only the folders prepared for it,
 the raw file read-only, with no network, no token and no command."""
 
+from typing import Any
+
 import pytest
 from datalab_common import config
 from datalab_launcher.settings import LauncherSettings
@@ -36,7 +38,7 @@ def parser(**changes: object) -> CreateRequest:
 @pytest.mark.req("NFR-SEC-009")
 @pytest.mark.req("T-LCH-01")
 def test_a_parser_sandbox_mounts_only_the_folders_of_its_upload(storage: LauncherSettings) -> None:
-    body = build(parser(), SANDBOX, storage, 1000.0)
+    body: dict[str, Any] = build(parser(), SANDBOX, storage, 1000.0)
     host = body["HostConfig"]
     folder = f"uploads/{WORKSPACE}/{UPLOAD}"
     assert host["Mounts"] == [
@@ -67,7 +69,7 @@ def test_a_parser_sandbox_mounts_only_the_folders_of_its_upload(storage: Launche
 def test_the_job_reaches_the_sandbox_in_its_environment_and_the_file_size_is_limited(
     storage: LauncherSettings,
 ) -> None:
-    body = build(parser(), SANDBOX, storage, 1000.0)
+    body: dict[str, Any] = build(parser(), SANDBOX, storage, 1000.0)
     assert f"DL_PARSE_JOB={JOB}" in body["Env"]
     assert not [item for item in body["Env"] if "TOKEN" in item]
     names = {item["Name"]: item["Hard"] for item in body["HostConfig"]["Ulimits"]}

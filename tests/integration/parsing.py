@@ -13,9 +13,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
-import pyarrow as pa  # type: ignore[import-untyped]  # pyarrow ships no type stubs
-import pyarrow.parquet as pq  # type: ignore[import-untyped]  # pyarrow ships no type stubs
-
 ROOT: Final = Path(__file__).resolve().parents[2]
 PARSER: Final = ROOT / "images" / "sandbox-parser"
 FIXTURES: Final = ROOT / "tests" / "fixtures" / "parser"
@@ -27,9 +24,11 @@ LAUNCH: Final = (
 
 @dataclass
 class Parsed:
+    """What a parser run left: its report, and the Parquet file it wrote, if any. Reading that
+    file is for the suites that may (tests/security): only the query service reads data."""
+
     report: dict[str, Any]
-    table: pa.Table | None
-    seconds_exit: int = 0
+    parquet: Path | None
 
     @property
     def ok(self) -> bool:
@@ -74,17 +73,11 @@ def run_parser_on(
     assert done.returncode == 0, done.stderr.decode()[-2000:]
     report = json.loads((output / "report.json").read_text(encoding="utf-8"))
     parquet = output / "parsed.parquet"
-    return Parsed(report, pq.read_table(parquet) if parquet.exists() else None)
+    return Parsed(report, parquet if parquet.exists() else None)
 
 
 def csv_bytes(text: str, encoding: str = "utf-8") -> bytes:
     return text.encode(encoding)
-
-
-def parquet_bytes(table: pa.Table) -> bytes:
-    sink = io.BytesIO()
-    pq.write_table(table, sink)
-    return sink.getvalue()
 
 
 def workbook_bytes(build: Any) -> bytes:

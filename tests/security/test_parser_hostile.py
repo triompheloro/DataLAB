@@ -1,17 +1,39 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Hostile files: a zip bomb, an XML entity bomb, a workbook with external links, macros, and files
 that exceed the parser's limits are stopped with a named error and no crash (WP-M2-03, acceptance
-criterion 3; NFR-SEC-009, T-SBX-08). The sandbox's own limits, which stop what these checks do not,
+criterion 3; NFR-SEC-009). The sandbox's own limits, which stop what these checks do not,
 are tested in tests/security/test_parser_sandbox.py."""
 
+import importlib.util
 import socket
+import sys
 import threading
 import zipfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from .parsing import csv_bytes, rewritten_zip, run_parser, sales_workbook
+
+def _support() -> Any:
+    name = "datalab_parser_support"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(
+            name, Path(__file__).with_name("parser_support.py")
+        )
+        assert spec is not None
+        assert spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return sys.modules[name]
+
+
+support = _support()
+csv_bytes = support.csv_bytes
+rewritten_zip = support.rewritten_zip
+run_parser = support.run_parser
+sales_workbook = support.sales_workbook
 
 
 def archive_with(entries: dict[str, bytes]) -> bytes:
@@ -24,7 +46,7 @@ def archive_with(entries: dict[str, bytes]) -> bytes:
     return sink.getvalue()
 
 
-@pytest.mark.req("NFR-SEC-009", "T-SBX-08")
+@pytest.mark.req("NFR-SEC-009")
 def test_a_workbook_that_decompresses_beyond_the_total_limit_is_refused(tmp_path: Path) -> None:
     # 300 MiB of zeros are about 300 KB compressed.
     base = sales_workbook()
@@ -36,7 +58,7 @@ def test_a_workbook_that_decompresses_beyond_the_total_limit_is_refused(tmp_path
     assert result.table is None
 
 
-@pytest.mark.req("NFR-SEC-009", "T-SBX-08")
+@pytest.mark.req("NFR-SEC-009")
 def test_a_workbook_part_that_is_far_denser_than_real_data_is_refused(tmp_path: Path) -> None:
     base = sales_workbook()
     dense = rewritten_zip(base, {}, {"xl/worksheets/sheet9.xml": b"0" * (20 * 1024 * 1024)})
@@ -44,14 +66,14 @@ def test_a_workbook_part_that_is_far_denser_than_real_data_is_refused(tmp_path: 
     assert result.error["code"] == "archive_too_dense"
 
 
-@pytest.mark.req("NFR-SEC-009", "T-SBX-08")
+@pytest.mark.req("NFR-SEC-009")
 def test_an_archive_with_too_many_entries_is_refused(tmp_path: Path) -> None:
     base = sales_workbook()
     many = rewritten_zip(base, {}, {f"xl/extra/{i}.txt": b"x" for i in range(5000)})
     assert run_parser(tmp_path, many).error["code"] == "archive_too_large"
 
 
-@pytest.mark.req("NFR-SEC-009", "T-SBX-08")
+@pytest.mark.req("NFR-SEC-009")
 def test_an_archive_nested_in_a_workbook_is_never_opened(tmp_path: Path) -> None:
     inner = archive_with({"a.txt": b"0" * (50 * 1024 * 1024)})
     nested = rewritten_zip(sales_workbook(), {}, {"xl/embeddings/oleObject1.bin": inner})
@@ -68,7 +90,7 @@ ENTITY_BOMB = (
 )
 
 
-@pytest.mark.req("NFR-SEC-009", "T-SBX-08")
+@pytest.mark.req("NFR-SEC-009")
 @pytest.mark.parametrize(
     "part", ["xl/workbook.xml", "xl/worksheets/sheet1.xml", "docProps/app.xml"]
 )
@@ -80,7 +102,7 @@ def test_an_xml_entity_bomb_in_any_part_is_refused_before_it_is_read(
     assert result.error["code"] == "unsafe_xml"
 
 
-@pytest.mark.req("NFR-SEC-009", "T-SBX-08")
+@pytest.mark.req("NFR-SEC-009")
 def test_a_workbook_with_external_links_is_read_without_following_them(tmp_path: Path) -> None:
     connections: list[bytes] = []
     listener = socket.socket()
@@ -127,7 +149,7 @@ def test_a_workbook_with_external_links_is_read_without_following_them(tmp_path:
     assert result.table is not None
 
 
-@pytest.mark.req("NFR-SEC-009", "T-SBX-08")
+@pytest.mark.req("NFR-SEC-009")
 def test_macros_are_dropped_and_reported_never_run(tmp_path: Path) -> None:
     book = rewritten_zip(sales_workbook(), {}, {"xl/vbaProject.bin": b"\xd0\xcf\x11\xe0 macro"})
     result = run_parser(tmp_path, book)
@@ -135,7 +157,7 @@ def test_macros_are_dropped_and_reported_never_run(tmp_path: Path) -> None:
     assert {"code": "macros_dropped", "count": 1} in result.report["warnings"]
 
 
-@pytest.mark.req("NFR-SEC-009", "T-SBX-08")
+@pytest.mark.req("NFR-SEC-009")
 def test_a_formula_is_never_evaluated_and_an_error_value_is_reported(tmp_path: Path) -> None:
     import io
 
@@ -217,14 +239,12 @@ def test_a_job_that_is_not_valid_is_refused_without_reading_the_file(tmp_path: P
     import subprocess
     import sys
 
-    from .parsing import LAUNCH, PARSER
-
     output = tmp_path / "out"
     output.mkdir()
     (tmp_path / "original").write_bytes(b"a\n1\n")
     for number, raw in enumerate(['{"mode": "delete"}', "[1]", "nope", '{"mode":"parse","x":1}']):
         done = subprocess.run(  # noqa: S603 - the repository's own parser
-            [sys.executable, "-I", "-c", LAUNCH, str(PARSER)],
+            [sys.executable, "-I", "-c", support.LAUNCH, str(support.PARSER)],
             env={
                 "DL_PARSE_INPUT": str(tmp_path / "original"),
                 "DL_PARSE_OUTPUT": str(output),

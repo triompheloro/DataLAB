@@ -248,6 +248,7 @@ erDiagram
     DOCUMENT ||--o{ COMMENT_THREAD : has
     COMMENT_THREAD ||--o{ COMMENT : has
     OBJECT ||--o{ LINEAGE_EDGE : "depends on"
+    UPLOAD |o--o| UPLOAD : "replaced by"
 
     CONNECTION {
         uuid id PK
@@ -264,6 +265,21 @@ erDiagram
         bool access_through_documents
         bool derived_from_secured
         jsonb incremental "column, mode"
+    }
+    UPLOAD {
+        uuid id PK
+        uuid workspace_id FK
+        uuid uploader_id FK
+        text filename "the name the user gave: metadata, never a path"
+        bigint size_bytes "declared at the start"
+        int part_bytes "size of each part but the last"
+        text state "receiving | complete | parsed"
+        jsonb columns "names and types of the last parse, never a value"
+        bigint row_count
+        bigint parsed_bytes
+        uuid replaced_by FK "the upload that took its place as a source"
+        timestamptz created_at
+        timestamptz updated_at
     }
     DATASET_COLUMN {
         uuid id PK

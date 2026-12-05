@@ -4,20 +4,38 @@ FR-PREP-001, FR-PREP-002, FR-PREP-003). The parser runs as a separate process on
 here; the same parser runs in the real sandbox in tests/security/test_parser_sandbox.py."""
 
 import datetime
+import importlib.util
 import json
+import sys
 from pathlib import Path
+from typing import Any
 
 import pyarrow as pa  # type: ignore[import-untyped]  # pyarrow ships no type stubs
 import pytest
 
-from .parsing import (
-    FIXTURES,
-    csv_bytes,
-    parquet_bytes,
-    run_parser,
-    run_parser_on,
-    sales_workbook,
-)
+
+def _support() -> Any:
+    name = "datalab_parser_support"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(
+            name, Path(__file__).with_name("parser_support.py")
+        )
+        assert spec is not None
+        assert spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return sys.modules[name]
+
+
+support = _support()
+FIXTURES = support.FIXTURES
+csv_bytes = support.csv_bytes
+parquet_bytes = support.parquet_bytes
+run_parser = support.run_parser
+run_parser_on = support.run_parser_on
+sales_workbook = support.sales_workbook
+
 
 # --- Criterion 1: each format to correct Parquet -------------------------------------------
 
