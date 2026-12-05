@@ -789,6 +789,9 @@ async def test_two_completions_at_once_join_the_file_once(
 async def test_replace_waits_for_the_rows_it_locks_so_that_two_cannot_interleave(
     api_site: ApiSite, launcher_client: FakeLauncher
 ) -> None:
+    """Another replacement of the same source commits while this one waits: this one, which reads
+    after it has the lock, sees it and is refused. Without the lock it checked first and would
+    overwrite the other."""
     import asyncio
 
     from datalab_api.authz import service as authz
@@ -797,6 +800,7 @@ async def test_replace_waits_for_the_rows_it_locks_so_that_two_cannot_interleave
     async with await api_site.session("bob") as bob:
         old = await parsed(bob, workspace_id, CSV)
         new = await parsed(bob, workspace_id, CSV)
+        rival = await parsed(bob, workspace_id, CSV)
         async with api_site.database.transaction() as holder:
             await authz.scope_system(holder)
             await holder.execute(
@@ -808,10 +812,21 @@ async def test_replace_waits_for_the_rows_it_locks_so_that_two_cannot_interleave
                 bob.post(f"/api/v1/uploads/{new}/replace", json={"replaces": old})
             )
             await asyncio.sleep(0.5)
-            # Held by the other transaction: the replacement has not gone through.
             assert not task.done()
+            await holder.execute(
+                tables.upload.update()
+                .where(tables.upload.c.id == uuid.UUID(old))
+                .values(replaced_by=uuid.UUID(rival))
+            )
         answer = await task
-    assert answer.status_code == 200
+    assert answer.status_code == 409
+    async with api_site.database.transaction() as connection:
+        found = (
+            await connection.execute(
+                select(tables.upload.c.replaced_by).where(tables.upload.c.id == uuid.UUID(old))
+            )
+        ).scalar_one()
+    assert str(found) == rival
 
 
 @pytest.mark.req("FR-PREP-001")
