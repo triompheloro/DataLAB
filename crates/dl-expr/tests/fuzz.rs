@@ -65,8 +65,8 @@ fn every_prefix_and_suffix_of_the_corpus_is_judged_fr_expr_009() {
         for cut in 0..=chars.len() {
             let head: String = chars[..cut].iter().collect();
             let tail: String = chars[cut..].iter().collect();
-            parse_and_check(head.as_bytes());
-            parse_and_check(tail.as_bytes());
+            let _ = parse_and_check(head.as_bytes());
+            let _ = parse_and_check(tail.as_bytes());
         }
     }
 }
@@ -121,12 +121,12 @@ proptest! {
 
     #[test]
     fn random_bytes_never_break_the_parser_fr_expr_009(data in prop::collection::vec(any::<u8>(), 0..256)) {
-        parse_and_check(&data);
+        let _ = parse_and_check(&data);
     }
 
     #[test]
     fn random_text_never_breaks_the_parser_fr_expr_009(text in "\\PC{0,200}") {
-        parse_and_check(text.as_bytes());
+        let _ = parse_and_check(text.as_bytes());
     }
 
     #[test]
@@ -149,6 +149,6 @@ proptest! {
             }
         }
         let text: String = chars.into_iter().collect();
-        parse_and_check(text.as_bytes());
+        let _ = parse_and_check(text.as_bytes());
     }
 }

@@ -276,7 +276,7 @@ fn a_table_reference_of_the_sheet_is_not_a_dataset_fr_expr_003() {
         &none,
         Context::Cell,
     );
-    assert!(result.diagnostics.is_empty());
+    assert_eq!(result.diagnostics, Vec::new());
     let in_dataset = check(&parse("Orders[@Amount]").unwrap(), &none, Context::Row);
     assert_eq!(in_dataset.diagnostics[0].code, Code::NotAllowedInContext);
 }
@@ -290,7 +290,7 @@ fn a_quoted_dataset_name_is_matched_exactly_fr_expr_003() {
         &none,
         Context::Aggregate,
     );
-    assert!(result.diagnostics.is_empty());
+    assert_eq!(result.diagnostics, Vec::new());
     assert_eq!(result.ty, Type::Decimal);
     let wrong = check(
         &parse("SUM('order lines'[Unit price])").unwrap(),
@@ -310,7 +310,7 @@ fn the_deepest_expression_is_checked_without_overflowing_the_stack_fr_expr_009()
     let sales = schema(&corpus, Some("Sales"));
     let flat = "[Quantity]+".repeat(8_000) + "1";
     let result = check(&parse(&flat).unwrap(), &sales, Context::Row);
-    assert!(result.diagnostics.is_empty());
+    assert_eq!(result.diagnostics, Vec::new());
     let nested = format!("{}1{}", "IF(TRUE,".repeat(30), ")".repeat(30));
     let result = check(&parse(&nested).unwrap(), &sales, Context::Row);
     assert!(

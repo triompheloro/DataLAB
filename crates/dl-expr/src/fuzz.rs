@@ -36,6 +36,7 @@ fn schema() -> Schema {
 }
 
 /// Parses and checks `data` as an expression; whether it parsed.
+#[must_use]
 pub fn parse_and_check(data: &[u8]) -> bool {
     let Ok(text) = std::str::from_utf8(data) else {
         return false;
