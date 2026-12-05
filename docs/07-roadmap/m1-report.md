@@ -298,4 +298,4 @@ packages; none was found blocking.
 
 | Date | Person | Decision | Defects found while playing [m1-demonstration.md](m1-demonstration.md) |
 |---|---|---|---|
-| | Project owner | | |
+| 2026-12-05 | Project owner | Accepted, with the open items of this report (nightly criterion, Firefox #255, gVisor suite #237). Stated in the working session; the demonstration script was not recorded as played. | None recorded |
