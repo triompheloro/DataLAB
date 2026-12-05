@@ -2,9 +2,10 @@
 # with (test-strategy.md, "Coverage"), and the requirement coverage report is published.
 name: Main
 
+# Development phase (owner decision 2026-12-05): manual only. To bring it back after each merge,
+# restore the trigger `push: {branches: [main]}` (ci-cd.md, "Development phase").
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
