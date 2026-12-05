@@ -20,6 +20,8 @@ from datalab_query.connectors.protocol import (
 )
 from datalab_query.connectors.sqlbase import Rows, SqlConnector
 
+# json, jsonb, json[] and jsonb[].
+JSON_OIDS: Final = (114, 3802, 199, 3807)
 AUTHENTICATION: Final = frozenset({"28000", "28P01"})
 
 
@@ -79,7 +81,7 @@ class PostgresConnector(SqlConnector):
 
     def open(self, target: Target) -> Any:
         settings = target.settings
-        return pg8000.dbapi.connect(
+        connection = pg8000.dbapi.connect(
             user=target.credentials.user.reveal(),
             password=target.credentials.password.reveal(),
             host=str(target.endpoint.address),
@@ -92,6 +94,11 @@ class PostgresConnector(SqlConnector):
                 "default_transaction_read_only": "on",
             },
         )
+        # json and jsonb (and their arrays) stay the server's own text: the driver would parse
+        # them, and a number such as 12345678901234567.89 would become a float.
+        for oid in JSON_OIDS:
+            connection.register_in_adapter(oid, str)
+        return connection
 
     def classify(self, error: Exception, target: Target) -> ConnectorError:
         cause = errors.network_code(error)

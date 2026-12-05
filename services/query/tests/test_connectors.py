@@ -12,6 +12,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import pg8000.dbapi  # type: ignore[import-untyped]  # the driver ships no types
 import pyarrow as pa  # type: ignore[import-untyped]  # pyarrow ships no type stubs
 import pytest
 from cryptography import x509
@@ -420,3 +421,23 @@ def test_a_classifier_that_fails_gives_a_generic_error_with_no_driver_text() -> 
         Broken().test(target())
     assert raised.value.code == "failed"
     assert "placeholder-pw" not in raised.value.message
+
+
+@pytest.mark.req("FR-PREP-007")
+def test_the_postgres_driver_keeps_json_as_the_servers_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapters: dict[int, Any] = {}
+
+    class Connection:
+        def register_in_adapter(self, oid: int, adapter: Any) -> None:
+            adapters[oid] = adapter
+
+    monkeypatch.setattr(pg8000.dbapi, "connect", lambda **_: Connection())
+    postgres.CONNECTOR.open(target())
+    assert sorted(adapters) == [114, 199, 3802, 3807]
+    # What the server sends is what is kept: no float, no reordering, no integer rounding.
+    text = '{"a": 12345678901234567.89, "n": 123456789012345678901234567890}'
+    assert all(adapter(text) == text for adapter in adapters.values())
+    batch = to_arrow(["j"], [[adapters[3802](text)]])
+    assert batch.to_pylist() == [{"j": text}]

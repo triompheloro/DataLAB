@@ -291,3 +291,23 @@ async def test_no_response_log_or_audit_entry_of_a_real_connection_holds_the_cre
     assert real.source.password.encode() not in b"".join(
         bytes(row.credentials_enc) for row in stored
     )
+
+
+@pytest.mark.req("FR-PREP-007")
+async def test_a_json_number_of_a_postgres_column_is_previewed_as_the_servers_text(
+    api_site: ApiSite, postgres_source: sd.Source, authority: sd.Authority
+) -> None:
+    sd.docker(
+        "exec", postgres_source.container, "psql", "-U", "postgres", "-d", sd.DATABASE,
+        "-c", "CREATE TABLE sales.docs (j jsonb); "
+        "INSERT INTO sales.docs VALUES ('{\"n\": 12345678901234567.89}'); "
+        "GRANT SELECT ON sales.docs TO datalab_reader;",
+    )  # fmt: skip
+    real = Real(api_site, postgres_source, authority)
+    await real.open()
+    async with await api_site.session("ada") as ada:
+        made = await ada.post(COLLECTION, json={**real.body(), "name": "Docs"})
+        preview = await ada.get(
+            f"{COLLECTION}/{made.json()['id']}/tables/docs/preview", params={"schema": "sales"}
+        )
+    assert preview.json()["rows"] == [['{"n": 12345678901234567.89}']]
