@@ -120,7 +120,8 @@
     "column_added": "Cette colonne est dans le nouveau fichier et pas dans la source actuelle.",
     "column_type_changed": "Cette colonne a un autre type dans le nouveau fichier.",
     "column_order_changed": "Les colonnes sont dans un autre ordre dans le nouveau fichier.",
-    "invalid_json_file": "Le fichier n'est pas du JSON valide, ou sa structure n'est pas prise en charge."
+    "invalid_json_file": "Le fichier n'est pas du JSON valide, ou sa structure n'est pas prise en charge.",
+    "source_in_use": "Ce fichier est déjà une source qui en a remplacé une autre, ou qui a été remplacée : il ne peut plus être analysé."
   },
   "query": {
     "cause": {
@@ -131,5 +132,16 @@
       "worker_lost": "Le processus qui exécutait la requête s'est arrêté et a été remplacé. Réessayez.",
       "size": "Le résultat est plus grand que permis. Ajoutez un filtre, choisissez moins de colonnes ou agrégez, puis réessayez."
     }
+  },
+  "warnings": {
+    "macros_dropped": "Les macros n'ont été ni lues ni exécutées.",
+    "external_links_dropped": "Les liens vers d'autres classeurs n'ont pas été suivis.",
+    "embedded_objects_dropped": "Les objets incorporés n'ont pas été lus.",
+    "renamed_columns": "Des colonnes sans nom ou au nom répété ont été renommées.",
+    "mixed_types": "Des colonnes contiennent plusieurs sortes de valeurs, ou des nombres qu'un flottant ne peut pas contenir exactement : elles sont en texte.",
+    "nested_values_as_text": "Les objets et listes imbriqués sont conservés en texte.",
+    "error_cells": "Des cellules contiennent une valeur d'erreur, conservée en texte.",
+    "xls_errors_not_distinguished": "Dans un fichier .xls, une cellule en erreur (comme #DIV/0!) ne se distingue pas d'une cellule vide : elle est importée vide.",
+    "uncalculated_formulas": "Des formules n'ont pas de valeur enregistrée car le classeur n'a jamais été calculé : ces cellules sont vides."
   }
 }

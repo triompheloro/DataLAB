@@ -276,16 +276,14 @@ async def test_an_uploader_who_lost_edit_access_is_refused(api_site: ApiSite) ->
 
 
 @pytest.mark.req("FR-PREP-001", "NFR-SEC-008")
-async def test_a_part_is_refused_without_a_length_or_with_a_json_body_of_another_size(
-    api_site: ApiSite, small_parts: None
-) -> None:
+async def test_a_part_must_be_an_octet_stream(api_site: ApiSite, small_parts: None) -> None:
     workspace_id, _ = await team(api_site)
     async with await api_site.session("bob") as bob:
         upload = (await declare(bob, workspace_id, 64)).json()
         url = f"/api/v1/uploads/{upload['id']}/parts/1"
         # Another size, whatever the type: the part has exactly the declared size.
         answer = await bob.put(url, json={"a": 1})
-    assert answer.status_code == 422
+    assert answer.status_code == 415
 
 
 # --- Criteria 2 and 4: inspect and parse go through the sandbox ---------------------------
@@ -746,3 +744,42 @@ async def test_only_a_parsed_upload_of_the_same_uploader_and_workspace_can_repla
     assert other_people.status_code == 404
     assert not_parsed.status_code == 409
     assert (itself.status_code, unknown.status_code) == (404, 404)
+
+
+@pytest.mark.req("FR-PREP-010")
+async def test_a_source_that_replaced_or_was_replaced_is_not_parsed_again(
+    api_site: ApiSite, launcher_client: FakeLauncher
+) -> None:
+    workspace_id, _ = await team(api_site)
+    async with await api_site.session("bob") as bob:
+        old = await parsed(bob, workspace_id, CSV)
+        new = await parsed(bob, workspace_id, CSV)
+        assert (
+            await bob.post(f"/api/v1/uploads/{new}/replace", json={"replaces": old})
+        ).status_code == 200
+        calls = len(launcher_client.created)
+        for upload in (old, new):
+            answer = await bob.post(f"/api/v1/uploads/{upload}/parse")
+            assert answer.status_code == 409, answer.text
+        # Looking is still allowed.
+        assert (await bob.post(f"/api/v1/uploads/{new}/inspect")).status_code == 200
+    assert len(launcher_client.created) == calls + 1
+
+
+@pytest.mark.req("FR-PREP-001")
+async def test_two_completions_at_once_join_the_file_once(
+    api_site: ApiSite, small_parts: None
+) -> None:
+    import asyncio
+
+    workspace_id, _ = await team(api_site)
+    content = CSV * 8
+    async with await api_site.session("bob") as bob:
+        upload = (await declare(bob, workspace_id, len(content))).json()
+        await send(bob, upload, content)
+        first, second = await asyncio.gather(
+            bob.post(f"/api/v1/uploads/{upload['id']}/complete"),
+            bob.post(f"/api/v1/uploads/{upload['id']}/complete"),
+        )
+    assert (first.status_code, second.status_code) == (200, 200)
+    assert len(await events(api_site, "object.details_changed")) == 1

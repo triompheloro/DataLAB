@@ -5,8 +5,10 @@ here; the same parser runs in the real sandbox in tests/security/test_parser_san
 
 import datetime
 import importlib.util
+import io
 import json
 import sys
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -438,3 +440,118 @@ def test_a_large_csv_is_written_in_several_batches_and_every_row_is_kept(tmp_pat
     assert result.table is not None
     assert result.table.num_rows == count
     assert result.table.column("b")[count - 1].as_py() == (count - 1) * 2
+
+
+# --- A number is never rounded: a column that cannot hold it exactly stays text -------------
+
+
+@pytest.mark.req("FR-PREP-002", "FR-PREP-001")
+def test_csv_numbers_a_float_cannot_hold_exactly_keep_the_column_text(tmp_path: Path) -> None:
+    result = run_parser(
+        tmp_path / "a", csv_bytes("n\n12345678901234567.0\n1.5\n12345678901234567\n")
+    )
+    assert result.types() == {"n": "text"}
+    assert result.table is not None
+    assert result.table.column("n").to_pylist() == [
+        "12345678901234567.0",
+        "1.5",
+        "12345678901234567",
+    ]
+    # Whole numbers alone are integers, exactly; 15 digits and a decimal are a float.
+    ints = run_parser(tmp_path / "b", csv_bytes("n\n12345678901234567\n9223372036854775807\n"))
+    assert ints.types() == {"n": "integer"}
+    floats = run_parser(tmp_path / "c", csv_bytes("n\n12345678901234.5\n1e300\n"))
+    assert floats.types() == {"n": "float"}
+    forced = run_parser(
+        tmp_path / "d", csv_bytes("n\n12345678901234567.0\n"), {"column_types": {"n": "float"}}
+    )
+    assert forced.error["code"] == "invalid_value"
+
+
+@pytest.mark.req("FR-PREP-001")
+def test_json_integers_and_floats_beyond_2_to_the_53_are_not_rounded(tmp_path: Path) -> None:
+    big = 2**60 + 1
+    mixed = run_parser(tmp_path / "a", csv_bytes(f'{{"n": {big}}}\n{{"n": 1.5}}\n'))
+    assert mixed.types() == {"n": "text"}
+    assert {"code": "mixed_types", "columns": ["n"], "count": 1} in mixed.report["warnings"]
+    assert mixed.table is not None
+    assert mixed.table.column("n").to_pylist() == [str(big), "1.5"]
+    alone = run_parser(tmp_path / "b", csv_bytes(f'{{"n": {big}}}\n'))
+    assert alone.types() == {"n": "integer"}
+    assert alone.table is not None
+    assert alone.table.column("n").to_pylist() == [big]
+    long_float = run_parser(tmp_path / "c", csv_bytes('{"n": 12345678901234567.0}\n{"n": 2.5}\n'))
+    assert long_float.types() == {"n": "text"}
+    forced = run_parser(
+        tmp_path / "d", csv_bytes(f'{{"n": {big}}}\n'), {"column_types": {"n": "float"}}
+    )
+    assert forced.error["code"] == "invalid_value"
+
+
+@pytest.mark.req("FR-PREP-001")
+def test_excel_integers_beyond_2_to_the_53_beside_decimals_are_not_rounded(tmp_path: Path) -> None:
+    import openpyxl  # type: ignore[import-untyped]  # openpyxl ships no type stubs
+
+    book = openpyxl.Workbook()
+    sheet = book.active
+    assert sheet is not None
+    sheet.append(["n"])
+    sheet.append([2**60 + 1])
+    sheet.append([1.5])
+    sink = io.BytesIO()
+    book.save(sink)
+    # Excel stores numbers as doubles; a whole number written out in full is a file of another
+    # producer, and it is read as the integer it is.
+    book_bytes = support.rewritten_zip(
+        sink.getvalue(),
+        {
+            "xl/worksheets/sheet1.xml": zipfile.ZipFile(sink)
+            .read("xl/worksheets/sheet1.xml")
+            .replace(b"1.152921504606847e+18", str(2**60 + 1).encode())
+        },
+    )
+    result = run_parser(tmp_path, book_bytes)
+    assert result.types() == {"n": "text"}
+    assert result.table is not None
+    assert result.table.column("n").to_pylist() == [str(2**60 + 1), "1.5"]
+    assert any(w["code"] == "mixed_types" for w in result.report["warnings"])
+
+
+# --- What Excel did not store is reported, never hidden -------------------------------------
+
+
+@pytest.mark.req("FR-PREP-001", "FR-PREP-003")
+def test_an_xls_error_cell_is_imported_empty_and_the_report_says_errors_are_not_distinguished() -> (
+    None
+):
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as folder:
+        result = run_parser_on(Path(folder), FIXTURES / "errors.xls")
+        assert result.ok, result.report
+        assert result.table is not None
+        # The library gives an error cell as an empty one; the report must always say so for .xls.
+        assert result.table.column("val").to_pylist() == [5, None, 7]
+        assert {"code": "xls_errors_not_distinguished"} in result.report["warnings"]
+    with tempfile.TemporaryDirectory() as folder:
+        sales = run_parser_on(Path(folder), FIXTURES / "sales.xls")
+        assert {"code": "xls_errors_not_distinguished"} in sales.report["warnings"]
+
+
+@pytest.mark.req("FR-PREP-001")
+def test_a_formula_with_no_stored_value_is_reported_as_not_calculated(tmp_path: Path) -> None:
+    import openpyxl  # type: ignore[import-untyped]  # openpyxl ships no type stubs
+
+    book = openpyxl.Workbook()
+    sheet = book.active
+    assert sheet is not None
+    sheet.append(["a", "b"])
+    sheet.append([1, "=A2*2"])
+    sheet.append([2, "=A3*2"])
+    sink = io.BytesIO()
+    book.save(sink)
+    result = run_parser(tmp_path, sink.getvalue())
+    assert result.ok
+    assert {"code": "uncalculated_formulas", "count": 2} in result.report["warnings"]
+    plain = run_parser(tmp_path / "p", sales_workbook())
+    assert not any(w["code"] == "uncalculated_formulas" for w in plain.report["warnings"])

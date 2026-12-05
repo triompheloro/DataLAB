@@ -17,6 +17,8 @@ the file is complete, parsed or replaced. A parser sandbox's own `sandbox.starte
 """
 
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated, Any, Final
 
 from datalab_common import layout
@@ -25,6 +27,7 @@ from datalab_common.errors import (
     FieldProblem,
     MalformedRequestError,
     PayloadTooLargeError,
+    UnsupportedMediaTypeError,
     ValidationFailedError,
 )
 from fastapi import APIRouter, Depends, Path, Request, Response
@@ -42,16 +45,23 @@ from datalab_api.prepare import files, parsing, schemas
 router = APIRouter(prefix="/api/v1/uploads", tags=["uploads"])
 Security = Annotated[authz.SecurityContext, Depends(catalogue.security)]
 CHANGED: Final = "object.details_changed"
+OCTET: Final = "application/octet-stream"
 Number = Annotated[int, Path(ge=1, le=files.MAX_PARTS)]
 
 
 async def _load(
-    connection: AsyncConnection, who: authz.SecurityContext, upload_id: uuid.UUID
+    connection: AsyncConnection,
+    who: authz.SecurityContext,
+    upload_id: uuid.UUID,
+    *,
+    lock: bool = False,
 ) -> Any:
     """The upload, for its uploader who may still edit in its workspace; for anyone else it does
     not exist (404)."""
     await authz.scope(connection, who)
-    found = (await connection.execute(select(uploads).where(uploads.c.id == upload_id))).first()
+    query = select(uploads).where(uploads.c.id == upload_id)
+    # `lock`: one change to an upload at a time, across processes, until the transaction ends.
+    found = (await connection.execute(query.with_for_update() if lock else query)).first()
     if found is None or found.uploader_id != who.user_id:
         raise catalogue.UnknownError()
     await catalogue.require(connection, who, "edit", authz.Target.workspace(found.workspace_id))
@@ -84,18 +94,20 @@ def _shown(row: Any) -> schemas.Upload:
     )
 
 
-async def _audited(
+@asynccontextmanager
+async def _locked(
     context: auth.Authentication,
     who: authz.SecurityContext,
     upload_id: uuid.UUID,
     address: str | None,
-) -> Any:
-    """The upload of the caller; a refusal is recorded as a denied `object.details_changed`."""
+) -> AsyncIterator[tuple[AsyncConnection, Any]]:
+    """The upload of the caller, locked for the transaction; a refusal is recorded as a denied
+    `object.details_changed`."""
     async with (
         catalogue.refusals_audited(context, who, CHANGED, None, address),
         context.database.transaction() as connection,
     ):
-        return await _load(connection, who, upload_id)
+        yield connection, await _load(connection, who, upload_id, lock=True)
 
 
 @router.post("", status_code=201, openapi_extra=authz.requires("editor", scope="write"))
@@ -168,25 +180,27 @@ async def put_part(
 ) -> Response:
     """One part of the file, as `application/octet-stream`, streamed to the storage. Sending a
     part again replaces it: a failed part is sent again, and so is one the client is unsure of."""
-    row = await _audited(context, who, upload_id, caller.address)
-    if row.state != "receiving":
-        raise ConflictError()
-    if number > files.part_count(row.size_bytes, row.part_bytes):
-        raise ValidationFailedError(problems=(_problem("/number", "wrong_part_size"),))
-    expected = files.expected_part(row.size_bytes, row.part_bytes, number)
-    declared = request.headers.get("content-length")
-    if declared is None or not declared.isdigit():
-        raise MalformedRequestError()
-    if int(declared) > expected:
-        raise PayloadTooLargeError()
-    await files.receive_part(
-        request.app.state.storage,
-        row.workspace_id,
-        upload_id,
-        number,
-        request.stream(),
-        expected,
-    )
+    async with _locked(context, who, upload_id, caller.address) as (_, row):
+        if request.headers.get("content-type", "").split(";")[0].strip().lower() != OCTET:
+            raise UnsupportedMediaTypeError()
+        if row.state != "receiving":
+            raise ConflictError()
+        if number > files.part_count(row.size_bytes, row.part_bytes):
+            raise ValidationFailedError(problems=(_problem("/number", "wrong_part_size"),))
+        expected = files.expected_part(row.size_bytes, row.part_bytes, number)
+        declared = request.headers.get("content-length")
+        if declared is None or not declared.isdigit():
+            raise MalformedRequestError()
+        if int(declared) > expected:
+            raise PayloadTooLargeError()
+        await files.receive_part(
+            request.app.state.storage,
+            row.workspace_id,
+            upload_id,
+            number,
+            request.stream(),
+            expected,
+        )
     return Response(status_code=204)
 
 
@@ -204,21 +218,21 @@ async def complete_upload(
 ) -> schemas.Upload:
     """Join the parts into the raw file. A part that is missing, or not the size it must be, is a
     409 that lists it, so that a client that lost its place sends only those."""
-    row = await _audited(context, who, upload_id, caller.address)
-    if row.state != "receiving":
-        return _shown(row)
     storage = request.app.state.storage
-    if not await storage.exists(layout.upload_original(row.workspace_id, upload_id)):
-        missing = await files.missing_parts(
+    async with _locked(context, who, upload_id, caller.address) as (connection, row):
+        if row.state != "receiving":
+            return _shown(row)
+        if not await storage.exists(layout.upload_original(row.workspace_id, upload_id)):
+            missing = await files.missing_parts(
+                storage, row.workspace_id, upload_id, row.size_bytes, row.part_bytes
+            )
+            if missing:
+                raise ValidationFailedError(
+                    problems=tuple(_problem(f"/parts/{n}", "missing_part") for n in missing[:50])
+                )
+        await files.join_parts(
             storage, row.workspace_id, upload_id, row.size_bytes, row.part_bytes
         )
-        if missing:
-            raise ValidationFailedError(
-                problems=tuple(_problem(f"/parts/{n}", "missing_part") for n in missing[:50])
-            )
-    await files.join_parts(storage, row.workspace_id, upload_id, row.size_bytes, row.part_bytes)
-    async with context.database.transaction() as connection:
-        await authz.scope(connection, who)
         await connection.execute(
             update(uploads)
             .where(uploads.c.id == upload_id)
@@ -229,6 +243,17 @@ async def complete_upload(
         )
         row = (await connection.execute(select(uploads).where(uploads.c.id == upload_id))).one()
     return _shown(row)
+
+
+async def _is_source(connection: AsyncConnection, row: Any) -> bool:
+    """Whether the upload has replaced another, or been replaced: parsing it again would change the
+    columns that were checked when it took its place."""
+    if row.replaced_by is not None:
+        return True
+    found = await connection.execute(
+        select(uploads.c.id).where(uploads.c.replaced_by == row.id).limit(1)
+    )
+    return found.first() is not None
 
 
 async def _parsed_with(
@@ -243,6 +268,8 @@ async def _parsed_with(
     whose output folder the caller removes."""
     async with context.database.transaction() as connection:
         row = await _load(connection, who, upload_id)
+        if mode == "parse" and await _is_source(connection, row):
+            raise ConflictError(problems=(_problem("/state", "source_in_use"),))
     if row.state == "receiving":
         raise ConflictError(problems=(_problem("/state", "not_complete"),))
     report, sandbox = await parsing.run(
@@ -317,9 +344,9 @@ async def parse_upload(
         async with context.database.transaction() as connection:
             await authz.scope(connection, who)
             # One parse of an upload publishes at a time.
-            await connection.execute(
-                select(uploads.c.id).where(uploads.c.id == upload_id).with_for_update()
-            )
+            current = await _load(connection, who, upload_id, lock=True)
+            if await _is_source(connection, current):
+                raise ConflictError(problems=(_problem("/state", "source_in_use"),))
             await files.publish_parsed(storage, row.workspace_id, upload_id, sandbox)
             await connection.execute(
                 update(uploads)
@@ -389,6 +416,12 @@ async def replace_upload(
         catalogue.refusals_audited(context, who, CHANGED, None, caller.address),
         context.database.transaction() as connection,
     ):
+        # Both rows locked, in the order of their identifiers: two replacements at once, or a
+        # parse beside one, wait for each other and never deadlock.
+        for first in sorted((upload_id, wanted.replaces)):
+            await connection.execute(
+                select(uploads.c.id).where(uploads.c.id == first).with_for_update()
+            )
         new = await _load(connection, who, upload_id)
         old = await _load(connection, who, wanted.replaces)
         if new.workspace_id != old.workspace_id or new.id == old.id:

@@ -29,7 +29,6 @@ INT64_MAX: Final = 2**63 - 1
 INTEGER = re.compile(r"[+-]?(0|[1-9][0-9]{0,18})")
 FLOAT = re.compile(r"[+-]?([0-9]+\.[0-9]*|\.[0-9]+|[0-9]+)([eE][+-]?[0-9]+)?")
 LEADING_ZERO = re.compile(r"[+-]?0[0-9]")
-WHOLE = re.compile(r"[+-]?[0-9]+")
 DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
 DATETIME = re.compile(
     r"([0-9]{4})-([0-9]{2})-([0-9]{2})[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.([0-9]{1,6}))?)?"
@@ -45,11 +44,23 @@ def parse_integer(text: str) -> int | None:
     return number if INT64_MIN <= number <= INT64_MAX else None
 
 
+EXACT_DIGITS: Final = 15
+# Whole numbers up to 2**53 are exact as a float.
+EXACT_INTEGER: Final = 2**53
+
+
+def significant_digits(text: str) -> int:
+    """The digits of a number's mantissa, leading zeros and the point not counted."""
+    mantissa = re.split(r"[eE]", text, maxsplit=1)[0]
+    return len(re.sub(r"[^0-9]", "", mantissa).lstrip("0"))
+
+
 def parse_float(text: str) -> float | None:
     if not FLOAT.fullmatch(text) or LEADING_ZERO.match(text):
         return None
-    # An integer too long to be held exactly by a float is not read as one (it would be rounded).
-    if WHOLE.fullmatch(text) and len(text.lstrip("+-")) > 15:
+    # A number with more digits than a float holds exactly is not read as one: it would be
+    # rounded, and a rounded number is a wrong number.
+    if significant_digits(text) > EXACT_DIGITS:
         return None
     number = float(text)
     return number if math.isfinite(number) else None
@@ -156,6 +167,8 @@ def _typed_integer(value: object) -> object:
 def _typed_float(value: object) -> object:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return _REFUSED
+    if isinstance(value, int) and abs(value) > EXACT_INTEGER:
+        return _REFUSED
     return float(value) if math.isfinite(float(value)) else _REFUSED
 
 
@@ -200,6 +213,8 @@ class Inferrer:
         self.seen = 0
         self.kinds: set[str] = set()
         self.only_midnight = True
+        # An integer a float cannot hold exactly: with a float in the column, it stays text.
+        self.big_integer = False
 
     def add(self, value: object) -> None:
         if value is None:
@@ -214,6 +229,8 @@ class Inferrer:
             return
         kind = self._kind(value)
         self.kinds.add(kind)
+        if isinstance(value, int) and not isinstance(value, bool) and abs(value) > EXACT_INTEGER:
+            self.big_integer = True
         if isinstance(value, datetime.datetime) and value.time() != datetime.time(0):
             self.only_midnight = False
 
@@ -244,6 +261,8 @@ class Inferrer:
         kinds = self.kinds
         if not kinds:
             return "text", False
+        if kinds == {"integer", "float"} and self.big_integer:
+            return "text", True
         if kinds <= {"integer", "float"}:
             return ("integer" if kinds == {"integer"} else "float"), False
         if kinds <= {"date", "datetime"}:

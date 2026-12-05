@@ -403,7 +403,7 @@ MATRIX.update(
             "viewer": 403,
             "grantee": 404,
         },
-        ("PUT", "/api/v1/uploads/{upload_id}/parts/{number}"): uploader_only(422),
+        ("PUT", "/api/v1/uploads/{upload_id}/parts/{number}"): uploader_only(415),
         ("POST", "/api/v1/uploads/{upload_id}/complete"): uploader_only(422),
         ("POST", "/api/v1/uploads/{upload_id}/inspect"): uploader_only(409),
         ("POST", "/api/v1/uploads/{upload_id}/parse"): uploader_only(409),

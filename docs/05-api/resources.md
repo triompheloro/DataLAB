@@ -111,7 +111,7 @@ Common to recipes, data models, sheets, dashboards, notebooks and experiments.
 | `POST /connections/test` , `POST /connections/{id}/test` | Test before or after saving (`FR-PREP-005`) | editor / `connection.use` | `connection.used` |
 | `GET /connections/{id}/schemas`, `GET /connections/{id}/tables?schema=…`, `GET /connections/{id}/tables/{name}/columns` | Browse the source | `connection.use` | `connection.used` |
 | `POST /uploads` (201) | Declare a file to upload: `{workspace_id, filename, size_bytes}`. 413 above `DL_UPLOAD_MAX_BYTES` (default 5 GiB). The answer gives `part_bytes` (each part but the last has exactly that size) and `part_count`. The name is metadata; the file is stored under a generated name | editor | `object.created` (object type `upload`) |
-| `PUT /uploads/{id}/parts/{n}` (204) | One part, `n` from 1, as `application/octet-stream`, streamed to the storage and exactly the size it must be (413 above, 422 below); sending a part again replaces it, so a failed part is sent again | uploader | — |
+| `PUT /uploads/{id}/parts/{n}` (204) | One part, `n` from 1, as `application/octet-stream` (415 otherwise), streamed to the storage and exactly the size it must be (413 above, 422 below); sending a part again replaces it, so a failed part is sent again | uploader | — |
 | `POST /uploads/{id}/complete` | Join the parts into the raw file. 422 lists each part that is missing or of the wrong size (`/parts/{n}`), so that a client that lost its place sends only those; completing twice gives the same answer | uploader | `object.details_changed` (`fields: [state]`) |
 | `POST /uploads/{id}/inspect` | Detected format, delimiter, encoding, header, column types, first rows, in a parser sandbox; the optional body holds the overrides below, so that the preview shows a choice before it is kept. Nothing is stored. 409 until the upload is complete | uploader | — |
 | `POST /uploads/{id}/parse` | Read the file in a parser sandbox with the overrides below and keep the Parquet file it writes (`uploads/{workspace}/{id}/parsed.parquet`), in place of an earlier parse; the answer holds the columns, the first rows, the row count and the Parquet size. The service only ever reads Parquet after this (`NFR-SEC-009`) | uploader | `object.details_changed` (`fields: [state, columns, row_count]`) |
@@ -150,7 +150,14 @@ A field that does not apply to the file's format is refused, not ignored. An err
 `/file/rows/{row}/columns/{name}` where the row (of the sheet for Excel, of the record otherwise, the header
 counted) and the column are known; never a value. A file the sandbox stopped at its limits (memory, time,
 size, decompression) is `parse_limit`; an unreachable launcher is 503. Macros, external links and embedded
-objects of a workbook are not read and are reported in `warnings`.
+objects of a workbook are not read and are reported in `warnings`. Excel values are the ones Excel stored,
+never calculated here: a formula with no stored value gives an empty cell and the warning
+`uncalculated_formulas`. The `.xls` reader cannot tell an error cell (`#DIV/0!`) from an empty one, so
+the cell is imported empty and every `.xls` carries the warning `xls_errors_not_distinguished`. A number
+that a 64-bit float cannot hold exactly (more than 15 significant digits, or a whole number beyond 2^53
+beside decimals) is never rounded: the column stays text, with the warning `mixed_types` where it mixed
+kinds. An upload that has replaced another, or been replaced, is not parsed again (409). The messages of
+the warning codes are under `warnings` in the message files.
 
 ## Data model and expressions
 

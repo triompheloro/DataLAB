@@ -25,6 +25,9 @@ ERROR_TEXTS: Final = frozenset(
     {"#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#GETTING_DATA"}
 )
 RANGE = re.compile(r"([A-Za-z]{1,3})([0-9]{1,7})(?::([A-Za-z]{1,3})([0-9]{1,7}))?")
+# A formula that has no value stored with it: `</f></c>`, `<f .../></c>` or an empty `<v>`.
+UNCALCULATED = re.compile(rb"</f>\s*</c>|<f[^>]*/>\s*</c>|</f>\s*<v\s*/>|</f>\s*<v>\s*</v>")
+OVERLAP: Final = 64
 DROPPED: Final = (
     ("xl/vbaProject.bin", "macros_dropped"),
     ("xl/externalLinks/", "external_links_dropped"),
@@ -79,11 +82,12 @@ def inspect_archive(path: Path) -> list[dict[str, object]]:
         if len(entries) > limits.ZIP_MAX_ENTRIES:
             raise ParseError("archive_too_large", "the archive has too many entries")
         total = 0
+        uncalculated = [0]
         for entry in entries:
             name = entry.filename
             if name.startswith("/") or ".." in name.split("/"):
                 raise ParseError("invalid_excel", "the archive has an unsafe entry name")
-            total += _scan_entry(archive, entry, total)
+            total += _scan_entry(archive, entry, total, uncalculated)
         names = [entry.filename for entry in entries]
     if "xl/workbook.xml" not in names:
         raise ParseError("invalid_excel", "the file is not a workbook")
@@ -92,19 +96,34 @@ def inspect_archive(path: Path) -> list[dict[str, object]]:
         count = sum(1 for name in names if name.startswith(prefix))
         if count:
             found[code] = found.get(code, 0) + count
-    return [{"code": code, "count": count} for code, count in found.items()]
+    warnings: list[dict[str, object]] = [
+        {"code": code, "count": count} for code, count in found.items()
+    ]
+    if uncalculated[0]:
+        warnings.append({"code": "uncalculated_formulas", "count": uncalculated[0]})
+    return warnings
 
 
-def _scan_entry(archive: zipfile.ZipFile, entry: zipfile.ZipInfo, before: int) -> int:
+def _scan_entry(
+    archive: zipfile.ZipFile, entry: zipfile.ZipInfo, before: int, uncalculated: list[int]
+) -> int:
     """Decompress an entry once, counting what really comes out (the sizes of the header can
     lie), and look for a document type in the XML before its root. Returns the bytes."""
     produced = 0
     xml = entry.filename.endswith((".xml", ".rels"))
+    sheet = entry.filename.startswith("xl/worksheets/")
+    carry = b""
     try:
         with archive.open(entry) as stream:
             while chunk := stream.read(CHUNK):
                 if produced == 0 and xml:
                     _refuse_entities(chunk)
+                if sheet:
+                    window = carry + chunk
+                    uncalculated[0] += sum(
+                        1 for m in UNCALCULATED.finditer(window) if m.end() > len(carry)
+                    )
+                    carry = window[-OVERLAP:]
                 produced += len(chunk)
                 if (
                     produced > limits.ZIP_MAX_ENTRY_BYTES
@@ -279,7 +298,10 @@ def is_zip(sample: bytes) -> bool:
 def open_source(
     path: Path, job: dict[str, object], *, xls: bool
 ) -> tuple[Source, dict[str, object]]:
-    warnings = [] if xls else inspect_archive(path)
+    warnings: list[dict[str, object]] = (
+        # calamine gives an error cell as an empty one: the report says it cannot tell them apart.
+        [{"code": "xls_errors_not_distinguished"}] if xls else inspect_archive(path)
+    )
     grid: Grid = XlsGrid(path) if xls else XlsxGrid(path)
     sheets = grid.sheets()
     if not sheets:

@@ -15,6 +15,7 @@ from datalab_parser import encoding as encodings
 from datalab_parser import limits
 from datalab_parser.errors import ParseError
 from datalab_parser.table import Source, unique_names
+from datalab_parser.values import EXACT_DIGITS, significant_digits
 
 CHUNK: Final = 1 * limits.MIB
 MAX_RECORD_CHARACTERS: Final = 16 * limits.MIB
@@ -25,7 +26,12 @@ def _refuse_constant(_: str) -> object:
     raise ValueError("NaN and Infinity are not JSON")
 
 
-DECODER: Final = json.JSONDecoder(parse_constant=_refuse_constant)
+def _exact_float(literal: str) -> object:
+    """A number written with more digits than a float holds exactly stays text, not rounded."""
+    return literal if significant_digits(literal) > EXACT_DIGITS else float(literal)
+
+
+DECODER: Final = json.JSONDecoder(parse_constant=_refuse_constant, parse_float=_exact_float)
 
 
 def looks_like_json(sample: bytes, encoding: str) -> str | None:

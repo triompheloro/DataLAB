@@ -8,6 +8,7 @@ is imported by the API service for a user's file.
 """
 
 import asyncio
+import contextlib
 import math
 import os
 import stat
@@ -74,8 +75,7 @@ async def receive_part(
                 raise PayloadTooLargeError()
             yield chunk
 
-    with_existing = await storage.exists(key)
-    if with_existing:
+    with contextlib.suppress(ObjectNotFoundError):
         await storage.delete(key)
     try:
         await storage.put(key, counted())
