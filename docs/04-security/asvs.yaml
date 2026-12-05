@@ -26,6 +26,7 @@
 #                    tests (each "path::name" of a test that exists and passes)
 #   not_applicable   reason;  operator: reason (the operator's control, in the administrator guide)
 #   gap              optionally exception: {"owner": "...", "expires": "YYYY-MM-DD"}
+#   any status       optionally note: what is partly done, or the open question
 #
 # Rules checked by `just lint` (tools/lint/asvs.py, with negative fixtures in
 # tools/lint/fixtures/asvs): one entry per level-1 and level-2 requirement, no duplicate,

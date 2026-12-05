@@ -209,7 +209,7 @@ test shows it; every difference found is in the last column and in the list belo
 | T-API-11 | Audit entry with user, address, object and outcome, in the action's transaction; hash chain | `test_audit.py::test_an_action_and_its_entry_commit_together_or_not_at_all`, `::test_changing_any_field_of_any_entry_is_detected_at_its_sequence` | Checked |
 | T-API-15 | TLS 1.3 and a client certificate on the sync service's listeners; `Origin` check | `test_sync_listener.py::test_the_listeners_answer_only_the_gateway_and_the_probe_over_tls`, `::test_a_foreign_or_missing_origin_is_refused_at_the_gateway` | Checked |
 | T-API-16 | Own login role of the sync service, nothing else | `test_sync_listener.py::test_the_sync_services_role_is_a_member_of_datalab_sync_and_holds_nothing_else` | Checked |
-| T-SBX-01 | Unprivileged, read-only, no capability, no host mount; the 13 checks | `test_sandbox_escape.py::test_check_1_the_sandbox_cannot_become_root_or_gain_a_capability` to `::test_check_13_none_of_the_known_container_escape_proofs_of_concept_succeeds` | Checked in development mode; difference D4 |
+| T-SBX-01 | Unprivileged, read-only, no capability, no host mount; the 13 checks | `test_sandbox_escape.py::test_check_1_the_sandbox_cannot_become_root_or_gain_a_capability` to `::test_check_13_none_of_the_known_container_escape_proofs_of_concept_succeeds` | Checked under runc only; fails under gVisor (D4) |
 | T-SBX-02 | Internal networks with no route; the listener is the only reachable service | `test_sandbox_escape.py::test_check_4_a_sandbox_reaches_the_listener_and_no_internal_service_or_other_sandbox`, `test_sandbox_escape_stack.py::test_ac2_a_sandbox_reaches_the_listener_and_no_service_of_the_installed_stack` | Checked; the nightly, not continuous integration, runs them (D5) |
 | T-SBX-03 | Sandbox token bound to user, workspace, object and sandbox, 15 minutes | `test_sandbox_listener.py::test_a_sandbox_token_is_bound_to_user_workspace_object_and_sandbox_for_15_minutes`, `test_sandbox_escape_stack.py::test_check_6_the_listener_refuses_no_token_an_expired_token_and_another_sandboxs_token` | Checked; no data operation exists before M2 (checks 7 and 8) |
 | T-SBX-04 | No network by default | `test_sandbox_escape.py::test_check_5_a_sandbox_resolves_and_reaches_nothing_outside` | Checked; the egress allow-list (`FR-NB-044`) comes with M5 |
@@ -229,7 +229,7 @@ The other threats (`T-API-03`, `-04`, `-06`, `-07`, `-09`, `-12`, `-13`, `-14`, 
 `-08`, `-09`, `-10`, `-11`, `T-SRC-03`, `-04`, `T-STO-01`, `-02`, `-04`) have their controls in
 later milestones; they are reviewed when their work packages add the entry point.
 
-Differences found, none of which is a code defect of M1:
+Differences found:
 
 - **D1** (`T-NET-01`): "the user and administrators are informed" of a lockout is not built; it
   needs notifications that no M1 work package provides (issue #28, open). Residual risk: Medium
@@ -238,8 +238,9 @@ Differences found, none of which is a code defect of M1:
   start, not the identity server's own pages (issue #25, open); the account lockout still applies.
 - **D3** (`T-NET-04`): the HSTS header is `max-age=31536000` without `includeSubDomains`; ASVS 5.0
   level 2 (V3.4.1) asks for the subdomains too. Specification question in the milestone report.
-- **D4** (`T-SBX-01`): the escape suite of this review ran with the development runtime (runc);
-  the run with gVisor (`DL_ESCAPE_RUNTIME=gvisor`) is recorded in the milestone report. Spike S4
+- **D4** (`T-SBX-01`): the escape suite passes with the development runtime (runc) but 12 of its
+  19 checks fail under gVisor (`DL_ESCAPE_RUNTIME=gvisor`, runsc): #237, defect D-2 of the
+  milestone report. Spike S4
   could not measure GPU sandboxes under gVisor (partial), so the residual risk stays Medium.
 - **D5** (`T-SBX-02`): the table says the network tests run in continuous integration; during the
   development phase they run locally and in the nightly (ci-cd.md).

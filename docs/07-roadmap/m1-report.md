@@ -13,7 +13,7 @@ hand is [m1-demonstration.md](m1-demonstration.md).
    "Nightly suites").
 2. The end-to-end stories fail on Firefox in two tests that crash the browser page while the
    accessibility checker runs on the editor frame (see "Known defects", D-1). Chromium and WebKit
-   pass.
+   pass those tests; US-011 itself ran on Chromium only (see the checklist).
 3. The sandbox escape suite passes on the development runtime (runc) and **fails 12 of 19 checks
    under gVisor**, the runtime ADR-0010 makes the default (known since spike S4: #237). Until that
    is fixed no user code should run on a real installation with the default runtime.
@@ -27,7 +27,7 @@ the record is at the end of this document.
 |---|---|---|
 | Every work package of the milestone is done | Met, with one exception by design | 42 of 44 are `done`; WP-M1-24 (this one) is in progress and WP-M1-25 (sheets of M2) follows it, as its sheet says |
 | The requirement coverage report shows every requirement of the milestone with a passing test | Met | 73 requirements are assigned to M1 work packages; 71 had a passing test on the first run, and the two missing ones (`NFR-SEC-034`, `NFR-SEC-039`) are delivered by this work package's tests, which pass (section "Requirement coverage") |
-| End-to-end tests of the stories the milestone completes pass on the three browser engines | **Partly** | US-011 (installation part) and the technical stories pass on Chromium and WebKit; two tests fail on Firefox (D-1) |
+| End-to-end tests of the stories the milestone completes pass on the three browser engines | **NOT MET for US-011** | US-011 (installation part) runs only in the `installation` project of `tests/e2e/playwright.config.ts` (Desktop Chrome), so it ran on Chromium only; the test was not extended. The technical stories run on the three engines: Chromium and WebKit pass, two tests fail on Firefox (D-1) |
 | Nightly suites green for three consecutive nights | **Open** | See "Nightly suites" |
 | No open defect of severity blocking or major | **Not met until the owner rules on D-1 and D-2** | D-1 (Firefox) and D-2 (gVisor) below; every other open defect is minor |
 | The threat model was reviewed against what was built | Met | [threat-model.md](../04-security/threat-model.md), "Review against milestone M1"; checked by `tools/tests/test_threat_model.py` |
@@ -89,8 +89,8 @@ model review: `tools/tests/test_threat_model.py`) and `NFR-SEC-039` (ASVS file:
 
 Tests that ran for this milestone (this machine, 2026-12-05): Python unit and tools 697 (the first run counted 686, before
 the tests of this work package), integration, security and operations 1,927 (all passed), TypeScript
-431 (all passed), Rust 292 (all passed), end-to-end 3 + 17 per engine (Chromium and WebKit all
-passed; Firefox 2 failed, D-1).
+431 (all passed), Rust 292 (all passed), end-to-end 3 US-011 tests (Chromium only) + 17 per engine
+(Chromium and WebKit all passed; Firefox 2 failed, D-1).
 
 ## Nightly suites
 
@@ -177,7 +177,7 @@ with their residual risk. The threats whose controls belong to later milestones 
 
 All five spikes are merged and their reports are in `docs/02-architecture/spikes/`. The
 `spikes/` directory (code and raw results, disposable) is removed by this work package; its last version is
-in the history at commit `55ebf87`, the parent of the removal.
+in the history at commit `99bdf78`, the last commit of `main` that holds it.
 
 | Spike | Verdict | Consequence |
 |---|---|---|
@@ -239,7 +239,7 @@ packages; none was found blocking.
 
 | Id | Defect | Severity proposed | State |
 |---|---|---|---|
-| D-1 | Firefox: `tests/e2e/foundation/document-history.spec.ts` (history lists, compares, restores) and `simultaneous-editing.spec.ts` (two browsers see each other's changes) crash the page at the accessibility check on the editor frame; reproduced twice at the same place; Chromium and WebKit pass; cause not determined (product or test harness) | Major if the cause is in the product, minor if it is in the harness: the owner decides | To file; 6 later tests of the same files did not run on Firefox because the files run in serial mode |
+| D-1 (#255) | Firefox: `tests/e2e/foundation/document-history.spec.ts` (history lists, compares, restores) and `simultaneous-editing.spec.ts` (two browsers see each other's changes) crash the page at the accessibility check on the editor frame; reproduced twice at the same place; Chromium and WebKit pass; cause not determined (product or test harness) | Major if the cause is in the product, minor if it is in the harness: the owner decides | To file; 6 later tests of the same files did not run on Firefox because the files run in serial mode |
 | D-2 | gVisor: 12 of the 19 escape-suite checks fail under `runsc` (check 2, 3, 4, 5, 9 twice, 11, 13, and four of the stack checks); the sandbox template does not work as is under gVisor (#237, found by spike S4) | Major: a requirement of M1 (`NFR-SEC-020`) is met only on the development runtime | #237 open; to schedule before any user code runs for real |
 | D-3 | One failure of `three-users.spec.ts` in a full Chromium run (first sign-in of the invited editor, 30 s time-out); two later full runs and a repeated run passed | Minor | Not reproduced; watch in the nightly |
 | D-4 | `tests/security` stack tests leave `datalab-sandbox-*` networks until the engine runs out of address pools (#226); this work package pruned 16 | Minor | Open |
@@ -261,16 +261,27 @@ packages; none was found blocking.
 6. **Disk**: the container images and build cache reach 8 GB reclaimable on the development
    machine; the stack tests need the space.
 
+## Limits of the end-to-end evidence
+
+- The keyboard-only variant of US-011 is keyboard-driven for the first-run form, sign-in and
+  dialogs, but it still uses `focus()`, `fill` and `click` in places (for example the invited
+  user's first sign-in and some focus set-ups), so it is not strictly keyboard-only.
+- The reused-stack branch of the first US-011 test (stack kept with `DL_E2E_KEEP=1`) returns
+  early with an annotation: it is a soft skip, not a run of the first-administrator step.
+- In `simultaneous-editing.spec.ts` the clipboard read-back assertion runs on Chromium only (the
+  other engines do not grant the permission); the "copied" status check runs on all three.
+
 ## Specification questions raised by this work package
 
 | # | Question | Proposed answer |
 |---|---|---|
-| Q1 | The `justfile` is outside the paths of WP-M1-24, so `lint-repository` does not run `tools/lint/asvs.py` | Add `uv run --locked python tools/lint/asvs.py` to `lint-repository`, and `--release --results target/test-results` to the release gate |
-| Q2 | ASVS V3.4.1 level 2 asks that HSTS cover all subdomains; the gateway sends `max-age=31536000` | Add `includeSubDomains` in the gateway and in secrets-and-crypto.md; an operator who serves a sibling name over plain HTTP is told in the administrator guide |
-| Q3 | A `gap` needs an exception with an owner and a date, but 221 entries cannot be given one now | The lint demands exceptions only with `--release`; the owner confirms |
-| Q4 | S1's generator "moves to `benchmarks/`" and S3's model, S5's corpus and S4's `checks.py` are to be kept, but no work package or path receives them | Name the work packages that take them (M2-01, M2-05, M2-09, M1-44's successor) |
-| Q5 | `compliance.md` says the ASVS summary follows the 4.0 chapters and that the mapping marks data at rest `met` by an operator control | Rewrite the summary table by the 17 chapters of 5.0 and use status `operator` for V14 data at rest |
-| Q6 | The three-engine rule of the definition of done is met by running every story on Chromium, Firefox and WebKit; D-1 fails on Firefox | The owner decides whether a Firefox-only exclusion with an issue reference is accepted until D-1 is diagnosed |
+| Q1 (#248) | The `justfile` is outside the paths of WP-M1-24, so `lint-repository` does not run `tools/lint/asvs.py` | Add `uv run --locked python tools/lint/asvs.py` to `lint-repository`, and `--release --results target/test-results` to the release gate |
+| Q2 (#249) | ASVS V3.4.1 level 2 asks that HSTS cover all subdomains; the gateway sends `max-age=31536000` | Add `includeSubDomains` in the gateway and in secrets-and-crypto.md; an operator who serves a sibling name over plain HTTP is told in the administrator guide |
+| Q3 (#250) | A `gap` needs an exception with an owner and a date, but 221 entries cannot be given one now | The lint demands exceptions only with `--release`; the owner confirms |
+| Q4 (#251) | S1's generator "moves to `benchmarks/`" and S3's model, S5's corpus and S4's `checks.py` are to be kept, but no work package or path receives them | Name the work packages that take them (M2-01, M2-05, M2-09, M1-44's successor) |
+| Q5 (#252) | `compliance.md` says the ASVS summary follows the 4.0 chapters and that the mapping marks data at rest `met` by an operator control | Rewrite the summary table by the 17 chapters of 5.0 and use status `operator` for V14 data at rest |
+| Q6 (#253) | The three-engine rule of the definition of done is met by running every story on Chromium, Firefox and WebKit; D-1 fails on Firefox | The owner decides whether a Firefox-only exclusion with an issue reference is accepted until D-1 is diagnosed |
+| Q7 (#254) | No `not_applicable` or `operator` decision was taken in `asvs.yaml` (V17 WebRTC, V4.3 GraphQL, SAML are candidates) | The owner or reviewer decides |
 
 ## What the next work package should know
 
