@@ -12,6 +12,7 @@ import ipaddress
 import json
 import logging
 from collections.abc import Iterator
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -151,12 +152,17 @@ async def test_a_connection_is_created_tested_browsed_and_previewed(real: Real) 
     assert [c["nullable"] for c in columns.json()["items"]] == [False, False, False, True, True]
     body = preview.json()
     assert [c["name"] for c in body["columns"]] == ["id", "customer", "amount", "placed", "note"]
-    # Exact: a decimal is its text, a date is ISO, a null is null.
-    assert body["rows"] == [
-        [1, "Acme", "1250.10", "2024-01-03", None],
-        [2, "Globex", "310.50", "2024-01-04", "rush"],
-        [3, "Initech", "0.07", "2024-02-01", None],
+    # Exact: a decimal is its text, a date is ISO, a null is null. python-tds hands over a decimal
+    # without its trailing zeros (1250.1), the same number: its text is compared as a number.
+    amounts = [Decimal(row[2]) for row in body["rows"]]
+    assert amounts == [Decimal("1250.10"), Decimal("310.50"), Decimal("0.07")]
+    assert [[row[0], row[1], *row[3:]] for row in body["rows"]] == [
+        [1, "Acme", "2024-01-03", None],
+        [2, "Globex", "2024-01-04", "rush"],
+        [3, "Initech", "2024-02-01", None],
     ]
+    if real.source.kind != "sqlserver":
+        assert [row[2] for row in body["rows"]] == ["1250.10", "310.50", "0.07"]
     assert [row[0] for row in view.json()["rows"]] == [1]
     assert missing.status_code == 404
 

@@ -15,14 +15,15 @@ import os
 import ssl
 import tempfile
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any, Final
 
 import OpenSSL.SSL
 from cryptography import x509
 from cryptography.x509.oid import NameOID
-from pytds import tls as pytds_tls  # type: ignore[import-untyped]  # no types
+from pytds import tds_socket as pytds_socket  # type: ignore[import-untyped]  # no types
+from pytds import tls as pytds_tls
 
 from datalab_query.connectors.protocol import ConnectorError, Tls
 
@@ -38,6 +39,8 @@ def _label_matches(pattern: str, name: str) -> bool:
     pattern, name = pattern.lower().rstrip("."), name.lower().rstrip(".")
     if not pattern.startswith("*."):
         return pattern == name
+    if "." not in pattern[2:]:
+        return False  # `*.com`: a wildcard over a whole top-level domain is no name
     first, _, rest = name.partition(".")
     return bool(first) and rest == pattern[2:]
 
@@ -76,9 +79,23 @@ def _context(cafile: str) -> Any:
     return context
 
 
+def refusing_routes(login: Callable[[Any], Any]) -> Callable[[Any], Any]:
+    """`login` of python-tds, refusing the routing a server may answer with: python-tds would
+    reconnect to the host the server names, resolved by the system, outside the guard (T-SRC-02)."""
+
+    def refuse(session: Any) -> Any:
+        route = login(session)
+        if route is not None:
+            raise ConnectorError("failed", "the server asked for a connection to another host")
+        return None
+
+    return refuse
+
+
 def _install() -> None:
     with _lock:
         if not _installed:
+            pytds_socket._TdsSocket.login = refusing_routes(pytds_socket._TdsSocket.login)
             pytds_tls.validate_host = _validate
             pytds_tls.create_context = _context
             _installed.append(True)

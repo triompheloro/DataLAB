@@ -40,7 +40,7 @@ credentials removed (`scrub`).
   guard of `datalab_common.egress` allowed: connect to `endpoint.address`, never to the host name
   (no second resolution), and name the server `endpoint.host` in TLS. A connector opens no other
   connection. Prefer a driver that is pure Python and on the licence allow-list.
-- **TLS is always on** and verifies the server by default (`Settings.tls`). A custom authority
+- **TLS is always on** (version 1.2 or later; the SQL Server connector, through python-tds and pyOpenSSL, speaks 1.2 only) and verifies the server by default (`Settings.tls`). A custom authority
   (`ca_certificate`, PEM) replaces the system's for the connection; `verify=False` is an explicit,
   audited choice. `tls.context()` builds the context; it names the server whatever host the driver
   is given.

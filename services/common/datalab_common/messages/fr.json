@@ -125,7 +125,8 @@
     "connection_test_failed": "La connexion n'a pas pu être établie. Testez la connexion pour lire le message de la base de données.",
     "destination_refused": "Cette destination n'est pas autorisée. Un administrateur de la plateforme peut l'ajouter aux destinations autorisées.",
     "invalid_certificate": "Ce n'est pas une autorité de certification au format PEM.",
-    "unknown_connection_type": "Ce type de connexion n'est pas disponible."
+    "unknown_connection_type": "Ce type de connexion n'est pas disponible.",
+    "credentials_required": "Saisissez de nouveau l'utilisateur et le mot de passe pour changer l'hôte, le port, la base ou les paramètres de sécurité."
   },
   "connection": {
     "destination_refused": "Cette destination n'est pas autorisée. Un administrateur de la plateforme peut l'ajouter aux destinations autorisées.",

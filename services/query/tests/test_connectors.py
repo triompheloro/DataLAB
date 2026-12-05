@@ -22,6 +22,7 @@ from datalab_common.config import SecretValue
 from datalab_common.egress import Checked
 from datalab_query.connectors import (
     Capabilities,
+    ConnectorError,
     Credentials,
     Settings,
     Target,
@@ -168,9 +169,9 @@ def test_the_arrow_batch_keeps_each_value_exactly() -> None:
         ],
     )
     rows = batch.to_pylist()
-    assert rows[0]["price"] == decimal.Decimal("1250.10")
-    assert rows[1]["price"] == decimal.Decimal("0.07")
-    assert pa.types.is_decimal(batch.schema.field("price").type)
+    # A decimal is its own text: the scale the source wrote is kept.
+    assert batch.schema.field("price").type == pa.string()
+    assert [r["price"] for r in rows] == ["1250.10", "0.07"]
     assert rows[0]["day"] == date(2024, 1, 3)
     # An integer past 64 bits is carried as the text it is, never rounded.
     assert [r["big"] for r in rows] == [str(2**70), "5"]
@@ -343,9 +344,13 @@ def leaf(common: str | None, dns: tuple[str, ...], addresses: tuple[str, ...] = 
         (leaf("db.example", ("other.example",)), "db.example", False),
         (leaf("db.example", ()), "db.example", True),
         (leaf("db.example", ()), "other.example", False),
-        (leaf(None, ("*.example",)), "db.example", True),
-        (leaf(None, ("*.example",)), "a.db.example", False),
-        (leaf(None, ("*.example",)), "example", False),
+        (leaf(None, ("*.example.org",)), "db.example.org", True),
+        (leaf(None, ("*.example.org",)), "a.db.example.org", False),
+        (leaf(None, ("*.example.org",)), "example.org", False),
+        (leaf(None, ("*.example",)), "db.example", False),
+        (leaf(None, ("*.com",)), "db.com", False),
+        (leaf(None, ("*.",)), "db.", False),
+        (leaf(None, ("*.example.org",)), "db.example.org", True),
         (leaf(None, ("db.example",), ("192.0.2.9",)), "192.0.2.9", True),
         (leaf(None, ("db.example",), ("192.0.2.9",)), "192.0.2.10", False),
         (leaf("192.0.2.9", ()), "192.0.2.9", False),
@@ -357,3 +362,61 @@ def test_a_certificate_is_valid_for_the_servers_name_by_its_alternative_names(
     from datalab_query.connectors.sqlserver import _tls
 
     assert _tls.names_match(certificate, name) is matches
+
+
+@pytest.mark.req("FR-PREP-007")
+def test_documents_lists_and_mixed_kinds_are_carried_as_text_never_guessed() -> None:
+    batch = to_arrow(
+        ["doc", "list", "mixed", "words", "scale", "flags"],
+        [
+            [
+                {"b": [1, decimal.Decimal("2.50")], "a": None},
+                [1, 2],
+                1,
+                "x",
+                decimal.Decimal("1.0"),
+                True,
+            ],
+            [None, (3,), 1.5, "y", decimal.Decimal("1.00"), False],
+        ],
+    )
+    rows = batch.to_pylist()
+    assert rows[0]["doc"] == '{"a": null, "b": [1, "2.50"]}'
+    assert rows[1]["doc"] is None
+    assert [r["list"] for r in rows] == ["[1, 2]", "[3]"]
+    # 1 and 1.5 are not both turned into doubles.
+    assert [r["mixed"] for r in rows] == ["1", "1.5"]
+    assert [r["words"] for r in rows] == ["x", "y"]
+    assert [r["scale"] for r in rows] == ["1.0", "1.00"]
+    assert batch.schema.field("flags").type == pa.bool_()
+
+
+@pytest.mark.req("NFR-SEC-022")
+def test_a_server_that_routes_the_login_elsewhere_is_refused() -> None:
+    from datalab_query.connectors.sqlserver import _tls
+
+    class Session:
+        def login(self) -> dict[str, object] | None:
+            return {"server": "internal.example", "port": 1433}
+
+    refusing = _tls.refusing_routes(Session.login)
+    with pytest.raises(ConnectorError) as raised:
+        refusing(Session())
+    assert raised.value.code == "failed"
+    assert "internal.example" not in raised.value.message
+    assert _tls.refusing_routes(lambda self: None)(object()) is None
+
+
+@pytest.mark.req("FR-PREP-006")
+def test_a_classifier_that_fails_gives_a_generic_error_with_no_driver_text() -> None:
+    class Broken(postgres.PostgresConnector):
+        def open(self, target: Target) -> Any:
+            raise RuntimeError("secret placeholder-pw")
+
+        def classify(self, error: Exception, target: Target) -> ConnectorError:
+            raise ValueError(str(error))
+
+    with pytest.raises(ConnectorError) as raised:
+        Broken().test(target())
+    assert raised.value.code == "failed"
+    assert "placeholder-pw" not in raised.value.message

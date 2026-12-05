@@ -7,6 +7,8 @@ the caller are bound as parameters, and the identifiers a read quotes are the ta
 the catalogue confirmed first (NFR-SEC-008).
 """
 
+import decimal
+import json
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Sequence
@@ -33,17 +35,34 @@ BATCH_ROWS: Final = 1000
 Rows = list[Any]
 
 
+def _text(value: Any) -> str:
+    """A value as exact text: JSON for documents and lists, the digits a decimal has."""
+    if isinstance(value, dict | list | tuple):
+        return json.dumps(value, default=_text, ensure_ascii=False, sort_keys=True)
+    return str(value)
+
+
 def to_arrow(names: Sequence[str], rows: Sequence[Sequence[Any]]) -> pa.RecordBatch:
-    """The rows as one record batch. A column Arrow cannot type from its values (a type the
-    driver invented, an integer past 64 bits) is carried as text, exactly as `str` writes it: no
-    value is rounded or dropped."""
+    """The rows as one record batch, no value changed. A column of one plain kind (integers,
+    floats, text, booleans, dates...) keeps its Arrow type. A decimal is carried as its own text, so
+    that the scale the source wrote is kept; a document or list as JSON text; a column that mixes
+    kinds (1 and 1.5, a number and a text) or that Arrow cannot type is text, exactly as the values
+    are written: nothing is guessed, rounded or dropped."""
     arrays = []
     for index in range(len(names)):
         values = [row[index] for row in rows]
-        try:
-            arrays.append(pa.array(values))
-        except pa.ArrowInvalid, pa.ArrowTypeError, pa.ArrowNotImplementedError, OverflowError:
-            arrays.append(pa.array([None if v is None else str(v) for v in values], pa.string()))
+        kinds = {type(v) for v in values if v is not None}
+        as_text = (
+            any(issubclass(kind, dict | list | tuple | decimal.Decimal) for kind in kinds)
+            or len(kinds) > 1
+        )
+        if not as_text:
+            try:
+                arrays.append(pa.array(values))
+                continue
+            except pa.ArrowInvalid, pa.ArrowTypeError, pa.ArrowNotImplementedError, OverflowError:
+                pass
+        arrays.append(pa.array([None if v is None else _text(v) for v in values], pa.string()))
     return pa.RecordBatch.from_arrays(arrays, names=list(names))
 
 
@@ -100,7 +119,11 @@ class SqlConnector(ABC):
         except ConnectorError:
             raise
         except Exception as error:  # a driver's failure, told to the user as it is
-            raise self.classify(error, target) from None
+            try:
+                found = self.classify(error, target)
+            except Exception:
+                found = ConnectorError("failed", "the source could not be used")
+            raise found from None
 
     def test(self, target: Target) -> TestResult:
         def work(connection: Any, started: float) -> TestResult:

@@ -318,7 +318,24 @@ async def test_changing_the_password_tests_and_replaces_it_without_echoing_it(si
         # The stored credentials are those they were.
         again = await bob.post(f"{COLLECTION}/{connection_id}/test")
         assert again.json()["ok"] is True
-        moved = await bob.patch(f"{COLLECTION}/{connection_id}", json={"settings": SETTINGS})
+        # Another destination: the stored credentials are not sent there without being given again.
+        sent = await bob.patch(f"{COLLECTION}/{connection_id}", json={"settings": SETTINGS})
+        assert sent.status_code == 422
+        assert sent.json()["errors"][0] == {
+            "path": "/credentials",
+            "code": "credentials_required",
+            "message": sent.json()["errors"][0]["message"],
+        }
+        assert site.fake.calls[-1][1].settings.database != "other"
+        half = await bob.patch(
+            f"{COLLECTION}/{connection_id}",
+            json={"settings": SETTINGS, "credentials": {"user": USER}},
+        )
+        assert half.status_code == 422
+        moved = await bob.patch(
+            f"{COLLECTION}/{connection_id}",
+            json={"settings": SETTINGS, "credentials": {"user": USER, "password": PHRASE}},
+        )
         renamed = moved
         replaced = await bob.patch(
             f"{COLLECTION}/{connection_id}", json={"credentials": {"password": PHRASE}}
@@ -740,7 +757,8 @@ async def test_turning_verification_off_is_audited_once_when_it_changes(site: Si
     assert event.outcome == "success"
     async with await site.api.session("bob") as bob:
         # Turning it off on a verified connection is a change that is audited...
-        await bob.patch(f"{COLLECTION}/{verified}", json={"settings": off})
+        again = {"user": USER, "password": PHRASE}
+        await bob.patch(f"{COLLECTION}/{verified}", json={"settings": off, "credentials": again})
         # ... and saving the connection that is already unverified again is not a second event.
         await bob.patch(f"{COLLECTION}/{unverified}", json={"name": "Still no check"})
         shown = await bob.get(f"{COLLECTION}/{verified}")

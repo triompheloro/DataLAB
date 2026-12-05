@@ -527,6 +527,13 @@ async def change_connection(
     if wanted.settings is not None:
         _certificate_checked(wanted.settings)
     settings = _stored(wanted.settings) if wanted.settings is not None else dict(row.settings)
+    # Another destination or another TLS choice does not get the stored credentials sent to it:
+    # the user and the password are given again (a connection cannot be pointed at a host that
+    # learns them).
+    if settings != dict(row.settings) and not (
+        wanted.credentials is not None and wanted.credentials.user and wanted.credentials.password
+    ):
+        raise ValidationFailedError(problems=(_problem("/credentials", "credentials_required"),))
     if wanted.credentials is not None:
         user = SecretValue(wanted.credentials.user) if wanted.credentials.user else user
         password = (
@@ -538,12 +545,14 @@ async def change_connection(
         catalogue.refusals_audited(context, who, "connection.changed", None, caller.address),
         context.database.transaction() as database,
     ):
-        current = await _load(database, who, connection_id, "edit", "write")
+        # The lock first (under the caller's scope), then what is read and compared.
+        await authz.scope(database, who)
         locked = (
             await database.execute(
                 select(connections.c.id).where(connections.c.id == connection_id).with_for_update()
             )
         ).first()
+        current = await _load(database, who, connection_id, "edit", "write")
         if (
             locked is None
             or current.settings != row.settings

@@ -125,7 +125,8 @@
     "connection_test_failed": "The connection could not be established. Test the connection to see the message of the database.",
     "destination_refused": "This destination is not allowed. A platform administrator can add it to the allowed destinations.",
     "invalid_certificate": "This is not a certificate authority in PEM format.",
-    "unknown_connection_type": "This kind of connection is not available."
+    "unknown_connection_type": "This kind of connection is not available.",
+    "credentials_required": "Give the user and the password again to change the host, the port, the database or the security settings."
   },
   "connection": {
     "destination_refused": "This destination is not allowed. A platform administrator can add it to the allowed destinations.",
