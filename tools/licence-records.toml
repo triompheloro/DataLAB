@@ -43,3 +43,10 @@ name = "stringprep"
 version = "0.1.5"
 licence = "MIT OR Apache-2.0"
 reason = "Cargo.toml writes 'MIT/Apache-2.0', the pre-SPDX form of the dual licence; the crate ships both licence files (WP-M1-20, via tokio-postgres)"
+
+[[record]]
+ecosystem = "python"
+name = "pg8000"
+version = "1.31.8"
+licence = "BSD-3-Clause"
+reason = "The classifier 'BSD License' names no single licence; the free-text License field and the shipped LICENSE are BSD-3-Clause (WP-M2-04, the PostgreSQL connector)"
