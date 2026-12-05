@@ -1,0 +1,50 @@
+{
+  "scenario": "dashboard",
+  "dataset_rows": 40000000,
+  "users": 20,
+  "think_seconds": 0.0,
+  "user_concurrency": 4,
+  "cache": false,
+  "cache_hit_ratio": null,
+  "engine": {
+    "files": 8,
+    "processes": 4,
+    "threads": 6,
+    "slots": 6,
+    "memory_limit": "1500MB",
+    "operator_memory_limit": null,
+    "temp_directory": "/home/triomphe/Documents/DataLab/DataLAB/spikes/S1/data/ref/tmp",
+    "max_temp_directory_size": "1GB",
+    "metadata_cache": true
+  },
+  "seconds": 71.0,
+  "results": {
+    "dashboard": {
+      "requests": 115,
+      "failed": 3,
+      "failure_rate": 0.0254,
+      "p95_failures_counted_slow": 16.805,
+      "per_second": 1.62,
+      "p50": 12.2967,
+      "p95": 15.478,
+      "p99": 17.5562,
+      "max": 24.5484
+    }
+  },
+  "errors": {
+    "dashboard": 3
+  },
+  "error_messages": {
+    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 96.0 KiB (953.5 MiB/953.6 MiB used).": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 192.0 KiB (953.5 MiB/953.6 MiB used).": 1,
+    "OutOfMemoryException: Out of Memory Error: failed to offload data block of size 256.0 KiB (953.5 MiB/953.6 MiB used).": 1
+  },
+  "workers_alive_at_end": 4,
+  "peak_rss_sum_mb": 5469,
+  "peak_hwm_max_process_mb": 1698,
+  "peak_spill_directory_mb": 950,
+  "aborted_for_disk_floor": false,
+  "load_average_before": "1.91",
+  "ci_idle_and_load_below_2": true,
+  "attempts": 1
+}

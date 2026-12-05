@@ -1,0 +1,6 @@
+# Spike-only dependencies (WP-S1). None of them is in the workspace lock; none ships with DataLab.
+# duckdb: MIT. pyarrow: Apache-2.0. numpy: BSD-3-Clause. pytest: MIT.
+duckdb==2.0.1
+numpy==2.5.5
+pyarrow==26.0.1
+pytest==9.2.0
