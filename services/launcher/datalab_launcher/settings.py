@@ -52,6 +52,11 @@ def name(raw: str) -> str:
     return raw
 
 
+def storage_volume(raw: str) -> str:
+    """The name of a volume, or nothing."""
+    return name(raw) if raw else raw
+
+
 @dataclass(frozen=True, slots=True)
 class LauncherSettings(ServiceSettings):
     runtime: str = field(
@@ -113,6 +118,16 @@ class LauncherSettings(ServiceSettings):
             default="8090",
             doc="The port of the API service's sandbox listener, which sandboxes call; the same "
             "as DL_SANDBOX_PORT",
+        )
+    )
+
+    storage_volume: str = field(
+        metadata=env(
+            "DL_LAUNCHER_STORAGE_VOLUME",
+            parse=storage_volume,
+            default="",
+            doc="The container engine's volume that holds the file storage: a parser sandbox "
+            "mounts, from it, only the folders of one upload; empty: no file can be parsed",
         )
     )
 
