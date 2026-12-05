@@ -26,7 +26,7 @@ the environments table, resource numbers within quota).
 | File system | Read-only image; writable scratch volume with a size limit, deleted with the sandbox |
 | Network | A network of its own per task sandbox, internal (no route out, none to internal services), which only the sandbox and the API service are on; one allowed destination: the sandbox listener of the API service (plain HTTP, since a sandbox holds no certificate). External destinations only if allow-listed by the platform administrator, through an egress proxy (`FR-NB-044`) |
 | Resources | CPU, memory, process count, open files and wall-clock limits from the workspace quota (`FR-WS-025`) |
-| Host | No host mounts, no container runtime socket, no devices except an assigned GPU |
+| Host | No host mounts, no container runtime socket, no devices except an assigned GPU. One exception: the parser sandbox (WP-M2-03) gets two sub-paths of the storage volume, `/input` (read-only, a hard link to the raw upload) and `/output` (writable, empty), built by the launcher from validated ids only and removed after the run |
 | Between sandboxes | No shared volume, no network path between sandboxes: each has a network of its own, made and removed by the launcher with the sandbox |
 | Secrets | None in the image or environment except one short-lived sandbox token |
 
