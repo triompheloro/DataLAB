@@ -230,9 +230,7 @@ async def complete_upload(
                 raise ValidationFailedError(
                     problems=tuple(_problem(f"/parts/{n}", "missing_part") for n in missing[:50])
                 )
-        await files.join_parts(
-            storage, row.workspace_id, upload_id, row.size_bytes, row.part_bytes
-        )
+        await files.join_parts(storage, row.workspace_id, upload_id, row.size_bytes, row.part_bytes)
         await connection.execute(
             update(uploads)
             .where(uploads.c.id == upload_id)
