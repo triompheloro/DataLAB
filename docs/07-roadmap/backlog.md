@@ -1,8 +1,8 @@
 # Backlog
 
 Every work package of R1, in execution order. One agent works at a time: the next work package is
-the first one below that is not `done`. Sheets exist for the spikes and M1
-([work-packages/](work-packages/)); the others are `listed` and get their sheet at the end of the
+the first one below that is not `done`. Sheets exist for the spikes, M1 and M2
+([work-packages/](work-packages/)); a row with a sheet is `ready`, and the order of the rows makes its dependencies done by the time it is reached; the others are `listed` and get their sheet at the end of the
 previous milestone ([work-package-template.md](work-package-template.md)).
 
 Requirement ranges written `FR-<AREA>-001…-004` include both ends and only requirements of release R1.
@@ -87,36 +87,38 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M1-23](work-packages/WP-M1-23.md) | Build the sandbox launcher and base images (#185) | `NFR-SEC-020`, `-032`, `NFR-REL-002` (launcher, images) | M1-05, M1-08, M1-11; S4 | done |
 | [WP-M1-43](work-packages/WP-M1-43.md) | Build sandbox tokens, the sandbox listener and the task kind end to end (#185) | `NFR-SEC-020`, `-021` (tokens, listener, task) | M1-23 | done |
 | [WP-M1-44](work-packages/WP-M1-44.md) | Build the sandbox escape suite (#185) | `NFR-SEC-020` (13 checks), `NFR-REL-002` | M1-43 | done |
-| [WP-M1-24](work-packages/WP-M1-24.md) | Verify milestone M1 and write its report | US-011 (install part), `NFR-OPS-001` (timed), `NFR-SEC-034`, `-039` (file populated for M1 controls) | M1-23, M1-43, M1-44 and the rest of M1 | in review |
-| [WP-M1-25](work-packages/WP-M1-25.md) | Write the sheets of milestone M2 | — | M1-24 | ready |
+| [WP-M1-24](work-packages/WP-M1-24.md) | Verify milestone M1 and write its report | US-011 (install part), `NFR-OPS-001` (timed), `NFR-SEC-034`, `-039` (file populated for M1 controls) | M1-23, M1-43, M1-44 and the rest of M1 | done |
+| [WP-M1-25](work-packages/WP-M1-25.md) | Write the sheets of milestone M2 | — | M1-24 | in review |
 
 ## M2 — Connect & Prepare
 
 | ID | Title | Requirements | Depends on | Status |
 |---|---|---|---|---|
-| WP-M2-01 | Build the query service: executor, memory budgets, Arrow results, cancellation | `NFR-PERF-013`, `NFR-REL-002` (queries) | M1 | listed |
-| WP-M2-02 | Build the extract store: Parquet versions, atomic switch, statistics, version retention | `FR-PREP-063`, `-067` | M2-01 | listed |
-| WP-M2-03 | Upload and parse files in the parser sandbox | `FR-PREP-001`…`-003`, `-010`, `NFR-SEC-009` | M2-02 | listed |
-| WP-M2-04 | Add connections and the connector interface (PostgreSQL, MySQL/MariaDB, SQL Server) | `FR-PREP-004`…`-009`, `-011`, `NFR-MNT-007` (connectors) | M2-01 | listed |
-| WP-M2-05 | Build the expression language core: lexer, parser, types, errors | `FR-EXPR-001`…`-003`, `-009` | M1; S3 | listed |
-| WP-M2-06 | Expression functions for the row context, part 1, with the SQL back end | `FR-EXPR-004` (logical, math, type conversion), `-006` | M2-05 | listed |
-| WP-M2-07 | Expression functions for the row context, part 2 | `FR-EXPR-004` (text, date and time) | M2-06 | listed |
-| WP-M2-08 | Build the expression input and the code editor component | `FR-EXPR-010`, `FR-CODE-009` | M2-05 | listed |
-| WP-M2-09 | Build the step framework: definitions, generation, matching, code steps, plan building | `FR-CODE-001`…`-007`, `FR-PREP-047` | M2-01; S5 | listed |
-| WP-M2-10 | Recipe step types: columns and rows | `FR-PREP-040`, `-041` | M2-09 | listed |
-| WP-M2-11 | Recipe step types: values, new column, text and dates | `FR-PREP-042`, `-043`, `-046` | M2-09, M2-07 | listed |
-| WP-M2-12 | Recipe step types: combine, reshape, quality rules | `FR-PREP-044`, `-045`, `-048` | M2-09 | listed |
-| WP-M2-13 | Rows and SQL queries: security context, user SQL guard, result cache | `NFR-SEC-007`, `NFR-SEC-004` (queries), `FR-WS-045` (mechanism) | M2-02 | listed |
-| WP-M2-14 | Recipe document and preview: sampling, step status, profiles, pushdown, parameters | `FR-PREP-020`, `-022`, `-024`, `-025`, `-027`, `-028` | M2-10…-13 | listed |
-| WP-M2-15 | Build the recipe editor (`SCR-PREP-03`) | `FR-PREP-021`, `-023`, `-026`, `-029` | M2-14, M2-08 | listed |
-| WP-M2-16 | Build the connection dialog and the file import screen (`SCR-PREP-01`, `-02`) | `FR-PREP-002`, `-003`, `-005`, `-007` (screens) | M2-03, M2-04 | listed |
-| WP-M2-17 | Publish datasets: extract or live, column metadata, sensitive columns and masking | `FR-PREP-060`, `-061`, `-068` | M2-14 | listed |
-| WP-M2-18 | Build the job queue and worker; refresh datasets | `FR-PREP-062` (manual, API), `-064`, `-065`, `-066`, `NFR-REL-003` | M2-17 | listed |
-| WP-M2-19 | Build the dataset page and data export (`SCR-PREP-04`) | `FR-PREP-069`, `FR-PREP-064` (screen) | M2-18 | listed |
-| WP-M2-20 | Record lineage and build the lineage graph (`SCR-SHELL-08`) | `FR-LIN-001`…`-003` | M2-17 | listed |
-| WP-M2-21 | Build the core of the `datalab` Python library and export a recipe as a script | `FR-CODE-008` (recipes) | M2-13 | listed |
-| WP-M2-22 | Verify milestone M2 and write its report | US-002, US-010 (refresh part) | all of M2 | listed |
-| WP-M2-23 | Write the sheets of milestone M3 | — | M2-22 | listed |
+| [WP-M2-01](work-packages/WP-M2-01.md) | Build the query service: executor, memory budgets, Arrow results, cancellation | `NFR-PERF-013`, `NFR-REL-002` (queries) | M1 | ready |
+| [WP-M2-02](work-packages/WP-M2-02.md) | Build the extract store: Parquet versions, atomic switch, statistics, version retention | `FR-PREP-063`, `-067` | M2-01 | ready |
+| [WP-M2-03](work-packages/WP-M2-03.md) | Upload and parse files in the parser sandbox | `FR-PREP-001`…`-003`, `-010`, `NFR-SEC-009` | M2-02 | ready |
+| [WP-M2-04](work-packages/WP-M2-04.md) | Add connections and the connector interface (PostgreSQL, MySQL/MariaDB, SQL Server) | `FR-PREP-004`…`-009`, `-011`, `NFR-MNT-007` (connectors) | M2-01 | ready |
+| [WP-M2-05](work-packages/WP-M2-05.md) | Build the expression language core: lexer, parser, types, errors | `FR-EXPR-001`…`-003`, `-009` | M1; S3 | ready |
+| [WP-M2-06](work-packages/WP-M2-06.md) | Expression functions for the row context, part 1, with the SQL back end | `FR-EXPR-004` (logical, math, type conversion), `-006` | M2-05 | ready |
+| [WP-M2-07](work-packages/WP-M2-07.md) | Expression functions for the row context, part 2 | `FR-EXPR-004` (text, date and time) | M2-06 | ready |
+| [WP-M2-08](work-packages/WP-M2-08.md) | Build the expression input and the code editor component | `FR-EXPR-010`, `FR-CODE-009` | M2-05 | ready |
+| [WP-M2-09](work-packages/WP-M2-09.md) | Build the step framework: definitions, catalogue endpoint, code steps, plan building | `FR-CODE-004`, `-007`, `FR-PREP-047` | M2-01, M2-02; S5 | ready |
+| [WP-M2-24](work-packages/WP-M2-24.md) | Generate code from steps and match edited code back to the form | `FR-CODE-001`…`-003`, `-005`, `-006` | M2-09; S5 | ready |
+| [WP-M2-10](work-packages/WP-M2-10.md) | Recipe step types: columns and rows | `FR-PREP-040`, `-041` | M2-24, M2-06 | ready |
+| [WP-M2-11](work-packages/WP-M2-11.md) | Recipe step types: values, new column, text and dates | `FR-PREP-042`, `-043`, `-046` | M2-24, M2-07 | ready |
+| [WP-M2-12](work-packages/WP-M2-12.md) | Recipe step types: combine, reshape, quality rules | `FR-PREP-044`, `-045`, `-048` | M2-24 | ready |
+| [WP-M2-13](work-packages/WP-M2-13.md) | Rows and SQL queries: security context, user SQL guard, result cache | `NFR-SEC-007`, `NFR-SEC-004` (queries), `FR-WS-045` (mechanism) | M2-02, M2-07, M2-09 | ready |
+| [WP-M2-14](work-packages/WP-M2-14.md) | Recipe document and preview: inputs, sampling, step status | `FR-PREP-020`, `-022`, `-024` | M2-10…-13 | ready |
+| [WP-M2-25](work-packages/WP-M2-25.md) | Recipe column profiles, pushdown display and parameters | `FR-PREP-025`, `-027`, `-028` | M2-14 | ready |
+| [WP-M2-15](work-packages/WP-M2-15.md) | Build the recipe editor (`SCR-PREP-03`) | `FR-PREP-021`, `-023`, `-026`, `-029` | M2-25, M2-08 | ready |
+| [WP-M2-16](work-packages/WP-M2-16.md) | Build the connection dialog and the file import screen (`SCR-PREP-01`, `-02`) | `FR-PREP-002`, `-003`, `-005`, `-007` (screens) | M2-03, M2-04 | ready |
+| [WP-M2-17](work-packages/WP-M2-17.md) | Publish datasets: extract or live, column metadata, sensitive columns and masking | `FR-PREP-060`, `-061`, `-068`, `FR-LIN-001` (recording) | M2-14 | ready |
+| [WP-M2-18](work-packages/WP-M2-18.md) | Build the job queue and worker; refresh datasets | `FR-PREP-062` (manual, API), `-064`, `-065`, `-066`, `NFR-REL-003` | M2-17 | ready |
+| [WP-M2-19](work-packages/WP-M2-19.md) | Build the dataset page and data export (`SCR-PREP-04`) | `FR-PREP-069`, `FR-PREP-064` (screen) | M2-18 | ready |
+| [WP-M2-20](work-packages/WP-M2-20.md) | Record lineage and build the lineage graph (`SCR-SHELL-08`) | `FR-LIN-001`…`-003` | M2-17 | ready |
+| [WP-M2-21](work-packages/WP-M2-21.md) | Build the core of the `datalab` Python library and export a recipe as a script | `FR-CODE-008` (recipes) | M2-13 | ready |
+| [WP-M2-22](work-packages/WP-M2-22.md) | Verify milestone M2 and write its report | US-002, US-010 (refresh part) | all of M2 | ready |
+| [WP-M2-23](work-packages/WP-M2-23.md) | Write the sheets of milestone M3 | — | M2-22 | ready |
 
 ## M3 — Data Model & Dashboards
 
@@ -178,7 +180,7 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | WP-M5-06 | Outputs: sandboxed output frame, tables, charts, HTML, errors, dataframe grid | `FR-NB-006`, `-007`, `NFR-SEC-010` (output frame) | M5-05 | listed |
 | WP-M5-07 | SQL cells and rich text cells | `FR-NB-008`, `-012` | M5-05 | listed |
 | WP-M5-08 | Code assistance, variable panel, resource meter | `FR-NB-010`, `-011`, `-048` | M5-05 | listed |
-| WP-M5-09 | Graphical cell framework (`SCR-NB-02`): form, code, both; validation; suggestions | `FR-NB-020`, `-028`, `-029`, `-030` | M5-05, M2-09 | listed |
+| WP-M5-09 | Graphical cell framework (`SCR-NB-02`): form, code, both; validation; suggestions | `FR-NB-020`, `-028`, `-029`, `-030` | M5-05, M2-09, M2-24 | listed |
 | WP-M5-10 | Python step types: load, save and every recipe transformation | `FR-NB-021`, `-022`, `-027` | M5-09 | listed |
 | WP-M5-11 | Python step types: chart, descriptive statistics, statistical tests | `FR-NB-023`, `-024`, `-025` | M5-09, M3-12 | listed |
 | WP-M5-12 | Additional environments and network allow-list for kernels | `FR-NB-042`, `-044` | M5-01 | listed |
@@ -260,6 +262,7 @@ they depend on something built later; the plan's goals are unchanged.
 | `FR-MODEL-018`, `FR-DASH-062` row-level security rules | M3 | M7 (WP-M7-04) | Rules are configurable in M7; the hook is in the query path from M2 |
 | `FR-NB-063`, `FR-ML-084`, schedule part of `FR-PREP-062` | M5, M6, M2 | M7 (WP-M7-08) | Schedules are built once, in M7 |
 | `NFR-SEC-007`, `-009` | M1 | M2 (WP-M2-13, WP-M2-03) | The query service and file parsing start in M2 |
+| `privacy.pseudonymise` recipe step type (listed in steps.md) | M2 (step catalogue) | M7, in a work package assigned when its sheets are written | Needs workspace secrets for the salt; no `FR` requirement is assigned to M2 for it |
 
 ## Requirements enforced in every work package
 

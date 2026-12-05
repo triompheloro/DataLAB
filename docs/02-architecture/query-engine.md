@@ -16,7 +16,7 @@ a request becomes SQL, how security is injected, and how graphical steps turn in
 
 | Topic | Design |
 |---|---|
-| Format | Parquet, compressed with Zstandard, row groups of about 1 million rows, column statistics enabled |
+| Format | Parquet, compressed with Zstandard, row groups of about 1 million rows (128,000 where a worker has less than 400 MB per thread, a value measured sufficient at 20 million rows only), column statistics enabled, a dense increasing `id` column in file order, no sort order |
 | Build | The recipe's plan is executed by DuckDB reading from the connector's Arrow stream (or pushed down to the source — see below) and written with `COPY … TO` into a new version directory |
 | Atomicity | New directory, then one metadata transaction switches the current version (`FR-PREP-063`) |
 | Incremental refresh | The new version hard-links unchanged files of the previous one and adds files for new rows (`FR-PREP-065`) |
@@ -80,7 +80,8 @@ For a semantic query the planner:
    none or several exist.
 4. Builds one plan per group of measures that share the same filter context. Measures with
    modified filters (`FR-EXPR-005`) become separate sub-plans joined on the group-by keys.
-5. Applies filters as early as possible and requests only the needed columns.
+5. Applies filters as early as possible and requests only the needed columns. A rows query never
+   uses `SELECT *` on an extract: a grid asks for the columns it shows.
 
 ### User SQL guard
 
@@ -118,7 +119,15 @@ Rules propagate along relationships (`FR-WS-043`) because a filtered scan filter
 ### Executor
 
 - A pool of worker processes, each with its own DuckDB instance, a memory limit and a temporary
-  directory for spilling (`NFR-PERF-013`).
+  directory for spilling (`NFR-PERF-013`). Measured on 20 to 40 million rows (spike S1): no more
+  than six threads per process, a memory limit of at least 400 MB per thread (250 MB was not
+  enough), and a spill allowance of at least 2 GB per process (1 GB was not enough for a dashboard
+  page). Plan for the observed per-process overhead (up to about 0.45 GiB) in the machine's
+  memory budget. Each worker has its own spill directory. A query that fails for memory or spill
+  returns the engine's error translated into a message that names the cause and the action, and
+  the worker continues. These figures are to be confirmed on the reference server and at 100
+  million rows.
+- The queries of one dashboard page are admitted as one unit (at most four in flight per user).
 - Each query has a time budget and can be cancelled; cancellation is propagated when the client
   disconnects or the user presses cancel (`NFR-USE-007`).
 - Admission control: interactive queries have priority over refreshes and exports; a per-user
@@ -131,7 +140,10 @@ Rules propagate along relationships (`FR-WS-043`) because a filtered scan filter
 - Key: hash of the secured plan + versions of all datasets it reads. Because the plan is hashed
   *after* the security rewrite, two users with different visible rows can never share an entry
   (`FR-WS-045`), while users with identical rules do.
-- Small results live in Valkey; large ones as Arrow files on disk.
+- Small results live in Valkey; large ones as Arrow files on disk. The cache is part of how
+  `NFR-PERF-003` and `-004` are met at the reference size: a hit costs milliseconds, a miss at 40
+  million rows costs 2 to 16 s with 20 users without pause (spike S1). A dashboard is warmed
+  after each extract version is created.
 - Entries are invalidated naturally when a dataset version changes. Live datasets are cached for a
   short time set per dataset (default 0 s).
 
@@ -171,7 +183,7 @@ interface; no module computes measures on its own.
 ## Step model and generated code
 
 A recipe, a notebook graphical cell and a machine learning preprocessing step are all stored as a
-**step**: `{ type, version, params, input(s), output }` with a schema per step type.
+**step**: `{ type, type_version, params, inputs, output }` with a schema per step type.
 
 ```mermaid
 flowchart LR
