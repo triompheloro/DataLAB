@@ -15,6 +15,7 @@ scratch = ["dl-doc/scratch"]
 
 [dependencies]
 dl-doc = { path = "../../../crates/dl-doc" }
+dl-expr = { path = "../../../crates/dl-expr" }
 wasm-bindgen = "=0.2.130"
 serde_json = "=1.0.154"
 

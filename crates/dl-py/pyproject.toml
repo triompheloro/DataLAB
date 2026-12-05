@@ -27,4 +27,6 @@ cache-keys = [
     { file = "src/**/*.rs" },
     { file = "../dl-doc/Cargo.toml" },
     { file = "../dl-doc/src/**/*.rs" },
+    { file = "../dl-expr/Cargo.toml" },
+    { file = "../dl-expr/src/**/*" },
 ]

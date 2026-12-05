@@ -216,3 +216,54 @@ fn replace_and_diff_give_the_native_results_fr_ver_002() {
         }
     });
 }
+
+#[test]
+fn the_expression_functions_give_the_shared_results_fr_expr_001() {
+    use crate::shared_expr;
+    Python::attach(|py| {
+        let core = module(py);
+        let parsed: String = core
+            .getattr("parse_expression")
+            .unwrap()
+            .call1(("=SUM(A1:A3)*2",))
+            .unwrap()
+            .extract()
+            .unwrap();
+        assert_eq!(parsed, shared_expr::parse_expression("=SUM(A1:A3)*2"));
+        let schema =
+            r#"{"datasets":[{"name":"Sales","columns":[{"name":"Amount","type":"integer"}]}]}"#;
+        let checked: String = core
+            .getattr("check_expression")
+            .unwrap()
+            .call1(("[Amout]", schema, "row", "Sales"))
+            .unwrap()
+            .extract()
+            .unwrap();
+        assert_eq!(
+            checked,
+            shared_expr::check_expression("[Amout]", schema, "row", Some("Sales")).unwrap()
+        );
+        let owner_less: String = core
+            .getattr("check_expression")
+            .unwrap()
+            .call1(("1", "{}", "cell"))
+            .unwrap()
+            .extract()
+            .unwrap();
+        assert!(owner_less.contains("\"type\":\"integer\""));
+        let refused = core
+            .getattr("check_expression")
+            .unwrap()
+            .call1(("1", "{", "row"))
+            .unwrap_err();
+        assert!(refused.to_string().contains("invalid_schema"), "{refused}");
+        let signatures: String = core
+            .getattr("function_signatures")
+            .unwrap()
+            .call0()
+            .unwrap()
+            .extract()
+            .unwrap();
+        assert_eq!(signatures, shared_expr::function_signatures());
+    });
+}

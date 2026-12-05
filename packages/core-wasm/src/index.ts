@@ -5,10 +5,13 @@
 import load, {
   Problem as WasmProblem,
   Stored,
+  checkExpression as wasmCheckExpression,
   create as wasmCreate,
   diff as wasmDiff,
+  functionSignatures as wasmFunctionSignatures,
   initSync,
   kinds as wasmKinds,
+  parseExpression as wasmParseExpression,
   type InitInput,
   type SyncInitInput,
 } from "../../../target/core-wasm/pkg/core.js";
@@ -142,4 +145,95 @@ export function replace(
 export function diff(kind: string, a: Uint8Array, b: Uint8Array): Change[] {
   const bytes = guarded(() => wasmDiff(kind, a, b));
   return JSON.parse(new TextDecoder().decode(bytes)) as Change[];
+}
+
+/** An error of an expression: a stable code, the span in characters and the names it concerns. */
+export interface ExpressionDiagnostic {
+  readonly code: string;
+  readonly start: number;
+  readonly end: number;
+  /** `function`, `column`, `dataset`, `suggestion`, `argument`, `expected`, `found`, `operator`,
+   * `min`, `max` and `got`, as the code uses them. */
+  readonly params: Readonly<Record<string, string>>;
+  /** English, for logs: the person sees the translation of the code. */
+  readonly message: string;
+}
+
+/** A syntax node: its kind, its span in characters, and what the kind carries. */
+export interface ExpressionNode {
+  readonly kind: string;
+  readonly span: readonly [number, number];
+  readonly [field: string]: unknown;
+}
+
+/** The result of parsing: the tree and its canonical text, or the first error. */
+export type ParsedExpression =
+  | {
+      readonly ok: true;
+      readonly has_equals: boolean;
+      readonly canonical: string;
+      readonly sexp: string;
+      readonly tree: ExpressionNode;
+    }
+  | { readonly ok: false; readonly error: ExpressionDiagnostic };
+
+/** Parses an expression of the language (FR-EXPR-001). Positions count characters, not UTF-16
+ * units. */
+export function parseExpression(expression: string): ParsedExpression {
+  return JSON.parse(wasmParseExpression(expression)) as ParsedExpression;
+}
+
+/** The columns and types an expression is checked against. */
+export interface ExpressionSchema {
+  readonly datasets?: readonly {
+    readonly name: string;
+    readonly columns: readonly { readonly name: string; readonly type: string }[];
+  }[];
+  readonly measures?: readonly { readonly name: string; readonly type: string }[];
+  readonly names?: readonly { readonly name: string; readonly type: string }[];
+}
+
+/** The type of an expression (null when it does not parse) and its errors. */
+export interface CheckedExpression {
+  readonly type: string | null;
+  readonly diagnostics: readonly ExpressionDiagnostic[];
+}
+
+/** Type checks an expression in `context` (`cell`, `row` or `aggregate`); `owner` is the dataset
+ * that owns it. Throws when the context is unknown (FR-EXPR-009). */
+export function checkExpression(
+  expression: string,
+  schema: ExpressionSchema,
+  context: "cell" | "row" | "aggregate",
+  owner?: string,
+): CheckedExpression {
+  return JSON.parse(
+    wasmCheckExpression(expression, JSON.stringify(schema), context, owner),
+  ) as CheckedExpression;
+}
+
+/** One function of the library: its parameters, argument counts, result rule and availability. */
+export interface FunctionSignature {
+  readonly name: string;
+  readonly params: readonly {
+    readonly name: string;
+    readonly type: string;
+    readonly optional: boolean;
+  }[];
+  readonly group: readonly [number, number] | null;
+  readonly arity: {
+    readonly min: number;
+    readonly max: number | null;
+    readonly step: number;
+    readonly slack: number;
+  };
+  readonly result: Readonly<Record<string, unknown>>;
+  readonly availability: "all" | "sheets" | "datasets";
+  readonly aggregates: boolean;
+  readonly kind: string;
+}
+
+/** The signatures of the whole function library (FR-EXPR-004, FR-EXPR-010). */
+export function functionSignatures(): FunctionSignature[] {
+  return JSON.parse(wasmFunctionSignatures()) as FunctionSignature[];
 }

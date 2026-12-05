@@ -271,6 +271,7 @@ name = "dl-py"
 version = "0.0.0"
 dependencies = [
  "dl-doc",
+ "dl-expr",
  "pyo3",
  "serde_json",
  "yrs",
@@ -305,6 +306,7 @@ name = "dl-wasm"
 version = "0.0.0"
 dependencies = [
  "dl-doc",
+ "dl-expr",
  "serde_json",
  "wasm-bindgen",
 ]

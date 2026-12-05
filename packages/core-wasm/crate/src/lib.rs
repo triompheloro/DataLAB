@@ -8,6 +8,8 @@ use wasm_bindgen::prelude::*;
 
 #[path = "../../../../crates/dl-py/src/shared.rs"]
 mod shared;
+#[path = "../../../../crates/dl-py/src/shared_expr.rs"]
+mod shared_expr;
 
 /// Why a document call is refused: the code of the rule, the node it concerns and the limit of
 /// a size rule.
@@ -122,6 +124,37 @@ pub fn create(kind: &str, client: u64) -> Result<Vec<u8>, Problem> {
 #[wasm_bindgen]
 pub fn diff(kind: &str, a: &[u8], b: &[u8]) -> Result<Vec<u8>, Problem> {
     Ok(shared::diff(kind, a, b)?)
+}
+
+/// Parses an expression of the language: JSON text with the tree, or the first error.
+#[wasm_bindgen(js_name = parseExpression)]
+#[must_use]
+pub fn parse_expression(expression: &str) -> String {
+    shared_expr::parse_expression(expression)
+}
+
+/// Type checks an expression against a schema (JSON text), in a context (`cell`, `row` or
+/// `aggregate`): JSON text with the type and the diagnostics.
+///
+/// # Errors
+/// The schema is not a schema, or the context is unknown: the error is the code.
+#[wasm_bindgen(js_name = checkExpression)]
+pub fn check_expression(
+    expression: &str,
+    schema: &str,
+    context: &str,
+    owner: Option<String>,
+) -> Result<String, JsError> {
+    let owner = owner.filter(|name| !name.is_empty());
+    shared_expr::check_expression(expression, schema, context, owner.as_deref())
+        .map_err(JsError::new)
+}
+
+/// The signatures of the function library: JSON text.
+#[wasm_bindgen(js_name = functionSignatures)]
+#[must_use]
+pub fn function_signatures() -> String {
+    shared_expr::function_signatures()
 }
 
 #[cfg(test)]
@@ -274,6 +307,31 @@ mod tests {
         assert!(empty.is_some());
         assert_eq!(create("nope", 7).err().unwrap().code, "unknown_kind");
         assert_eq!(kinds(), vec!["scratch".to_owned()]);
+    }
+
+    #[test]
+    fn the_expression_functions_give_the_native_results_fr_expr_001() {
+        let fixture = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../crates/dl-py/tests/fixtures/expression_parity.json"
+        ))
+        .unwrap();
+        let fixture: Value = serde_json::from_str(&fixture).unwrap();
+        assert_eq!(
+            super::parse_expression("=SUM(A1:A3)*2"),
+            super::shared_expr::parse_expression("=SUM(A1:A3)*2")
+        );
+        assert_eq!(
+            super::function_signatures(),
+            fixture["signatures"].as_str().unwrap()
+        );
+        let schema =
+            r#"{"datasets":[{"name":"Sales","columns":[{"name":"Amount","type":"integer"}]}]}"#;
+        let checked = super::check_expression("[Amout]", schema, "row", Some("Sales".to_owned()))
+            .ok()
+            .unwrap();
+        assert!(checked.contains("\"suggestion\":\"Amount\""), "{checked}");
+        // The refusal of the schema is `JsError`, which only the browser build can make.
     }
 
     #[test]

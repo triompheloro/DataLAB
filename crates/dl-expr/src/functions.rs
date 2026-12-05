@@ -441,7 +441,7 @@ mod tests {
             ArgType::DatasetOrColumn,
             ArgType::Modifier,
         ] {
-            assert!(!ty.as_str().is_empty());
+            assert_ne!(ty.as_str(), "");
         }
     }
 }

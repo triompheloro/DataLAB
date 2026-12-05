@@ -1,2873 +1,2873 @@
 {
- "note": "Type checker cases: one schema, the expression, its context and owner dataset, and the type or the diagnostics (code, span in characters and the parameters named) expected",
- "schema": {
-  "datasets": [
-   {
-    "name": "Sales",
-    "columns": [
-     {
-      "name": "OrderId",
-      "type": "integer"
-     },
-     {
-      "name": "OrderDate",
-      "type": "date"
-     },
-     {
-      "name": "CustomerId",
-      "type": "integer"
-     },
-     {
-      "name": "Region",
-      "type": "text"
-     },
-     {
-      "name": "Status",
-      "type": "text"
-     },
-     {
-      "name": "Quantity",
-      "type": "integer"
-     },
-     {
-      "name": "UnitPrice",
-      "type": "integer"
-     },
-     {
-      "name": "Amount",
-      "type": "integer"
-     },
-     {
-      "name": "DiscountPct",
-      "type": "integer"
-     },
-     {
-      "name": "Price",
-      "type": "decimal"
-     },
-     {
-      "name": "Rate",
-      "type": "number"
-     },
-     {
-      "name": "Paid",
-      "type": "boolean"
-     },
-     {
-      "name": "Ts",
-      "type": "datetime"
-     },
-     {
-      "name": "Margin",
-      "type": "number"
-     },
-     {
-      "name": "Name",
-      "type": "text"
-     }
+  "note": "Type checker cases: one schema, the expression, its context and owner dataset, and the type or the diagnostics (code, span in characters and the parameters named) expected",
+  "schema": {
+    "datasets": [
+      {
+        "name": "Sales",
+        "columns": [
+          {
+            "name": "OrderId",
+            "type": "integer"
+          },
+          {
+            "name": "OrderDate",
+            "type": "date"
+          },
+          {
+            "name": "CustomerId",
+            "type": "integer"
+          },
+          {
+            "name": "Region",
+            "type": "text"
+          },
+          {
+            "name": "Status",
+            "type": "text"
+          },
+          {
+            "name": "Quantity",
+            "type": "integer"
+          },
+          {
+            "name": "UnitPrice",
+            "type": "integer"
+          },
+          {
+            "name": "Amount",
+            "type": "integer"
+          },
+          {
+            "name": "DiscountPct",
+            "type": "integer"
+          },
+          {
+            "name": "Price",
+            "type": "decimal"
+          },
+          {
+            "name": "Rate",
+            "type": "number"
+          },
+          {
+            "name": "Paid",
+            "type": "boolean"
+          },
+          {
+            "name": "Ts",
+            "type": "datetime"
+          },
+          {
+            "name": "Margin",
+            "type": "number"
+          },
+          {
+            "name": "Name",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "name": "Customers",
+        "columns": [
+          {
+            "name": "Id",
+            "type": "integer"
+          },
+          {
+            "name": "Name",
+            "type": "text"
+          },
+          {
+            "name": "Country",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "name": "Products",
+        "columns": [
+          {
+            "name": "Id",
+            "type": "integer"
+          },
+          {
+            "name": "Name",
+            "type": "text"
+          },
+          {
+            "name": "UnitCost",
+            "type": "integer"
+          },
+          {
+            "name": "ListPrice",
+            "type": "integer"
+          }
+        ]
+      },
+      {
+        "name": "Calendar",
+        "columns": [
+          {
+            "name": "Date",
+            "type": "date"
+          },
+          {
+            "name": "Year",
+            "type": "integer"
+          },
+          {
+            "name": "Month",
+            "type": "integer"
+          }
+        ]
+      },
+      {
+        "name": "Order lines",
+        "columns": [
+          {
+            "name": "Unit price",
+            "type": "decimal"
+          }
+        ]
+      }
+    ],
+    "measures": [
+      {
+        "name": "Total revenue",
+        "type": "integer"
+      },
+      {
+        "name": "Order count",
+        "type": "integer"
+      },
+      {
+        "name": "Average basket",
+        "type": "number"
+      },
+      {
+        "name": "Margin",
+        "type": "integer"
+      }
+    ],
+    "names": [
+      {
+        "name": "TaxRate",
+        "type": "number"
+      }
     ]
-   },
-   {
-    "name": "Customers",
-    "columns": [
-     {
-      "name": "Id",
+  },
+  "cases": [
+    {
+      "id": "T-001",
+      "text": "1",
+      "context": "row",
+      "owner": "Sales",
       "type": "integer"
-     },
-     {
-      "name": "Name",
-      "type": "text"
-     },
-     {
-      "name": "Country",
-      "type": "text"
-     }
-    ]
-   },
-   {
-    "name": "Products",
-    "columns": [
-     {
-      "name": "Id",
-      "type": "integer"
-     },
-     {
-      "name": "Name",
-      "type": "text"
-     },
-     {
-      "name": "UnitCost",
-      "type": "integer"
-     },
-     {
-      "name": "ListPrice",
-      "type": "integer"
-     }
-    ]
-   },
-   {
-    "name": "Calendar",
-    "columns": [
-     {
-      "name": "Date",
-      "type": "date"
-     },
-     {
-      "name": "Year",
-      "type": "integer"
-     },
-     {
-      "name": "Month",
-      "type": "integer"
-     }
-    ]
-   },
-   {
-    "name": "Order lines",
-    "columns": [
-     {
-      "name": "Unit price",
-      "type": "decimal"
-     }
-    ]
-   }
-  ],
-  "measures": [
-   {
-    "name": "Total revenue",
-    "type": "integer"
-   },
-   {
-    "name": "Order count",
-    "type": "integer"
-   },
-   {
-    "name": "Average basket",
-    "type": "number"
-   },
-   {
-    "name": "Margin",
-    "type": "integer"
-   }
-  ],
-  "names": [
-   {
-    "name": "TaxRate",
-    "type": "number"
-   }
-  ]
- },
- "cases": [
-  {
-   "id": "T-001",
-   "text": "1",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-002",
-   "text": "1.5",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-003",
-   "text": "1e3",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-004",
-   "text": "\"a\"",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-005",
-   "text": "TRUE",
-   "context": "row",
-   "owner": "Sales",
-   "type": "boolean"
-  },
-  {
-   "id": "T-006",
-   "text": "50%",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-007",
-   "text": "9223372036854775808",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-008",
-   "text": "[Quantity]*[UnitPrice]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-009",
-   "text": "[Quantity]+[UnitPrice]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-010",
-   "text": "[Quantity]-[UnitPrice]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-011",
-   "text": "[Quantity]/[UnitPrice]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-012",
-   "text": "[Quantity]+[Rate]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-013",
-   "text": "[Price]+[Quantity]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "decimal"
-  },
-  {
-   "id": "T-014",
-   "text": "[Price]*[Rate]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-015",
-   "text": "[Price]-[Price]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "decimal"
-  },
-  {
-   "id": "T-016",
-   "text": "[Price]/[Price]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "decimal"
-  },
-  {
-   "id": "T-017",
-   "text": "[Quantity]^2",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-018",
-   "text": "-[Quantity]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-019",
-   "text": "-[Rate]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-020",
-   "text": "[Quantity]%",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-021",
-   "text": "+[Quantity]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-022",
-   "text": "[Quantity]+TRUE",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-023",
-   "text": "[Region]+1",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-024",
-   "text": "[OrderDate]+1",
-   "context": "row",
-   "owner": "Sales",
-   "type": "date"
-  },
-  {
-   "id": "T-025",
-   "text": "1+[OrderDate]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "date"
-  },
-  {
-   "id": "T-026",
-   "text": "[Ts]+1",
-   "context": "row",
-   "owner": "Sales",
-   "type": "datetime"
-  },
-  {
-   "id": "T-027",
-   "text": "[OrderDate]-1",
-   "context": "row",
-   "owner": "Sales",
-   "type": "date"
-  },
-  {
-   "id": "T-028",
-   "text": "[OrderDate]-[OrderDate]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-029",
-   "text": "[Ts]-[Ts]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "duration"
-  },
-  {
-   "id": "T-030",
-   "text": "[Ts]-[OrderDate]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "duration"
-  },
-  {
-   "id": "T-031",
-   "text": "[Region]&[Quantity]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-032",
-   "text": "[OrderDate]&\"x\"",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-033",
-   "text": "\"a\"&\"b\"&\"c\"",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-034",
-   "text": "[Quantity]>1",
-   "context": "row",
-   "owner": "Sales",
-   "type": "boolean"
-  },
-  {
-   "id": "T-035",
-   "text": "[Region]=\"a\"",
-   "context": "row",
-   "owner": "Sales",
-   "type": "boolean"
-  },
-  {
-   "id": "T-036",
-   "text": "[Region]=1",
-   "context": "row",
-   "owner": "Sales",
-   "type": "boolean"
-  },
-  {
-   "id": "T-037",
-   "text": "[OrderDate]>=[Ts]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "boolean"
-  },
-  {
-   "id": "T-038",
-   "text": "[Paid]=TRUE",
-   "context": "row",
-   "owner": "Sales",
-   "type": "boolean"
-  },
-  {
-   "id": "T-039",
-   "text": "[Quantity]<>[Rate]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "boolean"
-  },
-  {
-   "id": "T-040",
-   "text": "[Quantity]=[OrderDate]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "boolean"
-  },
-  {
-   "id": "T-041",
-   "text": "([Quantity]+1)*2",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-042",
-   "text": "Sales[Amount]*(1-Sales[DiscountPct]/100)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-043",
-   "text": "/* c */ [Quantity] // x",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-044",
-   "text": "[OrderDate]*2",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "type_mismatch",
-     "start": 0,
-     "end": 11,
-     "operator": "*",
-     "expected": "number",
-     "found": "date"
-    }
-   ]
-  },
-  {
-   "id": "T-045",
-   "text": "[OrderDate]+[OrderDate]",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "type_mismatch",
-     "start": 12,
-     "end": 23,
-     "operator": "+"
-    }
-   ]
-  },
-  {
-   "id": "T-046",
-   "text": "-[OrderDate]",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "type_mismatch",
-     "start": 1,
-     "end": 12,
-     "operator": "-"
-    }
-   ]
-  },
-  {
-   "id": "T-047",
-   "text": "[Quantity]^[OrderDate]",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "type_mismatch",
-     "start": 11,
-     "end": 22
-    }
-   ]
-  },
-  {
-   "id": "T-048",
-   "text": "[OrderDate]%",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "type_mismatch",
-     "start": 0,
-     "end": 11,
-     "operator": "%"
-    }
-   ]
-  },
-  {
-   "id": "T-049",
-   "text": "[Paid]-[OrderDate]",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "type_mismatch",
-     "start": 7,
-     "end": 18
-    }
-   ]
-  },
-  {
-   "id": "T-050",
-   "text": "IF([Quantity]>1,\"a\",\"b\")",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-051",
-   "text": "IF([Quantity]>1,1,2.5)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-052",
-   "text": "IF([Quantity]>1,1)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-053",
-   "text": "IF([Quantity]>1,1,[Price])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "decimal"
-  },
-  {
-   "id": "T-054",
-   "text": "IF([Quantity]>1,[Price],[Rate])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-055",
-   "text": "IF([Quantity]>1,[OrderDate],[Ts])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "datetime"
-  },
-  {
-   "id": "T-056",
-   "text": "IF([Quantity]>1,\"a\",)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-057",
-   "text": "IF([Quantity]>1,,\"a\")",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-058",
-   "text": "IF([Paid],1,2)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-059",
-   "text": "IF([Region],1,2)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-060",
-   "text": "IFS([Quantity]>3,\"A\",[Quantity]>1,\"B\",TRUE,\"C\")",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-061",
-   "text": "IFS([Quantity]>3,1,TRUE,2.5)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-062",
-   "text": "SWITCH([Region],\"E\",1,\"W\",2.5,0)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-063",
-   "text": "SWITCH([Quantity],1,\"one\",2,\"two\")",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-064",
-   "text": "SWITCH([Quantity],1,\"one\",\"other\")",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-065",
-   "text": "IFERROR([Quantity],0)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-066",
-   "text": "IFERROR([Amount]/([Quantity]-3),-1)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-067",
-   "text": "IFNA([Region],\"\")",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-068",
-   "text": "COALESCE([Name],\"x\")",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-069",
-   "text": "COALESCE([Quantity],[Rate],0)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-070",
-   "text": "IF([Quantity]>1,1,\"a\")",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "branch_type_mismatch",
-     "start": 18,
-     "end": 21,
-     "function": "IF",
-     "argument": "3"
-    }
-   ]
-  },
-  {
-   "id": "T-071",
-   "text": "IF([Quantity]>1,\"a\",1)",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "branch_type_mismatch",
-     "start": 20,
-     "end": 21,
-     "function": "IF",
-     "argument": "3"
-    }
-   ]
-  },
-  {
-   "id": "T-072",
-   "text": "IF([Quantity]>1,TRUE,[OrderDate])",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "branch_type_mismatch",
-     "start": 21,
-     "end": 32,
-     "function": "IF"
-    }
-   ]
-  },
-  {
-   "id": "T-073",
-   "text": "IFS([Quantity]>3,\"A\",TRUE,1)",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "branch_type_mismatch",
-     "start": 26,
-     "end": 27,
-     "function": "IFS",
-     "argument": "4"
-    }
-   ]
-  },
-  {
-   "id": "T-074",
-   "text": "SWITCH([Region],\"E\",1,\"W\",\"x\")",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "branch_type_mismatch",
-     "start": 26,
-     "end": 29,
-     "function": "SWITCH",
-     "argument": "5"
-    }
-   ]
-  },
-  {
-   "id": "T-075",
-   "text": "SWITCH([Region],\"E\",1,0,\"x\")",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "branch_type_mismatch",
-     "start": 24,
-     "end": 27,
-     "function": "SWITCH"
-    }
-   ]
-  },
-  {
-   "id": "T-076",
-   "text": "IFERROR([Quantity]/0,\"n/a\")",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "branch_type_mismatch",
-     "start": 21,
-     "end": 26,
-     "function": "IFERROR",
-     "argument": "2"
-    }
-   ]
-  },
-  {
-   "id": "T-077",
-   "text": "IFNA([Quantity],\"n/a\")",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "branch_type_mismatch",
-     "start": 16,
-     "end": 21,
-     "function": "IFNA"
-    }
-   ]
-  },
-  {
-   "id": "T-078",
-   "text": "[Amout]",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "unknown_column",
-     "start": 0,
-     "end": 7,
-     "column": "Amout",
-     "suggestion": "Amount"
-    }
-   ]
-  },
-  {
-   "id": "T-079",
-   "text": "Sales[Amout]",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "unknown_column",
-     "start": 5,
-     "end": 12,
-     "column": "Amout",
-     "dataset": "Sales",
-     "suggestion": "Amount"
-    }
-   ]
-  },
-  {
-   "id": "T-080",
-   "text": "Slaes[Amount]",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "unknown_dataset",
-     "start": 0,
-     "end": 5,
-     "dataset": "Slaes",
-     "suggestion": "Sales"
-    }
-   ]
-  },
-  {
-   "id": "T-081",
-   "text": "Nope[x]",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "unknown_dataset",
-     "start": 0,
-     "end": 4,
-     "dataset": "Nope"
-    }
-   ]
-  },
-  {
-   "id": "T-082",
-   "text": "[amount]",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "unknown_column",
-     "start": 0,
-     "end": 8,
-     "column": "amount",
-     "suggestion": "Amount"
-    }
-   ]
-  },
-  {
-   "id": "T-083",
-   "text": "[Zzzzzz]",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "unknown_column",
-     "start": 0,
-     "end": 8,
-     "column": "Zzzzzz"
-    }
-   ]
-  },
-  {
-   "id": "T-084",
-   "text": "'Order line'[Unit price]",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "unknown_dataset",
-     "start": 0,
-     "end": 12,
-     "dataset": "Order line",
-     "suggestion": "Order lines"
-    }
-   ]
-  },
-  {
-   "id": "T-085",
-   "text": "'Order lines'[Unit price]*2",
-   "context": "row",
-   "owner": "Order lines",
-   "type": "decimal"
-  },
-  {
-   "id": "T-086",
-   "text": "SUMM([Amount])",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "unknown_function",
-     "start": 0,
-     "end": 4,
-     "function": "SUMM",
-     "suggestion": "SUM"
-    }
-   ]
-  },
-  {
-   "id": "T-087",
-   "text": "NOSUCHFN([Quantity])",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "unknown_function",
-     "start": 0,
-     "end": 8,
-     "function": "NOSUCHFN"
-    }
-   ]
-  },
-  {
-   "id": "T-088",
-   "text": "ROUDN([Rate],2)",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "unknown_function",
-     "start": 0,
-     "end": 5,
-     "suggestion": "ROUND"
-    }
-   ]
-  },
-  {
-   "id": "T-089",
-   "text": "Taxrate*2",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-090",
-   "text": "[Quantity]*TaxRate",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-091",
-   "text": "sum(Sales[Amount])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-092",
-   "text": "Sum(Sales[Amount])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-093",
-   "text": "[Margin]",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "ambiguous_reference",
-     "start": 0,
-     "end": 8,
-     "column": "Margin"
-    }
-   ]
-  },
-  {
-   "id": "T-094",
-   "text": "Sales[Margin]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-095",
-   "text": "[Quantity]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-096",
-   "text": "ROUND([Rate])",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "wrong_argument_count",
-     "start": 0,
-     "end": 5,
-     "function": "ROUND",
-     "min": "2",
-     "max": "2",
-     "got": "1"
-    }
-   ]
-  },
-  {
-   "id": "T-097",
-   "text": "ROUND([Rate],2,3)",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "wrong_argument_count",
-     "start": 0,
-     "end": 5,
-     "got": "3"
-    }
-   ]
-  },
-  {
-   "id": "T-098",
-   "text": "IF()",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "wrong_argument_count",
-     "start": 0,
-     "end": 2,
-     "min": "2",
-     "max": "3",
-     "got": "0"
-    }
-   ]
-  },
-  {
-   "id": "T-099",
-   "text": "PI(1)",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "wrong_argument_count",
-     "start": 0,
-     "end": 2,
-     "min": "0",
-     "max": "0",
-     "got": "1"
-    }
-   ]
-  },
-  {
-   "id": "T-100",
-   "text": "SUM()",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
-    {
-     "code": "wrong_argument_count",
-     "start": 0,
-     "end": 3,
-     "min": "1",
-     "got": "0"
-    }
-   ]
-  },
-  {
-   "id": "T-101",
-   "text": "SWITCH(1,2)",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "wrong_argument_count",
-     "start": 0,
-     "end": 6,
-     "min": "3"
-    }
-   ]
-  },
-  {
-   "id": "T-102",
-   "text": "IFS(TRUE)",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "wrong_argument_count",
-     "start": 0,
-     "end": 3,
-     "got": "1"
-    }
-   ]
-  },
-  {
-   "id": "T-103",
-   "text": "IFS(TRUE,1,FALSE)",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "wrong_argument_count",
-     "start": 0,
-     "end": 3,
-     "got": "3"
-    }
-   ]
-  },
-  {
-   "id": "T-104",
-   "text": "IF([Quantity])",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "wrong_argument_count",
-     "start": 0,
-     "end": 2,
-     "got": "1"
-    }
-   ]
-  },
-  {
-   "id": "T-105",
-   "text": "NOT(TRUE,FALSE)",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "wrong_argument_count",
-     "start": 0,
-     "end": 3
-    }
-   ]
-  },
-  {
-   "id": "T-106",
-   "text": "SWITCH(1,2,3)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-107",
-   "text": "SWITCH(1,2,3,4)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-108",
-   "text": "SWITCH(1,2,3,4,5)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-109",
-   "text": "SWITCH(1,2,3,4,5,6)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-110",
-   "text": "LOG(10)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-111",
-   "text": "LOG(10,2)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-112",
-   "text": "IF(TRUE,1,2)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-113",
-   "text": "UPPER([Region])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-114",
-   "text": "UPPER([OrderDate])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-115",
-   "text": "LEN([Quantity])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-116",
-   "text": "LEFT([Region],2)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-117",
-   "text": "LEFT([Region])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-118",
-   "text": "ROUND([Rate],2)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-119",
-   "text": "ROUND([Quantity],0)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-120",
-   "text": "ROUND([Price],1)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "decimal"
-  },
-  {
-   "id": "T-121",
-   "text": "ABS([Price])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "decimal"
-  },
-  {
-   "id": "T-122",
-   "text": "ABS([Region])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-123",
-   "text": "ABS([Paid])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-124",
-   "text": "SQRT([Quantity])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-125",
-   "text": "YEAR([OrderDate])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-126",
-   "text": "YEAR([Ts])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-127",
-   "text": "YEAR(\"2024-01-01\")",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-128",
-   "text": "HOUR([Ts])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-129",
-   "text": "DATE(2024,1,1)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "date"
-  },
-  {
-   "id": "T-130",
-   "text": "TODAY()",
-   "context": "row",
-   "owner": "Sales",
-   "type": "date"
-  },
-  {
-   "id": "T-131",
-   "text": "NOW()",
-   "context": "row",
-   "owner": "Sales",
-   "type": "datetime"
-  },
-  {
-   "id": "T-132",
-   "text": "EDATE([OrderDate],1)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "date"
-  },
-  {
-   "id": "T-133",
-   "text": "DATEADD([Ts],1,\"day\")",
-   "context": "row",
-   "owner": "Sales",
-   "type": "datetime"
-  },
-  {
-   "id": "T-134",
-   "text": "DATEADD([OrderDate],1,\"day\")",
-   "context": "row",
-   "owner": "Sales",
-   "type": "date"
-  },
-  {
-   "id": "T-135",
-   "text": "ISBLANK([Region])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "boolean"
-  },
-  {
-   "id": "T-136",
-   "text": "AND([Paid],[Quantity]>1)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "boolean"
-  },
-  {
-   "id": "T-137",
-   "text": "NOT([Region])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "boolean"
-  },
-  {
-   "id": "T-138",
-   "text": "TEXT([Amount],\"0.00\")",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-139",
-   "text": "VALUE([Region])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-140",
-   "text": "CONTAINS([Region],\"W\")",
-   "context": "row",
-   "owner": "Sales",
-   "type": "boolean"
-  },
-  {
-   "id": "T-141",
-   "text": "TONUMBER([Region])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-142",
-   "text": "DIVIDE([Amount],[Quantity])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-143",
-   "text": "DIVIDE([Amount],[Quantity],0)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-144",
-   "text": "MOD([Quantity],2)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-145",
-   "text": "CONCAT([Region],\"-\",[Status])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-146",
-   "text": "USEREMAIL()",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-147",
-   "text": "USERINGROUP(\"a\")",
-   "context": "row",
-   "owner": "Sales",
-   "type": "boolean"
-  },
-  {
-   "id": "T-148",
-   "text": "CLAMP([Quantity],1,5)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-149",
-   "text": "DATEDIF([OrderDate],[OrderDate],\"M\")",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-150",
-   "text": "RELATED(Customers[Country])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-151",
-   "text": "RELATED(Customers[Country])&\"/\"&[Region]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-152",
-   "text": "XLOOKUP([CustomerId],Customers[Id],Customers[Name])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-153",
-   "text": "XLOOKUP([CustomerId],Customers[Id],Customers[Id],0)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "integer"
-  },
-  {
-   "id": "T-154",
-   "text": "REGEXTEST([Region],\"^W\")",
-   "context": "row",
-   "owner": "Sales",
-   "type": "boolean"
-  },
-  {
-   "id": "T-155",
-   "text": "SPLITPART([Region],\"-\",1)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-156",
-   "text": "TODATE([Region])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "date"
-  },
-  {
-   "id": "T-157",
-   "text": "TOTEXT([Quantity])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-158",
-   "text": "ISEVEN([Quantity])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "boolean"
-  },
-  {
-   "id": "T-159",
-   "text": "ROUND(1.005,2)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-160",
-   "text": "YEAR([Quantity])",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "type_mismatch",
-     "start": 5,
-     "end": 15,
-     "function": "YEAR",
-     "argument": "1",
-     "expected": "date",
-     "found": "integer"
-    }
-   ]
-  },
-  {
-   "id": "T-161",
-   "text": "HOUR([OrderDate])",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "type_mismatch",
-     "start": 5,
-     "end": 16,
-     "function": "HOUR",
-     "expected": "time",
-     "found": "date"
-    }
-   ]
-  },
-  {
-   "id": "T-162",
-   "text": "ABS([OrderDate])",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "type_mismatch",
-     "start": 4,
-     "end": 15,
-     "function": "ABS",
-     "argument": "1"
-    }
-   ]
-  },
-  {
-   "id": "T-163",
-   "text": "AND([OrderDate])",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "type_mismatch",
-     "start": 4,
-     "end": 15,
-     "function": "AND"
-    }
-   ]
-  },
-  {
-   "id": "T-164",
-   "text": "ROUND([OrderDate],[Region])",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "type_mismatch",
-     "start": 6,
-     "end": 17,
-     "function": "ROUND",
-     "argument": "1"
-    }
-   ]
-  },
-  {
-   "id": "T-165",
-   "text": "EDATE([Quantity],1)",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "type_mismatch",
-     "start": 6,
-     "end": 16,
-     "function": "EDATE"
-    }
-   ]
-  },
-  {
-   "id": "T-166",
-   "text": "DATEADD([Region],[OrderDate],\"d\")",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "type_mismatch",
-     "start": 17,
-     "end": 28,
-     "function": "DATEADD",
-     "argument": "2"
-    }
-   ]
-  },
-  {
-   "id": "T-167",
-   "text": "YEAR([Quantity])+YEAR([Paid])",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
-    {
-     "code": "type_mismatch",
-     "start": 5,
-     "end": 15
     },
     {
-     "code": "type_mismatch",
-     "start": 22,
-     "end": 28
-    }
-   ]
-  },
-  {
-   "id": "T-168",
-   "text": "IF([OrderDate],1,2)",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-002",
+      "text": "1.5",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
     {
-     "code": "type_mismatch",
-     "start": 3,
-     "end": 14,
-     "function": "IF",
-     "argument": "1",
-     "expected": "boolean"
-    }
-   ]
-  },
-  {
-   "id": "T-169",
-   "text": "ROUND(Sales,1)",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-003",
+      "text": "1e3",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
     {
-     "code": "invalid_argument",
-     "start": 6,
-     "end": 11,
-     "function": "ROUND",
-     "argument": "1"
-    }
-   ]
-  },
-  {
-   "id": "T-170",
-   "text": "SUM(Sales[Amount])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-171",
-   "text": "AVERAGE(Sales[Amount])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "number"
-  },
-  {
-   "id": "T-172",
-   "text": "SUM(Sales[Price])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "decimal"
-  },
-  {
-   "id": "T-173",
-   "text": "SUM(Sales[Rate])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "number"
-  },
-  {
-   "id": "T-174",
-   "text": "COUNT(Sales[Amount])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-175",
-   "text": "COUNTROWS(Sales)",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-176",
-   "text": "COUNTROWS()",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-177",
-   "text": "DISTINCTCOUNT(Sales[CustomerId])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-178",
-   "text": "MIN(Sales[OrderDate])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "date"
-  },
-  {
-   "id": "T-179",
-   "text": "MAX(Sales[Region])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "text"
-  },
-  {
-   "id": "T-180",
-   "text": "SUM(Sales[Quantity]*Products[UnitCost])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-181",
-   "text": "SUMIFS(Sales[Amount],Sales[Region],\"West\")",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-182",
-   "text": "COUNTIFS(Sales[Region],\"West\",Sales[Status],\"Paid\")",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-183",
-   "text": "[Total revenue]",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-184",
-   "text": "[Total revenue]/[Order count]",
-   "context": "aggregate",
-   "owner": null,
-   "type": "number"
-  },
-  {
-   "id": "T-185",
-   "text": "DIVIDE([Total revenue],[Order count])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "number"
-  },
-  {
-   "id": "T-186",
-   "text": "[Total revenue]*2",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-187",
-   "text": "SUM(Sales[Amount])-SUM(Sales[Price])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "decimal"
-  },
-  {
-   "id": "T-188",
-   "text": "FIRST(Sales[Region])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "text"
-  },
-  {
-   "id": "T-189",
-   "text": "TEXTJOIN(\", \",TRUE,Sales[Region])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "text"
-  },
-  {
-   "id": "T-190",
-   "text": "MEDIAN(Sales[Amount])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "number"
-  },
-  {
-   "id": "T-191",
-   "text": "WEIGHTEDAVERAGE(Sales[Amount],Sales[Quantity])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "number"
-  },
-  {
-   "id": "T-192",
-   "text": "IF(SUM(Sales[Amount])>100,\"big\",\"small\")",
-   "context": "aggregate",
-   "owner": null,
-   "type": "text"
-  },
-  {
-   "id": "T-193",
-   "text": "RANK([Total revenue])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-194",
-   "text": "RUNNINGTOTAL([Total revenue])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-195",
-   "text": "SHAREOF([Total revenue])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "number"
-  },
-  {
-   "id": "T-196",
-   "text": "SUM(RELATED(Customers[Id]))",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-197",
-   "text": "MAX(1,2.5)",
-   "context": "aggregate",
-   "owner": null,
-   "type": "number"
-  },
-  {
-   "id": "T-198",
-   "text": "MIN(Sales[OrderDate],Sales[Ts])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "datetime"
-  },
-  {
-   "id": "T-199",
-   "text": "CALCULATE([Total revenue],Sales[Region]=\"West\")",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-200",
-   "text": "CALCULATE([Total revenue],ALL())",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-201",
-   "text": "CALCULATE([Total revenue],REMOVEFILTERS(Sales[Region]),REMOVEFILTERS(Sales))",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-202",
-   "text": "CALCULATE([Total revenue],ALLEXCEPT(Calendar,Calendar[Year]))",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-203",
-   "text": "CALCULATE([Total revenue],KEEPFILTERS(Sales[Region]=\"West\"))",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-204",
-   "text": "CALCULATE([Total revenue],SAMEPERIODLASTYEAR())",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-205",
-   "text": "CALCULATE([Total revenue],YTD())",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-206",
-   "text": "CALCULATE([Total revenue],PARALLELPERIOD(-1,\"year\"))",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-207",
-   "text": "CALCULATE([Total revenue],DATESBETWEEN(DATE(2023,1,1),DATE(2023,6,30)))",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-208",
-   "text": "CALCULATE(SUM(Sales[Amount]),Sales[Region]=\"West\",Sales[Status]<>\"Paid\")",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-209",
-   "text": "[Amount]",
-   "context": "aggregate",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-004",
+      "text": "\"a\"",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
     {
-     "code": "column_outside_aggregation",
-     "start": 0,
-     "end": 8,
-     "column": "Amount"
-    }
-   ]
-  },
-  {
-   "id": "T-210",
-   "text": "Sales[Amount]",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-005",
+      "text": "TRUE",
+      "context": "row",
+      "owner": "Sales",
+      "type": "boolean"
+    },
     {
-     "code": "column_outside_aggregation",
-     "start": 0,
-     "end": 13,
-     "column": "Amount",
-     "dataset": "Sales"
-    }
-   ]
-  },
-  {
-   "id": "T-211",
-   "text": "SUM(SUM(Sales[Amount]))",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-006",
+      "text": "50%",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
     {
-     "code": "aggregate_in_row_context",
-     "start": 4,
-     "end": 7,
-     "function": "SUM"
-    }
-   ]
-  },
-  {
-   "id": "T-212",
-   "text": "SUM([Total revenue])",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-007",
+      "text": "9223372036854775808",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
     {
-     "code": "measure_in_row_context",
-     "start": 4,
-     "end": 19,
-     "column": "Total revenue"
-    }
-   ]
-  },
-  {
-   "id": "T-213",
-   "text": "[Nope]",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-008",
+      "text": "[Quantity]*[UnitPrice]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
     {
-     "code": "unknown_column",
-     "start": 0,
-     "end": 6,
-     "column": "Nope"
-    }
-   ]
-  },
-  {
-   "id": "T-214",
-   "text": "[Amout]",
-   "context": "aggregate",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-009",
+      "text": "[Quantity]+[UnitPrice]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
     {
-     "code": "unknown_column",
-     "start": 0,
-     "end": 7,
-     "suggestion": "Amount"
-    }
-   ]
-  },
-  {
-   "id": "T-215",
-   "text": "SUM([Amount])",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-010",
+      "text": "[Quantity]-[UnitPrice]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
     {
-     "code": "aggregate_in_row_context",
-     "start": 0,
-     "end": 3,
-     "function": "SUM"
-    }
-   ]
-  },
-  {
-   "id": "T-216",
-   "text": "[Total revenue]*2",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-011",
+      "text": "[Quantity]/[UnitPrice]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
     {
-     "code": "measure_in_row_context",
-     "start": 0,
-     "end": 15
-    }
-   ]
-  },
-  {
-   "id": "T-217",
-   "text": "RAND()",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-012",
+      "text": "[Quantity]+[Rate]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
     {
-     "code": "not_available_in_context",
-     "start": 0,
-     "end": 4,
-     "function": "RAND"
-    }
-   ]
-  },
-  {
-   "id": "T-218",
-   "text": "INDEX(Sales[Amount],1)",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-013",
+      "text": "[Price]+[Quantity]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "decimal"
+    },
     {
-     "code": "not_available_in_context",
-     "start": 0,
-     "end": 5
-    }
-   ]
-  },
-  {
-   "id": "T-219",
-   "text": "Customers[Name]",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-014",
+      "text": "[Price]*[Rate]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
     {
-     "code": "foreign_column_in_row",
-     "start": 0,
-     "end": 15,
-     "dataset": "Customers",
-     "column": "Name"
-    }
-   ]
-  },
-  {
-   "id": "T-220",
-   "text": "RELATED([Name])",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-015",
+      "text": "[Price]-[Price]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "decimal"
+    },
     {
-     "code": "invalid_argument",
-     "start": 8,
-     "end": 14,
-     "function": "RELATED",
-     "argument": "1"
-    }
-   ]
-  },
-  {
-   "id": "T-221",
-   "text": "RELATED(Sales[Amount])",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-016",
+      "text": "[Price]/[Price]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "decimal"
+    },
     {
-     "code": "invalid_argument",
-     "start": 8,
-     "end": 21,
-     "function": "RELATED"
-    }
-   ]
-  },
-  {
-   "id": "T-222",
-   "text": "RELATED(Customers[Nope])",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-017",
+      "text": "[Quantity]^2",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
     {
-     "code": "unknown_column",
-     "start": 17,
-     "end": 23,
-     "dataset": "Customers"
-    }
-   ]
-  },
-  {
-   "id": "T-223",
-   "text": "RELATED([Quantity]+1)",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-018",
+      "text": "-[Quantity]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
     {
-     "code": "invalid_argument",
-     "start": 8,
-     "end": 20,
-     "function": "RELATED"
-    }
-   ]
-  },
-  {
-   "id": "T-224",
-   "text": "CALCULATE([Total revenue],ALL())",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-019",
+      "text": "-[Rate]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
     {
-     "code": "not_allowed_in_context",
-     "start": 0,
-     "end": 9,
-     "function": "CALCULATE"
-    }
-   ]
-  },
-  {
-   "id": "T-225",
-   "text": "CALCULATE([Total revenue])",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-020",
+      "text": "[Quantity]%",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
     {
-     "code": "wrong_argument_count",
-     "start": 0,
-     "end": 9,
-     "min": "2",
-     "got": "1"
-    }
-   ]
-  },
-  {
-   "id": "T-226",
-   "text": "ALL()",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-021",
+      "text": "+[Quantity]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
     {
-     "code": "not_allowed_in_context",
-     "start": 0,
-     "end": 3,
-     "function": "ALL"
-    }
-   ]
-  },
-  {
-   "id": "T-227",
-   "text": "RANK([Total revenue])",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-022",
+      "text": "[Quantity]+TRUE",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
     {
-     "code": "not_allowed_in_context",
-     "start": 0,
-     "end": 4
-    }
-   ]
-  },
-  {
-   "id": "T-228",
-   "text": "CALCULATE([Total revenue],5)",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-023",
+      "text": "[Region]+1",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
     {
-     "code": "type_mismatch",
-     "start": 26,
-     "end": 27,
-     "function": "CALCULATE",
-     "argument": "2"
-    }
-   ]
-  },
-  {
-   "id": "T-229",
-   "text": "CALCULATE([Total revenue],\"x\")",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-024",
+      "text": "[OrderDate]+1",
+      "context": "row",
+      "owner": "Sales",
+      "type": "date"
+    },
     {
-     "code": "type_mismatch",
-     "start": 26,
-     "end": 29,
-     "function": "CALCULATE"
-    }
-   ]
-  },
-  {
-   "id": "T-230",
-   "text": "CALCULATE(Sales[Amount],ALL())",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-025",
+      "text": "1+[OrderDate]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "date"
+    },
     {
-     "code": "column_outside_aggregation",
-     "start": 10,
-     "end": 23
-    }
-   ]
-  },
-  {
-   "id": "T-231",
-   "text": "CALCULATE([Total revenue],[Total revenue]>100)",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-026",
+      "text": "[Ts]+1",
+      "context": "row",
+      "owner": "Sales",
+      "type": "datetime"
+    },
     {
-     "code": "measure_in_row_context",
-     "start": 26,
-     "end": 41
-    }
-   ]
-  },
-  {
-   "id": "T-232",
-   "text": "CALCULATE([Total revenue],Sales[Amount]>AVERAGE(Sales[Amount]))",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-027",
+      "text": "[OrderDate]-1",
+      "context": "row",
+      "owner": "Sales",
+      "type": "date"
+    },
     {
-     "code": "aggregate_in_row_context",
-     "start": 40,
-     "end": 47,
-     "function": "AVERAGE"
-    }
-   ]
-  },
-  {
-   "id": "T-233",
-   "text": "CALCULATE([Total revenue],Nope[x]=1)",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-028",
+      "text": "[OrderDate]-[OrderDate]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
     {
-     "code": "unknown_dataset",
-     "start": 26,
-     "end": 30
-    }
-   ]
-  },
-  {
-   "id": "T-234",
-   "text": "CALCULATE([Total revenue],REMOVEFILTERS())",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-029",
+      "text": "[Ts]-[Ts]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "duration"
+    },
     {
-     "code": "wrong_argument_count",
-     "start": 26,
-     "end": 39,
-     "min": "1"
-    }
-   ]
-  },
-  {
-   "id": "T-235",
-   "text": "CALCULATE([Total revenue],REMOVEFILTERS(Sales[Amount]+1))",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-030",
+      "text": "[Ts]-[OrderDate]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "duration"
+    },
     {
-     "code": "invalid_argument",
-     "start": 40,
-     "end": 55,
-     "function": "REMOVEFILTERS"
-    }
-   ]
-  },
-  {
-   "id": "T-236",
-   "text": "CALCULATE([Total revenue],ALLEXCEPT(Sales[Region],Sales[Region]))",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-031",
+      "text": "[Region]&[Quantity]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
     {
-     "code": "invalid_argument",
-     "start": 36,
-     "end": 49,
-     "function": "ALLEXCEPT",
-     "argument": "1"
-    }
-   ]
-  },
-  {
-   "id": "T-237",
-   "text": "CALCULATE([Total revenue],ALLEXCEPT(Nope,Sales[Region]))",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-032",
+      "text": "[OrderDate]&\"x\"",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
     {
-     "code": "unknown_dataset",
-     "start": 36,
-     "end": 40
-    }
-   ]
-  },
-  {
-   "id": "T-238",
-   "text": "[Total revenue]+ALL()",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-033",
+      "text": "\"a\"&\"b\"&\"c\"",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
     {
-     "code": "not_allowed_in_context",
-     "start": 16,
-     "end": 19
-    }
-   ]
-  },
-  {
-   "id": "T-239",
-   "text": "{1,2}",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-034",
+      "text": "[Quantity]>1",
+      "context": "row",
+      "owner": "Sales",
+      "type": "boolean"
+    },
     {
-     "code": "not_allowed_in_context",
-     "start": 0,
-     "end": 5
-    }
-   ]
-  },
-  {
-   "id": "T-240",
-   "text": "A1",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-035",
+      "text": "[Region]=\"a\"",
+      "context": "row",
+      "owner": "Sales",
+      "type": "boolean"
+    },
     {
-     "code": "not_allowed_in_context",
-     "start": 0,
-     "end": 2
-    }
-   ]
-  },
-  {
-   "id": "T-241",
-   "text": "SUM(Sheet1!A1:B2)",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-036",
+      "text": "[Region]=1",
+      "context": "row",
+      "owner": "Sales",
+      "type": "boolean"
+    },
     {
-     "code": "not_allowed_in_context",
-     "start": 4,
-     "end": 16
-    }
-   ]
-  },
-  {
-   "id": "T-242",
-   "text": "TaxRate2",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-037",
+      "text": "[OrderDate]>=[Ts]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "boolean"
+    },
     {
-     "code": "unknown_name",
-     "start": 0,
-     "end": 8,
-     "suggestion": "TaxRate"
-    }
-   ]
-  },
-  {
-   "id": "T-243",
-   "text": "Sales",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-038",
+      "text": "[Paid]=TRUE",
+      "context": "row",
+      "owner": "Sales",
+      "type": "boolean"
+    },
     {
-     "code": "invalid_argument",
-     "start": 0,
-     "end": 5
-    }
-   ]
-  },
-  {
-   "id": "T-244",
-   "text": "CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE([Total revenue], ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL())",
-   "context": "aggregate",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-245",
-   "text": "CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE([Total revenue], ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL())",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-039",
+      "text": "[Quantity]<>[Rate]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "boolean"
+    },
     {
-     "code": "calculate_too_deep",
-     "start": 80,
-     "end": 89,
-     "function": "CALCULATE"
-    }
-   ]
-  },
-  {
-   "id": "T-246",
-   "text": "CONVERTTZ([Ts],\"UTC\",\"CET\")",
-   "context": "row",
-   "owner": "Sales",
-   "type": "datetime"
-  },
-  {
-   "id": "T-247",
-   "text": "CHOOSE(2,\"a\",\"b\")",
-   "context": "row",
-   "owner": "Sales",
-   "type": "text"
-  },
-  {
-   "id": "T-248",
-   "text": "CHOOSE(1,1,2.5)",
-   "context": "row",
-   "owner": "Sales",
-   "type": "number"
-  },
-  {
-   "id": "T-249",
-   "text": "CHOOSE(1,\"a\",1)",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-040",
+      "text": "[Quantity]=[OrderDate]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "boolean"
+    },
     {
-     "code": "branch_type_mismatch",
-     "start": 13,
-     "end": 14,
-     "function": "CHOOSE",
-     "argument": "3"
-    }
-   ]
-  },
-  {
-   "id": "T-250",
-   "text": "-([Ts]-[Ts])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "duration"
-  },
-  {
-   "id": "T-251",
-   "text": "([Ts]-[Ts])+([Ts]-[Ts])",
-   "context": "row",
-   "owner": "Sales",
-   "type": "duration"
-  },
-  {
-   "id": "T-252",
-   "text": "[Quantity]/[Price]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "decimal"
-  },
-  {
-   "id": "T-253",
-   "text": "[OrderDate]-[Ts]",
-   "context": "row",
-   "owner": "Sales",
-   "type": "duration"
-  },
-  {
-   "id": "T-254",
-   "text": "SUM(Sales[Quantity],Sales[Price])",
-   "context": "aggregate",
-   "owner": null,
-   "type": "decimal"
-  },
-  {
-   "id": "T-255",
-   "text": "+[OrderDate]",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-041",
+      "text": "([Quantity]+1)*2",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
     {
-     "code": "type_mismatch",
-     "start": 1,
-     "end": 12,
-     "operator": "+"
-    }
-   ]
-  },
-  {
-   "id": "T-256",
-   "text": "[OrderDate]+TIME(1,2,3)",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-042",
+      "text": "Sales[Amount]*(1-Sales[DiscountPct]/100)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
     {
-     "code": "type_mismatch",
-     "start": 12,
-     "end": 23,
-     "operator": "+"
-    }
-   ]
-  },
-  {
-   "id": "T-257",
-   "text": "TIME(1,2,3)+[OrderDate]",
-   "context": "row",
-   "owner": "Sales",
-   "errors": [
+      "id": "T-043",
+      "text": "/* c */ [Quantity] // x",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
     {
-     "code": "type_mismatch",
-     "start": 12,
-     "end": 23,
-     "operator": "+"
-    }
-   ]
-  },
-  {
-   "id": "T-258",
-   "text": "CALCULATE([Total revenue],ALL()&\"a\")",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-044",
+      "text": "[OrderDate]*2",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 0,
+          "end": 11,
+          "operator": "*",
+          "expected": "number",
+          "found": "date"
+        }
+      ]
+    },
     {
-     "code": "type_mismatch",
-     "start": 26,
-     "end": 31,
-     "operator": "&"
-    }
-   ]
-  },
-  {
-   "id": "T-259",
-   "text": "CALCULATE([Total revenue],ALL()=1)",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-045",
+      "text": "[OrderDate]+[OrderDate]",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 12,
+          "end": 23,
+          "operator": "+"
+        }
+      ]
+    },
     {
-     "code": "type_mismatch",
-     "start": 26,
-     "end": 31,
-     "operator": "="
-    }
-   ]
-  },
-  {
-   "id": "T-260",
-   "text": "CALCULATE([Total revenue],ALLEXCEPT(Slaes,Sales[Region]))",
-   "context": "aggregate",
-   "owner": null,
-   "errors": [
+      "id": "T-046",
+      "text": "-[OrderDate]",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 1,
+          "end": 12,
+          "operator": "-"
+        }
+      ]
+    },
     {
-     "code": "unknown_dataset",
-     "start": 36,
-     "end": 41,
-     "suggestion": "Sales"
-    }
-   ]
-  },
-  {
-   "id": "T-261",
-   "text": "{1,2}&\"x\"",
-   "context": "cell",
-   "owner": null,
-   "type": "any"
-  },
-  {
-   "id": "T-262",
-   "text": "A1&\"x\"",
-   "context": "cell",
-   "owner": null,
-   "type": "text"
-  },
-  {
-   "id": "T-263",
-   "text": "{1,2}=1",
-   "context": "cell",
-   "owner": null,
-   "type": "any"
-  },
-  {
-   "id": "T-264",
-   "text": "-A1",
-   "context": "cell",
-   "owner": null,
-   "type": "any"
-  },
-  {
-   "id": "T-265",
-   "text": "A1%",
-   "context": "cell",
-   "owner": null,
-   "type": "any"
-  },
-  {
-   "id": "T-266",
-   "text": "SUM(A1:A10)",
-   "context": "cell",
-   "owner": null,
-   "type": "any"
-  },
-  {
-   "id": "T-267",
-   "text": "IF(A1,1,\"a\")",
-   "context": "cell",
-   "owner": null,
-   "type": "any"
-  },
-  {
-   "id": "T-268",
-   "text": "1+2",
-   "context": "cell",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-269",
-   "text": "RAND()",
-   "context": "cell",
-   "owner": null,
-   "type": "number"
-  },
-  {
-   "id": "T-270",
-   "text": "MAX(1,2.5)",
-   "context": "cell",
-   "owner": null,
-   "type": "number"
-  },
-  {
-   "id": "T-271",
-   "text": "SUM(Sales[Amount])",
-   "context": "cell",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-272",
-   "text": "[Total revenue]",
-   "context": "cell",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-273",
-   "text": "A1+1",
-   "context": "cell",
-   "owner": null,
-   "type": "any"
-  },
-  {
-   "id": "T-274",
-   "text": "TaxRate*2",
-   "context": "cell",
-   "owner": null,
-   "type": "number"
-  },
-  {
-   "id": "T-275",
-   "text": "Summary!B2",
-   "context": "cell",
-   "owner": null,
-   "type": "any"
-  },
-  {
-   "id": "T-276",
-   "text": "CALCULATE([Total revenue],Sales[Region]=\"West\")",
-   "context": "cell",
-   "owner": null,
-   "type": "integer"
-  },
-  {
-   "id": "T-277",
-   "text": "XLOOKUP(A1,B1:B9,C1:C9)",
-   "context": "cell",
-   "owner": null,
-   "type": "any"
-  },
-  {
-   "id": "T-278",
-   "text": "INDEX(A1:C9,2,3)",
-   "context": "cell",
-   "owner": null,
-   "type": "any"
-  },
-  {
-   "id": "T-279",
-   "text": "{1,2;3,4}",
-   "context": "cell",
-   "owner": null,
-   "type": "array"
-  },
-  {
-   "id": "T-280",
-   "text": "\"a\"+1",
-   "context": "cell",
-   "owner": null,
-   "type": "number"
-  },
-  {
-   "id": "T-281",
-   "text": "IF(TRUE,1,\"a\")",
-   "context": "cell",
-   "owner": null,
-   "type": "any"
-  },
-  {
-   "id": "T-282",
-   "text": "A1#",
-   "context": "cell",
-   "owner": null,
-   "type": "any"
-  },
-  {
-   "id": "T-283",
-   "text": "Orders[@Amount]",
-   "context": "cell",
-   "owner": null,
-   "type": "any"
-  },
-  {
-   "id": "T-284",
-   "text": "Customers[Name]",
-   "context": "cell",
-   "owner": null,
-   "type": "text"
-  },
-  {
-   "id": "T-285",
-   "text": "UNKNOWNFN(1)",
-   "context": "cell",
-   "owner": null,
-   "errors": [
+      "id": "T-047",
+      "text": "[Quantity]^[OrderDate]",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 11,
+          "end": 22
+        }
+      ]
+    },
     {
-     "code": "unknown_function",
-     "start": 0,
-     "end": 9
-    }
-   ]
-  },
-  {
-   "id": "T-286",
-   "text": "Sales[Nope]",
-   "context": "cell",
-   "owner": null,
-   "errors": [
+      "id": "T-048",
+      "text": "[OrderDate]%",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 0,
+          "end": 11,
+          "operator": "%"
+        }
+      ]
+    },
     {
-     "code": "unknown_column",
-     "start": 5,
-     "end": 11
-    }
-   ]
-  },
-  {
-   "id": "T-287",
-   "text": "IF()",
-   "context": "cell",
-   "owner": null,
-   "errors": [
+      "id": "T-049",
+      "text": "[Paid]-[OrderDate]",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 7,
+          "end": 18
+        }
+      ]
+    },
     {
-     "code": "wrong_argument_count",
-     "start": 0,
-     "end": 2
-    }
-   ]
-  },
-  {
-   "id": "T-288",
-   "text": "Nope*2",
-   "context": "cell",
-   "owner": null,
-   "errors": [
+      "id": "T-050",
+      "text": "IF([Quantity]>1,\"a\",\"b\")",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
     {
-     "code": "unknown_name",
-     "start": 0,
-     "end": 4
-    }
-   ]
-  },
-  {
-   "id": "T-289",
-   "text": "[Amount]",
-   "context": "cell",
-   "owner": null,
-   "errors": [
+      "id": "T-051",
+      "text": "IF([Quantity]>1,1,2.5)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
     {
-     "code": "unknown_column",
-     "start": 0,
-     "end": 8
-    }
-   ]
-  },
-  {
-   "id": "T-290",
-   "text": "Nope[Amount]",
-   "context": "cell",
-   "owner": null,
-   "errors": [
+      "id": "T-052",
+      "text": "IF([Quantity]>1,1)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
     {
-     "code": "unknown_dataset",
-     "start": 0,
-     "end": 4
+      "id": "T-053",
+      "text": "IF([Quantity]>1,1,[Price])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "decimal"
+    },
+    {
+      "id": "T-054",
+      "text": "IF([Quantity]>1,[Price],[Rate])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
+    {
+      "id": "T-055",
+      "text": "IF([Quantity]>1,[OrderDate],[Ts])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "datetime"
+    },
+    {
+      "id": "T-056",
+      "text": "IF([Quantity]>1,\"a\",)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-057",
+      "text": "IF([Quantity]>1,,\"a\")",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-058",
+      "text": "IF([Paid],1,2)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-059",
+      "text": "IF([Region],1,2)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-060",
+      "text": "IFS([Quantity]>3,\"A\",[Quantity]>1,\"B\",TRUE,\"C\")",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-061",
+      "text": "IFS([Quantity]>3,1,TRUE,2.5)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
+    {
+      "id": "T-062",
+      "text": "SWITCH([Region],\"E\",1,\"W\",2.5,0)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
+    {
+      "id": "T-063",
+      "text": "SWITCH([Quantity],1,\"one\",2,\"two\")",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-064",
+      "text": "SWITCH([Quantity],1,\"one\",\"other\")",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-065",
+      "text": "IFERROR([Quantity],0)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-066",
+      "text": "IFERROR([Amount]/([Quantity]-3),-1)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
+    {
+      "id": "T-067",
+      "text": "IFNA([Region],\"\")",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-068",
+      "text": "COALESCE([Name],\"x\")",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-069",
+      "text": "COALESCE([Quantity],[Rate],0)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
+    {
+      "id": "T-070",
+      "text": "IF([Quantity]>1,1,\"a\")",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "branch_type_mismatch",
+          "start": 18,
+          "end": 21,
+          "function": "IF",
+          "argument": "3"
+        }
+      ]
+    },
+    {
+      "id": "T-071",
+      "text": "IF([Quantity]>1,\"a\",1)",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "branch_type_mismatch",
+          "start": 20,
+          "end": 21,
+          "function": "IF",
+          "argument": "3"
+        }
+      ]
+    },
+    {
+      "id": "T-072",
+      "text": "IF([Quantity]>1,TRUE,[OrderDate])",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "branch_type_mismatch",
+          "start": 21,
+          "end": 32,
+          "function": "IF"
+        }
+      ]
+    },
+    {
+      "id": "T-073",
+      "text": "IFS([Quantity]>3,\"A\",TRUE,1)",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "branch_type_mismatch",
+          "start": 26,
+          "end": 27,
+          "function": "IFS",
+          "argument": "4"
+        }
+      ]
+    },
+    {
+      "id": "T-074",
+      "text": "SWITCH([Region],\"E\",1,\"W\",\"x\")",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "branch_type_mismatch",
+          "start": 26,
+          "end": 29,
+          "function": "SWITCH",
+          "argument": "5"
+        }
+      ]
+    },
+    {
+      "id": "T-075",
+      "text": "SWITCH([Region],\"E\",1,0,\"x\")",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "branch_type_mismatch",
+          "start": 24,
+          "end": 27,
+          "function": "SWITCH"
+        }
+      ]
+    },
+    {
+      "id": "T-076",
+      "text": "IFERROR([Quantity]/0,\"n/a\")",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "branch_type_mismatch",
+          "start": 21,
+          "end": 26,
+          "function": "IFERROR",
+          "argument": "2"
+        }
+      ]
+    },
+    {
+      "id": "T-077",
+      "text": "IFNA([Quantity],\"n/a\")",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "branch_type_mismatch",
+          "start": 16,
+          "end": 21,
+          "function": "IFNA"
+        }
+      ]
+    },
+    {
+      "id": "T-078",
+      "text": "[Amout]",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "unknown_column",
+          "start": 0,
+          "end": 7,
+          "column": "Amout",
+          "suggestion": "Amount"
+        }
+      ]
+    },
+    {
+      "id": "T-079",
+      "text": "Sales[Amout]",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "unknown_column",
+          "start": 5,
+          "end": 12,
+          "column": "Amout",
+          "dataset": "Sales",
+          "suggestion": "Amount"
+        }
+      ]
+    },
+    {
+      "id": "T-080",
+      "text": "Slaes[Amount]",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "unknown_dataset",
+          "start": 0,
+          "end": 5,
+          "dataset": "Slaes",
+          "suggestion": "Sales"
+        }
+      ]
+    },
+    {
+      "id": "T-081",
+      "text": "Nope[x]",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "unknown_dataset",
+          "start": 0,
+          "end": 4,
+          "dataset": "Nope"
+        }
+      ]
+    },
+    {
+      "id": "T-082",
+      "text": "[amount]",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "unknown_column",
+          "start": 0,
+          "end": 8,
+          "column": "amount",
+          "suggestion": "Amount"
+        }
+      ]
+    },
+    {
+      "id": "T-083",
+      "text": "[Zzzzzz]",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "unknown_column",
+          "start": 0,
+          "end": 8,
+          "column": "Zzzzzz"
+        }
+      ]
+    },
+    {
+      "id": "T-084",
+      "text": "'Order line'[Unit price]",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "unknown_dataset",
+          "start": 0,
+          "end": 12,
+          "dataset": "Order line",
+          "suggestion": "Order lines"
+        }
+      ]
+    },
+    {
+      "id": "T-085",
+      "text": "'Order lines'[Unit price]*2",
+      "context": "row",
+      "owner": "Order lines",
+      "type": "decimal"
+    },
+    {
+      "id": "T-086",
+      "text": "SUMM([Amount])",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "unknown_function",
+          "start": 0,
+          "end": 4,
+          "function": "SUMM",
+          "suggestion": "SUM"
+        }
+      ]
+    },
+    {
+      "id": "T-087",
+      "text": "NOSUCHFN([Quantity])",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "unknown_function",
+          "start": 0,
+          "end": 8,
+          "function": "NOSUCHFN"
+        }
+      ]
+    },
+    {
+      "id": "T-088",
+      "text": "ROUDN([Rate],2)",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "unknown_function",
+          "start": 0,
+          "end": 5,
+          "suggestion": "ROUND"
+        }
+      ]
+    },
+    {
+      "id": "T-089",
+      "text": "Taxrate*2",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
+    {
+      "id": "T-090",
+      "text": "[Quantity]*TaxRate",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
+    {
+      "id": "T-091",
+      "text": "sum(Sales[Amount])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-092",
+      "text": "Sum(Sales[Amount])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-093",
+      "text": "[Margin]",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "ambiguous_reference",
+          "start": 0,
+          "end": 8,
+          "column": "Margin"
+        }
+      ]
+    },
+    {
+      "id": "T-094",
+      "text": "Sales[Margin]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
+    {
+      "id": "T-095",
+      "text": "[Quantity]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-096",
+      "text": "ROUND([Rate])",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "wrong_argument_count",
+          "start": 0,
+          "end": 5,
+          "function": "ROUND",
+          "min": "2",
+          "max": "2",
+          "got": "1"
+        }
+      ]
+    },
+    {
+      "id": "T-097",
+      "text": "ROUND([Rate],2,3)",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "wrong_argument_count",
+          "start": 0,
+          "end": 5,
+          "got": "3"
+        }
+      ]
+    },
+    {
+      "id": "T-098",
+      "text": "IF()",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "wrong_argument_count",
+          "start": 0,
+          "end": 2,
+          "min": "2",
+          "max": "3",
+          "got": "0"
+        }
+      ]
+    },
+    {
+      "id": "T-099",
+      "text": "PI(1)",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "wrong_argument_count",
+          "start": 0,
+          "end": 2,
+          "min": "0",
+          "max": "0",
+          "got": "1"
+        }
+      ]
+    },
+    {
+      "id": "T-100",
+      "text": "SUM()",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "wrong_argument_count",
+          "start": 0,
+          "end": 3,
+          "min": "1",
+          "got": "0"
+        }
+      ]
+    },
+    {
+      "id": "T-101",
+      "text": "SWITCH(1,2)",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "wrong_argument_count",
+          "start": 0,
+          "end": 6,
+          "min": "3"
+        }
+      ]
+    },
+    {
+      "id": "T-102",
+      "text": "IFS(TRUE)",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "wrong_argument_count",
+          "start": 0,
+          "end": 3,
+          "got": "1"
+        }
+      ]
+    },
+    {
+      "id": "T-103",
+      "text": "IFS(TRUE,1,FALSE)",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "wrong_argument_count",
+          "start": 0,
+          "end": 3,
+          "got": "3"
+        }
+      ]
+    },
+    {
+      "id": "T-104",
+      "text": "IF([Quantity])",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "wrong_argument_count",
+          "start": 0,
+          "end": 2,
+          "got": "1"
+        }
+      ]
+    },
+    {
+      "id": "T-105",
+      "text": "NOT(TRUE,FALSE)",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "wrong_argument_count",
+          "start": 0,
+          "end": 3
+        }
+      ]
+    },
+    {
+      "id": "T-106",
+      "text": "SWITCH(1,2,3)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-107",
+      "text": "SWITCH(1,2,3,4)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-108",
+      "text": "SWITCH(1,2,3,4,5)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-109",
+      "text": "SWITCH(1,2,3,4,5,6)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-110",
+      "text": "LOG(10)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
+    {
+      "id": "T-111",
+      "text": "LOG(10,2)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
+    {
+      "id": "T-112",
+      "text": "IF(TRUE,1,2)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-113",
+      "text": "UPPER([Region])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-114",
+      "text": "UPPER([OrderDate])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-115",
+      "text": "LEN([Quantity])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-116",
+      "text": "LEFT([Region],2)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-117",
+      "text": "LEFT([Region])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-118",
+      "text": "ROUND([Rate],2)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
+    {
+      "id": "T-119",
+      "text": "ROUND([Quantity],0)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-120",
+      "text": "ROUND([Price],1)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "decimal"
+    },
+    {
+      "id": "T-121",
+      "text": "ABS([Price])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "decimal"
+    },
+    {
+      "id": "T-122",
+      "text": "ABS([Region])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
+    {
+      "id": "T-123",
+      "text": "ABS([Paid])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-124",
+      "text": "SQRT([Quantity])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
+    {
+      "id": "T-125",
+      "text": "YEAR([OrderDate])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-126",
+      "text": "YEAR([Ts])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-127",
+      "text": "YEAR(\"2024-01-01\")",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-128",
+      "text": "HOUR([Ts])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-129",
+      "text": "DATE(2024,1,1)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "date"
+    },
+    {
+      "id": "T-130",
+      "text": "TODAY()",
+      "context": "row",
+      "owner": "Sales",
+      "type": "date"
+    },
+    {
+      "id": "T-131",
+      "text": "NOW()",
+      "context": "row",
+      "owner": "Sales",
+      "type": "datetime"
+    },
+    {
+      "id": "T-132",
+      "text": "EDATE([OrderDate],1)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "date"
+    },
+    {
+      "id": "T-133",
+      "text": "DATEADD([Ts],1,\"day\")",
+      "context": "row",
+      "owner": "Sales",
+      "type": "datetime"
+    },
+    {
+      "id": "T-134",
+      "text": "DATEADD([OrderDate],1,\"day\")",
+      "context": "row",
+      "owner": "Sales",
+      "type": "date"
+    },
+    {
+      "id": "T-135",
+      "text": "ISBLANK([Region])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "boolean"
+    },
+    {
+      "id": "T-136",
+      "text": "AND([Paid],[Quantity]>1)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "boolean"
+    },
+    {
+      "id": "T-137",
+      "text": "NOT([Region])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "boolean"
+    },
+    {
+      "id": "T-138",
+      "text": "TEXT([Amount],\"0.00\")",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-139",
+      "text": "VALUE([Region])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
+    {
+      "id": "T-140",
+      "text": "CONTAINS([Region],\"W\")",
+      "context": "row",
+      "owner": "Sales",
+      "type": "boolean"
+    },
+    {
+      "id": "T-141",
+      "text": "TONUMBER([Region])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
+    {
+      "id": "T-142",
+      "text": "DIVIDE([Amount],[Quantity])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
+    {
+      "id": "T-143",
+      "text": "DIVIDE([Amount],[Quantity],0)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
+    {
+      "id": "T-144",
+      "text": "MOD([Quantity],2)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-145",
+      "text": "CONCAT([Region],\"-\",[Status])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-146",
+      "text": "USEREMAIL()",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-147",
+      "text": "USERINGROUP(\"a\")",
+      "context": "row",
+      "owner": "Sales",
+      "type": "boolean"
+    },
+    {
+      "id": "T-148",
+      "text": "CLAMP([Quantity],1,5)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-149",
+      "text": "DATEDIF([OrderDate],[OrderDate],\"M\")",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-150",
+      "text": "RELATED(Customers[Country])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-151",
+      "text": "RELATED(Customers[Country])&\"/\"&[Region]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-152",
+      "text": "XLOOKUP([CustomerId],Customers[Id],Customers[Name])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-153",
+      "text": "XLOOKUP([CustomerId],Customers[Id],Customers[Id],0)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "integer"
+    },
+    {
+      "id": "T-154",
+      "text": "REGEXTEST([Region],\"^W\")",
+      "context": "row",
+      "owner": "Sales",
+      "type": "boolean"
+    },
+    {
+      "id": "T-155",
+      "text": "SPLITPART([Region],\"-\",1)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-156",
+      "text": "TODATE([Region])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "date"
+    },
+    {
+      "id": "T-157",
+      "text": "TOTEXT([Quantity])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-158",
+      "text": "ISEVEN([Quantity])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "boolean"
+    },
+    {
+      "id": "T-159",
+      "text": "ROUND(1.005,2)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
+    {
+      "id": "T-160",
+      "text": "YEAR([Quantity])",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 5,
+          "end": 15,
+          "function": "YEAR",
+          "argument": "1",
+          "expected": "date",
+          "found": "integer"
+        }
+      ]
+    },
+    {
+      "id": "T-161",
+      "text": "HOUR([OrderDate])",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 5,
+          "end": 16,
+          "function": "HOUR",
+          "expected": "time",
+          "found": "date"
+        }
+      ]
+    },
+    {
+      "id": "T-162",
+      "text": "ABS([OrderDate])",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 4,
+          "end": 15,
+          "function": "ABS",
+          "argument": "1"
+        }
+      ]
+    },
+    {
+      "id": "T-163",
+      "text": "AND([OrderDate])",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 4,
+          "end": 15,
+          "function": "AND"
+        }
+      ]
+    },
+    {
+      "id": "T-164",
+      "text": "ROUND([OrderDate],[Region])",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 6,
+          "end": 17,
+          "function": "ROUND",
+          "argument": "1"
+        }
+      ]
+    },
+    {
+      "id": "T-165",
+      "text": "EDATE([Quantity],1)",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 6,
+          "end": 16,
+          "function": "EDATE"
+        }
+      ]
+    },
+    {
+      "id": "T-166",
+      "text": "DATEADD([Region],[OrderDate],\"d\")",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 17,
+          "end": 28,
+          "function": "DATEADD",
+          "argument": "2"
+        }
+      ]
+    },
+    {
+      "id": "T-167",
+      "text": "YEAR([Quantity])+YEAR([Paid])",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 5,
+          "end": 15
+        },
+        {
+          "code": "type_mismatch",
+          "start": 22,
+          "end": 28
+        }
+      ]
+    },
+    {
+      "id": "T-168",
+      "text": "IF([OrderDate],1,2)",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 3,
+          "end": 14,
+          "function": "IF",
+          "argument": "1",
+          "expected": "boolean"
+        }
+      ]
+    },
+    {
+      "id": "T-169",
+      "text": "ROUND(Sales,1)",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "start": 6,
+          "end": 11,
+          "function": "ROUND",
+          "argument": "1"
+        }
+      ]
+    },
+    {
+      "id": "T-170",
+      "text": "SUM(Sales[Amount])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-171",
+      "text": "AVERAGE(Sales[Amount])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "number"
+    },
+    {
+      "id": "T-172",
+      "text": "SUM(Sales[Price])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "decimal"
+    },
+    {
+      "id": "T-173",
+      "text": "SUM(Sales[Rate])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "number"
+    },
+    {
+      "id": "T-174",
+      "text": "COUNT(Sales[Amount])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-175",
+      "text": "COUNTROWS(Sales)",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-176",
+      "text": "COUNTROWS()",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-177",
+      "text": "DISTINCTCOUNT(Sales[CustomerId])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-178",
+      "text": "MIN(Sales[OrderDate])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "date"
+    },
+    {
+      "id": "T-179",
+      "text": "MAX(Sales[Region])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "text"
+    },
+    {
+      "id": "T-180",
+      "text": "SUM(Sales[Quantity]*Products[UnitCost])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-181",
+      "text": "SUMIFS(Sales[Amount],Sales[Region],\"West\")",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-182",
+      "text": "COUNTIFS(Sales[Region],\"West\",Sales[Status],\"Paid\")",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-183",
+      "text": "[Total revenue]",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-184",
+      "text": "[Total revenue]/[Order count]",
+      "context": "aggregate",
+      "owner": null,
+      "type": "number"
+    },
+    {
+      "id": "T-185",
+      "text": "DIVIDE([Total revenue],[Order count])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "number"
+    },
+    {
+      "id": "T-186",
+      "text": "[Total revenue]*2",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-187",
+      "text": "SUM(Sales[Amount])-SUM(Sales[Price])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "decimal"
+    },
+    {
+      "id": "T-188",
+      "text": "FIRST(Sales[Region])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "text"
+    },
+    {
+      "id": "T-189",
+      "text": "TEXTJOIN(\", \",TRUE,Sales[Region])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "text"
+    },
+    {
+      "id": "T-190",
+      "text": "MEDIAN(Sales[Amount])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "number"
+    },
+    {
+      "id": "T-191",
+      "text": "WEIGHTEDAVERAGE(Sales[Amount],Sales[Quantity])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "number"
+    },
+    {
+      "id": "T-192",
+      "text": "IF(SUM(Sales[Amount])>100,\"big\",\"small\")",
+      "context": "aggregate",
+      "owner": null,
+      "type": "text"
+    },
+    {
+      "id": "T-193",
+      "text": "RANK([Total revenue])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-194",
+      "text": "RUNNINGTOTAL([Total revenue])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-195",
+      "text": "SHAREOF([Total revenue])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "number"
+    },
+    {
+      "id": "T-196",
+      "text": "SUM(RELATED(Customers[Id]))",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-197",
+      "text": "MAX(1,2.5)",
+      "context": "aggregate",
+      "owner": null,
+      "type": "number"
+    },
+    {
+      "id": "T-198",
+      "text": "MIN(Sales[OrderDate],Sales[Ts])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "datetime"
+    },
+    {
+      "id": "T-199",
+      "text": "CALCULATE([Total revenue],Sales[Region]=\"West\")",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-200",
+      "text": "CALCULATE([Total revenue],ALL())",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-201",
+      "text": "CALCULATE([Total revenue],REMOVEFILTERS(Sales[Region]),REMOVEFILTERS(Sales))",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-202",
+      "text": "CALCULATE([Total revenue],ALLEXCEPT(Calendar,Calendar[Year]))",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-203",
+      "text": "CALCULATE([Total revenue],KEEPFILTERS(Sales[Region]=\"West\"))",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-204",
+      "text": "CALCULATE([Total revenue],SAMEPERIODLASTYEAR())",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-205",
+      "text": "CALCULATE([Total revenue],YTD())",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-206",
+      "text": "CALCULATE([Total revenue],PARALLELPERIOD(-1,\"year\"))",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-207",
+      "text": "CALCULATE([Total revenue],DATESBETWEEN(DATE(2023,1,1),DATE(2023,6,30)))",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-208",
+      "text": "CALCULATE(SUM(Sales[Amount]),Sales[Region]=\"West\",Sales[Status]<>\"Paid\")",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-209",
+      "text": "[Amount]",
+      "context": "aggregate",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "column_outside_aggregation",
+          "start": 0,
+          "end": 8,
+          "column": "Amount"
+        }
+      ]
+    },
+    {
+      "id": "T-210",
+      "text": "Sales[Amount]",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "column_outside_aggregation",
+          "start": 0,
+          "end": 13,
+          "column": "Amount",
+          "dataset": "Sales"
+        }
+      ]
+    },
+    {
+      "id": "T-211",
+      "text": "SUM(SUM(Sales[Amount]))",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "aggregate_in_row_context",
+          "start": 4,
+          "end": 7,
+          "function": "SUM"
+        }
+      ]
+    },
+    {
+      "id": "T-212",
+      "text": "SUM([Total revenue])",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "measure_in_row_context",
+          "start": 4,
+          "end": 19,
+          "column": "Total revenue"
+        }
+      ]
+    },
+    {
+      "id": "T-213",
+      "text": "[Nope]",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "unknown_column",
+          "start": 0,
+          "end": 6,
+          "column": "Nope"
+        }
+      ]
+    },
+    {
+      "id": "T-214",
+      "text": "[Amout]",
+      "context": "aggregate",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "unknown_column",
+          "start": 0,
+          "end": 7,
+          "suggestion": "Amount"
+        }
+      ]
+    },
+    {
+      "id": "T-215",
+      "text": "SUM([Amount])",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "aggregate_in_row_context",
+          "start": 0,
+          "end": 3,
+          "function": "SUM"
+        }
+      ]
+    },
+    {
+      "id": "T-216",
+      "text": "[Total revenue]*2",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "measure_in_row_context",
+          "start": 0,
+          "end": 15
+        }
+      ]
+    },
+    {
+      "id": "T-217",
+      "text": "RAND()",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "not_available_in_context",
+          "start": 0,
+          "end": 4,
+          "function": "RAND"
+        }
+      ]
+    },
+    {
+      "id": "T-218",
+      "text": "INDEX(Sales[Amount],1)",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "not_available_in_context",
+          "start": 0,
+          "end": 5
+        }
+      ]
+    },
+    {
+      "id": "T-219",
+      "text": "Customers[Name]",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "foreign_column_in_row",
+          "start": 0,
+          "end": 15,
+          "dataset": "Customers",
+          "column": "Name"
+        }
+      ]
+    },
+    {
+      "id": "T-220",
+      "text": "RELATED([Name])",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "start": 8,
+          "end": 14,
+          "function": "RELATED",
+          "argument": "1"
+        }
+      ]
+    },
+    {
+      "id": "T-221",
+      "text": "RELATED(Sales[Amount])",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "start": 8,
+          "end": 21,
+          "function": "RELATED"
+        }
+      ]
+    },
+    {
+      "id": "T-222",
+      "text": "RELATED(Customers[Nope])",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "unknown_column",
+          "start": 17,
+          "end": 23,
+          "dataset": "Customers"
+        }
+      ]
+    },
+    {
+      "id": "T-223",
+      "text": "RELATED([Quantity]+1)",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "start": 8,
+          "end": 20,
+          "function": "RELATED"
+        }
+      ]
+    },
+    {
+      "id": "T-224",
+      "text": "CALCULATE([Total revenue],ALL())",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "not_allowed_in_context",
+          "start": 0,
+          "end": 9,
+          "function": "CALCULATE"
+        }
+      ]
+    },
+    {
+      "id": "T-225",
+      "text": "CALCULATE([Total revenue])",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "wrong_argument_count",
+          "start": 0,
+          "end": 9,
+          "min": "2",
+          "got": "1"
+        }
+      ]
+    },
+    {
+      "id": "T-226",
+      "text": "ALL()",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "not_allowed_in_context",
+          "start": 0,
+          "end": 3,
+          "function": "ALL"
+        }
+      ]
+    },
+    {
+      "id": "T-227",
+      "text": "RANK([Total revenue])",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "not_allowed_in_context",
+          "start": 0,
+          "end": 4
+        }
+      ]
+    },
+    {
+      "id": "T-228",
+      "text": "CALCULATE([Total revenue],5)",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 26,
+          "end": 27,
+          "function": "CALCULATE",
+          "argument": "2"
+        }
+      ]
+    },
+    {
+      "id": "T-229",
+      "text": "CALCULATE([Total revenue],\"x\")",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 26,
+          "end": 29,
+          "function": "CALCULATE"
+        }
+      ]
+    },
+    {
+      "id": "T-230",
+      "text": "CALCULATE(Sales[Amount],ALL())",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "column_outside_aggregation",
+          "start": 10,
+          "end": 23
+        }
+      ]
+    },
+    {
+      "id": "T-231",
+      "text": "CALCULATE([Total revenue],[Total revenue]>100)",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "measure_in_row_context",
+          "start": 26,
+          "end": 41
+        }
+      ]
+    },
+    {
+      "id": "T-232",
+      "text": "CALCULATE([Total revenue],Sales[Amount]>AVERAGE(Sales[Amount]))",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "aggregate_in_row_context",
+          "start": 40,
+          "end": 47,
+          "function": "AVERAGE"
+        }
+      ]
+    },
+    {
+      "id": "T-233",
+      "text": "CALCULATE([Total revenue],Nope[x]=1)",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "unknown_dataset",
+          "start": 26,
+          "end": 30
+        }
+      ]
+    },
+    {
+      "id": "T-234",
+      "text": "CALCULATE([Total revenue],REMOVEFILTERS())",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "wrong_argument_count",
+          "start": 26,
+          "end": 39,
+          "min": "1"
+        }
+      ]
+    },
+    {
+      "id": "T-235",
+      "text": "CALCULATE([Total revenue],REMOVEFILTERS(Sales[Amount]+1))",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "start": 40,
+          "end": 55,
+          "function": "REMOVEFILTERS"
+        }
+      ]
+    },
+    {
+      "id": "T-236",
+      "text": "CALCULATE([Total revenue],ALLEXCEPT(Sales[Region],Sales[Region]))",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "start": 36,
+          "end": 49,
+          "function": "ALLEXCEPT",
+          "argument": "1"
+        }
+      ]
+    },
+    {
+      "id": "T-237",
+      "text": "CALCULATE([Total revenue],ALLEXCEPT(Nope,Sales[Region]))",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "unknown_dataset",
+          "start": 36,
+          "end": 40
+        }
+      ]
+    },
+    {
+      "id": "T-238",
+      "text": "[Total revenue]+ALL()",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "not_allowed_in_context",
+          "start": 16,
+          "end": 19
+        }
+      ]
+    },
+    {
+      "id": "T-239",
+      "text": "{1,2}",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "not_allowed_in_context",
+          "start": 0,
+          "end": 5
+        }
+      ]
+    },
+    {
+      "id": "T-240",
+      "text": "A1",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "not_allowed_in_context",
+          "start": 0,
+          "end": 2
+        }
+      ]
+    },
+    {
+      "id": "T-241",
+      "text": "SUM(Sheet1!A1:B2)",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "not_allowed_in_context",
+          "start": 4,
+          "end": 16
+        }
+      ]
+    },
+    {
+      "id": "T-242",
+      "text": "TaxRate2",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "unknown_name",
+          "start": 0,
+          "end": 8,
+          "suggestion": "TaxRate"
+        }
+      ]
+    },
+    {
+      "id": "T-243",
+      "text": "Sales",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "start": 0,
+          "end": 5
+        }
+      ]
+    },
+    {
+      "id": "T-244",
+      "text": "CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE([Total revenue], ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL())",
+      "context": "aggregate",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-245",
+      "text": "CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE([Total revenue], ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL())",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "calculate_too_deep",
+          "start": 80,
+          "end": 89,
+          "function": "CALCULATE"
+        }
+      ]
+    },
+    {
+      "id": "T-246",
+      "text": "CONVERTTZ([Ts],\"UTC\",\"CET\")",
+      "context": "row",
+      "owner": "Sales",
+      "type": "datetime"
+    },
+    {
+      "id": "T-247",
+      "text": "CHOOSE(2,\"a\",\"b\")",
+      "context": "row",
+      "owner": "Sales",
+      "type": "text"
+    },
+    {
+      "id": "T-248",
+      "text": "CHOOSE(1,1,2.5)",
+      "context": "row",
+      "owner": "Sales",
+      "type": "number"
+    },
+    {
+      "id": "T-249",
+      "text": "CHOOSE(1,\"a\",1)",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "branch_type_mismatch",
+          "start": 13,
+          "end": 14,
+          "function": "CHOOSE",
+          "argument": "3"
+        }
+      ]
+    },
+    {
+      "id": "T-250",
+      "text": "-([Ts]-[Ts])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "duration"
+    },
+    {
+      "id": "T-251",
+      "text": "([Ts]-[Ts])+([Ts]-[Ts])",
+      "context": "row",
+      "owner": "Sales",
+      "type": "duration"
+    },
+    {
+      "id": "T-252",
+      "text": "[Quantity]/[Price]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "decimal"
+    },
+    {
+      "id": "T-253",
+      "text": "[OrderDate]-[Ts]",
+      "context": "row",
+      "owner": "Sales",
+      "type": "duration"
+    },
+    {
+      "id": "T-254",
+      "text": "SUM(Sales[Quantity],Sales[Price])",
+      "context": "aggregate",
+      "owner": null,
+      "type": "decimal"
+    },
+    {
+      "id": "T-255",
+      "text": "+[OrderDate]",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 1,
+          "end": 12,
+          "operator": "+"
+        }
+      ]
+    },
+    {
+      "id": "T-256",
+      "text": "[OrderDate]+TIME(1,2,3)",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 12,
+          "end": 23,
+          "operator": "+"
+        }
+      ]
+    },
+    {
+      "id": "T-257",
+      "text": "TIME(1,2,3)+[OrderDate]",
+      "context": "row",
+      "owner": "Sales",
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 12,
+          "end": 23,
+          "operator": "+"
+        }
+      ]
+    },
+    {
+      "id": "T-258",
+      "text": "CALCULATE([Total revenue],ALL()&\"a\")",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 26,
+          "end": 31,
+          "operator": "&"
+        }
+      ]
+    },
+    {
+      "id": "T-259",
+      "text": "CALCULATE([Total revenue],ALL()=1)",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "type_mismatch",
+          "start": 26,
+          "end": 31,
+          "operator": "="
+        }
+      ]
+    },
+    {
+      "id": "T-260",
+      "text": "CALCULATE([Total revenue],ALLEXCEPT(Slaes,Sales[Region]))",
+      "context": "aggregate",
+      "owner": null,
+      "errors": [
+        {
+          "code": "unknown_dataset",
+          "start": 36,
+          "end": 41,
+          "suggestion": "Sales"
+        }
+      ]
+    },
+    {
+      "id": "T-261",
+      "text": "{1,2}&\"x\"",
+      "context": "cell",
+      "owner": null,
+      "type": "any"
+    },
+    {
+      "id": "T-262",
+      "text": "A1&\"x\"",
+      "context": "cell",
+      "owner": null,
+      "type": "text"
+    },
+    {
+      "id": "T-263",
+      "text": "{1,2}=1",
+      "context": "cell",
+      "owner": null,
+      "type": "any"
+    },
+    {
+      "id": "T-264",
+      "text": "-A1",
+      "context": "cell",
+      "owner": null,
+      "type": "any"
+    },
+    {
+      "id": "T-265",
+      "text": "A1%",
+      "context": "cell",
+      "owner": null,
+      "type": "any"
+    },
+    {
+      "id": "T-266",
+      "text": "SUM(A1:A10)",
+      "context": "cell",
+      "owner": null,
+      "type": "any"
+    },
+    {
+      "id": "T-267",
+      "text": "IF(A1,1,\"a\")",
+      "context": "cell",
+      "owner": null,
+      "type": "any"
+    },
+    {
+      "id": "T-268",
+      "text": "1+2",
+      "context": "cell",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-269",
+      "text": "RAND()",
+      "context": "cell",
+      "owner": null,
+      "type": "number"
+    },
+    {
+      "id": "T-270",
+      "text": "MAX(1,2.5)",
+      "context": "cell",
+      "owner": null,
+      "type": "number"
+    },
+    {
+      "id": "T-271",
+      "text": "SUM(Sales[Amount])",
+      "context": "cell",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-272",
+      "text": "[Total revenue]",
+      "context": "cell",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-273",
+      "text": "A1+1",
+      "context": "cell",
+      "owner": null,
+      "type": "any"
+    },
+    {
+      "id": "T-274",
+      "text": "TaxRate*2",
+      "context": "cell",
+      "owner": null,
+      "type": "number"
+    },
+    {
+      "id": "T-275",
+      "text": "Summary!B2",
+      "context": "cell",
+      "owner": null,
+      "type": "any"
+    },
+    {
+      "id": "T-276",
+      "text": "CALCULATE([Total revenue],Sales[Region]=\"West\")",
+      "context": "cell",
+      "owner": null,
+      "type": "integer"
+    },
+    {
+      "id": "T-277",
+      "text": "XLOOKUP(A1,B1:B9,C1:C9)",
+      "context": "cell",
+      "owner": null,
+      "type": "any"
+    },
+    {
+      "id": "T-278",
+      "text": "INDEX(A1:C9,2,3)",
+      "context": "cell",
+      "owner": null,
+      "type": "any"
+    },
+    {
+      "id": "T-279",
+      "text": "{1,2;3,4}",
+      "context": "cell",
+      "owner": null,
+      "type": "array"
+    },
+    {
+      "id": "T-280",
+      "text": "\"a\"+1",
+      "context": "cell",
+      "owner": null,
+      "type": "number"
+    },
+    {
+      "id": "T-281",
+      "text": "IF(TRUE,1,\"a\")",
+      "context": "cell",
+      "owner": null,
+      "type": "any"
+    },
+    {
+      "id": "T-282",
+      "text": "A1#",
+      "context": "cell",
+      "owner": null,
+      "type": "any"
+    },
+    {
+      "id": "T-283",
+      "text": "Orders[@Amount]",
+      "context": "cell",
+      "owner": null,
+      "type": "any"
+    },
+    {
+      "id": "T-284",
+      "text": "Customers[Name]",
+      "context": "cell",
+      "owner": null,
+      "type": "text"
+    },
+    {
+      "id": "T-285",
+      "text": "UNKNOWNFN(1)",
+      "context": "cell",
+      "owner": null,
+      "errors": [
+        {
+          "code": "unknown_function",
+          "start": 0,
+          "end": 9
+        }
+      ]
+    },
+    {
+      "id": "T-286",
+      "text": "Sales[Nope]",
+      "context": "cell",
+      "owner": null,
+      "errors": [
+        {
+          "code": "unknown_column",
+          "start": 5,
+          "end": 11
+        }
+      ]
+    },
+    {
+      "id": "T-287",
+      "text": "IF()",
+      "context": "cell",
+      "owner": null,
+      "errors": [
+        {
+          "code": "wrong_argument_count",
+          "start": 0,
+          "end": 2
+        }
+      ]
+    },
+    {
+      "id": "T-288",
+      "text": "Nope*2",
+      "context": "cell",
+      "owner": null,
+      "errors": [
+        {
+          "code": "unknown_name",
+          "start": 0,
+          "end": 4
+        }
+      ]
+    },
+    {
+      "id": "T-289",
+      "text": "[Amount]",
+      "context": "cell",
+      "owner": null,
+      "errors": [
+        {
+          "code": "unknown_column",
+          "start": 0,
+          "end": 8
+        }
+      ]
+    },
+    {
+      "id": "T-290",
+      "text": "Nope[Amount]",
+      "context": "cell",
+      "owner": null,
+      "errors": [
+        {
+          "code": "unknown_dataset",
+          "start": 0,
+          "end": 4
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

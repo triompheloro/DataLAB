@@ -223,5 +223,5 @@ fn the_children_of_a_node_are_its_operands_in_order_fr_expr_001() {
     assert_eq!(tree.children().len(), 3);
     assert_eq!(tree.children()[1].children().len(), 4);
     assert_eq!(tree.children()[2].children().len(), 2);
-    assert!(parse("1").unwrap().tree().children().is_empty());
+    assert_eq!(parse("1").unwrap().tree().children().len(), 0);
 }

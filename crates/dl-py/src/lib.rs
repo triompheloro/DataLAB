@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Python bindings exposing dl-expr, dl-sheet and dl-doc: the module `datalab_core`, built by
 //! maturin into the services' Python environment. The document functions are those of
-//! `shared`, which the WebAssembly build also uses, so that both give the native results
-//! (`FR-COLLAB-003`). Its typed interface is `datalab_core.pyi`.
+//! `shared`, and the expression functions those of `shared_expr`, which the WebAssembly build also
+//! uses, so that both give the native results (`FR-COLLAB-003`, `FR-EXPR-001`). Its typed interface is `datalab_core.pyi`.
 
 use pyo3::create_exception;
 use pyo3::exceptions::PyValueError;
@@ -10,6 +10,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 
 mod shared;
+mod shared_expr;
 
 create_exception!(
     datalab_core,
@@ -140,6 +141,31 @@ fn diff<'py>(py: Python<'py>, kind: &str, a: &[u8], b: &[u8]) -> PyResult<Bound<
     Ok(PyBytes::new(py, &changes))
 }
 
+/// Parses an expression of the language: JSON text with the tree, or the first error.
+#[pyfunction]
+fn parse_expression(expression: &str) -> String {
+    shared_expr::parse_expression(expression)
+}
+
+/// Type checks an expression against a schema (JSON text), in a context (`cell`, `row` or
+/// `aggregate`): JSON text with the type and the diagnostics.
+#[pyfunction]
+#[pyo3(signature = (expression, schema, context, owner=None))]
+fn check_expression(
+    expression: &str,
+    schema: &str,
+    context: &str,
+    owner: Option<&str>,
+) -> PyResult<String> {
+    shared_expr::check_expression(expression, schema, context, owner).map_err(PyValueError::new_err)
+}
+
+/// The signatures of the function library: JSON text.
+#[pyfunction]
+fn function_signatures() -> String {
+    shared_expr::function_signatures()
+}
+
 #[pymodule]
 fn datalab_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("DocumentError", module.py().get_type::<DocumentError>())?;
@@ -151,6 +177,9 @@ fn datalab_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(merge_updates, module)?)?;
     module.add_function(wrap_pyfunction!(replace, module)?)?;
     module.add_function(wrap_pyfunction!(diff, module)?)?;
+    module.add_function(wrap_pyfunction!(parse_expression, module)?)?;
+    module.add_function(wrap_pyfunction!(check_expression, module)?)?;
+    module.add_function(wrap_pyfunction!(function_signatures, module)?)?;
     Ok(())
 }
 
@@ -158,3 +187,5 @@ fn datalab_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
 mod embedded;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_expr;

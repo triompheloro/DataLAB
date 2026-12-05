@@ -36,6 +36,10 @@ fn schema() -> Schema {
 }
 
 /// Parses and checks `data` as an expression; whether it parsed.
+///
+/// # Panics
+/// When an invariant of the language breaks, which is what the fuzzer looks for: a tree whose
+/// printed form does not parse back to the same tree, or an error whose span is outside the text.
 #[must_use]
 pub fn parse_and_check(data: &[u8]) -> bool {
     let Ok(text) = std::str::from_utf8(data) else {

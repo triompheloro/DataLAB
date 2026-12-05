@@ -32,6 +32,22 @@ class DocumentError(ValueError):
 def kinds() -> list[str]:
     """The document kinds this build knows."""
 
+def parse_expression(expression: str) -> str:
+    """Parses an expression of the language. The result is JSON text: `{"ok": true, "tree": …,
+    "canonical": …, "has_equals": …, "sexp": …}`, or `{"ok": false, "error": {code, start, end,
+    params, message}}` with the first error; positions count characters. Keys are sorted, so the
+    text is the same as the WebAssembly build gives."""
+
+def check_expression(expression: str, schema: str, context: str, owner: str | None = None) -> str:
+    """Type checks an expression against a schema (JSON text: `datasets` with their `columns`,
+    `measures`, `names`, each with a `name` and a `type`), in `context` (`cell`, `row` or
+    `aggregate`), `owner` being the dataset that owns the expression. The result is JSON text
+    `{"type": …, "diagnostics": […]}`; the type is null when the expression does not parse.
+    Raises ValueError with the code `invalid_schema` or `unknown_context`."""
+
+def function_signatures() -> str:
+    """The signature table of the function library, as JSON text."""
+
 def create(kind: str, client: int) -> bytes:
     """The state of a new, empty document of `kind`."""
 

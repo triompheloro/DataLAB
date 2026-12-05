@@ -1,2215 +1,2041 @@
 {
- "schema": {
-  "datasets": [
-   {
-    "name": "Sales",
-    "columns": [
-     {
-      "name": "OrderId",
-      "type": "integer"
-     },
-     {
-      "name": "OrderDate",
-      "type": "date"
-     },
-     {
-      "name": "CustomerId",
-      "type": "integer"
-     },
-     {
-      "name": "ProductId",
-      "type": "integer"
-     },
-     {
-      "name": "Region",
-      "type": "text"
-     },
-     {
-      "name": "Status",
-      "type": "text"
-     },
-     {
-      "name": "Quantity",
-      "type": "integer"
-     },
-     {
-      "name": "UnitPrice",
-      "type": "integer"
-     },
-     {
-      "name": "Amount",
-      "type": "integer"
-     },
-     {
-      "name": "DiscountPct",
-      "type": "integer"
-     }
-    ]
-   },
-   {
-    "name": "Customers",
-    "columns": [
-     {
-      "name": "Id",
-      "type": "integer"
-     },
-     {
-      "name": "Name",
-      "type": "text"
-     },
-     {
-      "name": "Country",
-      "type": "text"
-     },
-     {
-      "name": "Segment",
-      "type": "text"
-     }
-    ]
-   },
-   {
-    "name": "Products",
-    "columns": [
-     {
-      "name": "Id",
-      "type": "integer"
-     },
-     {
-      "name": "Name",
-      "type": "text"
-     },
-     {
-      "name": "Category",
-      "type": "text"
-     },
-     {
-      "name": "ListPrice",
-      "type": "integer"
-     },
-     {
-      "name": "UnitCost",
-      "type": "integer"
-     }
-    ]
-   },
-   {
-    "name": "Calendar",
-    "columns": [
-     {
-      "name": "Date",
-      "type": "date"
-     },
-     {
-      "name": "Year",
-      "type": "integer"
-     },
-     {
-      "name": "Quarter",
-      "type": "integer"
-     },
-     {
-      "name": "Month",
-      "type": "integer"
-     },
-     {
-      "name": "MonthName",
-      "type": "text"
-     },
-     {
-      "name": "YearMonth",
-      "type": "text"
-     },
-     {
-      "name": "Day",
-      "type": "integer"
-     }
-    ]
-   }
-  ],
-  "measures": [
-   {
-    "name": "Total revenue",
-    "type": "integer"
-   },
-   {
-    "name": "Order count",
-    "type": "integer"
-   },
-   {
-    "name": "Units",
-    "type": "integer"
-   },
-   {
-    "name": "Customer count",
-    "type": "integer"
-   },
-   {
-    "name": "Average basket",
-    "type": "number"
-   },
-   {
-    "name": "Total cost",
-    "type": "integer"
-   },
-   {
-    "name": "Margin",
-    "type": "integer"
-   },
-   {
-    "name": "Margin pct",
-    "type": "number"
-   },
-   {
-    "name": "Revenue West",
-    "type": "integer"
-   },
-   {
-    "name": "Revenue all",
-    "type": "integer"
-   },
-   {
-    "name": "Share of total",
-    "type": "number"
-   },
-   {
-    "name": "Revenue last year",
-    "type": "integer"
-   },
-   {
-    "name": "Growth",
-    "type": "number"
-   },
-   {
-    "name": "Revenue YTD",
-    "type": "integer"
-   },
-   {
-    "name": "Loop A",
-    "type": "number"
-   },
-   {
-    "name": "Loop B",
-    "type": "number"
-   }
-  ],
-  "names": []
- },
- "source": "Spike S3 reference suite (commit 99bdf78, spikes/S3/reference.jsonl): expressions and contexts only; the expected values are not used here",
- "cases": [
-  {
-   "id": "R-001",
-   "kind": "column",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "[Quantity] * [UnitPrice]",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-002",
-   "kind": "column",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "[Amount] * (1 - [DiscountPct] / 100)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-005",
-   "kind": "column",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "-[Quantity] ^ 2",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-006",
-   "kind": "column",
-   "dataset": "Products",
-   "context": "row",
-   "expression": "2 ^ 3 ^ 2",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-008",
-   "kind": "column",
-   "dataset": "Products",
-   "context": "row",
-   "expression": "10 / ([ListPrice] - 30)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-011",
-   "kind": "column",
-   "dataset": "Products",
-   "context": "row",
-   "expression": "DIVIDE([UnitCost], [ListPrice] - 30)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-015",
-   "kind": "column",
-   "dataset": "Products",
-   "context": "row",
-   "expression": "TRUNC(-2.5)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-016",
-   "kind": "column",
-   "dataset": "Products",
-   "context": "row",
-   "expression": "ROUND(2.5, 0)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-018",
-   "kind": "column",
-   "dataset": "Products",
-   "context": "row",
-   "expression": "ROUND(1234.5678, -2)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-021",
-   "kind": "column",
-   "dataset": "Products",
-   "context": "row",
-   "expression": "ROUND(1.005, 2)",
-   "gaps": [
-    "G13"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "R-024",
-   "kind": "column",
-   "dataset": "Products",
-   "context": "row",
-   "expression": "SQRT(-1)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-030",
-   "kind": "column",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "IF([Quantity] >= 3, \"bulk\", \"single\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-031",
-   "kind": "column",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "IF([Region] = \"west\", 1, 0)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-032",
-   "kind": "column",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "IFS([Amount] >= 200, \"A\", [Amount] >= 100, \"B\", TRUE, \"C\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-034",
-   "kind": "column",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "SWITCH([Quantity], 1, \"one\", 2, \"two\")",
-   "gaps": [
-    "G4"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "R-036",
-   "kind": "column",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "ISBLANK([Status])",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-040",
-   "kind": "column",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "IFERROR([Amount] / ([Quantity] - 3), -1)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-041",
-   "kind": "column",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "IFERROR([DiscountPct], -1)",
-   "gaps": [
-    "G4"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "R-042",
-   "kind": "column",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "IF([Quantity] > 4, \"max\")",
-   "gaps": [
-    "G4"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "R-044",
-   "kind": "column",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "\"3\" + [Quantity]",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-045",
-   "kind": "column",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "\"abc\" + [Quantity]",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-050",
-   "kind": "column",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "[Region] & \"-\" & [Status]",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-058",
-   "kind": "column",
-   "dataset": "Customers",
-   "context": "row",
-   "expression": "TRIM(\"  a   b \")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-063",
-   "kind": "column",
-   "dataset": "Customers",
-   "context": "row",
-   "expression": "CONTAINS([Name], \"customer\")",
-   "gaps": [
-    "G8"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "R-067",
-   "kind": "column",
-   "dataset": "Customers",
-   "context": "row",
-   "expression": "[Country] < \"FR\"",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-072",
-   "kind": "column",
-   "dataset": "Calendar",
-   "context": "row",
-   "expression": "EOMONTH([Date], 0)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-073",
-   "kind": "column",
-   "dataset": "Calendar",
-   "context": "row",
-   "expression": "EDATE([Date], 1)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-074",
-   "kind": "column",
-   "dataset": "Calendar",
-   "context": "row",
-   "expression": "DATE(2024, 14, 1)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-075",
-   "kind": "column",
-   "dataset": "Calendar",
-   "context": "row",
-   "expression": "DATE(2023, 2, 30)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-077",
-   "kind": "column",
-   "dataset": "Calendar",
-   "context": "row",
-   "expression": "[Date] - DATE(2023, 1, 1)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "R-079",
-   "kind": "column",
-   "dataset": "Calendar",
-   "context": "row",
-   "expression": "DATEDIF(DATE(2023, 1, 31), [Date], \"M\")",
-   "gaps": [
-    "G12"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "R-085",
-   "kind": "column",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "RELATED(Customers[Country]) & \"/\" & [Region]",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "F-001",
-   "kind": "filter",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "AND([Region] = \"West\", [Quantity] > 2)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "F-003",
-   "kind": "filter",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "[Status] <> \"Paid\"",
-   "gaps": [
-    "G3"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "F-004",
-   "kind": "filter",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "[DiscountPct] = 0",
-   "gaps": [
-    "G3"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "F-007",
-   "kind": "filter",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "[Quantity] = \"3\"",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "F-008",
-   "kind": "filter",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "[Quantity] < \"3\"",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "F-010",
-   "kind": "filter",
-   "dataset": "Customers",
-   "context": "row",
-   "expression": "USERINGROUP(\"analysts\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "E-001",
-   "kind": "error",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "SUM([Amount])",
-   "gaps": [
-    "G17"
-   ],
-   "expect": {
-    "code": "aggregate_in_row_context"
-   }
-  },
-  {
-   "id": "E-002",
-   "kind": "error",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "[Total revenue] * 2",
-   "gaps": [],
-   "expect": {
-    "code": "measure_in_row_context"
-   }
-  },
-  {
-   "id": "E-003",
-   "kind": "error",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "[Nope]",
-   "gaps": [],
-   "expect": {
-    "code": "unknown_column"
-   }
-  },
-  {
-   "id": "E-004",
-   "kind": "error",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "Sales[Nope]",
-   "gaps": [],
-   "expect": {
-    "code": "unknown_column"
-   }
-  },
-  {
-   "id": "E-005",
-   "kind": "error",
-   "dataset": "Customers",
-   "context": "row",
-   "expression": "RELATED(Sales[Amount])",
-   "gaps": [],
-   "expect": {
-    "deferred": "RELATED needs the relationships of the model (M3)"
-   }
-  },
-  {
-   "id": "E-006",
-   "kind": "error",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "IF([Quantity] > 1",
-   "gaps": [],
-   "expect": {
-    "code": "unexpected_end"
-   }
-  },
-  {
-   "id": "E-007",
-   "kind": "error",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "IF([Quantity] > 1)",
-   "gaps": [],
-   "expect": {
-    "code": "wrong_argument_count"
-   }
-  },
-  {
-   "id": "E-008",
-   "kind": "error",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "NOSUCHFN([Quantity])",
-   "gaps": [],
-   "expect": {
-    "code": "unknown_function"
-   }
-  },
-  {
-   "id": "E-009",
-   "kind": "error",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "CALCULATE([Amount], ALL())",
-   "gaps": [],
-   "expect": {
-    "code": "not_allowed_in_context"
-   }
-  },
-  {
-   "id": "E-010",
-   "kind": "error",
-   "dataset": "Sales",
-   "context": "row",
-   "expression": "ALL()",
-   "gaps": [],
-   "expect": {
-    "code": "not_allowed_in_context"
-   }
-  },
-  {
-   "id": "A-001",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "SUM(Sales[Amount])",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-002",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "SUM(Sales[Amount])",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-004",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "SUM(Sales[Amount])",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-005",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "SUM(Sales[Amount])",
-   "gaps": [
-    "G6",
-    "G16"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "A-007",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "SUM(Sales[Amount])",
-   "gaps": [
-    "G16"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "A-008",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "AVERAGE(Sales[Amount])",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-009",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "AVERAGE(Sales[DiscountPct])",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-012",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "COUNT(Sales[DiscountPct])",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-013",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "COUNTA(Sales[Status])",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-014",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "COUNTBLANK(Sales[Status])",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-015",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "COUNTROWS(Sales)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-016",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "DISTINCTCOUNT(Sales[CustomerId])",
-   "gaps": [
-    "G9"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "A-017",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "DISTINCTCOUNT(Sales[Status])",
-   "gaps": [
-    "G9"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "A-018",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "MEDIAN(Sales[Amount])",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-019",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "STDEV(Sales[Amount])",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-022",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "SUM(Sales[Quantity] * Products[UnitCost])",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-023",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "SUM(Sales[Amount] * (1 - Sales[DiscountPct] / 100))",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-024",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "SUMIFS(Sales[Amount], Sales[Region], \"West\", Sales[Status], \"Paid\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-025",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "SUMIF(Sales[Amount], \">100\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-026",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "COUNTIFS(Sales[Quantity], \">=4\", Sales[Region], \"<>West\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-029",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "MAXIFS(Sales[Amount], Sales[Region], \"N*\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-030",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "COUNTIF(Sales[Status], \"p*\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-032",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "SUM(Customers[Id])",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-033",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "COUNTROWS(Customers)",
-   "gaps": [
-    "G6",
-    "G16"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "A-034",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "COUNTROWS(Customers)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-035",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "PERCENTILE(Sales[Amount], 0.9)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-036",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "WEIGHTEDAVERAGE(Sales[UnitPrice], Sales[Quantity])",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-037",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "PRODUCT(Products[ListPrice])",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-038",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "SUM(Sales[Amount])",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-039",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "SUM(Sales[Amount])",
-   "gaps": [
-    "G2"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "A-040",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "COUNTROWS(Sales)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-043",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "SUM(Sales[Amount])",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "A-044",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "SUM(Sales[Amount])",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "M-001",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Total revenue]",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "M-002",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Order count]",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "M-003",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Average basket]",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "M-004",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Margin]",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "M-005",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Margin pct]",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "M-007",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Total revenue] - [Total cost]",
-   "gaps": [
-    "G6",
-    "G16"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "M-009",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "IF([Total revenue] > 30000, \"high\", \"low\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "M-010",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "ROUND([Average basket], 1)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "M-011",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Total revenue] + COUNTROWS(Customers)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "M-012",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Total revenue] / 0",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "M-014",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "DIVIDE([Total revenue], 0, 0)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "M-016",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Margin pct] * 100",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "M-017",
-   "kind": "error",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Loop A]",
-   "gaps": [],
-   "expect": {
-    "deferred": "measure cycles need the measure definitions (M3, FR-MODEL-012)"
-   }
-  },
-  {
-   "id": "M-018",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Total revenue] + [Revenue last year]",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-001",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], Sales[Region] = \"West\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-002",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], Sales[Region] = \"West\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-003",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], Sales[Region] = \"West\")",
-   "gaps": [
-    "G1"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "D-004",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], Sales[Region] = \"West\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-005",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], Sales[Region] = \"West\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-006",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], Customers[Country] = \"DE\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-007",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], Customers[Country] = \"DE\")",
-   "gaps": [
-    "G1",
-    "G6",
-    "G16"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "D-008",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], Calendar[Year] = 2023)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-009",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], Sales[Region] = \"West\", Sales[Status] = \"Paid\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-010",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], AND(Sales[Region] = \"West\", Sales[Status] = \"Paid\"))",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-013",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], Sales[Amount] > 100)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-015",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], OR(Sales[Region] = \"West\", Sales[Status] = \"Paid\"))",
-   "gaps": [
-    "G10"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "D-016",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], KEEPFILTERS(Sales[Region] = \"West\"))",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-017",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], KEEPFILTERS(Sales[Region] = \"West\"))",
-   "gaps": [
-    "G2"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "D-018",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], KEEPFILTERS(Sales[Region] = \"West\"))",
-   "gaps": [
-    "G1",
-    "G2"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "D-019",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], KEEPFILTERS(Calendar[Year] = 2024))",
-   "gaps": [
-    "G1",
-    "G2"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "D-020",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], KEEPFILTERS(Sales[Region] = \"West\"), KEEPFILTERS(Sales[Region] = \"East\"))",
-   "gaps": [
-    "G2"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "D-021",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], REMOVEFILTERS(Sales[Region]))",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-022",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], REMOVEFILTERS(Sales[Region]))",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-023",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], REMOVEFILTERS(Sales))",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-024",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], REMOVEFILTERS(Calendar))",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-025",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], REMOVEFILTERS(Calendar[Year], Calendar[Month]))",
-   "gaps": [
-    "G6"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "D-026",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], REMOVEFILTERS(Calendar[Year]))",
-   "gaps": [
-    "G6"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "D-027",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], REMOVEFILTERS(Customers))",
-   "gaps": [
-    "G6",
-    "G16"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "D-028",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], ALL())",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-029",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], ALL())",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-030",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "DIVIDE([Total revenue], CALCULATE([Total revenue], ALL()))",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-031",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Share of total]",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-032",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], ALLEXCEPT(Calendar, Calendar[Year]))",
-   "gaps": [
-    "G6"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "D-033",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "DIVIDE([Total revenue], CALCULATE([Total revenue], ALLEXCEPT(Calendar, Calendar[Year])))",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-034",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], ALLEXCEPT(Calendar, Calendar[Year]))",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-036",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], Sales[Region] = \"West\", REMOVEFILTERS(Sales[Region]))",
-   "gaps": [
-    "G1"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "D-038",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], ALL(), Sales[Region] = \"West\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-039",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], Calendar[Year] = 2024, ALL())",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-040",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE(CALCULATE([Total revenue], Sales[Region] = \"West\"), Calendar[Year] = 2024)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-041",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE(CALCULATE([Total revenue], Sales[Region] = \"East\"), Sales[Region] = \"West\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-042",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE(CALCULATE([Total revenue], KEEPFILTERS(Sales[Region] = \"East\")), Sales[Region] = \"West\")",
-   "gaps": [
-    "G2"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "D-043",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE([Total revenue], ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL())",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-044",
-   "kind": "error",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE([Total revenue], ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL())",
-   "gaps": [],
-   "expect": {
-    "code": "calculate_too_deep"
-   }
-  },
-  {
-   "id": "D-045",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Revenue West], Calendar[Year] = 2023)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-046",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Revenue West]",
-   "gaps": [
-    "G1"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "D-047",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "DIVIDE(CALCULATE([Order count], Sales[Region] = \"West\"), CALCULATE([Order count], ALL()))",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-048",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Average basket], Sales[Status] = \"Paid\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-049",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE(COUNTROWS(Customers), Customers[Country] = \"FR\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-050",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE(COUNTROWS(Customers), Sales[Region] = \"West\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-051",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], Customers[Segment] = \"Retail\", Products[Category] = \"Hardware\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "D-055",
-   "kind": "error",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], [Total revenue] > 100)",
-   "gaps": [],
-   "expect": {
-    "code": "measure_in_row_context"
-   }
-  },
-  {
-   "id": "D-056",
-   "kind": "error",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], Sales[Amount] > AVERAGE(Sales[Amount]))",
-   "gaps": [
-    "G7"
-   ],
-   "expect": {
-    "code": "aggregate_in_row_context",
-    "note": "provisional: S3 G7 is decided in M3"
-   }
-  },
-  {
-   "id": "D-057",
-   "kind": "error",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], REMOVEFILTERS())",
-   "gaps": [],
-   "expect": {
-    "code": "wrong_argument_count"
-   }
-  },
-  {
-   "id": "D-058",
-   "kind": "error",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], Nope[x] = 1)",
-   "gaps": [],
-   "expect": {
-    "code": "unknown_dataset"
-   }
-  },
-  {
-   "id": "D-059",
-   "kind": "error",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE(Sales[Amount], ALL())",
-   "gaps": [],
-   "expect": {
-    "code": "column_outside_aggregation"
-   }
-  },
-  {
-   "id": "D-060",
-   "kind": "error",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "SUM([Amount])",
-   "gaps": [
-    "G11"
-   ],
-   "expect": {
-    "deferred": "S3 G11: the dataset a measure reads bare columns from is decided in M3"
-   }
-  },
-  {
-   "id": "P-001",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR())",
-   "gaps": [
-    "G2"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-002",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR())",
-   "gaps": [
-    "G2",
-    "G6"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-003",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR())",
-   "gaps": [
-    "G2"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-004",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR())",
-   "gaps": [
-    "G2"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-005",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR())",
-   "gaps": [
-    "G2"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-006",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR())",
-   "gaps": [
-    "G5"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-007",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Growth]",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "P-008",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Growth]",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "P-009",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Revenue last year]",
-   "gaps": [
-    "G5"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-010",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR(), Sales[Region] = \"West\")",
-   "gaps": [
-    "G2",
-    "G6"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-011",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR())",
-   "gaps": [
-    "G5",
-    "G6"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-012",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], PARALLELPERIOD(-1, \"month\"))",
-   "gaps": [
-    "G2",
-    "G5",
-    "G6"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-013",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], PARALLELPERIOD(-1, \"quarter\"))",
-   "gaps": [
-    "G2",
-    "G5"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-014",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], PARALLELPERIOD(-1, \"year\"))",
-   "gaps": [
-    "G2",
-    "G5",
-    "G6"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-015",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], PARALLELPERIOD(1, \"year\"))",
-   "gaps": [
-    "G2",
-    "G5"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-016",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], PREVIOUSPERIOD())",
-   "gaps": [
-    "G2",
-    "G5",
-    "G6"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-017",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], PREVIOUSPERIOD())",
-   "gaps": [
-    "G2",
-    "G5"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-018",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], PREVIOUSPERIOD())",
-   "gaps": [
-    "G2",
-    "G5"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-019",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], PREVIOUSPERIOD(2))",
-   "gaps": [
-    "G2",
-    "G5",
-    "G6"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-020",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], PREVIOUSPERIOD())",
-   "gaps": [
-    "G2",
-    "G5",
-    "G6"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-021",
-   "kind": "error",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], PREVIOUSPERIOD())",
-   "gaps": [
-    "G5"
-   ],
-   "expect": {
-    "deferred": "the grain of a period needs the query grouping (M3, S3 G5)"
-   }
-  },
-  {
-   "id": "P-022",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], YTD())",
-   "gaps": [
-    "G6"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-023",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], YTD())",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "P-024",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], YTD())",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "P-025",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], QTD())",
-   "gaps": [
-    "G6"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-026",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], MTD())",
-   "gaps": [
-    "G6"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-027",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Revenue YTD]",
-   "gaps": [
-    "G6"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-028",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], YTD())",
-   "gaps": [
-    "G5"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-029",
-   "kind": "error",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], YTD(\"6-30\"))",
-   "gaps": [
-    "G14"
-   ],
-   "expect": {
-    "deferred": "S3 G14, decided in M3"
-   }
-  },
-  {
-   "id": "P-030",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], DATESBETWEEN(DATE(2023, 3, 1), DATE(2023, 5, 31)))",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "P-031",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], DATESBETWEEN(DATE(2023, 3, 1), DATE(2023, 5, 31)))",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "P-032",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], DATESBETWEEN(DATE(2024, 1, 1), DATE(2024, 2, 29)), Sales[Region] = \"West\")",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "P-033",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Revenue YTD], SAMEPERIODLASTYEAR())",
-   "gaps": [
-    "G2",
-    "G5",
-    "G6"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-034",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Revenue last year], YTD())",
-   "gaps": [
-    "G2",
-    "G5",
-    "G6"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-035",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE(CALCULATE([Total revenue], ALL()), YTD())",
-   "gaps": [
-    "G5",
-    "G6"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-036",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], ALL(), YTD())",
-   "gaps": [
-    "G5",
-    "G6"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "P-037",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR(), REMOVEFILTERS(Calendar))",
-   "gaps": [
-    "G5"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "S-001",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Total revenue]",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "S-002",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], ALL())",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "S-003",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], REMOVEFILTERS(Sales))",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "S-004",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], Sales[Region] = \"East\")",
-   "gaps": [
-    "G2"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "S-005",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Share of total]",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "S-006",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Total revenue]",
-   "gaps": [
-    "G16",
-    "G19"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "S-007",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "COUNTROWS(Sales)",
-   "gaps": [
-    "G16",
-    "G19"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "S-008",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR())",
-   "gaps": [
-    "G2"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "S-009",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], DATESBETWEEN(DATE(2023, 1, 1), DATE(2024, 12, 31)))",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "S-010",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "CALCULATE([Total revenue], ALL())",
-   "gaps": [
-    "G16",
-    "G19"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "S-011",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "COUNTROWS(Customers)",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "S-012",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Total revenue]",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "S-013",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "[Total revenue]",
-   "gaps": [
-    "G2"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "S-014",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "COUNTROWS(Sales)",
-   "gaps": [
-    "G15"
-   ],
-   "expect": "ok"
-  },
-  {
-   "id": "S-015",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "SUM(Sales[Quantity] * Products[UnitCost])",
-   "gaps": [],
-   "expect": "ok"
-  },
-  {
-   "id": "S-016",
-   "kind": "measure",
-   "dataset": "Sales",
-   "context": "aggregate",
-   "expression": "DISTINCTCOUNT(Sales[CustomerId])",
-   "gaps": [
-    "G9"
-   ],
-   "expect": "ok"
-  }
- ]
+  "schema": {
+    "datasets": [
+      {
+        "name": "Sales",
+        "columns": [
+          {
+            "name": "OrderId",
+            "type": "integer"
+          },
+          {
+            "name": "OrderDate",
+            "type": "date"
+          },
+          {
+            "name": "CustomerId",
+            "type": "integer"
+          },
+          {
+            "name": "ProductId",
+            "type": "integer"
+          },
+          {
+            "name": "Region",
+            "type": "text"
+          },
+          {
+            "name": "Status",
+            "type": "text"
+          },
+          {
+            "name": "Quantity",
+            "type": "integer"
+          },
+          {
+            "name": "UnitPrice",
+            "type": "integer"
+          },
+          {
+            "name": "Amount",
+            "type": "integer"
+          },
+          {
+            "name": "DiscountPct",
+            "type": "integer"
+          }
+        ]
+      },
+      {
+        "name": "Customers",
+        "columns": [
+          {
+            "name": "Id",
+            "type": "integer"
+          },
+          {
+            "name": "Name",
+            "type": "text"
+          },
+          {
+            "name": "Country",
+            "type": "text"
+          },
+          {
+            "name": "Segment",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "name": "Products",
+        "columns": [
+          {
+            "name": "Id",
+            "type": "integer"
+          },
+          {
+            "name": "Name",
+            "type": "text"
+          },
+          {
+            "name": "Category",
+            "type": "text"
+          },
+          {
+            "name": "ListPrice",
+            "type": "integer"
+          },
+          {
+            "name": "UnitCost",
+            "type": "integer"
+          }
+        ]
+      },
+      {
+        "name": "Calendar",
+        "columns": [
+          {
+            "name": "Date",
+            "type": "date"
+          },
+          {
+            "name": "Year",
+            "type": "integer"
+          },
+          {
+            "name": "Quarter",
+            "type": "integer"
+          },
+          {
+            "name": "Month",
+            "type": "integer"
+          },
+          {
+            "name": "MonthName",
+            "type": "text"
+          },
+          {
+            "name": "YearMonth",
+            "type": "text"
+          },
+          {
+            "name": "Day",
+            "type": "integer"
+          }
+        ]
+      }
+    ],
+    "measures": [
+      {
+        "name": "Total revenue",
+        "type": "integer"
+      },
+      {
+        "name": "Order count",
+        "type": "integer"
+      },
+      {
+        "name": "Units",
+        "type": "integer"
+      },
+      {
+        "name": "Customer count",
+        "type": "integer"
+      },
+      {
+        "name": "Average basket",
+        "type": "number"
+      },
+      {
+        "name": "Total cost",
+        "type": "integer"
+      },
+      {
+        "name": "Margin",
+        "type": "integer"
+      },
+      {
+        "name": "Margin pct",
+        "type": "number"
+      },
+      {
+        "name": "Revenue West",
+        "type": "integer"
+      },
+      {
+        "name": "Revenue all",
+        "type": "integer"
+      },
+      {
+        "name": "Share of total",
+        "type": "number"
+      },
+      {
+        "name": "Revenue last year",
+        "type": "integer"
+      },
+      {
+        "name": "Growth",
+        "type": "number"
+      },
+      {
+        "name": "Revenue YTD",
+        "type": "integer"
+      },
+      {
+        "name": "Loop A",
+        "type": "number"
+      },
+      {
+        "name": "Loop B",
+        "type": "number"
+      }
+    ],
+    "names": []
+  },
+  "source": "Spike S3 reference suite (commit 99bdf78, spikes/S3/reference.jsonl): expressions and contexts only; the expected values are not used here",
+  "cases": [
+    {
+      "id": "R-001",
+      "kind": "column",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "[Quantity] * [UnitPrice]",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-002",
+      "kind": "column",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "[Amount] * (1 - [DiscountPct] / 100)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-005",
+      "kind": "column",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "-[Quantity] ^ 2",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-006",
+      "kind": "column",
+      "dataset": "Products",
+      "context": "row",
+      "expression": "2 ^ 3 ^ 2",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-008",
+      "kind": "column",
+      "dataset": "Products",
+      "context": "row",
+      "expression": "10 / ([ListPrice] - 30)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-011",
+      "kind": "column",
+      "dataset": "Products",
+      "context": "row",
+      "expression": "DIVIDE([UnitCost], [ListPrice] - 30)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-015",
+      "kind": "column",
+      "dataset": "Products",
+      "context": "row",
+      "expression": "TRUNC(-2.5)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-016",
+      "kind": "column",
+      "dataset": "Products",
+      "context": "row",
+      "expression": "ROUND(2.5, 0)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-018",
+      "kind": "column",
+      "dataset": "Products",
+      "context": "row",
+      "expression": "ROUND(1234.5678, -2)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-021",
+      "kind": "column",
+      "dataset": "Products",
+      "context": "row",
+      "expression": "ROUND(1.005, 2)",
+      "gaps": ["G13"],
+      "expect": "ok"
+    },
+    {
+      "id": "R-024",
+      "kind": "column",
+      "dataset": "Products",
+      "context": "row",
+      "expression": "SQRT(-1)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-030",
+      "kind": "column",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "IF([Quantity] >= 3, \"bulk\", \"single\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-031",
+      "kind": "column",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "IF([Region] = \"west\", 1, 0)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-032",
+      "kind": "column",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "IFS([Amount] >= 200, \"A\", [Amount] >= 100, \"B\", TRUE, \"C\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-034",
+      "kind": "column",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "SWITCH([Quantity], 1, \"one\", 2, \"two\")",
+      "gaps": ["G4"],
+      "expect": "ok"
+    },
+    {
+      "id": "R-036",
+      "kind": "column",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "ISBLANK([Status])",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-040",
+      "kind": "column",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "IFERROR([Amount] / ([Quantity] - 3), -1)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-041",
+      "kind": "column",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "IFERROR([DiscountPct], -1)",
+      "gaps": ["G4"],
+      "expect": "ok"
+    },
+    {
+      "id": "R-042",
+      "kind": "column",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "IF([Quantity] > 4, \"max\")",
+      "gaps": ["G4"],
+      "expect": "ok"
+    },
+    {
+      "id": "R-044",
+      "kind": "column",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "\"3\" + [Quantity]",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-045",
+      "kind": "column",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "\"abc\" + [Quantity]",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-050",
+      "kind": "column",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "[Region] & \"-\" & [Status]",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-058",
+      "kind": "column",
+      "dataset": "Customers",
+      "context": "row",
+      "expression": "TRIM(\"  a   b \")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-063",
+      "kind": "column",
+      "dataset": "Customers",
+      "context": "row",
+      "expression": "CONTAINS([Name], \"customer\")",
+      "gaps": ["G8"],
+      "expect": "ok"
+    },
+    {
+      "id": "R-067",
+      "kind": "column",
+      "dataset": "Customers",
+      "context": "row",
+      "expression": "[Country] < \"FR\"",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-072",
+      "kind": "column",
+      "dataset": "Calendar",
+      "context": "row",
+      "expression": "EOMONTH([Date], 0)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-073",
+      "kind": "column",
+      "dataset": "Calendar",
+      "context": "row",
+      "expression": "EDATE([Date], 1)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-074",
+      "kind": "column",
+      "dataset": "Calendar",
+      "context": "row",
+      "expression": "DATE(2024, 14, 1)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-075",
+      "kind": "column",
+      "dataset": "Calendar",
+      "context": "row",
+      "expression": "DATE(2023, 2, 30)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-077",
+      "kind": "column",
+      "dataset": "Calendar",
+      "context": "row",
+      "expression": "[Date] - DATE(2023, 1, 1)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "R-079",
+      "kind": "column",
+      "dataset": "Calendar",
+      "context": "row",
+      "expression": "DATEDIF(DATE(2023, 1, 31), [Date], \"M\")",
+      "gaps": ["G12"],
+      "expect": "ok"
+    },
+    {
+      "id": "R-085",
+      "kind": "column",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "RELATED(Customers[Country]) & \"/\" & [Region]",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "F-001",
+      "kind": "filter",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "AND([Region] = \"West\", [Quantity] > 2)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "F-003",
+      "kind": "filter",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "[Status] <> \"Paid\"",
+      "gaps": ["G3"],
+      "expect": "ok"
+    },
+    {
+      "id": "F-004",
+      "kind": "filter",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "[DiscountPct] = 0",
+      "gaps": ["G3"],
+      "expect": "ok"
+    },
+    {
+      "id": "F-007",
+      "kind": "filter",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "[Quantity] = \"3\"",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "F-008",
+      "kind": "filter",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "[Quantity] < \"3\"",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "F-010",
+      "kind": "filter",
+      "dataset": "Customers",
+      "context": "row",
+      "expression": "USERINGROUP(\"analysts\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "E-001",
+      "kind": "error",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "SUM([Amount])",
+      "gaps": ["G17"],
+      "expect": {
+        "code": "aggregate_in_row_context"
+      }
+    },
+    {
+      "id": "E-002",
+      "kind": "error",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "[Total revenue] * 2",
+      "gaps": [],
+      "expect": {
+        "code": "measure_in_row_context"
+      }
+    },
+    {
+      "id": "E-003",
+      "kind": "error",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "[Nope]",
+      "gaps": [],
+      "expect": {
+        "code": "unknown_column"
+      }
+    },
+    {
+      "id": "E-004",
+      "kind": "error",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "Sales[Nope]",
+      "gaps": [],
+      "expect": {
+        "code": "unknown_column"
+      }
+    },
+    {
+      "id": "E-005",
+      "kind": "error",
+      "dataset": "Customers",
+      "context": "row",
+      "expression": "RELATED(Sales[Amount])",
+      "gaps": [],
+      "expect": {
+        "deferred": "RELATED needs the relationships of the model (M3)"
+      }
+    },
+    {
+      "id": "E-006",
+      "kind": "error",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "IF([Quantity] > 1",
+      "gaps": [],
+      "expect": {
+        "code": "unexpected_end"
+      }
+    },
+    {
+      "id": "E-007",
+      "kind": "error",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "IF([Quantity] > 1)",
+      "gaps": [],
+      "expect": {
+        "code": "wrong_argument_count"
+      }
+    },
+    {
+      "id": "E-008",
+      "kind": "error",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "NOSUCHFN([Quantity])",
+      "gaps": [],
+      "expect": {
+        "code": "unknown_function"
+      }
+    },
+    {
+      "id": "E-009",
+      "kind": "error",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "CALCULATE([Amount], ALL())",
+      "gaps": [],
+      "expect": {
+        "code": "not_allowed_in_context"
+      }
+    },
+    {
+      "id": "E-010",
+      "kind": "error",
+      "dataset": "Sales",
+      "context": "row",
+      "expression": "ALL()",
+      "gaps": [],
+      "expect": {
+        "code": "not_allowed_in_context"
+      }
+    },
+    {
+      "id": "A-001",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "SUM(Sales[Amount])",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-002",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "SUM(Sales[Amount])",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-004",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "SUM(Sales[Amount])",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-005",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "SUM(Sales[Amount])",
+      "gaps": ["G6", "G16"],
+      "expect": "ok"
+    },
+    {
+      "id": "A-007",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "SUM(Sales[Amount])",
+      "gaps": ["G16"],
+      "expect": "ok"
+    },
+    {
+      "id": "A-008",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "AVERAGE(Sales[Amount])",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-009",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "AVERAGE(Sales[DiscountPct])",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-012",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "COUNT(Sales[DiscountPct])",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-013",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "COUNTA(Sales[Status])",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-014",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "COUNTBLANK(Sales[Status])",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-015",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "COUNTROWS(Sales)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-016",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "DISTINCTCOUNT(Sales[CustomerId])",
+      "gaps": ["G9"],
+      "expect": "ok"
+    },
+    {
+      "id": "A-017",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "DISTINCTCOUNT(Sales[Status])",
+      "gaps": ["G9"],
+      "expect": "ok"
+    },
+    {
+      "id": "A-018",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "MEDIAN(Sales[Amount])",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-019",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "STDEV(Sales[Amount])",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-022",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "SUM(Sales[Quantity] * Products[UnitCost])",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-023",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "SUM(Sales[Amount] * (1 - Sales[DiscountPct] / 100))",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-024",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "SUMIFS(Sales[Amount], Sales[Region], \"West\", Sales[Status], \"Paid\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-025",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "SUMIF(Sales[Amount], \">100\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-026",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "COUNTIFS(Sales[Quantity], \">=4\", Sales[Region], \"<>West\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-029",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "MAXIFS(Sales[Amount], Sales[Region], \"N*\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-030",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "COUNTIF(Sales[Status], \"p*\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-032",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "SUM(Customers[Id])",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-033",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "COUNTROWS(Customers)",
+      "gaps": ["G6", "G16"],
+      "expect": "ok"
+    },
+    {
+      "id": "A-034",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "COUNTROWS(Customers)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-035",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "PERCENTILE(Sales[Amount], 0.9)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-036",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "WEIGHTEDAVERAGE(Sales[UnitPrice], Sales[Quantity])",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-037",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "PRODUCT(Products[ListPrice])",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-038",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "SUM(Sales[Amount])",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-039",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "SUM(Sales[Amount])",
+      "gaps": ["G2"],
+      "expect": "ok"
+    },
+    {
+      "id": "A-040",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "COUNTROWS(Sales)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-043",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "SUM(Sales[Amount])",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "A-044",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "SUM(Sales[Amount])",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "M-001",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Total revenue]",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "M-002",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Order count]",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "M-003",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Average basket]",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "M-004",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Margin]",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "M-005",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Margin pct]",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "M-007",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Total revenue] - [Total cost]",
+      "gaps": ["G6", "G16"],
+      "expect": "ok"
+    },
+    {
+      "id": "M-009",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "IF([Total revenue] > 30000, \"high\", \"low\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "M-010",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "ROUND([Average basket], 1)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "M-011",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Total revenue] + COUNTROWS(Customers)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "M-012",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Total revenue] / 0",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "M-014",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "DIVIDE([Total revenue], 0, 0)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "M-016",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Margin pct] * 100",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "M-017",
+      "kind": "error",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Loop A]",
+      "gaps": [],
+      "expect": {
+        "deferred": "measure cycles need the measure definitions (M3, FR-MODEL-012)"
+      }
+    },
+    {
+      "id": "M-018",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Total revenue] + [Revenue last year]",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-001",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], Sales[Region] = \"West\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-002",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], Sales[Region] = \"West\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-003",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], Sales[Region] = \"West\")",
+      "gaps": ["G1"],
+      "expect": "ok"
+    },
+    {
+      "id": "D-004",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], Sales[Region] = \"West\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-005",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], Sales[Region] = \"West\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-006",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], Customers[Country] = \"DE\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-007",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], Customers[Country] = \"DE\")",
+      "gaps": ["G1", "G6", "G16"],
+      "expect": "ok"
+    },
+    {
+      "id": "D-008",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], Calendar[Year] = 2023)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-009",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], Sales[Region] = \"West\", Sales[Status] = \"Paid\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-010",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], AND(Sales[Region] = \"West\", Sales[Status] = \"Paid\"))",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-013",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], Sales[Amount] > 100)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-015",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], OR(Sales[Region] = \"West\", Sales[Status] = \"Paid\"))",
+      "gaps": ["G10"],
+      "expect": "ok"
+    },
+    {
+      "id": "D-016",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], KEEPFILTERS(Sales[Region] = \"West\"))",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-017",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], KEEPFILTERS(Sales[Region] = \"West\"))",
+      "gaps": ["G2"],
+      "expect": "ok"
+    },
+    {
+      "id": "D-018",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], KEEPFILTERS(Sales[Region] = \"West\"))",
+      "gaps": ["G1", "G2"],
+      "expect": "ok"
+    },
+    {
+      "id": "D-019",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], KEEPFILTERS(Calendar[Year] = 2024))",
+      "gaps": ["G1", "G2"],
+      "expect": "ok"
+    },
+    {
+      "id": "D-020",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], KEEPFILTERS(Sales[Region] = \"West\"), KEEPFILTERS(Sales[Region] = \"East\"))",
+      "gaps": ["G2"],
+      "expect": "ok"
+    },
+    {
+      "id": "D-021",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], REMOVEFILTERS(Sales[Region]))",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-022",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], REMOVEFILTERS(Sales[Region]))",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-023",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], REMOVEFILTERS(Sales))",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-024",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], REMOVEFILTERS(Calendar))",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-025",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], REMOVEFILTERS(Calendar[Year], Calendar[Month]))",
+      "gaps": ["G6"],
+      "expect": "ok"
+    },
+    {
+      "id": "D-026",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], REMOVEFILTERS(Calendar[Year]))",
+      "gaps": ["G6"],
+      "expect": "ok"
+    },
+    {
+      "id": "D-027",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], REMOVEFILTERS(Customers))",
+      "gaps": ["G6", "G16"],
+      "expect": "ok"
+    },
+    {
+      "id": "D-028",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], ALL())",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-029",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], ALL())",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-030",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "DIVIDE([Total revenue], CALCULATE([Total revenue], ALL()))",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-031",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Share of total]",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-032",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], ALLEXCEPT(Calendar, Calendar[Year]))",
+      "gaps": ["G6"],
+      "expect": "ok"
+    },
+    {
+      "id": "D-033",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "DIVIDE([Total revenue], CALCULATE([Total revenue], ALLEXCEPT(Calendar, Calendar[Year])))",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-034",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], ALLEXCEPT(Calendar, Calendar[Year]))",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-036",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], Sales[Region] = \"West\", REMOVEFILTERS(Sales[Region]))",
+      "gaps": ["G1"],
+      "expect": "ok"
+    },
+    {
+      "id": "D-038",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], ALL(), Sales[Region] = \"West\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-039",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], Calendar[Year] = 2024, ALL())",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-040",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE(CALCULATE([Total revenue], Sales[Region] = \"West\"), Calendar[Year] = 2024)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-041",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE(CALCULATE([Total revenue], Sales[Region] = \"East\"), Sales[Region] = \"West\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-042",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE(CALCULATE([Total revenue], KEEPFILTERS(Sales[Region] = \"East\")), Sales[Region] = \"West\")",
+      "gaps": ["G2"],
+      "expect": "ok"
+    },
+    {
+      "id": "D-043",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE([Total revenue], ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL())",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-044",
+      "kind": "error",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE(CALCULATE([Total revenue], ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL()), ALL())",
+      "gaps": [],
+      "expect": {
+        "code": "calculate_too_deep"
+      }
+    },
+    {
+      "id": "D-045",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Revenue West], Calendar[Year] = 2023)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-046",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Revenue West]",
+      "gaps": ["G1"],
+      "expect": "ok"
+    },
+    {
+      "id": "D-047",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "DIVIDE(CALCULATE([Order count], Sales[Region] = \"West\"), CALCULATE([Order count], ALL()))",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-048",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Average basket], Sales[Status] = \"Paid\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-049",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE(COUNTROWS(Customers), Customers[Country] = \"FR\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-050",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE(COUNTROWS(Customers), Sales[Region] = \"West\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-051",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], Customers[Segment] = \"Retail\", Products[Category] = \"Hardware\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "D-055",
+      "kind": "error",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], [Total revenue] > 100)",
+      "gaps": [],
+      "expect": {
+        "code": "measure_in_row_context"
+      }
+    },
+    {
+      "id": "D-056",
+      "kind": "error",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], Sales[Amount] > AVERAGE(Sales[Amount]))",
+      "gaps": ["G7"],
+      "expect": {
+        "code": "aggregate_in_row_context",
+        "note": "provisional: S3 G7 is decided in M3"
+      }
+    },
+    {
+      "id": "D-057",
+      "kind": "error",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], REMOVEFILTERS())",
+      "gaps": [],
+      "expect": {
+        "code": "wrong_argument_count"
+      }
+    },
+    {
+      "id": "D-058",
+      "kind": "error",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], Nope[x] = 1)",
+      "gaps": [],
+      "expect": {
+        "code": "unknown_dataset"
+      }
+    },
+    {
+      "id": "D-059",
+      "kind": "error",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE(Sales[Amount], ALL())",
+      "gaps": [],
+      "expect": {
+        "code": "column_outside_aggregation"
+      }
+    },
+    {
+      "id": "D-060",
+      "kind": "error",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "SUM([Amount])",
+      "gaps": ["G11"],
+      "expect": {
+        "deferred": "S3 G11: the dataset a measure reads bare columns from is decided in M3"
+      }
+    },
+    {
+      "id": "P-001",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR())",
+      "gaps": ["G2"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-002",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR())",
+      "gaps": ["G2", "G6"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-003",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR())",
+      "gaps": ["G2"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-004",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR())",
+      "gaps": ["G2"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-005",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR())",
+      "gaps": ["G2"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-006",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR())",
+      "gaps": ["G5"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-007",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Growth]",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "P-008",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Growth]",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "P-009",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Revenue last year]",
+      "gaps": ["G5"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-010",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR(), Sales[Region] = \"West\")",
+      "gaps": ["G2", "G6"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-011",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR())",
+      "gaps": ["G5", "G6"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-012",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], PARALLELPERIOD(-1, \"month\"))",
+      "gaps": ["G2", "G5", "G6"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-013",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], PARALLELPERIOD(-1, \"quarter\"))",
+      "gaps": ["G2", "G5"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-014",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], PARALLELPERIOD(-1, \"year\"))",
+      "gaps": ["G2", "G5", "G6"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-015",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], PARALLELPERIOD(1, \"year\"))",
+      "gaps": ["G2", "G5"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-016",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], PREVIOUSPERIOD())",
+      "gaps": ["G2", "G5", "G6"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-017",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], PREVIOUSPERIOD())",
+      "gaps": ["G2", "G5"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-018",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], PREVIOUSPERIOD())",
+      "gaps": ["G2", "G5"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-019",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], PREVIOUSPERIOD(2))",
+      "gaps": ["G2", "G5", "G6"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-020",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], PREVIOUSPERIOD())",
+      "gaps": ["G2", "G5", "G6"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-021",
+      "kind": "error",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], PREVIOUSPERIOD())",
+      "gaps": ["G5"],
+      "expect": {
+        "deferred": "the grain of a period needs the query grouping (M3, S3 G5)"
+      }
+    },
+    {
+      "id": "P-022",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], YTD())",
+      "gaps": ["G6"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-023",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], YTD())",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "P-024",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], YTD())",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "P-025",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], QTD())",
+      "gaps": ["G6"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-026",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], MTD())",
+      "gaps": ["G6"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-027",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Revenue YTD]",
+      "gaps": ["G6"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-028",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], YTD())",
+      "gaps": ["G5"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-029",
+      "kind": "error",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], YTD(\"6-30\"))",
+      "gaps": ["G14"],
+      "expect": {
+        "deferred": "S3 G14, decided in M3"
+      }
+    },
+    {
+      "id": "P-030",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], DATESBETWEEN(DATE(2023, 3, 1), DATE(2023, 5, 31)))",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "P-031",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], DATESBETWEEN(DATE(2023, 3, 1), DATE(2023, 5, 31)))",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "P-032",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], DATESBETWEEN(DATE(2024, 1, 1), DATE(2024, 2, 29)), Sales[Region] = \"West\")",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "P-033",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Revenue YTD], SAMEPERIODLASTYEAR())",
+      "gaps": ["G2", "G5", "G6"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-034",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Revenue last year], YTD())",
+      "gaps": ["G2", "G5", "G6"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-035",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE(CALCULATE([Total revenue], ALL()), YTD())",
+      "gaps": ["G5", "G6"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-036",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], ALL(), YTD())",
+      "gaps": ["G5", "G6"],
+      "expect": "ok"
+    },
+    {
+      "id": "P-037",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR(), REMOVEFILTERS(Calendar))",
+      "gaps": ["G5"],
+      "expect": "ok"
+    },
+    {
+      "id": "S-001",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Total revenue]",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "S-002",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], ALL())",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "S-003",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], REMOVEFILTERS(Sales))",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "S-004",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], Sales[Region] = \"East\")",
+      "gaps": ["G2"],
+      "expect": "ok"
+    },
+    {
+      "id": "S-005",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Share of total]",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "S-006",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Total revenue]",
+      "gaps": ["G16", "G19"],
+      "expect": "ok"
+    },
+    {
+      "id": "S-007",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "COUNTROWS(Sales)",
+      "gaps": ["G16", "G19"],
+      "expect": "ok"
+    },
+    {
+      "id": "S-008",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], SAMEPERIODLASTYEAR())",
+      "gaps": ["G2"],
+      "expect": "ok"
+    },
+    {
+      "id": "S-009",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], DATESBETWEEN(DATE(2023, 1, 1), DATE(2024, 12, 31)))",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "S-010",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "CALCULATE([Total revenue], ALL())",
+      "gaps": ["G16", "G19"],
+      "expect": "ok"
+    },
+    {
+      "id": "S-011",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "COUNTROWS(Customers)",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "S-012",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Total revenue]",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "S-013",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "[Total revenue]",
+      "gaps": ["G2"],
+      "expect": "ok"
+    },
+    {
+      "id": "S-014",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "COUNTROWS(Sales)",
+      "gaps": ["G15"],
+      "expect": "ok"
+    },
+    {
+      "id": "S-015",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "SUM(Sales[Quantity] * Products[UnitCost])",
+      "gaps": [],
+      "expect": "ok"
+    },
+    {
+      "id": "S-016",
+      "kind": "measure",
+      "dataset": "Sales",
+      "context": "aggregate",
+      "expression": "DISTINCTCOUNT(Sales[CustomerId])",
+      "gaps": ["G9"],
+      "expect": "ok"
+    }
+  ]
 }
