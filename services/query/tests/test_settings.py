@@ -12,6 +12,8 @@ def load(**environ: str) -> QuerySettings:
 def test_the_defaults_are_the_figures_of_spike_s1() -> None:
     settings = load()
     limits = settings.executor_config()
+    assert settings.per_user_limit < settings.workers  # one user cannot take every worker
+    assert (limits.per_user_limit, limits.queue_limit) == (3, 64)
     assert limits.threads <= 6
     assert limits.memory_mb >= 400 * limits.threads
     assert limits.spill_mb >= 2048

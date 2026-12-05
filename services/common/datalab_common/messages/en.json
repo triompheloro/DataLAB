@@ -94,7 +94,8 @@
       "spill": "The query needed more temporary disk space than allowed. Add a filter, select fewer columns or aggregate, then try again.",
       "time": "The query went over its time budget. Add a filter or aggregate, then try again.",
       "cancelled": "The query was cancelled. Run it again if you still need it.",
-      "worker_lost": "The worker running the query stopped and was replaced. Try again."
+      "worker_lost": "The worker running the query stopped and was replaced. Try again.",
+      "size": "The result is larger than allowed. Add a filter, select fewer columns or aggregate, then try again."
     }
   }
 }

@@ -48,7 +48,7 @@ from datalab_query.executor.errors import (
     QueryWorkerLostError,
 )
 from datalab_query.executor.worker import WorkerLimits
-from datalab_query.planner.plan import ExtractSource, QueryRequest, Scan
+from datalab_query.planner.plan import ExtractSource, QueryRequest, Scan, parse_plan
 
 LOG: Final = logging.getLogger("datalab_query")
 TICK_SECONDS: Final = 0.02
@@ -69,6 +69,13 @@ class ExecutorConfig:
     time_budget_seconds: float
     batch_rows: int
     cancel_grace_seconds: float
+    # Waiting queries one user may have (running ones are limited by `per_user_limit`).
+    queue_limit: int = 64
+    # Batches a worker may send ahead of what the caller has read.
+    buffer_batches: int = 8
+    # A result larger than this fails as too large; one whose caller stops reading is dropped.
+    max_result_bytes: int = 1024 * 1024 * 1024
+    consumer_idle_seconds: float = 60.0
 
 
 def logical_type(arrow: pa.DataType) -> str:
@@ -100,16 +107,26 @@ class QueryHandle:
         self._items: queue.Queue[tuple[str, object]] = queue.Queue()
         self._schema: pa.Schema | None = None
         self.running = False
+        self.last_read = 0.0
         self.row_count: int | None = None
         self.duration_ms: int | None = None
 
     def _put(self, kind: str, value: object = None) -> None:
         self._items.put((kind, value))
 
+    def _drain(self) -> None:
+        """Drop what was not read (a failed or abandoned result keeps nothing in memory)."""
+        while True:
+            try:
+                self._items.get_nowait()
+            except queue.Empty:
+                return
+
     def batches(self, timeout: float | None = None) -> Iterator[pa.RecordBatch]:
         """The record batches as they arrive; raises the query's error, if it failed."""
         while True:
             kind, value = self._items.get(timeout=timeout)
+            self._owner.consumed(self, kind)
             if kind == "schema":
                 self._schema = value
             elif kind == "batch":
@@ -165,6 +182,7 @@ class _Query:
     cancel_reason: str | None = None
     kill_at: float | None = None
     rows: int = 0
+    bytes: int = 0
     finished: bool = field(default=False)
 
     @property
@@ -178,7 +196,11 @@ class QueryService:
         self._clock = clock or SystemClock()
         self._context = multiprocessing.get_context("spawn")
         self._lock = threading.RLock()
-        self._admission = Admission(pool_size=config.workers, per_user_limit=config.per_user_limit)
+        self._admission = Admission(
+            pool_size=config.workers,
+            per_user_limit=config.per_user_limit,
+            queue_limit=config.queue_limit,
+        )
         self._workers: list[_Worker] = []
         self._queries: dict[str, _Query] = {}
         self._order: list[object] = []
@@ -279,6 +301,10 @@ class QueryService:
         users = {item.context.user_id for item in requests}
         if not requests or len(users) != 1:
             raise ValidationFailedError("a group is the queries of one user")
+        for item in requests:
+            # What the worker receives must be exactly what was asked (never a silent null).
+            if parse_plan(item.plan.model_dump_json()) != item.plan:
+                raise ValidationFailedError("the plan cannot be sent unchanged")
         tickets = [Ticket(str(r.query_id), r.context.user_id, r.priority) for r in requests]
         with self._lock:
             if len({t.query_id for t in tickets}) != len(tickets) or any(
@@ -308,6 +334,14 @@ class QueryService:
                 raise NotFoundError("no such query")  # the same answer for another user's query
             self._cancel(query, reason)
         self._wake()
+
+    def consumed(self, handle: QueryHandle, kind: str) -> None:
+        """The caller read an item: note it and give the worker a credit for a batch."""
+        with self._lock:
+            handle.last_read = self._clock.monotonic()
+            query = self._queries.get(str(handle.query_id))
+            if kind == "batch" and query is not None and query.worker is not None:
+                self._send(query.worker, ("credit", query.id))
 
     def cancel_by_id(self, query_id: object, reason: str) -> None:
         with self._lock:
@@ -352,6 +386,8 @@ class QueryService:
         )
         if query.worker is not None:
             query.worker.query = None
+        if error:
+            handle._drain()
         handle._put("error" if error else "end", error)
 
     def _lost(self, worker: _Worker, error: QueryError | None = None) -> None:
@@ -364,6 +400,10 @@ class QueryService:
                 os.kill(worker.process.pid, signal.SIGKILL)
         worker.process.join(timeout=2)
         worker.connection.close()
+        shutil.rmtree(
+            self._config.spill_path / f"worker-{worker.index}-{worker.process.pid}",
+            ignore_errors=True,
+        )
         query = worker.query
         if query is not None:
             self._finish(query, error or QueryWorkerLostError("the worker stopped"))
@@ -384,7 +424,10 @@ class QueryService:
         elif kind == "batch":
             batch = pa.ipc.read_record_batch(pa.py_buffer(message[1]), query.schema)
             query.rows += batch.num_rows
+            query.bytes += len(cast("bytes", message[1]))
             query.handle._put("batch", batch)
+            if query.bytes > self._config.max_result_bytes:
+                self._cancel(query, "too_large")
         elif kind == "done":
             self._finish(query)
         elif kind == "error":
@@ -416,8 +459,15 @@ class QueryService:
             query = worker.query
             if query is None:
                 continue
+            handle = query.handle
             if query.cancel_reason is None and now - query.started >= query.budget:
                 self._cancel(query, "timeout")
+            elif (
+                query.cancel_reason is None
+                and handle._items.qsize() >= self._config.buffer_batches
+                and now - handle.last_read >= self._config.consumer_idle_seconds
+            ):
+                self._cancel(query, "abandoned")  # nobody reads: free the worker
             elif query.kill_at is not None and now >= query.kill_at:
                 self._lost(worker, _stop_error(query.cancel_reason or "user"))
 
@@ -430,6 +480,7 @@ class QueryService:
                 worker.query, query.worker = query, worker
                 query.started = self._clock.monotonic()
                 query.handle.running = True
+                query.handle.last_read = query.started
                 self._order.append(query.request.query_id)
                 window = query.request.window
                 self._send(
@@ -440,6 +491,7 @@ class QueryService:
                         query.request.plan.model_dump_json(),
                         (window.offset, window.limit) if window else None,
                         self._config.batch_rows,
+                        self._config.buffer_batches,
                     ),
                 )
 
@@ -477,7 +529,11 @@ class QueryService:
 
 
 def _stop_error(reason: str) -> QueryError:
-    return QueryTimeoutError() if reason == "timeout" else QueryCancelledError(reason)
+    if reason == "timeout":
+        return QueryTimeoutError()
+    if reason == "too_large":
+        return QueryTooLargeError("size")
+    return QueryCancelledError(reason)
 
 
 def _versions(request: QueryRequest) -> dict[str, int]:

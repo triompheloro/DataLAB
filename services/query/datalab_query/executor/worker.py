@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """A query worker: one process, one DuckDB instance, one query at a time.
 
-It talks to the service over a pipe. Messages in: ("run", query_id, plan_json, window, batch_rows),
-("cancel", query_id), ("stop",). Messages out: ("ready",), ("schema", ipc), ("batch", ipc),
-("done", rows), ("error", kind, detail) with kind one of memory, spill, cancelled, rejected, failed.
+It talks to the service over a pipe. Messages in: ("run", query_id, plan_json, window,
+batch_rows, credits), ("credit", query_id), ("cancel", query_id), ("stop",). Messages out:
+("ready",), ("schema", ipc), ("batch", ipc), ("done", rows), ("error", kind, detail) with kind
+one of memory, spill, cancelled, rejected, failed. A batch costs one credit; the service grants
+one back each time the caller reads one, so a result nobody reads stops the worker.
 A reader thread hears cancellations while the main thread runs the query, and interrupts the
 engine; the connection stays usable afterwards.
 """
@@ -46,7 +48,7 @@ def classify(error: BaseException) -> str:
         return "spill"
     if "Out of Memory" in text:
         return "memory"
-    if "Binder Error" in text or "Catalog Error" in text:
+    if "Binder Error" in text or "Catalog Error" in text or "Conversion Error" in text:
         return "invalid"
     return "failed"
 
@@ -58,6 +60,10 @@ class _Inbox:
     def __init__(self, connection: Connection, engine: duckdb.DuckDBPyConnection) -> None:
         self.current: list[str] = []
         self.cancelled: set[str] = set()
+        self.credits = threading.Semaphore(0)
+        # Held while `current` changes and while the engine is interrupted, so that an interrupt
+        # meant for one query never lands on the next one.
+        self.lock = threading.Lock()
         self._commands: list[tuple[object, ...]] = []
         self._connection = connection
         self._engine = engine
@@ -74,9 +80,10 @@ class _Inbox:
         # The interrupt may arrive before the engine starts the statement: repeat it until the
         # query is over. The service kills the worker if this does not help in time.
         for _ in range(INTERRUPT_ATTEMPTS):
-            if not self.current or self.current[0] != query_id:
-                return
-            self._engine.interrupt()
+            with self.lock:
+                if not self.current or self.current[0] != query_id:
+                    return
+                self._engine.interrupt()
             time.sleep(POLL_SECONDS)
 
     def _read(self) -> None:
@@ -85,6 +92,10 @@ class _Inbox:
                 message = self._connection.recv()
             except EOFError, OSError:
                 message = ("stop",)
+            if message[0] == "credit":
+                if self.current and self.current[0] == message[1]:
+                    self.credits.release()
+                continue
             if message[0] == "cancel":
                 self.cancelled.add(message[1])
                 threading.Thread(target=self._interrupt, args=(message[1],), daemon=True).start()
@@ -112,7 +123,7 @@ def main(connection: Connection, limits: WorkerLimits) -> None:
     )
     # The engine may read the extract folder and its own spill folder, nothing else, and this
     # cannot be changed afterwards (defence in depth behind the plan's key checks).
-    engine.execute("SET allowed_directories=?", [[str(limits.storage_root)]])
+    engine.execute("SET allowed_directories=?", [[str(limits.storage_root.resolve())]])
     engine.execute("SET enable_external_access=false")
     inbox = _Inbox(connection, engine)
     connection.send(("ready",))
@@ -120,14 +131,29 @@ def main(connection: Connection, limits: WorkerLimits) -> None:
         query_id, plan_json = str(message[1]), str(message[2])
         window_rows = cast("tuple[int, int] | None", message[3])
         batch_rows = cast("int", message[4])
-        inbox.current[:] = [query_id]
+        with inbox.lock:
+            inbox.current[:] = [query_id]
+            inbox.credits = threading.Semaphore(cast("int", message[5]))
         try:
             job = (plan_json, window_rows, batch_rows)
-            _run(engine, connection, limits.storage_root, query_id, job, inbox.cancelled)
+            _run(engine, connection, limits.storage_root, query_id, job, inbox)
         finally:
-            inbox.current.clear()
+            with inbox.lock:
+                inbox.current.clear()
             inbox.cancelled.discard(query_id)
+            _settle(engine)
     shutil.rmtree(spill, ignore_errors=True)
+
+
+def _settle(engine: duckdb.DuckDBPyConnection) -> None:
+    """Clear an interrupt that landed after its query was over, so that it cannot hit the next
+    query. No interrupt is sent once `current` is empty, so this ends in at most two tries."""
+    for _ in range(3):
+        try:
+            engine.execute("select 1")
+        except duckdb.Error:
+            continue
+        return
 
 
 def _run(
@@ -136,8 +162,9 @@ def _run(
     storage_root: Path,
     query_id: str,
     job: tuple[str, tuple[int, int] | None, int],
-    cancelled: set[str],
+    inbox: _Inbox,
 ) -> None:
+    cancelled = inbox.cancelled
     plan_json, window_rows, batch_rows = job
     try:
         if query_id in cancelled:
@@ -153,6 +180,12 @@ def _run(
             if query_id in cancelled:
                 connection.send(("error", "cancelled", ""))
                 return
+            # One credit per batch: the service grants them as the caller reads, so a caller
+            # that stops reading stops the worker here and not the service's memory.
+            while not inbox.credits.acquire(timeout=POLL_SECONDS):
+                if query_id in cancelled:
+                    connection.send(("error", "cancelled", ""))
+                    return
             connection.send(("batch", batch.serialize().to_pybytes()))
             rows += batch.num_rows
         connection.send(("done", rows))
@@ -162,7 +195,7 @@ def _run(
         kind = "cancelled" if query_id in cancelled else classify(error)
         if kind == "invalid":
             # A column or function the plan names does not exist: the plan is wrong, not the server.
-            rejected = ("ValidationFailedError", "the plan names a column that does not exist")
+            rejected = ("ValidationFailedError", "the plan does not fit the data")
             connection.send(("error", "rejected", rejected))
             return
         connection.send(("error", kind, type(error).__name__ if kind == "failed" else ""))

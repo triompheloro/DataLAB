@@ -101,9 +101,26 @@ class QuerySettings(ServiceSettings):
         metadata=env(
             "DL_QUERY_PER_USER_LIMIT",
             parse=whole(1, 256),
-            default="4",
-            doc="Queries one user may have running or waiting at once; a dashboard page counts "
-            "its queries",
+            default="3",
+            doc="Queries one user may run at once; keep it below DL_QUERY_WORKERS so that one "
+            "user cannot take every worker",
+        )
+    )
+    queued_limit: int = field(
+        metadata=env(
+            "DL_QUERY_QUEUED_LIMIT",
+            parse=whole(1, 100_000),
+            default="64",
+            doc="Queries one user may have waiting for a worker; beyond it a request is "
+            "refused with too_many_queries",
+        )
+    )
+    max_result_mb: int = field(
+        metadata=env(
+            "DL_QUERY_MAX_RESULT_MB",
+            parse=whole(1, 1_048_576),
+            default="1024",
+            doc="Largest result of one query in MB; a query beyond it fails as too large",
         )
     )
     time_budget_seconds: float = field(
@@ -142,6 +159,8 @@ class QuerySettings(ServiceSettings):
             memory_mb=self.memory_mb,
             spill_mb=self.spill_mb,
             per_user_limit=self.per_user_limit,
+            queue_limit=self.queued_limit,
+            max_result_bytes=self.max_result_mb * 1024 * 1024,
             time_budget_seconds=self.time_budget_seconds,
             batch_rows=self.batch_rows,
             cancel_grace_seconds=0.5,

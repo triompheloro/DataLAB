@@ -14,7 +14,8 @@ from datalab_common.query_context import QueryContext
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 MAX_WINDOW_ROWS: Final = 100_000
-Value = bool | int | float | str | None
+# A float must be finite: JSON has no infinity or NaN, so they would round-trip as null.
+Value = bool | int | Annotated[float, Field(allow_inf_nan=False)] | str | None
 
 
 class Node(BaseModel):

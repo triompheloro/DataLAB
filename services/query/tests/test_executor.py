@@ -39,6 +39,7 @@ from datalab_query.planner.plan import (
     SortKey,
     Window,
 )
+from pydantic import ValidationError
 
 from .helpers import OTHER_USER, context, make_extract, request, scan, sort_by_noise
 
@@ -233,6 +234,7 @@ def test_cancelling_a_running_query_stops_it_within_a_second_and_frees_its_worke
 ) -> None:
     source, _root = big
     query_id = uuid.uuid4()
+    pids_before = heavy_one_worker.worker_pids()
     handle = heavy_one_worker.submit(request(sort_by_noise(source), query_id=query_id))
     wait_until(lambda: handle.running)
     time.sleep(0.2)
@@ -242,7 +244,7 @@ def test_cancelling_a_running_query_stops_it_within_a_second_and_frees_its_worke
         handle.table()
     assert time.monotonic() - asked < 1.0
     wait_until(lambda: heavy_one_worker.idle_workers == 1)
-    assert heavy_one_worker.worker_pids() == heavy_one_worker.worker_pids()
+    assert heavy_one_worker.worker_pids() == pids_before
     assert (
         heavy_one_worker.submit(request(scan(source, "id"), window=Window(offset=0, limit=2)))
         .table()
@@ -349,20 +351,23 @@ def test_with_every_worker_busy_an_interactive_query_starts_before_a_queued_refr
 
 
 @pytest.mark.req("NFR-PERF-013")
-def test_a_user_over_the_concurrency_limit_is_refused_while_another_user_is_served(
+def test_a_user_at_the_running_limit_waits_and_one_over_the_queue_cap_is_refused(
     big_config: ExecutorConfig, big: tuple[ExtractSource, Path]
 ) -> None:
     source, _root = big
-    with QueryService(replace(big_config, workers=1, per_user_limit=2)) as service:
-        held = [service.submit(request(sort_by_noise(source))) for _ in range(2)]
+    limits = replace(big_config, workers=2, per_user_limit=1, queue_limit=1)
+    with QueryService(limits) as service:
+        running = service.submit(request(sort_by_noise(source)))
+        wait_until(lambda: running.running)
+        waiting = service.submit(request(sort_by_noise(source)))
         with pytest.raises(TooManyQueriesError):
             service.submit(request(scan(source, "id")))
-        other = service.submit(
-            request(scan(source, "id"), user=OTHER_USER, window=Window(offset=0, limit=1))
-        )
-        for handle in held:
-            handle.close()
-        assert other.table().num_rows == 1
+        # The user holds one worker; the other one serves somebody else at once.
+        narrow = request(scan(source, "id"), user=OTHER_USER, window=Window(offset=0, limit=1))
+        assert service.submit(narrow).table().num_rows == 1
+        assert not waiting.running  # still waiting for the user's own running query
+        running.close()
+        waiting.close()
 
 
 @pytest.mark.req("NFR-PERF-013")
@@ -379,8 +384,9 @@ def test_the_queries_of_a_page_run_together(service: QueryService, storage: Path
 
 @pytest.mark.req("NFR-REL-002")
 def test_a_worker_killed_during_a_query_is_replaced_and_the_caller_gets_a_clear_error(
-    heavy_one_worker: QueryService, big: tuple[ExtractSource, Path]
+    heavy_one_worker: QueryService, big: tuple[ExtractSource, Path], big_config: ExecutorConfig
 ) -> None:
+    spill = big_config.spill_path
     source, _root = big
     (pid,) = heavy_one_worker.worker_pids()
     handle = heavy_one_worker.submit(request(sort_by_noise(source)))
@@ -394,6 +400,7 @@ def test_a_worker_killed_during_a_query_is_replaced_and_the_caller_gets_a_clear_
     ).table()
     assert result.num_rows == 4
     assert heavy_one_worker.worker_pids() != [pid]
+    assert not list(spill.glob(f"worker-*-{pid}"))  # the killed worker's spill is removed
 
 
 @pytest.mark.req("NFR-REL-002")
@@ -464,3 +471,91 @@ def test_a_plan_naming_a_missing_column_is_a_validation_error_not_a_server_error
     with pytest.raises(ValidationFailedError):
         service.submit(request(scan(source, "no_such_column"))).table()
     assert service.submit(request(scan(source, "id"))).table().num_rows == 10
+
+
+@pytest.mark.req("NFR-REL-002")
+def test_a_comparison_of_unlike_types_is_a_validation_error_not_a_server_error(
+    service: QueryService, storage: Path
+) -> None:
+    source, _ = make_extract(storage, 10)
+    plan = Filter(
+        input=scan(source),
+        predicate=Compare(op="eq", left=Column(name="label"), right=Literal(value=5)),
+    )
+    with pytest.raises(ValidationFailedError):
+        service.submit(request(plan)).table()
+    assert service.submit(request(scan(source, "id"))).table().num_rows == 10
+
+
+# --- Values that JSON cannot carry ---------------------------------------------------------------
+
+
+@pytest.mark.req("NFR-PERF-013")
+@pytest.mark.parametrize("value", [float("inf"), float("-inf"), float("nan")])
+def test_a_non_finite_literal_is_refused_and_never_becomes_null(
+    service: QueryService, storage: Path, value: float
+) -> None:
+    source, _ = make_extract(storage, 10)
+    predicate = Compare(op="gt", left=Column(name="value"), right=Literal(value=1.0))
+    # Built the proper way, the plan is refused ...
+    with pytest.raises(ValidationError):
+        Literal(value=value)
+    # ... and one forced past validation is refused by the service before any worker sees it.
+    forced = Literal.model_construct(kind="literal", value=value)
+    plan = Filter(input=scan(source), predicate=predicate.model_copy(update={"right": forced}))
+    with pytest.raises(ValidationFailedError):
+        service.submit(request(plan))
+    assert service.submit(request(scan(source, "id"))).table().num_rows == 10
+
+
+# --- Flow control: a result nobody reads --------------------------------------------------------
+
+
+@pytest.mark.req("NFR-PERF-013")
+@pytest.mark.req("NFR-REL-002")
+def test_a_result_nobody_reads_is_bounded_then_dropped_and_the_service_stays_healthy(
+    big_config: ExecutorConfig, big: tuple[ExtractSource, Path]
+) -> None:
+    source, _root = big
+    tiny = replace(
+        big_config, workers=1, batch_rows=1000, buffer_batches=2, consumer_idle_seconds=0.5
+    )
+    with QueryService(tiny) as service:
+        abandoned = service.submit(request(scan(source, "id", "value")))  # 3 million rows
+        wait_until(lambda: abandoned._items.qsize() >= 3)  # schema and 2 batches, no more
+        time.sleep(0.3)
+        assert abandoned._items.qsize() <= 3  # the worker waits for credits, nothing piles up
+        wait_until(lambda: service.idle_workers == 1)  # dropped after the idle time
+        assert abandoned._items.qsize() == 1  # only the error is left
+        with pytest.raises(QueryCancelledError) as raised:
+            abandoned.table()
+        assert raised.value.reason == "abandoned"
+        other = request(scan(source, "id"), window=Window(offset=0, limit=3))
+        assert service.submit(other).table().num_rows == 3
+
+
+@pytest.mark.req("NFR-PERF-013")
+def test_a_reader_that_keeps_reading_gets_every_batch_through_the_credit_window(
+    big_config: ExecutorConfig, big: tuple[ExtractSource, Path]
+) -> None:
+    source, _root = big
+    with QueryService(replace(big_config, workers=1, buffer_batches=2, batch_rows=1000)) as service:
+        plan = ordered(scan(source, "id"))
+        handle = service.submit(request(plan, window=Window(offset=0, limit=20_000)))
+        assert handle.table().column("id").to_pylist() == list(range(20_000))
+
+
+@pytest.mark.req("NFR-PERF-013")
+def test_a_result_over_the_size_limit_fails_as_too_large_and_the_worker_is_free(
+    big_config: ExecutorConfig, big: tuple[ExtractSource, Path]
+) -> None:
+    source, _root = big
+    small = replace(big_config, workers=1, max_result_bytes=1_000_000)
+    with QueryService(small) as service:
+        with pytest.raises(QueryTooLargeError) as raised:
+            service.submit(request(scan(source, "id", "value"))).table()
+        assert raised.value.cause == "size"
+        assert "larger than allowed" in explain(raised.value, "en")
+        wait_until(lambda: service.idle_workers == 1)
+        narrow = request(scan(source, "id"), window=Window(offset=0, limit=2))
+        assert service.submit(narrow).table().num_rows == 2

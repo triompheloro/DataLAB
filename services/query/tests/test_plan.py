@@ -109,3 +109,12 @@ def test_a_window_is_bounded() -> None:
     ):
         with pytest.raises(ValidationError):
             Window(**bad)
+
+
+@pytest.mark.req("NFR-PERF-013")
+@pytest.mark.parametrize("value", [float("inf"), float("-inf"), float("nan")])
+def test_a_non_finite_number_is_not_a_value_of_a_plan(value: float) -> None:
+    with pytest.raises(ValidationError):
+        Literal(value=value)
+    with pytest.raises(ValidationError):
+        Values(columns=("a",), rows=((value,),))

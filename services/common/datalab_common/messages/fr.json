@@ -94,7 +94,8 @@
       "spill": "La requête a demandé plus d'espace disque temporaire que permis. Ajoutez un filtre, choisissez moins de colonnes ou agrégez, puis réessayez.",
       "time": "La requête a dépassé son temps alloué. Ajoutez un filtre ou une agrégation, puis réessayez.",
       "cancelled": "La requête a été annulée. Relancez-la si vous en avez encore besoin.",
-      "worker_lost": "Le processus qui exécutait la requête s'est arrêté et a été remplacé. Réessayez."
+      "worker_lost": "Le processus qui exécutait la requête s'est arrêté et a été remplacé. Réessayez.",
+      "size": "Le résultat est plus grand que permis. Ajoutez un filtre, choisissez moins de colonnes ou agrégez, puis réessayez."
     }
   }
 }
