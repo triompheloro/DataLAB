@@ -87,6 +87,39 @@ CASES: list[tuple[str, list[str], list[str]]] = [
             "literal-style.css:7: literal style: a length",
         ],
     ),
+    (
+        "ASVS mapping",
+        [PYTHON, str(LINT / "asvs.py"), str(FIXTURES / "asvs"), "--today", "2026-12-05"],
+        [
+            "bad-identifier.yaml:15: '1.1.1' is not a requirement identifier",
+            "duplicate-entry.yaml:16: V1.1.1 appears twice",
+            "exception-without-owner.yaml:15: the exception of V1.1.1 has no owner",
+            "expired-exception.yaml:15: the exception of V1.1.1 expired on 2026-01-31",
+            "met-with-missing-test.yaml:15: V1.1.1 is met by a test that does not exist",
+            "met-with-unknown-name.yaml:15: V1.1.1 is met by a test that does not exist",
+            "met-with-unknown-requirement.yaml:15: V1.1.1 cites NFR-SEC-999",
+            "met-without-control.yaml:15: V1.1.1 is met with no control",
+            "met-without-specification.yaml:15: V1.1.1 is met with no existing specification",
+            "met-without-test.yaml:15: V1.1.1 is met with no test",
+            "missing-header-value.yaml: the header value licence is missing",
+            "not-applicable-without-reason.yaml:15: V1.1.1 is not_applicable with no reason",
+            "operator-without-reason.yaml:15: V1.1.1 is operator with no reason",
+            "unknown-chapter.yaml:15: the chapter 'V99' is not listed",
+            "unknown-status.yaml:15: V1.1.1 has status 'done'",
+            "wrong-count.yaml: requirement_count says 253, the file holds 1 entries",
+            "wrong-edition.yaml: asvs_version is not the pinned edition 5.0.0",
+        ],
+    ),
+    (
+        "ASVS gap without an exception blocks the release",
+        [
+            PYTHON,
+            str(LINT / "asvs.py"),
+            str(FIXTURES / "asvs/gap-without-exception.yaml"),
+            "--release",
+        ],
+        ["V1.1.1 is a gap with no exception, which blocks the release"],
+    ),
 ]
 
 
