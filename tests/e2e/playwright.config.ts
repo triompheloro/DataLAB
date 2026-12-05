@@ -4,16 +4,17 @@
 // the pinned Playwright container on the host's network.
 import { defineConfig, devices } from "@playwright/test";
 
+const INSTALLATION = "US-011-installation.spec.ts";
+
 export default defineConfig({
   testDir: ".",
   testMatch: "*.spec.ts",
   outputDir: "../../target/e2e/results",
-  globalSetup: "./global-setup.ts",
   fullyParallel: false,
   forbidOnly: true,
   retries: 0,
   workers: 1,
-  reporter: [["list"]],
+  reporter: [["list"], ["junit", { outputFile: "../../target/test-results/e2e.xml" }]],
   timeout: 120_000,
   expect: { timeout: 15_000 },
   use: {
@@ -28,8 +29,17 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
+    // The installation story (US-011) runs first: it creates the first administrator through the
+    // setup-code page of the new installation, and every other story signs in as that account.
+    {
+      name: "installation",
+      testMatch: INSTALLATION,
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 720 } },
+    },
     {
       name: "chromium",
+      testIgnore: INSTALLATION,
+      dependencies: ["installation"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 720 } },
     },
   ],

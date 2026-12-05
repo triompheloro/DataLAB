@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// What tests/e2e/stack.py and the global set-up leave for the tests, under target/e2e.
+// What tests/e2e/stack.py and the installation story (US-011) leave for the tests, under target/e2e.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 

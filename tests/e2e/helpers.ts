@@ -21,7 +21,7 @@ declare global {
 export function administrator(): Account {
   const found = savedAdministrator();
   if (found === null) {
-    throw new Error("The global set-up created no administrator.");
+    throw new Error("The installation story (US-011) created no administrator.");
   }
   return found;
 }
