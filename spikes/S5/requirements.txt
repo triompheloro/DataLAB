@@ -1,6 +1,0 @@
-# Spike-only dependencies (WP-S5). None of them is in the workspace lock; none ships with DataLab.
-# sqlglot: MIT (the SQL parser ADR-0009 names). pytest: MIT. duckdb: MIT (ADR-0005; used only to check
-# that the SQL corpus labels mean what they say).
-sqlglot==30.0.0
-pytest==9.2.0
-duckdb==2.0.1

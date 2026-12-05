@@ -1,9 +1,0 @@
-{
-  "structure": "map",
-  "editors": 3,
-  "edits_per_second_each": 5,
-  "seconds": 20,
-  "editors_loaded_ms": 32507,
-  "received": 600,
-  "latency_ms": { "p50": 0.704446, "p95": 1.58036, "p99": 7.723903, "max": 11.121792 }
-}
