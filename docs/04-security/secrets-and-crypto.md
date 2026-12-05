@@ -100,6 +100,22 @@ the age of each key. Every rotation is audited.
    single sign-on client secret) are entered in the administration screen or as files on the
    secrets volume.
 
+## Connection credentials
+
+A connection's user and password (`FR-PREP-006`) are one secret: a JSON document sealed by the
+workspace's key (`CONNECTION.credentials_enc`, field name `credentials_enc`, record identifier the
+connection's), so that it does not decrypt in another record or workspace. The settings beside it
+(host, port, database, TLS choice, custom authority certificate) hold no credential.
+
+- Never in a response: reading or listing a connection gives `has_credentials` only; the dialog
+  shows no stored value, and a change sends a new user or password or none.
+- Never in a log, an audit entry, an error message or an export: a driver's message is returned
+  to the person testing the connection with the user and the password removed, and the drivers'
+  own loggers are silenced.
+- Decrypted only for one call (a test, a browse, a preview): the API opens the secret in the
+  request, hands it to the connector as a `SecretValue`, and keeps nothing.
+- A connection is tested before its credentials are kept: a failed test saves nothing.
+
 ## TLS
 
 | Link | Configuration |
@@ -107,7 +123,7 @@ the age of each key. Every rotation is audited.
 | Browser → gateway | TLS 1.2+; certificate from the organisation's authority (`DL_TLS_MODE=provided`), from an internal ACME server (`auto`), or issued by the installation's private authority (`self-signed`, whose root the operator distributes to clients). HSTS; port 80 only redirects |
 | Service → service, service → PostgreSQL and Valkey | TLS 1.3 with certificates from the private authority created at install; services present client certificates and accept only the expected peers (`NFR-SEC-001`): PostgreSQL accepts a role only from the certificate whose common name is that role; an HTTP service accepts only certificates of its callers' authority (the API: the gateway and its own health probe); Valkey, which cannot check names, accepts only clients holding its password, given only to the services that use it |
 | Sandbox → data access listener | TLS with the private authority's root in the sandbox image; the sandbox token authenticates the caller |
-| Query service → source databases | TLS required by default per connection; turning verification off needs an explicit option, shows a warning on the connection and is audited |
+| Query service → source databases | TLS always on; the server's certificate and name are verified by default, against the system's authorities or the connection's own authority (`ca_certificate`, PEM, replaces the system's); turning verification off needs an explicit option (`tls.verify: false`), shows a warning on the connection and is audited (`connection.tls_verification_disabled`). The name checked is the server's own, while the connection is made to the address the outgoing guard checked |
 | Server → mail, webhooks, package repository | TLS required; certificate verification cannot be disabled |
 
 ## Verification

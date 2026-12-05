@@ -31,6 +31,7 @@ REQUIREMENTS: Final = frozenset(
         "workspace admin, recent authentication",
         "workspace admin to change",
         "secret.manage",
+        "connection.use",
         "platform admin",
         "platform admin to change",
         "view",

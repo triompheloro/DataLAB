@@ -144,3 +144,172 @@ class ReplaceRequest(BaseModel):
 class Replaced(BaseModel):
     source_id: uuid.UUID
     replaced_id: uuid.UUID
+
+
+# --- Connections (resources.md, "Connect and prepare"; WP-M2-04) ---------------------------
+
+# What a host may be written as: a name, an IPv4 address or a bracketed IPv6 address. The guard
+# decides whether it may be connected to; this only keeps the text a host.
+HOST_PATTERN: Final = r"^[A-Za-z0-9._:\[\]-]{1,253}$"
+Host = Annotated[str, StringConstraints(pattern=HOST_PATTERN)]
+Name = Annotated[
+    str, StringConstraints(min_length=1, max_length=255, pattern=r"^[^\x00-\x1f\x7f]+$")
+]
+DatabaseName = Annotated[
+    str, StringConstraints(min_length=1, max_length=128, pattern=r"^[^\x00-\x1f\x7f]+$")
+]
+# A credential is any text of a bounded size; it is never shown back.
+CredentialText = Annotated[str, StringConstraints(min_length=1, max_length=256)]
+PasswordText = Annotated[str, StringConstraints(min_length=1, max_length=1024)]
+FailureCode = Literal[
+    "unreachable",
+    "authentication_failed",
+    "tls_failed",
+    "timeout",
+    "failed",
+    "destination_refused",
+]
+
+
+class TlsSettings(BaseModel):
+    """TLS is always on. `verify` is on unless the connection turns it off (audited as
+    `connection.tls_verification_disabled`); `ca_certificate` is a PEM bundle of the authority
+    that signed the server's certificate, instead of the system's (FR-PREP-008)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    verify: bool = True
+    ca_certificate: Annotated[str, StringConstraints(max_length=65536)] | None = None
+
+
+class ConnectionSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    host: Host
+    port: Annotated[int, Field(ge=1, le=65535)]
+    database: DatabaseName
+    tls: TlsSettings = Field(default_factory=TlsSettings)
+
+
+class ConnectionCredentials(BaseModel):
+    """Write-only: no response holds them (FR-PREP-006)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user: CredentialText
+    password: PasswordText
+
+
+class CredentialsChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user: CredentialText | None = None
+    password: PasswordText | None = None
+
+
+class ConnectionRequest(BaseModel):
+    """`POST /connections`: tested, and saved only if the test succeeds."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    workspace_id: uuid.UUID
+    folder_id: uuid.UUID | None = None
+    name: Name
+    description: Annotated[str, StringConstraints(max_length=2000)] = ""
+    connection_type: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,39}$")]
+    settings: ConnectionSettings
+    credentials: ConnectionCredentials
+
+
+class ConnectionTestRequest(BaseModel):
+    """`POST /connections/test`: the values of a connection that is not saved."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    workspace_id: uuid.UUID
+    connection_type: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,39}$")]
+    settings: ConnectionSettings
+    credentials: ConnectionCredentials
+
+
+class ConnectionChange(BaseModel):
+    """`PATCH /connections/{id}`: new settings and/or new credentials, tested before they are
+    kept. The name and description are those of the object (`PATCH /objects/{id}`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    settings: ConnectionSettings | None = None
+    credentials: CredentialsChange | None = None
+
+
+class Connection(BaseModel):
+    id: uuid.UUID
+    workspace_id: uuid.UUID
+    connection_type: str
+    settings: ConnectionSettings
+    # The credentials are stored and never returned.
+    has_credentials: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class ConnectionTest(BaseModel):
+    """The outcome of a test: `ok` with the time it took and the tables visible, or the driver's
+    own message with a `code` for the hint to show (SCR-PREP-01)."""
+
+    ok: bool
+    latency_ms: int | None = None
+    table_count: int | None = None
+    code: FailureCode | None = None
+    message: str | None = None
+
+
+class ConnectorType(BaseModel):
+    id: str
+    name: str
+    config_schema: dict[str, JsonValue]
+
+
+class ConnectorTypes(BaseModel):
+    items: list[ConnectorType]
+
+
+class SchemaName(BaseModel):
+    name: str
+
+
+class SchemaNames(BaseModel):
+    items: list[SchemaName]
+
+
+class TableEntry(BaseModel):
+    name: str
+    kind: Literal["table", "view"]
+
+
+class TableEntries(BaseModel):
+    items: list[TableEntry]
+
+
+class ColumnEntry(BaseModel):
+    name: str
+    type: str
+    nullable: bool
+    position: int
+
+
+class ColumnEntries(BaseModel):
+    items: list[ColumnEntry]
+
+
+class PreviewColumn(BaseModel):
+    name: str
+    type: str
+
+
+class Preview(BaseModel):
+    """The first rows of a table or view. A decimal, an integer beyond 2^53, a date or a time is
+    its exact text; nothing is rounded."""
+
+    columns: list[PreviewColumn]
+    rows: list[list[JsonValue]]

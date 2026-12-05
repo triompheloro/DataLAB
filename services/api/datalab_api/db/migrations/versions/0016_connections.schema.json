@@ -1,0 +1,9 @@
+{
+  "connection": {
+    "id": "uuid",
+    "workspace_id": "uuid",
+    "driver": "text",
+    "settings": "jsonb",
+    "credentials_enc": "bytea"
+  }
+}

@@ -121,7 +121,16 @@
     "column_type_changed": "This column has another type in the new file.",
     "column_order_changed": "The columns are in another order in the new file.",
     "invalid_json_file": "The file is not valid JSON, or not in a supported layout.",
-    "source_in_use": "This file is already a source that replaced another, or was replaced, so it cannot be parsed again."
+    "source_in_use": "This file is already a source that replaced another, or was replaced, so it cannot be parsed again.",
+    "connection_test_failed": "The connection could not be established. Test the connection to see the message of the database.",
+    "destination_refused": "This destination is not allowed. A platform administrator can add it to the allowed destinations.",
+    "invalid_certificate": "This is not a certificate authority in PEM format.",
+    "unknown_connection_type": "This kind of connection is not available.",
+    "credentials_required": "Give the user and the password again to change the host, the port, the database or the security settings."
+  },
+  "connection": {
+    "destination_refused": "This destination is not allowed. A platform administrator can add it to the allowed destinations.",
+    "timeout": "The database did not answer in time."
   },
   "query": {
     "cause": {

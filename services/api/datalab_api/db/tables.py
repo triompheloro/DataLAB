@@ -654,6 +654,20 @@ dataset_version = Table(
     UniqueConstraint("dataset_id", "number", name="uq_dataset_version_dataset_number"),
 )
 
+# The type row of an object of type `connection` (data-model.md; WP-M2-04; FR-PREP-004, -006).
+# `settings` holds no credential: the user and password are sealed in `credentials_enc` by the
+# secrets envelope of the workspace, under this row's identifier. Migration 0016.
+connection = Table(
+    "connection",
+    metadata,
+    Column("id", UUID(as_uuid=True), ForeignKey("object.id", ondelete="CASCADE"), primary_key=True),
+    fk("workspace_id", "workspace.id"),
+    Column("driver", Text, nullable=False),
+    Column("settings", JSONB, nullable=False),
+    Column("credentials_enc", LargeBinary, nullable=False),
+    Index("ix_connection_workspace_id", "workspace_id"),
+)
+
 # A file a user uploads, to be parsed in a sandbox into Parquet (WP-M2-03; FR-PREP-001). The raw
 # file and the parsed one are in the file storage (`uploads/{workspace}/{id}/`); this row holds
 # what the API needs to serve them: who uploaded it, how far it is, and the columns of its last

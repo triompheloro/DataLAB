@@ -76,6 +76,7 @@ Specified in [query-engine.md](../02-architecture/query-engine.md); the security
 |---|---|---|
 | Allow-list (`NFR-SEC-022`) | Hosts or address ranges, with ports, per purpose: data sources, webhooks, mail, package repository, single sign-on. Empty by default except what the operator enters at install | `T-SRC-02` |
 | Address check | The name is resolved once; the resulting address is checked against the allow-list and against blocked ranges (loopback, link-local, the container networks, metadata addresses); the connection is made to that address (no second resolution). Redirects are not followed for webhooks | `T-SRC-02` |
+| Data sources | Every connection to a source database (test, browse, preview, read) passes `Guard.check` for the `data_source` purpose: host and port allowed by the allow-list, no blocked address; the connector connects to the address checked and names the server by its own name in TLS. A refusal is reported as `destination_refused` and nothing is connected to (`FR-PREP-004`, `T-SRC-02`) | `T-SRC-02` |
 | Who can add a destination | Platform administrators only; audited | `T-SRC-02` |
 | Sandboxes | No route out; allow-listed destinations only through the egress proxy, which logs destination and size per sandbox | `T-SBX-04` |
 | Webhooks | Body signed with a per-webhook secret; contain identifiers and status, never data values | `T-SRC-01` |

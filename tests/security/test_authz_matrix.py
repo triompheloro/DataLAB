@@ -6,15 +6,18 @@ operation without rows, a row without every persona, or any other status fails t
 a route that declares nothing, which also keeps the application from starting.
 """
 
+import ipaddress
+import json
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, ClassVar, Final
 
 import datalab_core
 import httpx
+import pyarrow as pa  # type: ignore[import-untyped]  # pyarrow ships no type stubs
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from datalab_api.app import build
@@ -23,15 +26,17 @@ from datalab_api.auth import service as auth
 from datalab_api.auth.oidc import Provider
 from datalab_api.auth.routes import Authentication
 from datalab_api.authz import service as authz
-from datalab_api.db import migrate, tables
+from datalab_api.db import encryption, migrate, tables
 from datalab_api.events import service as event_stream
 from datalab_api.settings import ApiSettings
-from datalab_common import config, envelope
+from datalab_common import config, egress, envelope
 from datalab_common.clock import ManualClock
 from datalab_common.config import SecretValue
 from datalab_common.database import Database
 from datalab_common.testing import write_master_key
 from datalab_common.testing_postgres import ScratchDatabase
+from datalab_query.connectors import Capabilities, Description, Registry, Table, Target, TestResult
+from datalab_query.connectors.protocol import Column, TableRef
 from fastapi import APIRouter, FastAPI, WebSocket
 from fastapi.routing import APIWebSocketRoute
 from sqlalchemy import insert
@@ -64,12 +69,19 @@ COMMAND: Final = uuid.UUID("01900000-0000-7000-8000-000000000009")
 # Two uploads of the shared workspace, uploaded by the editor and still being received.
 UPLOAD: Final = uuid.UUID("01900000-0000-7000-8000-00000000000a")
 OTHER_UPLOAD: Final = uuid.UUID("01900000-0000-7000-8000-00000000000b")
+# A connection of the shared workspace, in the same folder, owned by the administrator: the fake
+# connector below answers for it.
+CONNECTION: Final = uuid.UUID("01900000-0000-7000-8000-00000000000c")
+HOST: Final = "db.example.test"
 # The query an operation needs, beside its path.
 QUERIES: Final = {
     ("GET", "/api/v1/documents/{document_id}/content"): {"version": "draft"},
     ("GET", "/api/v1/documents/{document_id}/versions/{number}/diff"): {"against": "draft"},
     ("GET", "/api/v1/folders"): {"workspace_id": str(SHARED)},
     ("GET", "/api/v1/search"): {"q": "d"},
+    ("GET", "/api/v1/connections/{connection_id}/tables"): {"schema": "public"},
+    ("GET", "/api/v1/connections/{connection_id}/tables/{name}/columns"): {"schema": "public"},
+    ("GET", "/api/v1/connections/{connection_id}/tables/{name}/preview"): {"schema": "public"},
 }
 
 
@@ -412,6 +424,66 @@ MATRIX.update(
 )
 
 
+def using_a_connection(administrator: int = 200) -> dict[str, int]:
+    """Testing, browsing or previewing a connection (`connection.use`, FR-PREP-009): only a
+    workspace administrator holds it by default, and everyone who can see the connection but is not
+    one is refused; those who do not know it are told so. The editor's tokens are the editor's."""
+    return {
+        **row(anonymous=401, session=404, deactivated=401),
+        "wadmin": administrator,
+        "editor": 403,
+        "viewer": 403,
+        "grantee": 403,
+    }
+
+
+# Connections (WP-M2-04): created and tested like a document at the root; seen by those who see
+# the object; used only with `connection.use`.
+MATRIX.update(
+    {
+        ("GET", "/api/v1/connector-types"): row(
+            anonymous=401, session=200, deactivated=401, token_read=200
+        ),
+        ("POST", "/api/v1/connections"): {
+            **row(anonymous=401, session=404, deactivated=401, token_write=201),
+            "wadmin": 201,
+            "editor": 201,
+            "viewer": 403,
+            "grantee": 201,
+        },
+        ("POST", "/api/v1/connections/test"): {
+            **row(anonymous=401, session=404, deactivated=401, token_write=200),
+            "wadmin": 200,
+            "editor": 200,
+            "viewer": 403,
+            "grantee": 404,
+        },
+        ("GET", "/api/v1/connections/{connection_id}"): CAN_VIEW,
+        ("PATCH", "/api/v1/connections/{connection_id}"): {
+            **row(anonymous=401, session=404, deactivated=401, token_write=200),
+            "wadmin": 200,
+            "editor": 200,
+            "viewer": 403,
+            "grantee": 200,
+        },
+        ("POST", "/api/v1/connections/{connection_id}/test"): using_a_connection(),
+        ("GET", "/api/v1/connections/{connection_id}/schemas"): using_a_connection(),
+        ("GET", "/api/v1/connections/{connection_id}/tables"): using_a_connection(),
+        ("GET", "/api/v1/connections/{connection_id}/tables/{name}/columns"): using_a_connection(),
+        ("GET", "/api/v1/connections/{connection_id}/tables/{name}/preview"): using_a_connection(),
+    }
+)
+
+
+SOURCE: Final = {"host": HOST, "port": 5432, "database": "crm", "tls": {"verify": True}}
+UNSAVED: Final = {
+    "workspace_id": str(SHARED),
+    "connection_type": "fake",
+    "settings": SOURCE,
+    "credentials": {"user": "reader", "password": "placeholder-pw"},
+}
+
+
 def bodies(clock: ManualClock) -> dict[tuple[str, str], Any]:
     """A valid body for each operation that takes one."""
     return {
@@ -437,6 +509,13 @@ def bodies(clock: ManualClock) -> dict[tuple[str, str], Any]:
             "size_bytes": 10,
         },
         ("POST", "/api/v1/uploads/{upload_id}/replace"): {"replaces": str(OTHER_UPLOAD)},
+        ("POST", "/api/v1/connections"): {
+            **UNSAVED,
+            "folder_id": str(TOP),
+            "name": "Matrix",
+        },
+        ("POST", "/api/v1/connections/test"): UNSAVED,
+        ("PATCH", "/api/v1/connections/{connection_id}"): {"settings": SOURCE},
         ("POST", "/api/v1/documents/{document_id}/token"): {"access": "write"},
         ("POST", "/api/v1/documents/{document_id}/versions"): {"name": "Matrix"},
         ("POST", "/api/v1/folders"): {
@@ -465,6 +544,36 @@ def bodies(clock: ManualClock) -> dict[tuple[str, str], Any]:
     }
 
 
+class Fake:
+    """A connector that talks to nothing: one source, one table."""
+
+    type_id: ClassVar[str] = "fake"
+    display_name: ClassVar[str] = "Fake"
+
+    def config_schema(self) -> dict[str, Any]:
+        return {"type": "object"}
+
+    def capabilities(self) -> Capabilities:
+        return Capabilities("duckdb", frozenset())
+
+    def test(self, target: Target) -> TestResult:
+        return TestResult(latency_ms=1, table_count=1)
+
+    def describe(
+        self, target: Target, *, schema: str | None = None, table: str | None = None
+    ) -> Description:
+        if schema is None:
+            return Description(schemas=("public",))
+        if table is None:
+            return Description(tables=(Table("orders", "table"),))
+        return Description(columns=(Column("id", "integer", False, 1),))
+
+    def read(
+        self, target: Target, table: TableRef, columns: Sequence[str], limit: int
+    ) -> Iterator[pa.RecordBatch]:
+        return iter([pa.RecordBatch.from_arrays([pa.array([1])], names=["id"])])
+
+
 @dataclass
 class Site:
     database: ScratchDatabase
@@ -484,7 +593,7 @@ class Site:
 
 
 async def _people(
-    database: ScratchDatabase, clock: ManualClock
+    database: ScratchDatabase, clock: ManualClock, masters: envelope.MasterKeys
 ) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
     """The personas of authorization.md, "Verification", with their credentials."""
     ids = {name: uuid.uuid7() for name in (*SESSIONS, "deactivated")}
@@ -569,6 +678,32 @@ async def _people(
                 ),
                 covered_seq=0,
                 kind="automatic",
+            )
+        )
+        await connection.execute(
+            insert(tables.object_).values(
+                id=CONNECTION,
+                workspace_id=shared,
+                folder_id=top,
+                type="connection",
+                name="crm",
+                owner_id=ids["wadmin"],
+            )
+        )
+        sealer = envelope.Envelope(masters, encryption.DatabaseKeys(connection))
+        sealed = await sealer.encrypt(
+            envelope.Scope(shared),
+            "credentials_enc",
+            CONNECTION,
+            SecretValue(json.dumps({"user": "reader", "password": "placeholder-pw"})),
+        )
+        await connection.execute(
+            insert(tables.connection).values(
+                id=CONNECTION,
+                workspace_id=shared,
+                driver="fake",
+                settings=SOURCE,
+                credentials_enc=sealed,
             )
         )
         for upload_id in (UPLOAD, OTHER_UPLOAD):
@@ -693,8 +828,20 @@ async def site(
         # The event stream ends at once, so that its row reads a whole answer.
         event_timing=event_stream.Timing(keep_alive=0.01, lifetime=0.01, retry=0.01, block_ms=1),
     )
+    # The source of the connections is a fake that answers like one, at an address the guard allows.
+    found = Registry()
+    found.add(Fake())
+    app.state.connectors = found
+    app.state.egress_operator = (egress.Destination("data_source", HOST, frozenset({5432})),)
+
+    async def resolver(name: str, port: int) -> list[egress.Address]:
+        return [ipaddress.ip_address("203.0.113.50")]
+
+    app.state.egress_guard = lambda allowed: egress.Guard(
+        allowed, resolver=resolver, container_networks=()
+    )
     transport = httpx.ASGITransport(app=app, client=("203.0.113.7", 50000))
-    cookies, headers = await _people(database, clock)
+    cookies, headers = await _people(database, clock, masters)
     yield Site(database, clock, transport, app, headers, cookies)
     await http.aclose()
 
@@ -709,7 +856,9 @@ def path_of(method: str, template: str) -> str:
     principal = OUTSIDER if method == "PUT" else VIEWER
     binned = template.endswith(("/restore", "/purge"))
     return (
-        template.replace("{principal_id}", str(principal))
+        template.replace("{connection_id}", str(CONNECTION))
+        .replace("/tables/{name}/", "/tables/orders/")
+        .replace("{principal_id}", str(principal))
         .replace("{user_id}", str(VIEWER))
         .replace("{group_id}", str(GROUP))
         .replace("{name}", "WAREHOUSE_PASSWORD")

@@ -157,6 +157,193 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/connections": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Connection
+     * @description Create a connection: tested first, saved only if the test succeeds, its credentials sealed
+     *     (FR-PREP-004 to -006). The creation is audited in the transaction that makes it.
+     */
+    post: operations["create_connection_api_v1_connections_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/connections/test": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Test Unsaved
+     * @description Test the values of a connection that is not saved (FR-PREP-005); the driver's message when
+     *     it fails, with no credential in it.
+     */
+    post: operations["test_unsaved_api_v1_connections_test_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/connections/{connection_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Connection
+     * @description The connection, with no credential (FR-PREP-006).
+     */
+    get: operations["get_connection_api_v1_connections__connection_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Change Connection
+     * @description New settings and/or credentials, tested before they replace the stored ones. A new user or
+     *     password alone keeps the other.
+     */
+    patch: operations["change_connection_api_v1_connections__connection_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/connections/{connection_id}/schemas": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Schemas
+     * @description The schemas of the source (FR-PREP-007).
+     */
+    get: operations["list_schemas_api_v1_connections__connection_id__schemas_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/connections/{connection_id}/tables": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Tables
+     * @description The tables and views of a schema.
+     */
+    get: operations["list_tables_api_v1_connections__connection_id__tables_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/connections/{connection_id}/tables/{name}/columns": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Columns
+     * @description The columns of a table or view, with their types.
+     */
+    get: operations["list_columns_api_v1_connections__connection_id__tables__name__columns_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/connections/{connection_id}/tables/{name}/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Preview Table
+     * @description The first rows of a table or view, at most `limit` (1000).
+     */
+    get: operations["preview_table_api_v1_connections__connection_id__tables__name__preview_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/connections/{connection_id}/test": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Test Saved
+     * @description Test a saved connection with its stored credentials (FR-PREP-005).
+     */
+    post: operations["test_saved_api_v1_connections__connection_id__test_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/connector-types": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Connector Types
+     * @description The connectors found in their directories (FR-PREP-011), with their settings schema.
+     */
+    get: operations["list_connector_types_api_v1_connector_types_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/documents": {
     parameters: {
       query?: never;
@@ -1426,6 +1613,22 @@ export interface components {
       /** Path */
       path: string;
     };
+    /** ColumnEntries */
+    ColumnEntries: {
+      /** Items */
+      items: components["schemas"]["ColumnEntry"][];
+    };
+    /** ColumnEntry */
+    ColumnEntry: {
+      /** Name */
+      name: string;
+      /** Nullable */
+      nullable: boolean;
+      /** Position */
+      position: number;
+      /** Type */
+      type: string;
+    };
     /**
      * Command
      * @description A restore or a discard, which the sync service carries out: `pending`, then `done` with the
@@ -1459,6 +1662,151 @@ export interface components {
     Comparison: {
       /** Changes */
       changes: components["schemas"]["Change"][];
+    };
+    /** Connection */
+    Connection: {
+      /** Connection Type */
+      connection_type: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Has Credentials */
+      has_credentials: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      settings: components["schemas"]["ConnectionSettings"];
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /**
+       * Workspace Id
+       * Format: uuid
+       */
+      workspace_id: string;
+    };
+    /**
+     * ConnectionChange
+     * @description `PATCH /connections/{id}`: new settings and/or new credentials, tested before they are
+     *     kept. The name and description are those of the object (`PATCH /objects/{id}`).
+     */
+    ConnectionChange: {
+      credentials?: components["schemas"]["CredentialsChange"] | null;
+      settings?: components["schemas"]["ConnectionSettings"] | null;
+    };
+    /**
+     * ConnectionCredentials
+     * @description Write-only: no response holds them (FR-PREP-006).
+     */
+    ConnectionCredentials: {
+      /** Password */
+      password: string;
+      /** User */
+      user: string;
+    };
+    /**
+     * ConnectionRequest
+     * @description `POST /connections`: tested, and saved only if the test succeeds.
+     */
+    ConnectionRequest: {
+      /** Connection Type */
+      connection_type: string;
+      credentials: components["schemas"]["ConnectionCredentials"];
+      /**
+       * Description
+       * @default
+       */
+      description?: string;
+      /** Folder Id */
+      folder_id?: string | null;
+      /** Name */
+      name: string;
+      settings: components["schemas"]["ConnectionSettings"];
+      /**
+       * Workspace Id
+       * Format: uuid
+       */
+      workspace_id: string;
+    };
+    /** ConnectionSettings */
+    ConnectionSettings: {
+      /** Database */
+      database: string;
+      /** Host */
+      host: string;
+      /** Port */
+      port: number;
+      tls?: components["schemas"]["TlsSettings"];
+    };
+    /**
+     * ConnectionTest
+     * @description The outcome of a test: `ok` with the time it took and the tables visible, or the driver's
+     *     own message with a `code` for the hint to show (SCR-PREP-01).
+     */
+    ConnectionTest: {
+      /** Code */
+      code?:
+        | (
+            | "unreachable"
+            | "authentication_failed"
+            | "tls_failed"
+            | "timeout"
+            | "failed"
+            | "destination_refused"
+          )
+        | null;
+      /** Latency Ms */
+      latency_ms?: number | null;
+      /** Message */
+      message?: string | null;
+      /** Ok */
+      ok: boolean;
+      /** Table Count */
+      table_count?: number | null;
+    };
+    /**
+     * ConnectionTestRequest
+     * @description `POST /connections/test`: the values of a connection that is not saved.
+     */
+    ConnectionTestRequest: {
+      /** Connection Type */
+      connection_type: string;
+      credentials: components["schemas"]["ConnectionCredentials"];
+      settings: components["schemas"]["ConnectionSettings"];
+      /**
+       * Workspace Id
+       * Format: uuid
+       */
+      workspace_id: string;
+    };
+    /** ConnectorType */
+    ConnectorType: {
+      /** Config Schema */
+      config_schema: {
+        [key: string]: components["schemas"]["JsonValue"];
+      };
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+    };
+    /** ConnectorTypes */
+    ConnectorTypes: {
+      /** Items */
+      items: components["schemas"]["ConnectorType"][];
+    };
+    /** CredentialsChange */
+    CredentialsChange: {
+      /** Password */
+      password?: string | null;
+      /** User */
+      user?: string | null;
     };
     /**
      * DirectoryUser
@@ -1952,6 +2300,24 @@ export interface components {
       theme?: ("light" | "dark" | "system") | null;
     };
     /**
+     * Preview
+     * @description The first rows of a table or view. A decimal, an integer beyond 2^53, a date or a time is
+     *     its exact text; nothing is rounded.
+     */
+    Preview: {
+      /** Columns */
+      columns: components["schemas"]["PreviewColumn"][];
+      /** Rows */
+      rows: components["schemas"]["JsonValue"][][];
+    };
+    /** PreviewColumn */
+    PreviewColumn: {
+      /** Name */
+      name: string;
+      /** Type */
+      type: string;
+    };
+    /**
      * Problem
      * @description Something that blocks publishing: where and why, as stable words.
      */
@@ -2059,6 +2425,16 @@ export interface components {
        */
       type: "integer" | "float" | "boolean" | "date" | "datetime" | "text";
     };
+    /** SchemaName */
+    SchemaName: {
+      /** Name */
+      name: string;
+    };
+    /** SchemaNames */
+    SchemaNames: {
+      /** Items */
+      items: components["schemas"]["SchemaName"][];
+    };
     /**
      * Secret
      * @description A workspace secret as it can be read: its name and dates, never its value (FR-NB-046).
@@ -2136,6 +2512,36 @@ export interface components {
     SignOut: {
       /** Location */
       location: string;
+    };
+    /** TableEntries */
+    TableEntries: {
+      /** Items */
+      items: components["schemas"]["TableEntry"][];
+    };
+    /** TableEntry */
+    TableEntry: {
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "table" | "view";
+      /** Name */
+      name: string;
+    };
+    /**
+     * TlsSettings
+     * @description TLS is always on. `verify` is on unless the connection turns it off (audited as
+     *     `connection.tls_verification_disabled`); `ca_certificate` is a PEM bundle of the authority
+     *     that signed the server's certificate, instead of the system's (FR-PREP-008).
+     */
+    TlsSettings: {
+      /** Ca Certificate */
+      ca_certificate?: string | null;
+      /**
+       * Verify
+       * @default true
+       */
+      verify?: boolean;
     };
     /** Token */
     Token: {
@@ -2705,6 +3111,322 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_connection_api_v1_connections_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ConnectionRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Connection"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  test_unsaved_api_v1_connections_test_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ConnectionTestRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConnectionTest"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_connection_api_v1_connections__connection_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connection_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Connection"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  change_connection_api_v1_connections__connection_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connection_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ConnectionChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Connection"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_schemas_api_v1_connections__connection_id__schemas_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connection_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SchemaNames"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_tables_api_v1_connections__connection_id__tables_get: {
+    parameters: {
+      query: {
+        schema: string;
+      };
+      header?: never;
+      path: {
+        connection_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TableEntries"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_columns_api_v1_connections__connection_id__tables__name__columns_get: {
+    parameters: {
+      query: {
+        schema: string;
+      };
+      header?: never;
+      path: {
+        connection_id: string;
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ColumnEntries"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  preview_table_api_v1_connections__connection_id__tables__name__preview_get: {
+    parameters: {
+      query: {
+        schema: string;
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        connection_id: string;
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Preview"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  test_saved_api_v1_connections__connection_id__test_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connection_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConnectionTest"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_connector_types_api_v1_connector_types_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConnectorTypes"];
         };
       };
     };
