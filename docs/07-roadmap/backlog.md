@@ -2,7 +2,7 @@
 
 Every work package of R1, in execution order. One agent works at a time: the next work package is
 the first one below that is not `done`. Sheets exist for the spikes, M1 and M2
-([work-packages/](work-packages/)); the others are `listed` and get their sheet at the end of the
+([work-packages/](work-packages/)); a row with a sheet is `ready`, and the order of the rows makes its dependencies done by the time it is reached; the others are `listed` and get their sheet at the end of the
 previous milestone ([work-package-template.md](work-package-template.md)).
 
 Requirement ranges written `FR-<AREA>-001…-004` include both ends and only requirements of release R1.
@@ -104,7 +104,7 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M2-08](work-packages/WP-M2-08.md) | Build the expression input and the code editor component | `FR-EXPR-010`, `FR-CODE-009` | M2-05 | ready |
 | [WP-M2-09](work-packages/WP-M2-09.md) | Build the step framework: definitions, catalogue endpoint, code steps, plan building | `FR-CODE-004`, `-007`, `FR-PREP-047` | M2-01, M2-02; S5 | ready |
 | [WP-M2-24](work-packages/WP-M2-24.md) | Generate code from steps and match edited code back to the form | `FR-CODE-001`…`-003`, `-005`, `-006` | M2-09; S5 | ready |
-| [WP-M2-10](work-packages/WP-M2-10.md) | Recipe step types: columns and rows | `FR-PREP-040`, `-041` | M2-24 | ready |
+| [WP-M2-10](work-packages/WP-M2-10.md) | Recipe step types: columns and rows | `FR-PREP-040`, `-041` | M2-24, M2-06 | ready |
 | [WP-M2-11](work-packages/WP-M2-11.md) | Recipe step types: values, new column, text and dates | `FR-PREP-042`, `-043`, `-046` | M2-24, M2-07 | ready |
 | [WP-M2-12](work-packages/WP-M2-12.md) | Recipe step types: combine, reshape, quality rules | `FR-PREP-044`, `-045`, `-048` | M2-24 | ready |
 | [WP-M2-13](work-packages/WP-M2-13.md) | Rows and SQL queries: security context, user SQL guard, result cache | `NFR-SEC-007`, `NFR-SEC-004` (queries), `FR-WS-045` (mechanism) | M2-02, M2-07, M2-09 | ready |
@@ -262,6 +262,7 @@ they depend on something built later; the plan's goals are unchanged.
 | `FR-MODEL-018`, `FR-DASH-062` row-level security rules | M3 | M7 (WP-M7-04) | Rules are configurable in M7; the hook is in the query path from M2 |
 | `FR-NB-063`, `FR-ML-084`, schedule part of `FR-PREP-062` | M5, M6, M2 | M7 (WP-M7-08) | Schedules are built once, in M7 |
 | `NFR-SEC-007`, `-009` | M1 | M2 (WP-M2-13, WP-M2-03) | The query service and file parsing start in M2 |
+| `privacy.pseudonymise` recipe step type (privacy.md) | M2 (step catalogue) | M7, in a work package assigned when its sheets are written | Needs workspace secrets for the salt; no `FR` requirement is assigned to M2 for it |
 
 ## Requirements enforced in every work package
 

@@ -14,7 +14,8 @@ notebooks; the Python form changes no parameter.
 | `Column` | A column name of the step's input, as a string. Must exist in the input's columns when the step is evaluated; otherwise the step fails with an error naming the column (`FR-PREP-024`) |
 | `Columns` | A non-empty array of distinct `Column` (**invariant**: distinct) |
 | `Type` | One of `text`, `integer`, `decimal`, `boolean`, `date`, `timestamp`, `duration`, `binary` (`FR-PREP-060`); `decimal` may carry `precision` (1 to 38) and `scale` |
-| `Condition` | The filter tree of [data-queries.md](data-queries.md) ("Filter"), where a leaf `field` is `{ "column": "…" }` of the step's input, or a leaf `{ "expression": "…" }` in the expression language (row context). Empty tree is not allowed |
+| `Condition` | The filter tree of [data-queries.md](data-queries.md) ("Filter"), where a leaf `field` is the name of a column of the step's input as a string (`"field": "Status"`), or a leaf is `{ "expression": "…" }` in the expression language (row context). An empty tree is not allowed |
+| `Value` | A literal of the column's type, or `{ "parameter": "Name" }` referring to a recipe parameter ([file-format.md](file-format.md), "Recipe"). Wherever a step parameter or a condition operand takes a value, it takes a `Value`; in an `Expression` a recipe parameter is written by its bare name, as in [expression-language.md](expression-language.md) ("References") |
 | `Expression` | Text in the [expression language](expression-language.md), row context. The step is invalid when it does not parse or type-check against the input's columns (`FR-EXPR-009`) |
 | `Sort` | Array of `{ "column": Column, "direction": "asc" \| "desc" (default "asc"), "nulls": "first" \| "last" (default "last") }`, non-empty |
 | `Aggregation` | `{ "function": "sum" \| "average" \| "min" \| "max" \| "count" \| "count_distinct" \| "median" \| "first" \| "last", "column": Column (absent for `count` of rows), "alias": text }`; the function must suit the column's type (**invariant**) |
@@ -70,8 +71,8 @@ notebooks; the Python form changes no parameter.
 
 | Type | Parameters |
 |---|---|
-| `combine.join` | `right`: the second input (a step id or a source of [steps.md](steps.md)); `kind`: `"inner"` \| `"left"` \| `"right"` \| `"full"` \| `"semi"` \| `"anti"`; `keys`: non-empty array of `{ "left": Column, "right": Column }` (types must be comparable, **invariant**); `bring`: `Columns` of the second input, or `"all"` (default `"all"`; ignored for `semi` and `anti`, which bring none); `prefix`: text applied to the brought columns whose names clash with the first input (default `right_`) |
-| `combine.append` | `others`: non-empty array of inputs (step ids or sources); `match`: `"by_name"` (the only value in R1; columns are matched by name, case-insensitively); `missing`: `"fill_empty"` \| `"fail"` (default "fill_empty") for columns absent from an input; `origin`: `Alias` (optional; a column naming the input of each row) |
+| `combine.join` | `with`: the second input (the name of one of the recipe's inputs, or a step id); `kind`: `"inner"` \| `"left"` \| `"right"` \| `"full"` \| `"semi"` \| `"anti"`; `keys`: non-empty array of `{ "left": Column, "right": Column }` (types must be comparable, **invariant**); `columns`: `Columns` of the second input to bring, or `"all"` (default `"all"`; ignored for `semi` and `anti`, which bring none); `prefix`: text applied to the brought columns whose names clash with the first input (default `right_`). A join never matches rows whose key is empty, on either side, although empty equals empty in comparisons: an empty key is no key, as in SQL joins (unmatched rows stay for `left`, `right`, `full` and `anti`) |
+| `combine.append` | `others`: non-empty array of inputs (names of the recipe's inputs, or step ids); `match`: `"by_name"` (the only value in R1; columns are matched by name, case-insensitively); `missing`: `"fill_empty"` \| `"fail"` (default "fill_empty") for columns absent from an input; `origin`: `Alias` (optional; a column naming the input of each row) |
 
 ## Reshape (`FR-PREP-045`)
 
