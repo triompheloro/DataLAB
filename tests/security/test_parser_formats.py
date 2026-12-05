@@ -540,7 +540,7 @@ def test_an_xls_error_cell_is_imported_empty_and_the_report_says_errors_are_not_
 
 @pytest.mark.req("FR-PREP-001")
 def test_a_formula_with_no_stored_value_is_reported_as_not_calculated(tmp_path: Path) -> None:
-    import openpyxl  # type: ignore[import-untyped]  # openpyxl ships no type stubs
+    import openpyxl
 
     book = openpyxl.Workbook()
     sheet = book.active
