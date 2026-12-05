@@ -283,6 +283,8 @@ erDiagram
         bigint row_count
         bigint bytes
         jsonb schema
+        jsonb statistics "row count; per column distinct count, minimum, maximum, null count"
+        bool pinned "a run uses it: retention keeps it"
         timestamptz created_at
         timestamptz expires_at "null while pinned or current"
     }

@@ -37,7 +37,7 @@ duration, not by its SQL.
 | Permissions | `permission.granted`, `permission.revoked`, `object.restricted_changed`, `object.shared_outside`, `object.owner_changed`, `admin.view_as_started`, `admin.view_as_ended` |
 | Objects | `object.created`, `object.renamed`, `object.details_changed` (names of the changed fields), `object.moved`, `object.published`, `object.version_restored`, `object.deleted`, `object.restored`, `object.purged` |
 | Documents | `document.token_refused` (a connection refused by the sync service: the reason, from a fixed list, and the document and user ids when known; no token) |
-| Data rules | `rls.rule_created`, `rls.rule_changed`, `rls.rule_deleted`, `dataset.sensitive_changed`, `dataset.access_through_documents_changed`, `dataset.derived_released` |
+| Data rules | `rls.rule_created`, `rls.rule_changed`, `rls.rule_deleted`, `dataset.sensitive_changed`, `dataset.access_through_documents_changed`, `dataset.derived_released`, `dataset.version_pinned`, `dataset.version_unpinned` |
 | Data access | `data.read` (one entry per user, dataset and 5-minute window, with query count and rows returned), `data.exported`, `data.denied`, `data.written` |
 | Connections and secrets | `connection.created`, `connection.changed`, `connection.used` (per user and window), `connection.tls_verification_disabled`, `secret.created`, `secret.replaced`, `secret.deleted`, `secret.read` |
 | Code | `code.kernel_started`, `code.kernel_stopped`, `code.executed` (per cell run: notebook, cell id, duration; not the source), `code.job_started`, `code.job_ended`, `environment.built`, `sandbox.started`, `sandbox.stopped` (kind, sandbox id and, for a stop, the reason: `requested`, `time_limit`, `resource_limit` or `orphaned`; no data value) |

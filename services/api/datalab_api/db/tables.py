@@ -608,3 +608,48 @@ audit_inbox = Table(
     timestamp("at", nullable=False, now=True),
     CheckConstraint(one_of("event", ("document.token_refused",)), name="event"),
 )
+
+# The type row of an object of type `dataset` (data-model.md): the version readers see, and the
+# settings the dataset API fills (WP-M2-17). Migration 0014.
+dataset = Table(
+    "dataset",
+    metadata,
+    Column("id", UUID(as_uuid=True), ForeignKey("object.id", ondelete="CASCADE"), primary_key=True),
+    Column("recipe_doc_id", UUID(as_uuid=True), ForeignKey("document.id", ondelete="SET NULL")),
+    Column("storage", Text, nullable=False, server_default="extract"),
+    Column(
+        "current_version_id",
+        UUID(as_uuid=True),
+        ForeignKey("dataset_version.id", use_alter=True, name="fk_dataset_current_version_id"),
+    ),
+    Column("rls_enabled", Boolean, nullable=False, server_default="false"),
+    Column("access_through_documents", Boolean, nullable=False, server_default="false"),
+    Column("derived_from_secured", Boolean, nullable=False, server_default="false"),
+    Column("incremental", JSONB),
+    CheckConstraint(one_of("storage", ("extract", "live")), name="storage"),
+)
+
+# One immutable Parquet version of a dataset (query-engine.md, "Extracts"). Inserted with the
+# switch of `dataset.current_version_id` in one transaction; only `pinned` and `expires_at`
+# change afterwards, and a row is removed by retention or purge.
+dataset_version = Table(
+    "dataset_version",
+    metadata,
+    uuid_pk(),
+    fk("dataset_id", "dataset.id"),
+    Column("number", Integer, nullable=False),
+    Column("path", Text, nullable=False),
+    Column("row_count", BigInteger, nullable=False),
+    Column("bytes", BigInteger, nullable=False),
+    Column("schema", JSONB, nullable=False),
+    Column("statistics", JSONB, nullable=False),
+    # A version a machine learning run uses (FR-PREP-067): retention never removes it.
+    Column("pinned", Boolean, nullable=False, server_default="false"),
+    timestamp("created_at", nullable=False, now=True),
+    # Set when a newer version replaces this one; null while it is current or pinned.
+    timestamp("expires_at"),
+    CheckConstraint("number > 0", name="number"),
+    CheckConstraint("row_count >= 0 AND bytes >= 0", name="size"),
+    CheckConstraint("NOT pinned OR expires_at IS NULL", name="pinned_no_expiry"),
+    UniqueConstraint("dataset_id", "number", name="uq_dataset_version_dataset_number"),
+)

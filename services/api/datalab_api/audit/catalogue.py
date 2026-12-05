@@ -92,6 +92,11 @@ EVENTS: Final[dict[str, frozenset[str]]] = {
     **_events(
         "dataset.access_through_documents_changed", fields=frozenset({"dataset_id", "allowed"})
     ),
+    **_events(
+        "dataset.version_pinned",
+        "dataset.version_unpinned",
+        fields=frozenset({"dataset_id", "version"}),
+    ),
     **_events("dataset.derived_released", fields=frozenset({"dataset_id", "source_dataset_id"})),
     # Data access
     **_events("data.read", fields=_WINDOW | {"dataset_id"}),

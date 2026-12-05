@@ -1,0 +1,25 @@
+{
+  "dataset": {
+    "id": "uuid",
+    "recipe_doc_id": "uuid null",
+    "storage": "text",
+    "current_version_id": "uuid null",
+    "rls_enabled": "bool",
+    "access_through_documents": "bool",
+    "derived_from_secured": "bool",
+    "incremental": "jsonb null"
+  },
+  "dataset_version": {
+    "id": "uuid",
+    "dataset_id": "uuid",
+    "number": "int4",
+    "path": "text",
+    "row_count": "int8",
+    "bytes": "int8",
+    "schema": "jsonb",
+    "statistics": "jsonb",
+    "pinned": "bool",
+    "created_at": "timestamptz",
+    "expires_at": "timestamptz null"
+  }
+}
