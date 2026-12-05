@@ -88,7 +88,7 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M1-43](work-packages/WP-M1-43.md) | Build sandbox tokens, the sandbox listener and the task kind end to end (#185) | `NFR-SEC-020`, `-021` (tokens, listener, task) | M1-23 | done |
 | [WP-M1-44](work-packages/WP-M1-44.md) | Build the sandbox escape suite (#185) | `NFR-SEC-020` (13 checks), `NFR-REL-002` | M1-43 | done |
 | [WP-M1-24](work-packages/WP-M1-24.md) | Verify milestone M1 and write its report | US-011 (install part), `NFR-OPS-001` (timed), `NFR-SEC-034`, `-039` (file populated for M1 controls) | M1-23, M1-43, M1-44 and the rest of M1 | done |
-| [WP-M1-25](work-packages/WP-M1-25.md) | Write the sheets of milestone M2 | — | M1-24 | in progress |
+| [WP-M1-25](work-packages/WP-M1-25.md) | Write the sheets of milestone M2 | — | M1-24 | in review |
 
 ## M2 — Connect & Prepare
 
@@ -112,7 +112,7 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M2-25](work-packages/WP-M2-25.md) | Recipe column profiles, pushdown display and parameters | `FR-PREP-025`, `-027`, `-028` | M2-14 | ready |
 | [WP-M2-15](work-packages/WP-M2-15.md) | Build the recipe editor (`SCR-PREP-03`) | `FR-PREP-021`, `-023`, `-026`, `-029` | M2-25, M2-08 | ready |
 | [WP-M2-16](work-packages/WP-M2-16.md) | Build the connection dialog and the file import screen (`SCR-PREP-01`, `-02`) | `FR-PREP-002`, `-003`, `-005`, `-007` (screens) | M2-03, M2-04 | ready |
-| [WP-M2-17](work-packages/WP-M2-17.md) | Publish datasets: extract or live, column metadata, sensitive columns and masking | `FR-PREP-060`, `-061`, `-068` | M2-14 | ready |
+| [WP-M2-17](work-packages/WP-M2-17.md) | Publish datasets: extract or live, column metadata, sensitive columns and masking | `FR-PREP-060`, `-061`, `-068`, `FR-LIN-001` (recording) | M2-14 | ready |
 | [WP-M2-18](work-packages/WP-M2-18.md) | Build the job queue and worker; refresh datasets | `FR-PREP-062` (manual, API), `-064`, `-065`, `-066`, `NFR-REL-003` | M2-17 | ready |
 | [WP-M2-19](work-packages/WP-M2-19.md) | Build the dataset page and data export (`SCR-PREP-04`) | `FR-PREP-069`, `FR-PREP-064` (screen) | M2-18 | ready |
 | [WP-M2-20](work-packages/WP-M2-20.md) | Record lineage and build the lineage graph (`SCR-SHELL-08`) | `FR-LIN-001`…`-003` | M2-17 | ready |
@@ -262,7 +262,7 @@ they depend on something built later; the plan's goals are unchanged.
 | `FR-MODEL-018`, `FR-DASH-062` row-level security rules | M3 | M7 (WP-M7-04) | Rules are configurable in M7; the hook is in the query path from M2 |
 | `FR-NB-063`, `FR-ML-084`, schedule part of `FR-PREP-062` | M5, M6, M2 | M7 (WP-M7-08) | Schedules are built once, in M7 |
 | `NFR-SEC-007`, `-009` | M1 | M2 (WP-M2-13, WP-M2-03) | The query service and file parsing start in M2 |
-| `privacy.pseudonymise` recipe step type (privacy.md) | M2 (step catalogue) | M7, in a work package assigned when its sheets are written | Needs workspace secrets for the salt; no `FR` requirement is assigned to M2 for it |
+| `privacy.pseudonymise` recipe step type (listed in steps.md) | M2 (step catalogue) | M7, in a work package assigned when its sheets are written | Needs workspace secrets for the salt; no `FR` requirement is assigned to M2 for it |
 
 ## Requirements enforced in every work package
 

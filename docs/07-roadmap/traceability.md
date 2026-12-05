@@ -77,7 +77,7 @@ appear below.
 
 | Requirement | Screen | Component | Work package |
 |---|---|---|---|
-| `FR-LIN-001`…`-003` | `SCR-SHELL-08`, `SCR-PREP-04` | `api/catalogue` | M2-20 |
+| `FR-LIN-001`…`-003` | `SCR-SHELL-08`, `SCR-PREP-04` | `api/catalogue` | M2-20 (graph, documents), M2-17 (recording for recipes) |
 
 ## Platform — navigation (`FR-NAV`)
 
