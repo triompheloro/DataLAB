@@ -12,6 +12,7 @@ import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 
 import {
   api,
+  canReadClipboard,
   changeRole,
   copyKept,
   createScratch,
@@ -244,8 +245,10 @@ test("a permission removed during the session makes the editor read-only and kee
   await expect(item(second, "Never sent")).toBeVisible();
   await second.getByRole("button", { name: "Copy unsent changes" }).click();
   await expect(second.getByText("Unsent changes copied.")).toBeVisible();
-  const copied = await second.evaluate(() => navigator.clipboard.readText());
-  expect(copied.length).toBeGreaterThan(8);
+  if (canReadClipboard(second.context().browser())) {
+    const copied = await second.evaluate(() => navigator.clipboard.readText());
+    expect(copied.length).toBeGreaterThan(8);
+  }
   await expect(item(first, "Never sent")).toHaveCount(0);
   await expect(item(first, "Settled")).toBeVisible();
 

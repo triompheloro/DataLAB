@@ -10,8 +10,9 @@ the application shell that every story relies on.
    `https://localhost` (ports 443 and 80), and writes `target/e2e/stack.json`. A stack that is
    already up is reused.
 2. Playwright runs in the pinned Playwright image on the host's network, so that every machine
-   renders the same way. Its global set-up creates the first administrator once per stack,
-   through the setup-code page, and keeps the account in `target/e2e/admin.json`.
+   renders the same way. Its "installation" project runs `US-011-installation.spec.ts` first: the first
+   administrator is created once per stack, through the setup-code page, by keyboard alone, and the
+   account is kept in `target/e2e/admin.json` for the other stories, which depend on that project.
 3. The stack is removed with its volumes, unless `DL_E2E_KEEP=1` is set.
 
 Docker Engine with the Compose plugin is needed, and ports 443 and 80 must be free: the stack
@@ -31,6 +32,11 @@ time.
 Installing the stack takes about a minute and a half once the images are built; a kept stack
 starts the next run at once. Traces of failed tests are kept under `target/e2e/results`
 (`npx playwright show-trace <file>`).
+
+A stack that is kept (`DL_E2E_KEEP=1`) already has its first administrator: the installation
+story then only checks that the setup-code page is no longer offered (it reports "reused stack"),
+and the rest of US-011 runs on the existing account. The first-run step is exercised by every
+`just test-e2e` without `DL_E2E_KEEP`, which installs a new stack.
 
 ## Writing a story
 

@@ -1,0 +1,15 @@
+# Fixture of the ASVS lint: wrong-count.
+
+asvs_version: "5.0.0"
+level: 2
+source_tag: "v5.0.0"
+source_url: "https://example.invalid/asvs"
+source_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+licence: "CC BY-SA 4.0"
+requirement_count: 253
+
+chapters:
+  - {"id": "V1", "name": "Encoding and Sanitization", "spec": ["docs/04-security/application-security.md"]}
+
+requirements:
+  - {"id": "V1.1.1", "level": 1, "chapter": "V1", "text": "Verify something.", "status": "gap"}
