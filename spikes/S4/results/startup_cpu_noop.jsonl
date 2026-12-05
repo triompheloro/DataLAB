@@ -1,0 +1,60 @@
+{"variant": "host", "arguments": ["noop"], "wall": 0.020240830999682657, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 0}
+{"variant": "runc-plain", "arguments": ["noop"], "wall": 0.43457293800020125, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 0}
+{"variant": "runc-hard", "arguments": ["noop"], "wall": 0.2942657829989912, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 0}
+{"variant": "runc-seccomp", "arguments": ["noop"], "wall": 0.2977011380062322, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 0}
+{"variant": "runsc-hard", "arguments": ["noop"], "wall": 0.2588209769965033, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 0}
+{"variant": "runc-userns", "arguments": ["noop"], "wall": 0.7279289460057043, "returncode": 0, "out": {"noop": true}, "stderr_tail": ["RUNC_WALL 0.1405"], "runc_wall": 0.1405, "rep": 0}
+{"variant": "host", "arguments": ["noop"], "wall": 0.027600829998846166, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 1}
+{"variant": "runc-plain", "arguments": ["noop"], "wall": 0.4589731399973971, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 1}
+{"variant": "runc-hard", "arguments": ["noop"], "wall": 0.2979950849985471, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 1}
+{"variant": "runc-seccomp", "arguments": ["noop"], "wall": 0.29130520099715795, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 1}
+{"variant": "runsc-hard", "arguments": ["noop"], "wall": 0.2464495820022421, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 1}
+{"variant": "runc-userns", "arguments": ["noop"], "wall": 0.7942923109949334, "returncode": 0, "out": {"noop": true}, "stderr_tail": ["RUNC_WALL 0.1387"], "runc_wall": 0.1387, "rep": 1}
+{"variant": "host", "arguments": ["noop"], "wall": 0.021144758000446018, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 2}
+{"variant": "runc-plain", "arguments": ["noop"], "wall": 0.46746067499771016, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 2}
+{"variant": "runc-hard", "arguments": ["noop"], "wall": 0.26301974400121253, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 2}
+{"variant": "runc-seccomp", "arguments": ["noop"], "wall": 0.31396187800419284, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 2}
+{"variant": "runsc-hard", "arguments": ["noop"], "wall": 0.2737907560003805, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 2}
+{"variant": "runc-userns", "arguments": ["noop"], "wall": 0.6902604320057435, "returncode": 0, "out": {"noop": true}, "stderr_tail": ["RUNC_WALL 0.1374"], "runc_wall": 0.1374, "rep": 2}
+{"variant": "host", "arguments": ["noop"], "wall": 0.021447466002427973, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 3}
+{"variant": "runc-plain", "arguments": ["noop"], "wall": 0.45982633600215195, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 3}
+{"variant": "runc-hard", "arguments": ["noop"], "wall": 0.28133570500358474, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 3}
+{"variant": "runc-seccomp", "arguments": ["noop"], "wall": 0.2904433270014124, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 3}
+{"variant": "runsc-hard", "arguments": ["noop"], "wall": 0.25919807600439526, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 3}
+{"variant": "runc-userns", "arguments": ["noop"], "wall": 0.7828822299998137, "returncode": 0, "out": {"noop": true}, "stderr_tail": ["RUNC_WALL 0.1306"], "runc_wall": 0.1306, "rep": 3}
+{"variant": "host", "arguments": ["noop"], "wall": 0.027208603998587932, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 4}
+{"variant": "runc-plain", "arguments": ["noop"], "wall": 0.4747687049966771, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 4}
+{"variant": "runc-hard", "arguments": ["noop"], "wall": 0.2906520719989203, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 4}
+{"variant": "runc-seccomp", "arguments": ["noop"], "wall": 0.2804677839958458, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 4}
+{"variant": "runsc-hard", "arguments": ["noop"], "wall": 0.2683992819947889, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 4}
+{"variant": "runc-userns", "arguments": ["noop"], "wall": 0.7994507170005818, "returncode": 0, "out": {"noop": true}, "stderr_tail": ["RUNC_WALL 0.1317"], "runc_wall": 0.1317, "rep": 4}
+{"variant": "host", "arguments": ["noop"], "wall": 0.02056501799961552, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 5}
+{"variant": "runc-plain", "arguments": ["noop"], "wall": 0.4356345189953572, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 5}
+{"variant": "runc-hard", "arguments": ["noop"], "wall": 0.26750705699669197, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 5}
+{"variant": "runc-seccomp", "arguments": ["noop"], "wall": 0.26506271800462855, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 5}
+{"variant": "runsc-hard", "arguments": ["noop"], "wall": 0.26009869100380456, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 5}
+{"variant": "runc-userns", "arguments": ["noop"], "wall": 0.8151822030049516, "returncode": 0, "out": {"noop": true}, "stderr_tail": ["RUNC_WALL 0.1369"], "runc_wall": 0.1369, "rep": 5}
+{"variant": "host", "arguments": ["noop"], "wall": 0.020767326997884084, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 6}
+{"variant": "runc-plain", "arguments": ["noop"], "wall": 0.480907910001406, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 6}
+{"variant": "runc-hard", "arguments": ["noop"], "wall": 0.2459117199978209, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 6}
+{"variant": "runc-seccomp", "arguments": ["noop"], "wall": 0.2907974489935441, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 6}
+{"variant": "runsc-hard", "arguments": ["noop"], "wall": 0.2722655379984644, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 6}
+{"variant": "runc-userns", "arguments": ["noop"], "wall": 0.8261287659988739, "returncode": 0, "out": {"noop": true}, "stderr_tail": ["RUNC_WALL 0.1378"], "runc_wall": 0.1378, "rep": 6}
+{"variant": "host", "arguments": ["noop"], "wall": 0.020283165002183523, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 7}
+{"variant": "runc-plain", "arguments": ["noop"], "wall": 0.48751830899709603, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 7}
+{"variant": "runc-hard", "arguments": ["noop"], "wall": 0.2822603410022566, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 7}
+{"variant": "runc-seccomp", "arguments": ["noop"], "wall": 0.2953184270008933, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 7}
+{"variant": "runsc-hard", "arguments": ["noop"], "wall": 0.2460329340028693, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 7}
+{"variant": "runc-userns", "arguments": ["noop"], "wall": 0.7605855560032069, "returncode": 0, "out": {"noop": true}, "stderr_tail": ["RUNC_WALL 0.1275"], "runc_wall": 0.1275, "rep": 7}
+{"variant": "host", "arguments": ["noop"], "wall": 0.027419773003202863, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 8}
+{"variant": "runc-plain", "arguments": ["noop"], "wall": 0.4397421050016419, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 8}
+{"variant": "runc-hard", "arguments": ["noop"], "wall": 0.28470083700085524, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 8}
+{"variant": "runc-seccomp", "arguments": ["noop"], "wall": 0.30445185599819524, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 8}
+{"variant": "runsc-hard", "arguments": ["noop"], "wall": 0.263012946001254, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 8}
+{"variant": "runc-userns", "arguments": ["noop"], "wall": 0.8307352109986823, "returncode": 0, "out": {"noop": true}, "stderr_tail": ["RUNC_WALL 0.1223"], "runc_wall": 0.1223, "rep": 8}
+{"variant": "host", "arguments": ["noop"], "wall": 0.020085504002054222, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 9}
+{"variant": "runc-plain", "arguments": ["noop"], "wall": 0.4304396840016125, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 9}
+{"variant": "runc-hard", "arguments": ["noop"], "wall": 0.2924117840011604, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 9}
+{"variant": "runc-seccomp", "arguments": ["noop"], "wall": 0.29400750000058906, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 9}
+{"variant": "runsc-hard", "arguments": ["noop"], "wall": 0.2818467899996904, "returncode": 0, "out": {"noop": true}, "stderr_tail": [], "rep": 9}
+{"variant": "runc-userns", "arguments": ["noop"], "wall": 0.7758490070045809, "returncode": 0, "out": {"noop": true}, "stderr_tail": ["RUNC_WALL 0.1282"], "runc_wall": 0.1282, "rep": 9}
