@@ -235,6 +235,63 @@ class LocalStorage:
                     raise StorageError(f"'{key}' could not be published") from None
         _sync_folder(target.parent)
 
+    def _folder_path(self, prefix: str) -> Path:
+        if "/" not in prefix:
+            raise InvalidKeyError("a folder is inside a top-level folder, never one itself")
+        return self._path(prefix, prefix=True)
+
+    def local_path(self, key: str) -> Path:
+        """The file-system path of a key, for the local tools that need one (a Parquet writer, a
+        hard link). Refuses a key that goes through a link. Not part of the `Storage` interface:
+        object storage has no such path."""
+        path = self._path(key, prefix=True)
+        self._refuse_links(path, key)
+        return path
+
+    def new_staging(self) -> Path:
+        """A new empty folder inside this instance's temporary folder, on the volume itself so
+        that `publish_folder` is a rename. A process that stops leaves it for the next instance to
+        remove, as for a file being written."""
+        folder = self._own / secrets.token_hex(16)
+        folder.mkdir(mode=DIRECTORY_MODE)
+        return folder
+
+    def publish_folder(self, staging: Path, prefix: str) -> None:
+        """Make a staging folder appear, whole, under the key prefix `prefix`: one rename, so a
+        reader sees the folder complete or not at all. Refuses an existing prefix."""
+        target = self._folder_path(prefix)
+        if staging.parent != self._own or staging.is_symlink() or not staging.is_dir():
+            raise StorageError("only a staging folder of this instance is published")
+        self._refuse_links(target, prefix)
+        if os.path.lexists(target):
+            raise ObjectExistsError(f"'{prefix}' already exists")
+        for file in staging.iterdir():
+            descriptor = os.open(file, os.O_RDONLY | os.O_NOFOLLOW)
+            try:
+                os.fsync(descriptor)
+            finally:
+                os.close(descriptor)
+        _sync_folder(staging)
+        self._make_folders(target.parent, prefix)
+        try:
+            os.rename(staging, target)
+        except OSError:
+            raise ObjectExistsError(f"'{prefix}' already exists") from None
+        _sync_folder(target.parent)
+
+    def delete_folder(self, prefix: str) -> None:
+        """Remove a folder and its files. The folder leaves the key space first, in one rename,
+        so nobody sees it half removed; a failure after that leaves a temporary folder the next
+        instance removes."""
+        target = self._folder_path(prefix)
+        self._refuse_links(target, prefix)
+        if not target.is_dir():
+            raise ObjectNotFoundError(f"'{prefix}' does not exist")
+        trash = self._own / secrets.token_hex(16)
+        os.rename(target, trash)
+        _sync_folder(target.parent)
+        shutil.rmtree(trash, ignore_errors=True)
+
     async def put(self, key: str, chunks: AsyncIterable[bytes]) -> int:
         final = self._path(key)
         await asyncio.to_thread(self._refuse_links, final, key)

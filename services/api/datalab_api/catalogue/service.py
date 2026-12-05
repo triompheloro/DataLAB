@@ -24,6 +24,7 @@ from datalab_api.catalogue.paging import (
 from datalab_api.catalogue.registry import Registry, TypeBehaviour
 from datalab_api.catalogue.search import router as search_router
 from datalab_api.catalogue.secrets import router as secret_router
+from datalab_api.catalogue.versions import ExtractVersions, VersionInfo
 from datalab_api.catalogue.workspaces import (
     RefusedError,
     UnknownError,
@@ -35,11 +36,13 @@ from datalab_api.catalogue.workspaces import router as workspace_router
 __all__ = [
     "DEFAULT_LIMIT",
     "Cursor",
+    "ExtractVersions",
     "Limit",
     "RefusedError",
     "Registry",
     "TypeBehaviour",
     "UnknownError",
+    "VersionInfo",
     "bin_object_router",
     "bin_workspace_router",
     "create_object",

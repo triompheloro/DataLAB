@@ -416,6 +416,11 @@ EXPECTED_PRIVILEGES = {
     # Commands (#172, decision 2): written by the API service, answered by the sync service.
     "doc_command": {"SELECT", "INSERT"},
     "token_key": {"SELECT", "INSERT", "DELETE"},
+    # Datasets (WP-M2-02): a dataset goes with its object by the foreign key; a version is
+    # inserted, removed by retention or purge, and only `pinned` and `expires_at` change (a
+    # column grant, so no table-wide UPDATE).
+    "dataset": {"SELECT", "INSERT", "UPDATE"},
+    "dataset_version": {"SELECT", "INSERT", "DELETE"},
     "audit_inbox": {"SELECT", "DELETE"},
     # A setting is set and changed, never removed: absent means its default (#57).
     "platform_setting": {"SELECT", "INSERT", "UPDATE"},
