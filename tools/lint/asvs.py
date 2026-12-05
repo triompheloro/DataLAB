@@ -222,7 +222,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--results", type=Path)
     parser.add_argument("--root", type=Path, default=ROOT)
     options = parser.parse_args(argv[1:])
-    files = sorted(options.path.glob("*.yaml")) if options.path.is_dir() else [options.path]
+    files = sorted(options.path.glob("*.asvs")) if options.path.is_dir() else [options.path]
     passing = passed_tests(options.results) if options.results else None
     problems = [line for file in files for line in check_file(file, options.root, options, passing)]
     for line in problems:

@@ -79,10 +79,10 @@ def test_the_file_is_written_back_unchanged() -> None:
 
 @pytest.mark.req("NFR-SEC-039")
 def test_every_fixture_is_refused() -> None:
-    for fixture in sorted(FIXTURES.glob("*.yaml")):
-        if fixture.name == "gap-without-exception.yaml":
+    for fixture in sorted(FIXTURES.glob("*.asvs")):
+        if fixture.name == "gap-without-exception.asvs":
             continue  # valid until the release gate
         assert asvs.check_file(fixture, ROOT, options(), None), fixture.name
-    gap = FIXTURES / "gap-without-exception.yaml"
+    gap = FIXTURES / "gap-without-exception.asvs"
     assert asvs.check_file(gap, ROOT, options(), None) == []
     assert asvs.check_file(gap, ROOT, options(release=True), None)

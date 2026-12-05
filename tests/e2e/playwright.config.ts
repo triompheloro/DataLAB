@@ -36,16 +36,15 @@ export default defineConfig({
       testMatch: INSTALLATION,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 720 } },
     },
-    ...(["chromium", "firefox", "webkit"] as const).map((name) => ({
+    ...[
+      { name: "chromium", device: devices["Desktop Chrome"] },
+      { name: "firefox", device: devices["Desktop Firefox"] },
+      { name: "webkit", device: devices["Desktop Safari"] },
+    ].map(({ name, device }) => ({
       name,
       testIgnore: INSTALLATION,
       dependencies: ["installation"],
-      use: {
-        ...devices[
-          { chromium: "Desktop Chrome", firefox: "Desktop Firefox", webkit: "Desktop Safari" }[name]
-        ],
-        viewport: { width: 1280, height: 720 },
-      },
+      use: { ...device, viewport: { width: 1280, height: 720 } },
     })),
   ],
 });
