@@ -783,3 +783,88 @@ async def test_two_completions_at_once_join_the_file_once(
         )
     assert (first.status_code, second.status_code) == (200, 200)
     assert len(await events(api_site, "object.details_changed")) == 1
+
+
+@pytest.mark.req("FR-PREP-010")
+async def test_replace_waits_for_the_rows_it_locks_so_that_two_cannot_interleave(
+    api_site: ApiSite, launcher_client: FakeLauncher
+) -> None:
+    import asyncio
+
+    from datalab_api.authz import service as authz
+
+    workspace_id, _ = await team(api_site)
+    async with await api_site.session("bob") as bob:
+        old = await parsed(bob, workspace_id, CSV)
+        new = await parsed(bob, workspace_id, CSV)
+        async with api_site.database.transaction() as holder:
+            await authz.scope_system(holder)
+            await holder.execute(
+                select(tables.upload.c.id)
+                .where(tables.upload.c.id == uuid.UUID(old))
+                .with_for_update()
+            )
+            task = asyncio.create_task(
+                bob.post(f"/api/v1/uploads/{new}/replace", json={"replaces": old})
+            )
+            await asyncio.sleep(0.5)
+            # Held by the other transaction: the replacement has not gone through.
+            assert not task.done()
+        answer = await task
+    assert answer.status_code == 200
+
+
+@pytest.mark.req("FR-PREP-001")
+async def test_a_part_that_is_still_streaming_holds_no_lock_and_no_connection(
+    api_site: ApiSite, small_parts: None
+) -> None:
+    import asyncio
+    from collections.abc import AsyncIterator
+
+    workspace_id, _ = await team(api_site)
+    content = CSV * 8
+    async with await api_site.session("bob") as bob:
+        upload = (await declare(bob, workspace_id, len(content))).json()
+        release = asyncio.Event()
+        url = f"/api/v1/uploads/{upload['id']}"
+        headers = {"Content-Type": "application/octet-stream"}
+
+        async def slow() -> AsyncIterator[bytes]:
+            yield content[:10]
+            await release.wait()
+            yield content[10:64]
+
+        first = asyncio.create_task(
+            bob.put(f"{url}/parts/1", content=slow(), headers={**headers, "Content-Length": "64"})
+        )
+        await asyncio.sleep(0.3)
+        # Another part, and the upload's own row, are free while the first is in flight.
+        second = await bob.put(f"{url}/parts/2", content=content[64:128], headers=headers)
+        assert second.status_code == 204
+        async with api_site.database.transaction() as connection:
+            await connection.execute(
+                select(tables.upload.c.id)
+                .where(tables.upload.c.id == uuid.UUID(upload["id"]))
+                .with_for_update(nowait=True)
+            )
+        assert not first.done()
+        release.set()
+        assert (await first).status_code == 204
+
+
+@pytest.mark.req("FR-PREP-001")
+async def test_a_part_that_arrives_after_the_join_is_dropped_and_a_removed_one_is_missing(
+    api_site: ApiSite, small_parts: None, tmp_path: Path
+) -> None:
+    workspace_id, _ = await team(api_site)
+    content = CSV * 8
+    async with await api_site.session("bob") as bob:
+        upload = await upload_file(bob, workspace_id, content)
+        late = await bob.put(
+            f"/api/v1/uploads/{upload['id']}/parts/1",
+            content=content[:64],
+            headers={"Content-Type": "application/octet-stream"},
+        )
+    assert late.status_code == 409
+    folder = tmp_path / "storage" / "uploads" / str(workspace_id) / upload["id"]
+    assert sorted(p.name for p in folder.iterdir()) == ["original"]

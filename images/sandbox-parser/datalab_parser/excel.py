@@ -27,7 +27,7 @@ ERROR_TEXTS: Final = frozenset(
 RANGE = re.compile(r"([A-Za-z]{1,3})([0-9]{1,7})(?::([A-Za-z]{1,3})([0-9]{1,7}))?")
 # A formula that has no value stored with it: `</f></c>`, `<f .../></c>` or an empty `<v>`.
 UNCALCULATED = re.compile(rb"</f>\s*</c>|<f[^>]*/>\s*</c>|</f>\s*<v\s*/>|</f>\s*<v>\s*</v>")
-OVERLAP: Final = 64
+OVERLAP: Final = 4096
 DROPPED: Final = (
     ("xl/vbaProject.bin", "macros_dropped"),
     ("xl/externalLinks/", "external_links_dropped"),

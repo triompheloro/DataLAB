@@ -64,7 +64,8 @@ def gateway(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     folder = tmp_path_factory.mktemp("caddy")
     (folder / "Caddyfile").write_text(
         "{\n\tadmin off\n}\n"
-        f":{port} {{\n{CADDYFILE[start:end]}\treverse_proxy 127.0.0.1:{upstream_port}\n}}\n",
+        f":{port} {{\n{CADDYFILE[start:end]}\troute {{\n\t\trespond @upload_non_canonical 400\n"
+        f"\t\treverse_proxy 127.0.0.1:{upstream_port}\n\t}}\n}}\n",
         encoding="utf-8",
     )
     server = http.server.ThreadingHTTPServer(("127.0.0.1", upstream_port), Upstream)
@@ -127,9 +128,29 @@ def send(base: str, method: str, path: str, size: int) -> int:
         ("PUT", f"/api/v1/uploads/{UPLOAD}/parts/1/extra", 2 * MIB, 413),
         ("POST", "/api/v1/uploads", 2 * MIB, 413),
         ("POST", "/api/v1/uploads", MIB, 200),
+        ("PUT", f"/api/v1/uploads//{UPLOAD}/parts/1", 1024, 400),
+        ("PUT", f"/api/v1/uploads/./{UPLOAD}/parts/1", 1024, 400),
+        ("PUT", f"/api/v1/uploads/x/../{UPLOAD}/parts/1", 1024, 400),
+        ("PUT", f"/api/v1/uploads/{UPLOAD}/parts/1/..", 1024, 400),
     ],
 )
 def test_the_body_limit_by_route(
     gateway: str, method: str, path: str, size: int, status: int
 ) -> None:
     assert send(gateway, method, path, size) == status
+
+
+@pytest.mark.req("NFR-SEC-008")
+def test_the_largest_part_the_settings_allow_fits_the_gateway_cap() -> None:
+    from datalab_api.prepare import files
+    from datalab_api.settings import byte_count
+
+    largest_file = byte_count(str(1024**4))
+    assert largest_file == 1024**4
+    with pytest.raises(Exception, match="bytes"):
+        byte_count(str(1024**4 + 1))
+    biggest_part = files.part_size(largest_file)
+    cap = re.search(r"request_body @upload_part \{\s*max_size (\d+)MiB", CADDYFILE)
+    assert cap is not None
+    assert biggest_part <= int(cap[1]) * MIB
+    assert files.part_count(largest_file, biggest_part) <= files.MAX_PARTS

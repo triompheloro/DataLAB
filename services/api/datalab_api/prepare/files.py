@@ -128,7 +128,11 @@ async def join_parts(
                 yield chunk
 
     if not await storage.exists(original):
-        stored = await storage.put(original, whole())
+        try:
+            stored = await storage.put(original, whole())
+        except ObjectNotFoundError:
+            # A part was removed while the file was being joined.
+            raise ValidationFailedError(problems=(_problem("/parts", "missing_part"),)) from None
         if stored != size_bytes:
             await storage.delete(original)
             raise ValidationFailedError(problems=(_problem("/size_bytes", "size_mismatch"),))

@@ -67,6 +67,7 @@ http://:8080 {
 	# In this order: Caddy would otherwise run the redirect before the refusal.
 	route {
 		abort @outside
+		respond @upload_non_canonical 400
 		redir https://{host}{uri} 308
 	}
 }
@@ -109,6 +110,10 @@ https://{$DL_HOSTNAME}:8443 {
 			path_regexp ^/api/v1/uploads/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/parts/[0-9]{1,5}$
 		}
 	}
+	# A path that is not written in its canonical form, under the upload routes, is refused: a
+	# request must not reach the part route by a spelling the 1 MiB rule does not recognise.
+	# (the original path: the matchers of a path see it cleaned)
+	@upload_non_canonical expression `{http.request.orig_uri.path}.matches("^/api/v1/uploads(/.*)?(//|/\\./|/\\.\\./|/\\.\\.$|/\\.$)")`
 	request_body @upload_part {
 		max_size 128MiB
 	}

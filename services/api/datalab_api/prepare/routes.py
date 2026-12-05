@@ -16,6 +16,7 @@ the file is complete, parsed or replaced. A parser sandbox's own `sandbox.starte
 `sandbox.stopped` are written by the sandbox module.
 """
 
+import contextlib
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -30,6 +31,7 @@ from datalab_common.errors import (
     UnsupportedMediaTypeError,
     ValidationFailedError,
 )
+from datalab_common.storage import ObjectNotFoundError
 from fastapi import APIRouter, Depends, Path, Request, Response
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -193,14 +195,17 @@ async def put_part(
             raise MalformedRequestError()
         if int(declared) > expected:
             raise PayloadTooLargeError()
-        await files.receive_part(
-            request.app.state.storage,
-            row.workspace_id,
-            upload_id,
-            number,
-            request.stream(),
-            expected,
-        )
+    # No connection and no lock while the part streams in: a slow client holds nothing but itself.
+    storage = request.app.state.storage
+    await files.receive_part(
+        storage, row.workspace_id, upload_id, number, request.stream(), expected
+    )
+    # The file may have been joined meanwhile: a part that arrived after the join is not kept.
+    async with _locked(context, who, upload_id, caller.address) as (_, found):
+        if found.state != "receiving":
+            with contextlib.suppress(ObjectNotFoundError):
+                await storage.delete(layout.upload_part(row.workspace_id, upload_id, number))
+            raise ConflictError()
     return Response(status_code=204)
 
 
@@ -416,6 +421,9 @@ async def replace_upload(
     ):
         # Both rows locked, in the order of their identifiers: two replacements at once, or a
         # parse beside one, wait for each other and never deadlock.
+        # The scope first: the table is under row-level security, and a row the caller's
+        # transaction cannot see is a row it cannot lock.
+        await authz.scope(connection, who)
         for first in sorted((upload_id, wanted.replaces)):
             await connection.execute(
                 select(uploads.c.id).where(uploads.c.id == first).with_for_update()
