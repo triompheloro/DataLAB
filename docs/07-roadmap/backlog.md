@@ -88,13 +88,13 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M1-43](work-packages/WP-M1-43.md) | Build sandbox tokens, the sandbox listener and the task kind end to end (#185) | `NFR-SEC-020`, `-021` (tokens, listener, task) | M1-23 | done |
 | [WP-M1-44](work-packages/WP-M1-44.md) | Build the sandbox escape suite (#185) | `NFR-SEC-020` (13 checks), `NFR-REL-002` | M1-43 | done |
 | [WP-M1-24](work-packages/WP-M1-24.md) | Verify milestone M1 and write its report | US-011 (install part), `NFR-OPS-001` (timed), `NFR-SEC-034`, `-039` (file populated for M1 controls) | M1-23, M1-43, M1-44 and the rest of M1 | done |
-| [WP-M1-25](work-packages/WP-M1-25.md) | Write the sheets of milestone M2 | — | M1-24 | in review |
+| [WP-M1-25](work-packages/WP-M1-25.md) | Write the sheets of milestone M2 | — | M1-24 | done |
 
 ## M2 — Connect & Prepare
 
 | ID | Title | Requirements | Depends on | Status |
 |---|---|---|---|---|
-| [WP-M2-01](work-packages/WP-M2-01.md) | Build the query service: executor, memory budgets, Arrow results, cancellation | `NFR-PERF-013`, `NFR-REL-002` (queries) | M1 | ready |
+| [WP-M2-01](work-packages/WP-M2-01.md) | Build the query service: executor, memory budgets, Arrow results, cancellation | `NFR-PERF-013`, `NFR-REL-002` (queries) | M1 | in progress |
 | [WP-M2-02](work-packages/WP-M2-02.md) | Build the extract store: Parquet versions, atomic switch, statistics, version retention | `FR-PREP-063`, `-067` | M2-01 | ready |
 | [WP-M2-03](work-packages/WP-M2-03.md) | Upload and parse files in the parser sandbox | `FR-PREP-001`…`-003`, `-010`, `NFR-SEC-009` | M2-02 | ready |
 | [WP-M2-04](work-packages/WP-M2-04.md) | Add connections and the connector interface (PostgreSQL, MySQL/MariaDB, SQL Server) | `FR-PREP-004`…`-009`, `-011`, `NFR-MNT-007` (connectors) | M2-01 | ready |
