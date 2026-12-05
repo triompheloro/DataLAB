@@ -2470,139 +2470,329 @@
   },
   {
    "id": "T-246",
-   "text": "SUM(A1:A10)",
-   "context": "cell",
-   "owner": null,
-   "type": "any"
+   "text": "CONVERTTZ([Ts],\"UTC\",\"CET\")",
+   "context": "row",
+   "owner": "Sales",
+   "type": "datetime"
   },
   {
    "id": "T-247",
-   "text": "IF(A1,1,\"a\")",
-   "context": "cell",
-   "owner": null,
-   "type": "any"
+   "text": "CHOOSE(2,\"a\",\"b\")",
+   "context": "row",
+   "owner": "Sales",
+   "type": "text"
   },
   {
    "id": "T-248",
-   "text": "1+2",
-   "context": "cell",
-   "owner": null,
-   "type": "integer"
+   "text": "CHOOSE(1,1,2.5)",
+   "context": "row",
+   "owner": "Sales",
+   "type": "number"
   },
   {
    "id": "T-249",
-   "text": "RAND()",
-   "context": "cell",
-   "owner": null,
-   "type": "number"
+   "text": "CHOOSE(1,\"a\",1)",
+   "context": "row",
+   "owner": "Sales",
+   "errors": [
+    {
+     "code": "branch_type_mismatch",
+     "start": 13,
+     "end": 14,
+     "function": "CHOOSE",
+     "argument": "3"
+    }
+   ]
   },
   {
    "id": "T-250",
-   "text": "MAX(1,2.5)",
-   "context": "cell",
-   "owner": null,
-   "type": "number"
+   "text": "-([Ts]-[Ts])",
+   "context": "row",
+   "owner": "Sales",
+   "type": "duration"
   },
   {
    "id": "T-251",
-   "text": "SUM(Sales[Amount])",
-   "context": "cell",
-   "owner": null,
-   "type": "integer"
+   "text": "([Ts]-[Ts])+([Ts]-[Ts])",
+   "context": "row",
+   "owner": "Sales",
+   "type": "duration"
   },
   {
    "id": "T-252",
-   "text": "[Total revenue]",
-   "context": "cell",
-   "owner": null,
-   "type": "integer"
+   "text": "[Quantity]/[Price]",
+   "context": "row",
+   "owner": "Sales",
+   "type": "decimal"
   },
   {
    "id": "T-253",
-   "text": "A1+1",
-   "context": "cell",
-   "owner": null,
-   "type": "any"
+   "text": "[OrderDate]-[Ts]",
+   "context": "row",
+   "owner": "Sales",
+   "type": "duration"
   },
   {
    "id": "T-254",
-   "text": "TaxRate*2",
-   "context": "cell",
+   "text": "SUM(Sales[Quantity],Sales[Price])",
+   "context": "aggregate",
    "owner": null,
-   "type": "number"
+   "type": "decimal"
   },
   {
    "id": "T-255",
-   "text": "Summary!B2",
-   "context": "cell",
-   "owner": null,
-   "type": "any"
+   "text": "+[OrderDate]",
+   "context": "row",
+   "owner": "Sales",
+   "errors": [
+    {
+     "code": "type_mismatch",
+     "start": 1,
+     "end": 12,
+     "operator": "+"
+    }
+   ]
   },
   {
    "id": "T-256",
-   "text": "CALCULATE([Total revenue],Sales[Region]=\"West\")",
-   "context": "cell",
-   "owner": null,
-   "type": "integer"
+   "text": "[OrderDate]+TIME(1,2,3)",
+   "context": "row",
+   "owner": "Sales",
+   "errors": [
+    {
+     "code": "type_mismatch",
+     "start": 12,
+     "end": 23,
+     "operator": "+"
+    }
+   ]
   },
   {
    "id": "T-257",
-   "text": "XLOOKUP(A1,B1:B9,C1:C9)",
-   "context": "cell",
-   "owner": null,
-   "type": "any"
+   "text": "TIME(1,2,3)+[OrderDate]",
+   "context": "row",
+   "owner": "Sales",
+   "errors": [
+    {
+     "code": "type_mismatch",
+     "start": 12,
+     "end": 23,
+     "operator": "+"
+    }
+   ]
   },
   {
    "id": "T-258",
-   "text": "INDEX(A1:C9,2,3)",
-   "context": "cell",
+   "text": "CALCULATE([Total revenue],ALL()&\"a\")",
+   "context": "aggregate",
    "owner": null,
-   "type": "any"
+   "errors": [
+    {
+     "code": "type_mismatch",
+     "start": 26,
+     "end": 31,
+     "operator": "&"
+    }
+   ]
   },
   {
    "id": "T-259",
-   "text": "{1,2;3,4}",
-   "context": "cell",
+   "text": "CALCULATE([Total revenue],ALL()=1)",
+   "context": "aggregate",
    "owner": null,
-   "type": "array"
+   "errors": [
+    {
+     "code": "type_mismatch",
+     "start": 26,
+     "end": 31,
+     "operator": "="
+    }
+   ]
   },
   {
    "id": "T-260",
-   "text": "\"a\"+1",
-   "context": "cell",
+   "text": "CALCULATE([Total revenue],ALLEXCEPT(Slaes,Sales[Region]))",
+   "context": "aggregate",
    "owner": null,
-   "type": "number"
+   "errors": [
+    {
+     "code": "unknown_dataset",
+     "start": 36,
+     "end": 41,
+     "suggestion": "Sales"
+    }
+   ]
   },
   {
    "id": "T-261",
-   "text": "IF(TRUE,1,\"a\")",
+   "text": "{1,2}&\"x\"",
    "context": "cell",
    "owner": null,
    "type": "any"
   },
   {
    "id": "T-262",
-   "text": "A1#",
+   "text": "A1&\"x\"",
    "context": "cell",
    "owner": null,
-   "type": "any"
+   "type": "text"
   },
   {
    "id": "T-263",
-   "text": "Orders[@Amount]",
+   "text": "{1,2}=1",
    "context": "cell",
    "owner": null,
    "type": "any"
   },
   {
    "id": "T-264",
+   "text": "-A1",
+   "context": "cell",
+   "owner": null,
+   "type": "any"
+  },
+  {
+   "id": "T-265",
+   "text": "A1%",
+   "context": "cell",
+   "owner": null,
+   "type": "any"
+  },
+  {
+   "id": "T-266",
+   "text": "SUM(A1:A10)",
+   "context": "cell",
+   "owner": null,
+   "type": "any"
+  },
+  {
+   "id": "T-267",
+   "text": "IF(A1,1,\"a\")",
+   "context": "cell",
+   "owner": null,
+   "type": "any"
+  },
+  {
+   "id": "T-268",
+   "text": "1+2",
+   "context": "cell",
+   "owner": null,
+   "type": "integer"
+  },
+  {
+   "id": "T-269",
+   "text": "RAND()",
+   "context": "cell",
+   "owner": null,
+   "type": "number"
+  },
+  {
+   "id": "T-270",
+   "text": "MAX(1,2.5)",
+   "context": "cell",
+   "owner": null,
+   "type": "number"
+  },
+  {
+   "id": "T-271",
+   "text": "SUM(Sales[Amount])",
+   "context": "cell",
+   "owner": null,
+   "type": "integer"
+  },
+  {
+   "id": "T-272",
+   "text": "[Total revenue]",
+   "context": "cell",
+   "owner": null,
+   "type": "integer"
+  },
+  {
+   "id": "T-273",
+   "text": "A1+1",
+   "context": "cell",
+   "owner": null,
+   "type": "any"
+  },
+  {
+   "id": "T-274",
+   "text": "TaxRate*2",
+   "context": "cell",
+   "owner": null,
+   "type": "number"
+  },
+  {
+   "id": "T-275",
+   "text": "Summary!B2",
+   "context": "cell",
+   "owner": null,
+   "type": "any"
+  },
+  {
+   "id": "T-276",
+   "text": "CALCULATE([Total revenue],Sales[Region]=\"West\")",
+   "context": "cell",
+   "owner": null,
+   "type": "integer"
+  },
+  {
+   "id": "T-277",
+   "text": "XLOOKUP(A1,B1:B9,C1:C9)",
+   "context": "cell",
+   "owner": null,
+   "type": "any"
+  },
+  {
+   "id": "T-278",
+   "text": "INDEX(A1:C9,2,3)",
+   "context": "cell",
+   "owner": null,
+   "type": "any"
+  },
+  {
+   "id": "T-279",
+   "text": "{1,2;3,4}",
+   "context": "cell",
+   "owner": null,
+   "type": "array"
+  },
+  {
+   "id": "T-280",
+   "text": "\"a\"+1",
+   "context": "cell",
+   "owner": null,
+   "type": "number"
+  },
+  {
+   "id": "T-281",
+   "text": "IF(TRUE,1,\"a\")",
+   "context": "cell",
+   "owner": null,
+   "type": "any"
+  },
+  {
+   "id": "T-282",
+   "text": "A1#",
+   "context": "cell",
+   "owner": null,
+   "type": "any"
+  },
+  {
+   "id": "T-283",
+   "text": "Orders[@Amount]",
+   "context": "cell",
+   "owner": null,
+   "type": "any"
+  },
+  {
+   "id": "T-284",
    "text": "Customers[Name]",
    "context": "cell",
    "owner": null,
    "type": "text"
   },
   {
-   "id": "T-265",
+   "id": "T-285",
    "text": "UNKNOWNFN(1)",
    "context": "cell",
    "owner": null,
@@ -2615,7 +2805,7 @@
    ]
   },
   {
-   "id": "T-266",
+   "id": "T-286",
    "text": "Sales[Nope]",
    "context": "cell",
    "owner": null,
@@ -2628,7 +2818,7 @@
    ]
   },
   {
-   "id": "T-267",
+   "id": "T-287",
    "text": "IF()",
    "context": "cell",
    "owner": null,
@@ -2641,7 +2831,7 @@
    ]
   },
   {
-   "id": "T-268",
+   "id": "T-288",
    "text": "Nope*2",
    "context": "cell",
    "owner": null,
@@ -2654,7 +2844,7 @@
    ]
   },
   {
-   "id": "T-269",
+   "id": "T-289",
    "text": "[Amount]",
    "context": "cell",
    "owner": null,
@@ -2667,7 +2857,7 @@
    ]
   },
   {
-   "id": "T-270",
+   "id": "T-290",
    "text": "Nope[Amount]",
    "context": "cell",
    "owner": null,

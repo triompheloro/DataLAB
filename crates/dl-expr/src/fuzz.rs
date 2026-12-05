@@ -45,18 +45,17 @@ pub fn parse_and_check(data: &[u8]) -> bool {
         return false;
     };
     let schema = schema();
+    let length = parsed.len();
+    // A printed tree parses to the same tree: a break is a finding, reported by a panic.
+    let again = parse(&parsed.canonical()).map(|p| p.tree().to_sexp());
+    assert_eq!(again.ok(), Some(parsed.tree().to_sexp()));
     for context in [Context::Cell, Context::Row, Context::Aggregate] {
-        let checked = check(&parsed, &schema, context);
-        let length = parsed.len();
-        for diagnostic in &checked.diagnostics {
-            if diagnostic.span.end > length || diagnostic.span.start > diagnostic.span.end {
-                return false;
-            }
-        }
-        // A printed tree parses to the same tree.
-        let again = parse(&parsed.canonical());
-        if again.map(|p| p.tree().to_sexp()).ok() != Some(parsed.tree().to_sexp()) {
-            return false;
+        for diagnostic in check(&parsed, &schema, context).diagnostics {
+            assert!(
+                diagnostic.span.start <= diagnostic.span.end && diagnostic.span.end <= length,
+                "span {:?} outside a text of {length} characters",
+                diagnostic.span
+            );
         }
     }
     true

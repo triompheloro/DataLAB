@@ -340,12 +340,12 @@ fn parse_line(line: &'static str) -> Option<Function> {
 
 const TABLE: &str = include_str!("functions.table");
 
-/// Reads the table; the lines that do not parse are returned apart, for the test that requires
+/// Reads a table; the lines that do not parse are returned apart, for the test that requires
 /// there to be none.
-fn load() -> (Vec<Function>, Vec<&'static str>) {
+fn load_table(table: &'static str) -> (Vec<Function>, Vec<&'static str>) {
     let mut found = Vec::new();
     let mut broken = Vec::new();
-    for line in TABLE
+    for line in table
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
@@ -359,6 +359,10 @@ fn load() -> (Vec<Function>, Vec<&'static str>) {
 }
 
 static LIBRARY: OnceLock<(Vec<Function>, Vec<&'static str>)> = OnceLock::new();
+
+fn load() -> (Vec<Function>, Vec<&'static str>) {
+    load_table(TABLE)
+}
 
 /// Every function of the R1 library.
 #[must_use]
@@ -378,4 +382,66 @@ pub fn function(name: &str) -> Option<&'static Function> {
     functions()
         .iter()
         .find(|f| f.name.eq_ignore_ascii_case(name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ArgType, Availability, Kind, ResultRule, Select, load_table};
+
+    #[test]
+    fn a_line_that_does_not_read_is_set_apart_fr_expr_004() {
+        let (found, broken) = load_table(
+            "# a comment\n\nOK | a:a | a | A\nNO FIELDS\nBAD AVAILABILITY | a:a | a | Z\nBAD FLAG | a:a | a | A zzz\n\
+             BAD TYPE | a:zz | a | A\nBAD NAME | a | a | A\nBAD RESULT | a:a | zz | A\nBAD INDEX | a:a | =x | A\n\
+             BAD SELECT | a:a | common(x) | A\nBAD CALL | a:a | wide(0) | A\nTWO GROUPS | {a:a}+, {b:a}+ | a | A\n\
+             OPEN GROUP | {a:a | a | A\nBAD IN GROUP | {a:zz}+ | a | A\n",
+        );
+        assert_eq!(found.len(), 1);
+        assert_eq!(broken.len(), 12, "{broken:?}");
+    }
+
+    #[test]
+    fn the_notation_of_the_table_is_read_as_documented_fr_expr_004() {
+        let (found, broken) = load_table(
+            "F | a:n, ?b:i | =0 | S\nG | {x:t}+ | common(1,2) | D agg\nH | | ~0 | A look\nI | | num(from1) | A win\nJ | | common(switch) | D calc\nK | | common(odd) | D mod\nL | c:c | f | D rel\nM | a:dc, b:ds, c:m | dur | A\nN | a:d, b:dt, c:tm, d:b, e:r | dt | A\n",
+        );
+        assert!(broken.is_empty(), "{broken:?}");
+        assert_eq!(found[0].availability, Availability::Sheets);
+        assert_eq!(found[0].result, ResultRule::Numeric(0));
+        assert!(found[1].aggregates && found[1].group == Some((0, 1)));
+        assert_eq!(
+            found[1].result,
+            ResultRule::Common(Select::These(vec![1, 2]))
+        );
+        assert_eq!(found[2].kind, Kind::Lookup);
+        assert_eq!(found[3].result, ResultRule::Widest(Select::FromSecond));
+        assert_eq!(found[4].kind, Kind::Calculate);
+        assert_eq!(found[5].kind, Kind::Modifier);
+        assert_eq!(found[6].kind, Kind::Related);
+        assert_eq!(found[7].params[0].ty, ArgType::DatasetOrColumn);
+        assert_eq!(found[7].params[2].ty, ArgType::Modifier);
+        let names: Vec<&str> = found[8].params.iter().map(|p| p.ty.as_str()).collect();
+        assert_eq!(names, ["date", "datetime", "time", "boolean", "range"]);
+    }
+
+    #[test]
+    fn every_parameter_type_has_a_name_fr_expr_010() {
+        for ty in [
+            ArgType::Number,
+            ArgType::Integer,
+            ArgType::Text,
+            ArgType::Boolean,
+            ArgType::Date,
+            ArgType::DateTime,
+            ArgType::Time,
+            ArgType::Any,
+            ArgType::Range,
+            ArgType::Dataset,
+            ArgType::Column,
+            ArgType::DatasetOrColumn,
+            ArgType::Modifier,
+        ] {
+            assert!(!ty.as_str().is_empty());
+        }
+    }
 }

@@ -339,7 +339,7 @@ impl Node {
                 if let Some(special) = &table.special {
                     out.push('#');
                     out.push_str(special);
-                    if table.field.is_some() || table.this_row {
+                    if table.field.is_some() {
                         out.push(',');
                     }
                 }

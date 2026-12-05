@@ -559,11 +559,37 @@
   },
   {
    "id": "G-111",
+   "text": "{FALSE}",
+   "tree": "(array (FALSE))"
+  },
+  {
+   "id": "G-112",
+   "text": "Orders[#]",
+   "tree": "(col \"Orders\" \"#\")"
+  },
+  {
+   "id": "G-113",
+   "text": "Orders[#a%b]",
+   "tree": "(col \"Orders\" \"#a%b\")"
+  },
+  {
+   "id": "G-114",
+   "text": "Orders[#Data,@]",
+   "tree": "(table \"Orders\" #Data @ \"\")"
+  },
+  {
+   "id": "G-115",
+   "text": "'FALSE'[x]",
+   "tree": "(col \"FALSE\" \"x\")",
+   "canonical": "'FALSE'[x]"
+  },
+  {
+   "id": "G-116",
    "text": "((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))",
    "tree": "(group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group (group 1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))"
   },
   {
-   "id": "G-112",
+   "id": "G-117",
    "text": "----------------------------------------------------------------1",
    "tree": "(neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg (neg 1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))"
   }
@@ -1143,6 +1169,51 @@
     "code": "unexpected_token",
     "start": 4,
     "end": 7
+   }
+  },
+  {
+   "id": "B-065",
+   "text": "A1:1.5",
+   "error": {
+    "code": "unexpected_token",
+    "start": 3,
+    "end": 6
+   }
+  },
+  {
+   "id": "B-066",
+   "text": "Sheet2!1.5",
+   "error": {
+    "code": "unexpected_token",
+    "start": 7,
+    "end": 10
+   }
+  },
+  {
+   "id": "B-067",
+   "text": "{+",
+   "error": {
+    "code": "unexpected_end",
+    "start": 2,
+    "end": 2
+   }
+  },
+  {
+   "id": "B-068",
+   "text": "{+a}",
+   "error": {
+    "code": "unexpected_token",
+    "start": 2,
+    "end": 3
+   }
+  },
+  {
+   "id": "B-069",
+   "text": "{+ 1}",
+   "error": {
+    "code": "unexpected_token",
+    "start": 3,
+    "end": 4
    }
   }
  ]

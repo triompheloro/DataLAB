@@ -130,10 +130,6 @@ impl Type {
                 matches!(self, Type::Date | Type::DateTime | Type::Text | Type::Empty)
             }
             Type::Time => matches!(self, Type::Time | Type::DateTime | Type::Text | Type::Empty),
-            Type::Duration => matches!(
-                self,
-                Type::Duration | Type::Number | Type::Integer | Type::Decimal | Type::Empty
-            ),
             _ => false,
         }
     }
