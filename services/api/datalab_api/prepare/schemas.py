@@ -274,6 +274,26 @@ class ConnectorTypes(BaseModel):
     items: list[ConnectorType]
 
 
+class StepTypeDefinition(BaseModel):
+    """A step type of the catalogue (steps.md, "Step type definition"); `title` and `summary` are
+    by language."""
+
+    type: str
+    version: int
+    language: Literal["sql", "python"]
+    targets: list[str]
+    category: str
+    title: dict[str, str]
+    params_schema: dict[str, JsonValue]
+    form: list[dict[str, JsonValue]]
+    summary: dict[str, str]
+    requirements: list[str]
+
+
+class StepTypes(BaseModel):
+    items: list[StepTypeDefinition]
+
+
 class SchemaName(BaseModel):
     name: str
 

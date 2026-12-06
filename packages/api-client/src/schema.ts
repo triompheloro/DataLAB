@@ -1065,6 +1065,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/step-types": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Step Types
+     * @description Every step type with its parameter schema, form and titles (`FR-CODE-004`).
+     */
+    get: operations["list_step_types_api_v1_step_types_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/uploads": {
     parameters: {
       query?: never;
@@ -2512,6 +2532,49 @@ export interface components {
     SignOut: {
       /** Location */
       location: string;
+    };
+    /**
+     * StepTypeDefinition
+     * @description A step type of the catalogue (steps.md, "Step type definition"); `title` and `summary` are
+     *     by language.
+     */
+    StepTypeDefinition: {
+      /** Category */
+      category: string;
+      /** Form */
+      form: {
+        [key: string]: components["schemas"]["JsonValue"];
+      }[];
+      /**
+       * Language
+       * @enum {string}
+       */
+      language: "sql" | "python";
+      /** Params Schema */
+      params_schema: {
+        [key: string]: components["schemas"]["JsonValue"];
+      };
+      /** Requirements */
+      requirements: string[];
+      /** Summary */
+      summary: {
+        [key: string]: string;
+      };
+      /** Targets */
+      targets: string[];
+      /** Title */
+      title: {
+        [key: string]: string;
+      };
+      /** Type */
+      type: string;
+      /** Version */
+      version: number;
+    };
+    /** StepTypes */
+    StepTypes: {
+      /** Items */
+      items: components["schemas"]["StepTypeDefinition"][];
     };
     /** TableEntries */
     TableEntries: {
@@ -4914,6 +4977,26 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_step_types_api_v1_step_types_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StepTypes"];
         };
       };
     };
