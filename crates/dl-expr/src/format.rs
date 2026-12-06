@@ -163,6 +163,9 @@ fn literals(chars: &[char], at: &mut usize, out: &mut String) -> Res<()> {
 
 // --- Dates and times ---------------------------------------------------------------------------
 
+/// The most tokens and literals of a date format (the generator reads no more).
+const MAX_ITEMS: usize = 200;
+
 /// The characters that stand for themselves in a date format, outside quotes.
 const DATE_LITERALS: &str = " -/:.,()'";
 
@@ -266,6 +269,9 @@ const SECONDS: [&str; 3] = ["", "s", "ss"];
 /// before the seconds, and as months everywhere else.
 fn items(format: &str) -> Res<Vec<Item>> {
     let pieces = pieces(format)?;
+    if pieces.len() > MAX_ITEMS {
+        return fail(0, "too_many_items");
+    }
     let letter = |p: &Piece| match p {
         Piece::Letters(c, _, _) => Some(*c),
         _ => None,

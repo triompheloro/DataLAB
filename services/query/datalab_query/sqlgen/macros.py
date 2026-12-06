@@ -38,14 +38,16 @@ def _install_numbers(connection: duckdb.DuckDBPyConnection) -> None:
     )
     connection.execute(
         "CREATE OR REPLACE TEMP MACRO dl_text_date(t) AS "
-        "CASE WHEN regexp_full_match(t, '" + _DATE + "') THEN TRY_CAST(t AS DATE) END"
+        "CASE WHEN regexp_full_match(t, '" + _DATE + "') THEN list_transform("
+        "[TRY_CAST(t AS DATE)], lambda r: CASE WHEN year(r) BETWEEN 1 AND 9999 THEN r END)[1] END"
     )
     connection.execute(
         "CREATE OR REPLACE TEMP MACRO dl_text_datetime(t) AS "
-        "CASE WHEN regexp_full_match(t, '" + _STAMP + "') "
+        "list_transform([CASE WHEN regexp_full_match(t, '" + _STAMP + "') "
         "THEN timezone('UTC', TRY_CAST(replace(t, 'T', ' ') AS TIMESTAMP)) "
         "WHEN regexp_full_match(t, '" + _STAMP + _ZONE + "') "
-        "THEN TRY_CAST(replace(t, 'T', ' ') AS TIMESTAMPTZ) END"
+        "THEN TRY_CAST(replace(t, 'T', ' ') AS TIMESTAMPTZ) END], lambda r: CASE WHEN "
+        "year(timezone('UTC', r)) BETWEEN 1 AND 9999 THEN r END)[1]"
     )
     # The text of a number with at most 15 significant digits, as Excel writes it.
     connection.execute(
@@ -135,7 +137,7 @@ _MACROS_TEXT = (
     # any character that is not a letter.
     "CREATE OR REPLACE TEMP MACRO "
     "dl_proper(t) AS list_transform([string_split(t, '')], lambda l: array_to_string("
-    "list_transform(l, lambda c, i: CASE WHEN i > 1 AND regexp_matches(l[i - 1], '^\\pL$') "
+    "list_transform(l, lambda c, i: CASE WHEN i > 1 AND regexp_matches(l[i - 1], '^[\\pL\\pM]$') "
     "THEN lower(c) ELSE upper(c) END), ''))[1]" + ";\n"
     "CREATE OR REPLACE TEMP MACRO "
     "dl_trim(t) AS regexp_replace(regexp_replace(t, ' +', ' ', 'g'), '^ | $', '', 'g')" + ";\n"
@@ -155,7 +157,8 @@ _MACROS_TEXT = (
     # The regular expression of a search with the wildcards `*` and `?` and the escape `~`: every
     # other character stands for itself.
     "CREATE OR REPLACE TEMP MACRO "
-    "dl_wild(n) AS array_to_string(list_transform(regexp_extract_all(n, '(?s)~.|[*?]|[^~*?]+|~'), "
+    "dl_wild(n) AS array_to_string(list_transform(regexp_extract_all(n, "
+    "'(?s)~[*?~]|[*?]|[^~*?]+|~'), "
     "lambda tok: CASE WHEN tok = '*' THEN '.*?' WHEN tok = '?' THEN '.' WHEN tok = '~' THEN '~' "
     "WHEN substr(tok, 1, 1) = '~' THEN regexp_replace(substr(tok, 2), " + _ESCAPE + ") "
     "ELSE regexp_replace(tok, " + _ESCAPE + ") END), '')" + ";\n"
@@ -177,6 +180,17 @@ _MACROS_TEXT = (
     "CREATE OR REPLACE TEMP MACRO "
     "dl_group3(w) AS array_to_string(list_reverse(list_transform(range(0, length(w), 3), "
     "lambda i: reverse(substr(reverse(w), i + 1, 3)))), ',')" + ";\n"
+    # The text of a number from its digits: `q` is |x| times 10^(d+p) as an integer (empty when the
+    # number is too large), `negx` is whether x is below zero. `q` is read once.
+    "CREATE OR REPLACE TEMP MACRO "
+    "dl_format_number(q, negx, d, digits, grp, prefix, percent, suffix) AS "
+    "list_transform([q], lambda v: CASE WHEN v IS NULL THEN NULL ELSE "
+    "list_transform([CASE WHEN d >= 0 THEN dl_zeros(CAST(v AS VARCHAR), d + 1) "
+    "ELSE CAST(v AS VARCHAR) END], lambda p: concat(CASE WHEN negx AND v <> 0 THEN '-' "
+    "ELSE '' END, prefix, list_transform([dl_zeros(CASE WHEN d >= 0 THEN substr(p, 1, "
+    "length(p) - d) WHEN v = 0 THEN '0' ELSE p || repeat('0', -d) END, digits)], lambda w: "
+    "CASE WHEN grp THEN dl_group3(w) ELSE w END)[1], CASE WHEN d > 0 THEN '.' || "
+    "substr(p, length(p) - d + 1) ELSE '' END, percent, suffix))[1] END)[1]" + ";\n"
     # A number as the integer of its digits: |x| times 10^(d+p), rounded half away from zero, from
     # its 15 significant digits for a double, exactly for an integer and a decimal; empty when |x|
     # times 10^p is 10^15 or more.
@@ -219,8 +233,9 @@ _MACROS_DATES = (
     "dl_text_time(t) AS CASE WHEN regexp_full_match(t, '([01]?[0-9]|2[0-3]):[0-5][0-9]"
     "(:[0-5][0-9]([.][0-9]{1,6})?)?') THEN TRY_CAST(t AS TIME) END" + ";\n"
     "CREATE OR REPLACE TEMP MACRO "
-    "dl_text_naive(t) AS CASE WHEN regexp_full_match(t, '" + _STAMP + "') "
-    "THEN TRY_CAST(replace(t, 'T', ' ') AS TIMESTAMP) END" + ";\n"
+    "dl_text_naive(t) AS list_transform([CASE WHEN regexp_full_match(t, '" + _STAMP + "') "
+    "THEN TRY_CAST(replace(t, 'T', ' ') AS TIMESTAMP) END], lambda r: CASE WHEN year(r) "
+    "BETWEEN 1 AND 9999 THEN r END)[1]" + ";\n"
     # A date from a year, a month and a day that may be out of their range: months and days roll
     # over, as in Excel.
     "CREATE OR REPLACE TEMP MACRO "

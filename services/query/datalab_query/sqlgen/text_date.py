@@ -13,6 +13,7 @@ of a plan reads its operands from the stage columns, so none of them is copied.
 import datetime
 import functools
 import json
+import threading
 from collections.abc import Callable
 from typing import Any, Final
 
@@ -24,6 +25,7 @@ from datalab_query.planner.plan import Call, Literal
 from datalab_query.sqlgen import zones
 from datalab_query.sqlgen.kit import (
     _NULL,
+    _TRUE,
     DOMAIN,
     INVALID_CONVERSION,
     NOT_AVAILABLE,
@@ -45,6 +47,9 @@ from datalab_query.sqlgen.kit import (
 MAX_TEXT: Final = 32767
 # The longest needle a search with wildcards turns into a pattern of the engine.
 MAX_WILDCARD: Final = 1000
+
+# The most tokens and literals of a date format.
+MAX_ITEMS: Final = 200
 
 DATE_MIN_DAYS: Final = -719162  # 0001-01-01 as days from 1970-01-01
 DATE_MAX_DAYS: Final = 2932896  # 9999-12-31
@@ -110,16 +115,37 @@ def _by_name(name: str) -> Plain:
     return build
 
 
+def _too_long(size: Expression) -> Own:
+    """A result of more than 32,767 characters is an overflow: the size is computed first, so that
+    the text is never built (the value of a failed call is not evaluated)."""
+    return [(OVERFLOW, size > MAX_TEXT)]
+
+
 def _concat_all(context: _Context, call: Call, args: list[_Val]) -> tuple[Expression, Own]:
-    return _fn("concat", *(_text(a) for a in args)), []
+    texts = [_text(a) for a in args]
+    size = _fn("length", texts[0])
+    for text in texts[1:]:
+        size = size + _fn("length", text)
+    return _fn("concat", *texts), _too_long(size)
 
 
 def _substitute(context: _Context, call: Call, args: list[_Val]) -> tuple[Expression, Own]:
     text, old, new = (_text(a) for a in args[:3])
+    length, old_length = _fn("length", text), _fn("length", old)
+    # The occurrences that do not overlap, counted without building anything.
+    found = _case(
+        (old_length == 0, _const(0)),
+        otherwise=(length - _fn("length", _fn("replace", text, old, _const("")))) // old_length,
+    )
+    growth = _fn("length", new) - old_length
     if _is_omitted(call, 3):
-        return _fn("dl_substitute", text, old, new, _NULL), []
+        return _fn("dl_substitute", text, old, new, _NULL), _too_long(length + found * growth)
     instance = _int(args[3])
-    return _fn("dl_substitute", text, old, new, instance), [(DOMAIN, instance < 1)]
+    size = _case((found < instance, length), otherwise=length + growth)
+    return _fn("dl_substitute", text, old, new, instance), [
+        (DOMAIN, instance < 1),
+        (OVERFLOW, (instance >= 1) & (size > MAX_TEXT)),
+    ]
 
 
 def _replace(context: _Context, call: Call, args: list[_Val]) -> tuple[Expression, Own]:
@@ -128,7 +154,15 @@ def _replace(context: _Context, call: Call, args: list[_Val]) -> tuple[Expressio
     value = _fn(
         "concat", _fn("dl_left", text, start - 1), _text(args[3]), _fn("dl_tail", text, after)
     )
-    return value, [(DOMAIN, _or(start < 1, n < 0))]
+    length = _fn("length", text)
+    head = _fn("least", _big(start) - 1, _big(length))
+    tail = _fn("greatest", _big(length) - start + 1 - n, _const(0))
+    kept = head + tail
+    size = kept + _fn("length", _text(args[3]))
+    return value, [
+        (DOMAIN, _or(start < 1, n < 0)),
+        (OVERFLOW, (start >= 1) & (n >= 0) & (size > MAX_TEXT)),
+    ]
 
 
 def _find(context: _Context, call: Call, args: list[_Val]) -> tuple[Expression, Own]:
@@ -196,7 +230,7 @@ def _around(before: bool) -> Plain:
         text, delimiter, instance = _text(args[0]), _text(args[1]), _int(args[2])
         found = _fn("len", _fn("string_split", text, delimiter)) - 1
         usable = (_fn("length", delimiter) > 0) & (instance != 0)
-        missing = usable & (_fn("abs", instance) > found)
+        missing = usable & ((instance > found) | (instance < -found))
         value = _fn("dl_around", text, delimiter, instance, _const(before))
         return value, [(DOMAIN, ~usable), (NOT_AVAILABLE, missing)]
 
@@ -233,14 +267,19 @@ def _contains(context: _Context, call: Call, args: list[_Val]) -> tuple[Expressi
 # --- Regular expressions -----------------------------------------------------------------------
 
 
+_ENGINE: Final = duckdb.connect(":memory:")
+_ENGINE_LOCK: Final = threading.Lock()
+
+
 @functools.lru_cache(maxsize=1024)
 def _engine_accepts(pattern: str) -> bool:
     """Whether the engine compiles the pattern (RE2): asked once, before any row is read, so that
     a pattern the engine refuses never fails the query half way."""
-    try:
-        duckdb.connect(":memory:").execute("SELECT regexp_matches('', ?)", [pattern])
-    except duckdb.Error:
-        return False
+    with _ENGINE_LOCK:
+        try:
+            _ENGINE.execute("SELECT regexp_matches('', ?)", [pattern])
+        except duckdb.Error:
+            return False
     return True
 
 
@@ -251,8 +290,38 @@ def _pattern(call: Call) -> str:
     return value
 
 
-def _checked_replacement(value: Any) -> str:
-    """`\\0` to `\\9` and `\\\\` are the only escapes of a replacement."""
+def _count_groups(pattern: str) -> int:
+    """The capturing groups of a pattern the engine accepted: a `(` that is not escaped, not in a
+    class, not in `\\Q...\\E`, and not `(?` unless it is `(?P<`."""
+    count, at = 0, 0
+    while at < len(pattern):
+        char = pattern[at]
+        if char == "\\":
+            if pattern.startswith("\\Q", at):
+                end = pattern.find("\\E", at + 2)
+                at = len(pattern) if end < 0 else end + 2
+            else:
+                at += 2
+        elif char == "[":
+            at += 1
+            at += pattern.startswith("^", at)
+            if pattern.startswith("]", at):
+                at += 1
+            while at < len(pattern) and pattern[at] != "]":
+                if pattern.startswith("[:", at) and (end := pattern.find(":]", at + 2)) >= 0:
+                    at = end + 2
+                else:
+                    at += 2 if pattern[at] == "\\" else 1
+            at += 1
+        else:
+            if char == "(" and (not pattern.startswith("(?", at) or pattern.startswith("(?P<", at)):
+                count += 1
+            at += 1
+    return count
+
+
+def _checked_replacement(value: Any, groups: int) -> str:
+    """`\\0` to `\\9` (of a group the pattern has) and `\\\\` are the only escapes."""
     if not isinstance(value, str):
         raise ValidationFailedError("the replacement must be a text written in the plan")
     at = 0
@@ -260,7 +329,9 @@ def _checked_replacement(value: Any) -> str:
         if value[at] == "\\":
             if at + 1 >= len(value) or not (value[at + 1] == "\\" or value[at + 1].isdecimal()):
                 raise ValidationFailedError("a replacement has a backslash that stands for nothing")
-            if value[at + 1].isdecimal() and not value[at + 1].isascii():
+            if value[at + 1].isdecimal() and (
+                not value[at + 1].isascii() or int(value[at + 1]) > groups
+            ):
                 raise ValidationFailedError("a replacement has a backslash that stands for nothing")
             at += 2
         else:
@@ -274,22 +345,43 @@ def _regextest(context: _Context, call: Call, args: list[_Val]) -> tuple[Express
 
 def _regexextract(context: _Context, call: Call, args: list[_Val]) -> tuple[Expression, Own]:
     group = _literal(call, 2, "the group")
-    if not isinstance(group, int) or isinstance(group, bool) or not 0 <= group <= 99:
+    source = _pattern(call)
+    if (
+        not isinstance(group, int)
+        or isinstance(group, bool)
+        or not 0 <= group <= min(9, _count_groups(source))
+    ):
         raise ValidationFailedError(
-            "the group of REGEXEXTRACT must be a whole number written in the plan"
+            "the group of REGEXEXTRACT is a whole number from 0 to 9 written in the plan, and the "
+            "pattern has it"
         )
-    text, pattern = _text(args[0]), _const(_pattern(call))
+    text, pattern = _text(args[0]), _const(source)
     found = _fn("regexp_matches", text, pattern)
     value = _fn("regexp_extract", text, pattern, _const(group))
     return _case((~found, _NULL), otherwise=value), [(NOT_AVAILABLE, ~found)]
 
 
 def _regexreplace(context: _Context, call: Call, args: list[_Val]) -> tuple[Expression, Own]:
-    replacement = _checked_replacement(_literal(call, 2, "the replacement"))
-    value = _fn(
-        "regexp_replace", _text(args[0]), _const(_pattern(call)), _const(replacement), _const("g")
-    )
-    return value, []
+    source = _pattern(call)
+    replacement = _checked_replacement(_literal(call, 2, "the replacement"), _count_groups(source))
+    text, pattern = _text(args[0]), _const(source)
+    value = _fn("regexp_replace", text, pattern, _const(replacement), _const("g"))
+    # What a match becomes: its literal characters, and the text of each group it reads (at most
+    # the match). The most the result can be is then known before it is built.
+    refs = literal = at = 0
+    while at < len(replacement):
+        if replacement[at] == "\\" and replacement[at + 1].isdecimal():
+            refs += 1
+        else:
+            literal += 1
+        at += 2 if replacement[at] == "\\" else 1
+    if literal == 0 and refs == 0:
+        return value, _too_long(_fn("length", text))
+    found = _fn("regexp_extract_all", text, pattern)
+    matched = _fn("length", _fn("array_to_string", found, _const("")))
+    bound = _fn("length", text) - matched + _fn("len", found) * literal + matched * refs
+    exceeds = _case((bound > MAX_TEXT, _TRUE), otherwise=_fn("length", value) > MAX_TEXT)
+    return value, [(OVERFLOW, exceeds)]
 
 
 # --- Numbers as text ---------------------------------------------------------------------------
@@ -336,17 +428,18 @@ def _number_text(
     suffix: str = "",
 ) -> tuple[Expression, Own]:
     q = _scaled(x, of, decimals, 2 if percent else 0)
-    negative = (x < 0) & (q != 0)
-    body = _digits_text(q, decimals, digits, grouping)
     text = _fn(
-        "concat",
-        _case((negative, _const("-")), otherwise=_const("")),
+        "dl_format_number",
+        q,
+        x < 0,
+        _const(decimals),
+        _const(digits),
+        _const(grouping),
         _const(prefix),
-        body,
         _const("%" if percent else ""),
         _const(suffix),
     )
-    return _case((q.isnull(), _NULL), otherwise=text), [(OVERFLOW, x.isnotnull() & q.isnull())]
+    return text, [(OVERFLOW, x.isnotnull() & q.isnull())]
 
 
 def _text_number(context: _Context, call: Call, args: list[_Val]) -> tuple[Expression, Own]:
@@ -403,7 +496,7 @@ def _date_spec(text: Any) -> list[tuple[str, str]]:
         items = json.loads(text) if isinstance(text, str) else None
     except ValueError:
         items = None
-    if not isinstance(items, list) or not 1 <= len(items) <= 200:
+    if not isinstance(items, list) or not 1 <= len(items) <= MAX_ITEMS:
         raise ValidationFailedError("a date format of a plan is a list the compiler writes")
     out: list[tuple[str, str]] = []
     for item in items:
@@ -516,8 +609,13 @@ def _parse_date(context: _Context, call: Call, args: list[_Val]) -> tuple[Expres
     if spec is None:
         raise ValidationFailedError("parse_date needs a format")
     read = _fn("try_strptime", text, _const(_read_format(spec, with_time=False)))
-    value = read.cast("DATE")
+    value = _case((_yes(_in_years(read)), read.cast("DATE")), otherwise=_NULL)
     return value, [(INVALID_CONVERSION, text.isnotnull() & value.isnull())]
+
+
+def _in_years(stamp: Expression) -> Expression:
+    """Whether a timestamp is in the years 1 to 9999 (a date of year 0 is not one)."""
+    return (_fn("year", stamp) >= 1) & (_fn("year", stamp) <= 9999)
 
 
 def _zone_ok(zone: Expression) -> Expression:
@@ -529,16 +627,26 @@ def _parse_datetime(context: _Context, call: Call, args: list[_Val]) -> tuple[Ex
     if _is_omitted(call, 1):
         naive = _fn("dl_text_naive", text)
     else:
-        naive = _fn(
+        read = _fn(
             "try_strptime", text, _const(_read_format(_literal(call, 1, "the format"), True))
         )
+        naive = _case((_yes(_in_years(read)), read), otherwise=_NULL)
     own: Own = [(INVALID_CONVERSION, text.isnotnull() & naive.isnull())]
     if _is_omitted(call, 2):
         return _fn("timezone", _const("UTC"), naive), own
     zone = args[2].v
     ok = _zone_ok(zone)
-    value = _case((naive.isnull() | ~ok, _NULL), otherwise=_fn("dl_local_instant", naive, zone))
-    return value, [*own, (DOMAIN, naive.isnotnull() & ~ok)]
+    instant = _fn("dl_try", _fn("dl_local_instant", naive, zone))
+    value = _case(
+        (naive.isnull() | ~ok, _NULL),
+        (_yes(_in_years(_fn("timezone", _const("UTC"), instant))), instant),
+        otherwise=_NULL,
+    )
+    return value, [
+        *own,
+        (DOMAIN, naive.isnotnull() & ~ok),
+        (OVERFLOW, naive.isnotnull() & ok & value.isnull()),
+    ]
 
 
 # --- Dates and times ---------------------------------------------------------------------------
@@ -775,8 +883,12 @@ def _converttz(context: _Context, call: Call, args: list[_Val]) -> tuple[Express
     ok = _zone_ok(source) & _zone_ok(target)
     wall = _naive(value, "datetime")
     instant = _fn("dl_try", _fn("dl_local_instant", wall, source))
-    moved = _fn("timezone", _const("UTC"), _fn("dl_try", _fn("timezone", target, instant)))
-    result = _case((~ok, _NULL), otherwise=moved)
+    local = _fn("dl_try", _fn("timezone", target, instant))
+    result = _case(
+        (~ok, _NULL),
+        (_yes(_in_years(local)), _fn("timezone", _const("UTC"), local)),
+        otherwise=_NULL,
+    )
     present = value.isnotnull()
     return result, [(DOMAIN, present & ~ok), (OVERFLOW, present & ok & result.isnull())]
 

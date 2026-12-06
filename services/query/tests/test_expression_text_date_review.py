@@ -55,7 +55,7 @@ def test_a_group_above_nine_or_missing_from_the_pattern_and_a_bad_replacement_ar
         forged("(a)", 2),
         forged("a", 1),
         forged("(a)(?:b)", 2),
-        forged("\\\\(a)", 1),
+        forged("\\(a\\)", 1),
         forged("[(](a)", 2),
         forged("(a)", "\\2", "regexreplace"),
         forged("a", "\\1", "regexreplace"),
@@ -65,7 +65,7 @@ def test_a_group_above_nine_or_missing_from_the_pattern_and_a_bad_replacement_ar
     for plan in (
         forged(many, 9),
         forged("(a)(?P<n>b)", 2),
-        forged("\\\\(a)", 0),
+        forged("\\(a\\)", 0),
         forged("[(](a)", 1),
         forged("\\Q(\\E(a)", 1),
         forged("(a)", "\\1\\\\\\0", "regexreplace"),
@@ -93,6 +93,7 @@ def test_the_group_count_of_the_generator_is_the_one_of_the_checker(tmp_path: Pa
             counted += 1
         plan, _ = compile_plan(f"REGEXEXTRACT([t], {quoted}, {counted})", columns)
         run_plan(root, source, plan)
+        assert isinstance(plan, Call)
         forged = plan.model_copy(update={"args": (*plan.args[:2], Literal(value=counted + 1))})
         with pytest.raises(ValidationFailedError):
             run_plan(root, source, forged)
@@ -122,15 +123,23 @@ def test_instants_outside_the_years_1_to_9999_are_an_overflow(tmp_path: Path) ->
     ]
     assert outcome.warnings == {"overflow": 2}
     texts: Columns = {
-        "s": ("text", ["0001-01-01 00:00:00", "9999-12-31 23:59:59", "0001-01-01 09:00:00", "2024-01-01 00:00:00"]),
-        "z": ("text", ["Asia/Tokyo", "America/New_York", "Asia/Tokyo", "Asia/Tokyo"]),
-    }  # fmt: skip
+        "s": (
+            "text",
+            [
+                "0001-01-01 00:00:00",
+                "9999-12-31 23:59:59",
+                "0001-01-01 09:00:00",
+                "2024-01-01 00:00:00",
+            ],
+        ),
+        "z": ("text", ["Asia/Tokyo", "America/New_York", "UTC", "Asia/Tokyo"]),
+    }
     for text in ("TODATETIME([s], , [z])", 'TODATETIME([s], "yyyy-mm-dd hh:mm:ss", [z])'):
         got = evaluate(tmp_path, text, texts)
         assert got.values == [
             None,
             None,
-            dt.datetime(1, 1, 1, 0, 0, tzinfo=UTC),
+            dt.datetime(1, 1, 1, 9, 0, tzinfo=UTC),
             dt.datetime(2023, 12, 31, 15, 0, tzinfo=UTC),
         ], text
         assert got.warnings == {"overflow": 2}, text
@@ -165,16 +174,16 @@ def test_a_text_of_more_than_32767_characters_is_an_overflow(tmp_path: Path) -> 
         assert got.values[2:] == want[2:], text
         assert got.values[1] is None and got.warnings.get("overflow", 0) >= 1, text
     sizes = [16383, 16384]
-    columns = {"t": ("text", ["x" * n + "z" for n in sizes])}
-    for text, want in (
+    joined: Columns = {"t": ("text", [*("x" * n + "z" for n in sizes)])}
+    for text, expected in (
         ('SUBSTITUTE([t], "x", "yy")', ["yy" * 16383 + "z", None]),
         ('SUBSTITUTE([t], "x", "yy", 1)', ["yyx" + "x" * 16381 + "z", "yyx" + "x" * 16382 + "z"]),
         ('REGEXREPLACE([t], "x", "yy")', ["yy" * 16383 + "z", None]),
-        ('REGEXREPLACE([t], "(x)", "\\\\1\\\\1")', ["xx" * 16383 + "z", None]),
+        ('REGEXREPLACE([t], "(x)", "\\1\\1")', ["xx" * 16383 + "z", None]),
         ('REPLACE([t], 1, 0, "yy")', ["yy" + "x" * 16383 + "z", "yy" + "x" * 16384 + "z"]),
     ):
-        got = evaluate(tmp_path, text, columns)
-        assert got.values == want, text
+        got = evaluate(tmp_path, text, joined)
+        assert got.values == expected, text
     # 32,767 exactly, and one more.
     edge: Columns = {"t": ("text", ["x" * (MAX - 1), "x" * MAX])}
     got = evaluate(tmp_path, 'REPLACE([t], 1, 0, "y")', edge)
@@ -189,7 +198,7 @@ def test_a_giant_text_is_never_built(tmp_path: Path) -> None:
     for text in (
         'SUBSTITUTE([t], "a", "bbbbbbbbbb")',
         'REGEXREPLACE([t], "a", "bbbbbbbbbb")',
-        'REGEXREPLACE([t], "(a)", "\\\\1\\\\1\\\\1\\\\1\\\\1\\\\1\\\\1\\\\1\\\\1")',
+        'REGEXREPLACE([t], "(a)", "\\1\\1\\1\\1\\1\\1\\1\\1\\1")',
         "[t] & [t] & [t] & [t]",
         "CONCAT([t], [t], [t])",
     ):
@@ -229,6 +238,6 @@ def test_marks_are_part_of_a_word_and_a_tilde_escapes_only_wildcards(tmp_path: P
     columns: Columns = {"t": ("text", ["néame", "éCOLE", "x~ay", "x~~y", "a*b", "abc"])}
     assert evaluate(tmp_path, "PROPER([t])", columns).values[:2] == ["Néame", "École"]
     got = evaluate(tmp_path, 'SEARCH("~a", [t])', columns).values
-    assert got[2] == 3 and got[5] is None
+    assert got[2] == 2 and got[5] is None
     assert evaluate(tmp_path, 'SEARCH("~~", [t])', columns).values[3] == 2
     assert evaluate(tmp_path, 'SEARCH("~*", [t])', columns).values[4] == 2

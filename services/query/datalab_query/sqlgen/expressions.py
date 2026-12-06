@@ -207,7 +207,9 @@ def _compare(op: str) -> Plain:
 
 def _concat(context: _Context, call: Call, args: list[_Val]) -> tuple[Expression, Own]:
     a, b = (CoalesceOperator(arg.v, _const("")) for arg in args)
-    return _fn("concat", a, b), []
+    # More than 32,767 characters is an overflow, found from the lengths before the join is made.
+    size = _fn("length", a) + _fn("length", b)
+    return _fn("concat", a, b), [(OVERFLOW, size > text_date.MAX_TEXT)]
 
 
 # Conversions: (from, to) -> (value, own failures) over the operand.

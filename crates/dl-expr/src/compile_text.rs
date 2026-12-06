@@ -278,7 +278,7 @@ impl Compiler {
                     }) => *group,
                     Some(_) => return Err(not_compiled(at(2), "function", name, "not_constant")),
                 };
-                if group < 0 || usize::try_from(group).is_ok_and(|g| g > info.groups) {
+                if group < 0 || usize::try_from(group).is_ok_and(|g| g > info.groups.min(9)) {
                     return Err(Diagnostic::new(Code::InvalidArgument, at(2))
                         .with("function", name)
                         .with("argument", "3")
