@@ -32,6 +32,39 @@ def _line(error: BaseException) -> int | None:
     return max(lines[-1] - 1, 1) if lines and lines[-1] else None
 
 
+def _flat(kind: Any, pa: Any) -> bool:
+    """A column type the query service reads with the values that were written (the same rule as
+    its own check): no nested type, no duration, decimals up to 38 digits, times in
+    microseconds or coarser."""
+    if pa.types.is_dictionary(kind):
+        return _flat(kind.value_type, pa)
+    if pa.types.is_decimal(kind):
+        return bool(pa.types.is_decimal128(kind))
+    if pa.types.is_time64(kind):
+        return str(kind.unit) == "us"
+    checks = (
+        pa.types.is_boolean, pa.types.is_integer, pa.types.is_floating, pa.types.is_string,
+        pa.types.is_large_string, pa.types.is_date, pa.types.is_timestamp, pa.types.is_time32,
+        pa.types.is_null,
+    )  # fmt: skip
+    return any(check(kind) for check in checks)
+
+
+def _table(result: Any, pandas: Any) -> Any:
+    """The dataframe as an Arrow table with plain columns. A categorical column is decoded to the
+    type of its categories first: Parquet would keep only its integer codes for some types
+    (a categorical of durations). Anything that cannot be written as itself is refused."""
+    import pyarrow
+
+    for name in result.columns:
+        if isinstance(result[name].dtype, pandas.CategoricalDtype):
+            result[name] = result[name].astype(result[name].cat.categories.dtype)
+    table = pyarrow.Table.from_pandas(result, preserve_index=False)
+    if not all(_flat(field.type, pyarrow) for field in table.schema):
+        raise TypeError("a column of a type that is not written as itself")
+    return table
+
+
 def main() -> int:
     inputs = Path(os.environ.get("DL_STEP_INPUT", "/input"))
     output = Path(os.environ.get("DL_STEP_OUTPUT", "/output"))
@@ -55,7 +88,9 @@ def main() -> int:
     if not isinstance(result, pandas.DataFrame):
         return _report(output, {"ok": False, "code": "python_invalid_result"})
     try:
-        result.to_parquet(output / "result.parquet", engine="pyarrow", index=False)
+        import pyarrow.parquet
+
+        pyarrow.parquet.write_table(_table(result, pandas), output / "result.parquet")
     except Exception:
         return _report(output, {"ok": False, "code": "python_invalid_result"})
     return _report(output, {"ok": True})

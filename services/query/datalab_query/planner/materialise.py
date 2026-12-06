@@ -12,6 +12,7 @@ distinct, named, supported types. A file that fails is a failure of the step, no
 """
 
 import asyncio
+import contextlib
 import os
 import shutil
 import time
@@ -179,6 +180,13 @@ class CutResult:
     plan: PlanNode
     folders: list[Path] = field(default_factory=list)
 
+    def renew(self) -> None:
+        """Touch the scratch folders: a result that is still in use is not an orphan, however
+        long the run lasts."""
+        for folder in self.folders:
+            with contextlib.suppress(OSError):
+                os.utime(folder)
+
     def discard(self) -> None:
         for folder in self.folders:
             shutil.rmtree(folder, ignore_errors=True)
@@ -296,6 +304,7 @@ async def run_cuts(
                 cut, job, result, write=write, runner=runner, root=root, limits=limits
             )
             result.plan = _replace(result.plan, cut, scan, {})
+            result.renew()
     except BaseException:
         result.discard()
         raise
@@ -328,10 +337,11 @@ async def _run_one(
         await runner.release(returned)
         raise _failure(job, error) from None
     dataset = uuid.uuid4()
+    # The marker comes first, so that a crash after the folder exists leaves a way to find it.
+    (scratch / "extract").write_text(str(dataset), encoding="utf-8")
+    result.folders.append(root / "extracts" / str(dataset))
     folder = root / "extracts" / str(dataset) / "1"
     folder.mkdir(parents=True)
-    result.folders.append(root / "extracts" / str(dataset))
-    (scratch / "extract").write_text(str(dataset), encoding="utf-8")
     target = folder / "part-0.parquet"
     try:
         os.link(returned, target, follow_symlinks=False)

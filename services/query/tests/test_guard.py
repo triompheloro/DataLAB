@@ -109,6 +109,9 @@ ACCEPTED = {
     "comment ignored": "select id from orders -- ; drop table orders\n where id < 3 order by id",
     "block comment ignored": "select id /* ; */ from orders where id < 3 order by id",
     "trailing semicolon": "select id from orders where id < 3 order by id;",
+    "limit words in a string": (
+        "select id from orders where label = 'limit 1, 2' order by id limit 2"
+    ),
     "mixed case keywords": "SeLeCt Id FrOm ORDERS WhErE GRP = 1 OrDeR bY id",
     "nulls ordering": "select id, label from orders order by label desc nulls last, id limit 4",
 }
@@ -460,6 +463,14 @@ REFUSED: dict[str, tuple[str, set[str]]] = {
     "limit percent sign": ("select id from orders limit 40%", {"sql_unsupported"}),
     "limit rows": ("select id from orders limit 10 rows", {"sql_unsupported"}),
     "limit with ties": ("select id from orders order by id limit 5 with ties", {"sql_unsupported"}),
+    "limit comma with a comment": (
+        "select id from orders limit /*c*/ 1, 2",
+        {"sql_unsupported", "sql_syntax"},
+    ),
+    "limit comma with a line comment": (
+        "select id from orders limit -- c\n1, 2",
+        {"sql_unsupported", "sql_syntax"},
+    ),
     "limit comma offset": ("select id from orders limit 1, 2", {"sql_unsupported", "sql_syntax"}),
     "fetch first": (
         "select id from orders fetch first 3 rows only",

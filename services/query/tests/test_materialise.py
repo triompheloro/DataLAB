@@ -387,3 +387,42 @@ async def test_scratch_folders_of_runs_that_never_ended_are_swept_when_a_run_sta
     assert not scratch.exists()
     assert not (root / "extracts" / str(orphan)).exists()
     assert recent.exists()
+
+
+@pytest.mark.req("FR-PREP-047")
+@pytest.mark.anyio
+async def test_a_crash_after_the_result_folder_exists_leaves_the_marker_that_names_it(
+    extract: tuple[ExtractSource, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, root = extract
+    plan, jobs = plan_with_cut(extract)
+    monkeypatch.setattr("datalab_query.planner.materialise.shutil.rmtree", lambda *a, **k: None)
+    monkeypatch.setattr("datalab_query.planner.materialise.os.link", _boom)
+    monkeypatch.setattr("datalab_query.planner.materialise.shutil.copyfile", _boom)
+    with pytest.raises(RuntimeError):
+        await run_cuts(plan, jobs, write=write_plan(root), runner=Runner(root), root=root)
+    orphans = {p.name for p in (root / "extracts").iterdir()} - {str(extract[0].dataset_id)}
+    marked = {m.read_text() for m in (root / "code" / "cuts").glob("*/extract")}
+    assert orphans
+    assert orphans <= marked
+
+
+def _boom(*_: object, **__: object) -> None:
+    raise RuntimeError("crash")
+
+
+@pytest.mark.req("FR-PREP-047")
+@pytest.mark.anyio
+async def test_a_result_in_use_is_renewed_so_the_sweep_leaves_it(
+    extract: tuple[ExtractSource, Path],
+) -> None:
+    _, root = extract
+    plan, jobs = plan_with_cut(extract)
+    cut = await run_cuts(plan, jobs, write=write_plan(root), runner=Runner(root), root=root)
+    old = datetime.datetime.now().timestamp() - 3 * 86400
+    for folder in cut.folders:
+        os.utime(folder, (old, old))
+    cut.renew()
+    await run_cuts(plan, jobs, write=write_plan(root), runner=Runner(root), root=root)
+    assert all(folder.exists() for folder in cut.folders)
+    cut.discard()

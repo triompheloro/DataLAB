@@ -99,6 +99,32 @@ FAILURES: dict[str, tuple[str, dict[str, Any]]] = {
     "no return": ("df = df", {"ok": False, "code": "python_invalid_result"}),
     "a list": ("return [1, 2]", {"ok": False, "code": "python_invalid_result"}),
     "a series": ("return df['id']", {"ok": False, "code": "python_invalid_result"}),
+    "a categorical of durations": (
+        "import pandas as pd\n"
+        "return pd.DataFrame({'c': pd.Categorical(pd.to_timedelta([1, 2, 1], unit='s'))})",
+        {"ok": False, "code": "python_invalid_result"},
+    ),
+    "durations": (
+        "import pandas as pd\nreturn pd.DataFrame({'c': pd.to_timedelta([1, 2], unit='s')})",
+        {"ok": False, "code": "python_invalid_result"},
+    ),
+    "periods": (
+        "import pandas as pd\n"
+        "return pd.DataFrame({'c': pd.period_range('2024-01', periods=2, freq='M')})",
+        {"ok": False, "code": "python_invalid_result"},
+    ),
+    "intervals": (
+        "import pandas as pd\nreturn pd.DataFrame({'c': pd.interval_range(0, 2)})",
+        {"ok": False, "code": "python_invalid_result"},
+    ),
+    "mixed objects": (
+        "import pandas as pd\nreturn pd.DataFrame({'c': [1, 'a', 2.5]})",
+        {"ok": False, "code": "python_invalid_result"},
+    ),
+    "lists": (
+        "import pandas as pd\nreturn pd.DataFrame({'c': [[1], [2]]})",
+        {"ok": False, "code": "python_invalid_result"},
+    ),
     "an exit": ("import sys\nsys.exit(3)", {"ok": False, "code": "python_failed", "line": 2}),
     "an oversized message": (
         "raise ValueError('x' * 100000)",
@@ -149,3 +175,42 @@ def test_a_missing_input_is_a_failed_step_not_a_crash(tmp_path: Path) -> None:
         "ok": False,
         "code": "python_failed",
     }
+
+
+ACCEPTED: dict[str, tuple[str, list[Any]]] = {
+    "a categorical of strings": (
+        "import pandas as pd\nreturn pd.DataFrame({'c': pd.Categorical(['a', 'b', 'a'])})",
+        ["a", "b", "a"],
+    ),
+    "a categorical of floats": (
+        "import pandas as pd\nreturn pd.DataFrame({'c': pd.Categorical([1.5, 2.5, 1.5])})",
+        [1.5, 2.5, 1.5],
+    ),
+    "nullable integers": (
+        "import pandas as pd\nreturn pd.DataFrame({'c': pd.array([1, None, 3], dtype='Int64')})",
+        [1, None, 3],
+    ),
+    "decimals": (
+        "import pandas as pd, decimal\n"
+        "return pd.DataFrame({'c': [decimal.Decimal('1.5'), decimal.Decimal('2.25')]})",
+        [__import__("decimal").Decimal("1.50"), __import__("decimal").Decimal("2.25")],
+    ),
+    "timestamps with a zone": (
+        "import pandas as pd\n"
+        "return pd.DataFrame({'c': pd.to_datetime(['2024-01-01 10:00'], utc=True)"
+        ".tz_convert('Europe/Paris')})",
+        [__import__("datetime").datetime(2024, 1, 1, 10, 0, tzinfo=__import__("datetime").UTC)],
+    ),
+}
+
+
+@pytest.mark.req("FR-PREP-047")
+@pytest.mark.parametrize("case", sorted(ACCEPTED))
+def test_a_column_that_is_written_as_itself_is_accepted_with_its_values(
+    tmp_path: Path, case: str
+) -> None:
+    code, expected = ACCEPTED[case]
+    report, table, _ = run(tmp_path, code)
+    assert report == {"ok": True}
+    assert table is not None
+    assert table["c"].to_pylist() == expected

@@ -14,7 +14,6 @@ than given another meaning (query-engine.md, "Wrong numbers are the worst defect
 """
 
 import math
-import re
 import secrets
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -22,7 +21,7 @@ from typing import Any, Final
 
 import sqlglot
 from datalab_common.errors import FieldProblem, ValidationFailedError
-from sqlglot import exp
+from sqlglot import TokenType, exp
 from sqlglot.errors import SqlglotError
 
 from datalab_query.guard.text import MAX_CHARS, TextRefusedError, UnknownInputError, scan
@@ -65,8 +64,6 @@ REASONS: Final = (
     "sql_too_large",
     "sql_forbidden_characters",
 )
-# `LIMIT m, n`: the parser reads it as an offset and a limit, DuckDB does not accept it.
-COMMA_LIMIT: Final = re.compile(r"\blimit\s+[^\s,;()]+\s*,", re.IGNORECASE)
 MAX_AST_NODES: Final = 5_000
 MAX_CTES: Final = 32
 MAX_DEPTH: Final = 16
@@ -150,10 +147,27 @@ def convert_step(sql: str, inputs: Mapping[str, Relation], resolver: Resolver) -
     except UnknownInputError:
         raise SqlRefusedError("sql_unknown_dataset") from None
     placeholders = {names[name].lower(): relation for name, relation in inputs.items()}
-    if COMMA_LIMIT.search(text):
-        raise SqlRefusedError("sql_unsupported")
+    _refuse_comma_limit(text)
     tree = _parse(text)
     return _Converter(resolver, placeholders).root(tree)
+
+
+def _refuse_comma_limit(text: str) -> None:
+    """`LIMIT m, n`: the parser reads it as an offset and a limit, DuckDB does not accept it. It
+    is found in the parser's tokens, so a comment cannot hide it and a string that holds the
+    words is not refused."""
+    try:
+        tokens = sqlglot.tokenize(text, read="duckdb")
+    except SqlglotError:
+        raise SqlRefusedError("sql_syntax") from None
+    kinds = [token.token_type for token in tokens]
+    for index, kind in enumerate(kinds):
+        if kind != TokenType.LIMIT:
+            continue
+        following = kinds[index + 1 : index + 4]
+        # LIMIT [-] value , …
+        if TokenType.COMMA in following[: 3 if following[:1] == [TokenType.DASH] else 2]:
+            raise SqlRefusedError("sql_unsupported")
 
 
 def _parse(text: str) -> Any:
