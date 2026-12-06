@@ -14,6 +14,10 @@ from datalab_common.query_context import QueryContext
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 MAX_WINDOW_ROWS: Final = 100_000
+# The most nodes of one expression, and the most operands of one call: what a hostile expression
+# can cost (the compiler of dl-expr keeps to the same numbers).
+MAX_PLAN_NODES: Final = 20_000
+MAX_CALL_ARGS: Final = 256
 # A float must be finite: JSON has no infinity or NaN, so they would round-trip as null.
 Value = bool | int | Annotated[float, Field(allow_inf_nan=False)] | str | None
 
@@ -62,8 +66,38 @@ class IsNull(Node):
     operand: Expression
 
 
+ValueType = Kind[
+    "integer", "number", "decimal", "text", "boolean",
+    "date", "datetime", "time", "duration", "empty",
+]  # fmt: skip
+# The operations of the expression language, each defined in planner/README.md.
+CallOp = Kind[
+    "add", "sub", "mul", "div", "pow", "neg", "pos",
+    "eq", "ne", "lt", "le", "gt", "ge", "concat", "convert", "trunc_int", "numbervalue",
+    "if", "ifs", "and", "or", "xor", "not", "iferror", "ifna", "coalesce", "na",
+    "is_blank", "has_value", "is_error", "is_na", "is_even", "is_odd", "type_code",
+    "abs", "sign", "sqrt", "exp", "ln", "log", "log10", "mod", "quotient", "divide", "int",
+    "trunc", "round", "roundup", "rounddown", "mround", "ceiling", "floor", "even", "odd",
+    "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "degrees", "radians",
+    "gcd", "lcm", "fact", "clamp",
+    "user_email", "user_groups", "user_attribute", "user_in_group",
+]  # fmt: skip
+
+
+class Call(Node):
+    """An operation of the expression language (WP-M2-06): `type` is the type of its result,
+    `of` the type of its operands where the meaning depends on it (`"integer"`, or
+    `"number,text"` for two operands of different types)."""
+
+    kind: Kind["call"] = "call"
+    op: CallOp
+    type: ValueType
+    of: str | None = Field(default=None, pattern=r"^[a-z]+(,[a-z]+)?$")
+    args: tuple[Expression, ...] = Field(default=(), max_length=MAX_CALL_ARGS)
+
+
 Expression = Annotated[
-    Column | Literal | Compare | And | Or | Not | IsNull, Field(discriminator="kind")
+    Column | Literal | Compare | And | Or | Not | IsNull | Call, Field(discriminator="kind")
 ]
 
 
@@ -195,8 +229,8 @@ AnyNode = (
 PlanNode = Annotated[AnyNode, Field(discriminator="node")]
 
 _MODELS: tuple[type[Node], ...] = (
-    Compare, And, Or, Not, IsNull, Filter, Project, ProjectItem, SortKey, Sort, Limit, Distinct,
-    Join, Measure, Aggregate, Union, Materialise,
+    Compare, And, Or, Not, IsNull, Call, Filter, Project, ProjectItem, SortKey, Sort, Limit,
+    Distinct, Join, Measure, Aggregate, Union, Materialise,
 )  # fmt: skip
 for _model in _MODELS:
     _model.model_rebuild()

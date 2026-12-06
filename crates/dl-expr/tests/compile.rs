@@ -290,3 +290,125 @@ fn compiling_twice_gives_the_same_plan_fr_expr_006() {
     let source = "IFERROR(ROUND([Rate] * 100, 2) / ([Amount] - 3), -1)";
     assert_eq!(plan_of(source).unwrap(), plan_of(source).unwrap());
 }
+
+fn plan_with(
+    source: &str,
+    extra: &[(&str, Type)],
+) -> Result<dl_expr::Compiled, Vec<dl_expr::Diagnostic>> {
+    let corpus = load(TYPING);
+    let mut schema = schema(&corpus, Some("Sales"));
+    for (name, ty) in extra {
+        schema.datasets[0].columns.push(dl_expr::ColumnSchema {
+            name: (*name).to_owned(),
+            ty: *ty,
+        });
+    }
+    let parsed = parse(source).unwrap_or_else(|error| panic!("{source}: {error}"));
+    compile(&parsed, &schema, Context::Row)
+}
+
+fn reason(result: Result<dl_expr::Compiled, Vec<dl_expr::Diagnostic>>) -> String {
+    let list = result.err().unwrap_or_else(|| panic!("compiled"));
+    assert_eq!(list[0].code, Code::NotCompiled);
+    list[0].param("reason").unwrap_or_default().to_owned()
+}
+
+#[test]
+fn what_cannot_be_converted_or_computed_is_refused_with_its_reason_fr_expr_006() {
+    let extra = [("Elapsed", Type::Duration), ("Clock", Type::Time)];
+    assert_eq!(
+        reason(plan_with("ABS([Elapsed])", &extra)),
+        "arithmetic_on_duration"
+    );
+    assert_eq!(reason(plan_with("-[Elapsed]", &extra)), "duration");
+    assert_eq!(
+        reason(plan_with("ROUND([Rate], [Elapsed])", &extra)),
+        "integer_from_duration"
+    );
+    assert_eq!(
+        reason(plan_with("TODATE(TRUE)", &[])),
+        "convert_boolean_to_date"
+    );
+    assert_eq!(
+        reason(plan_with("TOTEXT([Ts])", &[])),
+        "convert_datetime_to_text"
+    );
+    assert_eq!(
+        reason(plan_with("[OrderDate] = [Ts]", &[])),
+        "compare_date_with_datetime"
+    );
+    assert_eq!(
+        reason(plan_with("[Clock] = [OrderDate]", &extra)),
+        "compare_time_with_date"
+    );
+    assert_eq!(
+        reason(plan_with("[Price] / [Price]", &[])),
+        "decimal_division"
+    );
+    for source in [
+        "EVEN([Price])",
+        "ODD([Price])",
+        "CLAMP([Price], 1, 2)",
+        "FLOOR([Price])",
+    ] {
+        assert_eq!(reason(plan_with(source, &[])), "decimal", "{source}");
+    }
+    // A chain of operators is as deep as it is long, and so is a run of percent signs: refused
+    // before anything is built, so that no recursion follows the length of the text.
+    assert_eq!(
+        reason(plan_with("GCD([Elapsed])", &extra)),
+        "integer_from_duration"
+    );
+    let inner = format!("COALESCE({})", vec!["1"; 200].join(", "));
+    let wide_tree = format!("COALESCE({})", vec![inner.as_str(); 150].join(", "));
+    assert_eq!(reason(plan_with(&wide_tree, &[])), "too_large");
+    let long = vec!["1"; 25_000].join("+");
+    assert_eq!(reason(plan_with(&long, &[])), "too_deep");
+    let percents = format!("1{}", "%".repeat(5_000));
+    assert_eq!(reason(plan_with(&percents, &[])), "too_deep");
+    let wide = vec!["[Amount]"; 150].join("+");
+    assert!(plan_with(&wide, &[]).is_ok());
+}
+
+#[test]
+fn the_operands_of_each_function_are_converted_as_the_signature_says_fr_expr_004() {
+    // A whole number written for a float stays one value; booleans and text become numbers;
+    // the digits of ROUND are cut toward zero.
+    let done = plan_of("ROUND([Rate], 2.7)").unwrap();
+    assert_eq!(op(&args(&done.expr)[1]), "trunc_int");
+    let done = plan_of("ROUND([Rate], \"2\")").unwrap();
+    assert_eq!(op(&args(&done.expr)[1]), "trunc_int");
+    let done = plan_of("ROUND([Rate], TRUE)").unwrap();
+    assert_eq!(op(&args(&done.expr)[1]), "convert");
+    assert_eq!(
+        plan_of("ISNUMBER([Region])").unwrap().expr,
+        PlanExpr::Bool(false)
+    );
+    assert_eq!(op(&plan_of("ISTEXT([Region])").unwrap().expr), "has_value");
+    assert_eq!(plan_of("ISNUMBER([Region])").unwrap().ty, Type::Boolean);
+    assert_eq!(plan_of("NA() = NA()").unwrap().expr, PlanExpr::Bool(true));
+    assert_eq!(plan_of("NA() <> NA()").unwrap().expr, PlanExpr::Bool(false));
+    assert_eq!(plan_of("IF([Paid], NA(), NA())").unwrap().ty, Type::Empty);
+    assert_eq!(
+        op(&plan_of("[OrderDate] < [OrderDate]").unwrap().expr),
+        "lt"
+    );
+    assert_eq!(plan_of("QUOTIENT([Rate], 2)").unwrap().ty, Type::Integer);
+    assert_eq!(plan_of("CEILING([Amount])").unwrap().ty, Type::Integer);
+    assert_eq!(plan_of("CEILING([Rate])").unwrap().ty, Type::Number);
+    assert_eq!(
+        plan_of("GCD([Rate], \"4\", TRUE)").unwrap().ty,
+        Type::Integer
+    );
+    assert_eq!(
+        plan_of("CLAMP([Amount], 1, [Rate])").unwrap().ty,
+        Type::Number
+    );
+    assert_eq!(plan_of("+[Amount]").unwrap().ty, Type::Integer);
+    assert_eq!(plan_of("+5").unwrap().expr, PlanExpr::Int(5));
+    assert_eq!(plan_of("1e3").unwrap().expr, PlanExpr::Number(1000.0));
+    assert_eq!(
+        plan_of("[Amount] + 1 > 2 = TRUE").unwrap().ty,
+        Type::Boolean
+    );
+}

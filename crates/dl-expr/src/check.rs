@@ -53,6 +53,8 @@ struct Checker<'s> {
     /// The dataset whose columns the aggregation being checked reads.
     agg_dataset: Option<String>,
     suggestions: RefCell<Suggestions>,
+    /// The type of every node, by address, for the compiler (`check_typed`).
+    types: HashMap<usize, Type>,
 }
 
 /// The suggestions of one check: bounded, so that an expression full of unknown names costs a
@@ -69,12 +71,31 @@ const MAX_SUGGESTIONS: usize = 50;
 /// Checks `parsed` against `schema`, in `context`.
 #[must_use]
 pub fn check(parsed: &Parsed, schema: &Schema, context: Context) -> Checked {
+    check_typed(parsed, schema, context).0
+}
+
+/// The type the checker found for each node of a tree, by the address of the node.
+pub(crate) type NodeTypes = HashMap<usize, Type>;
+
+/// The address that identifies a node in [`NodeTypes`].
+pub(crate) fn node_key(node: &Node) -> usize {
+    std::ptr::from_ref(node) as usize
+}
+
+/// [`check`], and the type of every node: what the compiler needs, so that the types it uses are
+/// the ones the checker accepted.
+pub(crate) fn check_typed(
+    parsed: &Parsed,
+    schema: &Schema,
+    context: Context,
+) -> (Checked, NodeTypes) {
     let mut checker = Checker {
         schema,
         context,
         diagnostics: Vec::new(),
         agg_dataset: None,
         suggestions: RefCell::new(Suggestions::default()),
+        types: HashMap::new(),
     };
     let scope = match context {
         Context::Cell => Scope::Cell,
@@ -91,7 +112,7 @@ pub fn check(parsed: &Parsed, schema: &Schema, context: Context) -> Checked {
     let ty = checker.value(parsed.tree(), env);
     let mut diagnostics = checker.diagnostics;
     diagnostics.sort_by_key(|d| d.span.start);
-    Checked { ty, diagnostics }
+    (Checked { ty, diagnostics }, checker.types)
 }
 
 /// What a column reference resolved to.
@@ -226,6 +247,12 @@ impl Checker<'_> {
     }
 
     fn expr(&mut self, node: &Node, env: Env) -> Type {
+        let ty = self.expr_of_kind(node, env);
+        self.types.insert(node_key(node), ty);
+        ty
+    }
+
+    fn expr_of_kind(&mut self, node: &Node, env: Env) -> Type {
         match &node.kind {
             NodeKind::Number { value: _, text } => {
                 let integer = !text.contains(['.', 'e', 'E']) && text.parse::<i64>().is_ok();

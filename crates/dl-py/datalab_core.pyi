@@ -45,6 +45,14 @@ def check_expression(expression: str, schema: str, context: str, owner: str | No
     `{"type": …, "diagnostics": […]}`; the type is null when the expression does not parse.
     Raises ValueError with the code `invalid_schema` or `unknown_context`."""
 
+def compile_expression(expression: str, schema: str, owner: str | None = None) -> str:
+    """Compiles an expression of a row context (a calculated column, a filter, a rule) against a
+    schema (as `check_expression`), `owner` being the dataset that owns it. The result is JSON
+    text: `{"ok": true, "type": …, "plan": …}` with the plan expression of the planner package, or
+    `{"ok": false, "diagnostics": […]}`: the diagnostics of the checker (nothing is compiled
+    then), or one `not_compiled` for a construct this version does not generate. Raises ValueError
+    with the code `invalid_schema`."""
+
 def function_signatures() -> str:
     """The signature table of the function library, as JSON text."""
 

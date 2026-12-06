@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! The fuzz target on the parser and the checker (test-strategy.md, "Fuzz"): the bytes are an
 //! expression text, which is parsed and, when it parses, checked in the three contexts against a
-//! small schema. It returns whether the text was accepted, and must never panic, hang or grow
+//! small schema, and compiled to a plan in the row context. It returns whether the text was accepted, and must never panic, hang or grow
 //! without bound. `tests/fuzz.rs` runs it on the corpus and on generated input.
 
 use crate::check::check;
+use crate::compile::{MAX_PLAN_DEPTH, MAX_PLAN_NODES, compile};
 use crate::parser::parse;
 use crate::schema::{ColumnSchema, Context, DatasetSchema, MeasureSchema, NameSchema, Schema};
 use crate::types::Type;
@@ -61,6 +62,11 @@ pub fn parse_and_check(data: &[u8]) -> bool {
                 diagnostic.span
             );
         }
+    }
+    // What compiles is what the checker accepted, and is bounded.
+    if let Ok(done) = compile(&parsed, &schema, Context::Row) {
+        assert_eq!(check(&parsed, &schema, Context::Row).diagnostics, vec![]);
+        assert!(done.expr.size() <= MAX_PLAN_NODES && done.expr.depth() <= MAX_PLAN_DEPTH);
     }
     true
 }

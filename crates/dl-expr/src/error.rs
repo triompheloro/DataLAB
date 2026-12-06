@@ -109,6 +109,10 @@ codes! {
     ForeignColumnInRow => "foreign_column_in_row",
     /// `CALCULATE` nested more than 8 levels.
     CalculateTooDeep => "calculate_too_deep",
+    /// A well-typed expression that this version of the compiler does not turn into a plan:
+    /// a function of a later work package, dates in arithmetic, a decimal division. Parameters:
+    /// `function` or `operator`, and `reason`.
+    NotCompiled => "not_compiled",
 }
 
 /// One error: its code, where it is, and the names it concerns.
@@ -241,6 +245,18 @@ impl Diagnostic {
                 name("column")
             ),
             Code::CalculateTooDeep => format!("{} is nested more than 8 levels", name("function")),
+            Code::NotCompiled => match (self.param("function"), self.param("operator")) {
+                (Some(function), _) if !function.is_empty() => {
+                    format!("{function} is not compiled yet ({})", name("reason"))
+                }
+                (_, Some(operator)) => {
+                    format!(
+                        "operator {operator} is not compiled yet ({})",
+                        name("reason")
+                    )
+                }
+                _ => format!("this is not compiled yet ({})", name("reason")),
+            },
             other => other.as_str().replace('_', " "),
         }
     }
