@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The cases of the reference suite of spike S3 that belong to the logical, math, conversion, text
-and date groups, over the sample model, with the results the suite expects (WP-M2-06; the data and the
-cases are in `fixtures/s3/`, from commit 99bdf78 of the repository). Row expressions give one
-value per row; filters give the keys of the rows they keep; the rejections never reach the
+and date groups, over the sample model, with the results the suite expects (WP-M2-06 and -07; the
+data and the cases are in `fixtures/s3/`, from commit 99bdf78 of the repository). Row expressions
+give one value per row; filters give the keys of the rows they keep; the rejections never reach the
 generator."""
 
 import csv

@@ -4,8 +4,8 @@ The expression language of DataLab ([specification](../../docs/05-api/expression
 [ADR-0008](../../docs/02-architecture/adr/0008-expression-language.md)): lexer, parser, types,
 type checker and the signature table of the function library. The same code runs in the browser
 (`dl-wasm`, `packages/core-wasm`) and on the server (`dl-py`, the Python module `datalab_core`).
-It has no clock, file or network access. The compiler of the row context (WP-M2-06) is here; the
-scalar evaluator (sheets) and the text, date and time functions are other work packages.
+It has no clock, file or network access. The compiler of the row context (WP-M2-06, and the text,
+date and time functions of WP-M2-07) is here; the scalar evaluator (sheets) is another work package.
 
 ## Rust interface
 
@@ -52,8 +52,17 @@ their meaning (empty, failures counted as warnings, rounding) are in
 `services/query/datalab_query/planner/README.md`, and the query service generates the engine
 expressions from them. The checker's type of every node is the one the compiler uses.
 
+A constant pattern or format that cannot be applied is an error with its position
+(`invalid_pattern`, `invalid_format`: parameters `function`, `argument`, `reason` and `offset` in
+characters), found by `pattern.rs` (a validator of the RE2 syntax that never accepts more than the
+engine does, tested against it) and `format.rs` (the formats of `TEXT` and of the reading of dates).
+The plan carries the checked specification of a format, never its text.
+
 `not_compiled` (parameters `function` or `operator`, and `reason`) is a well-typed expression
-this version does not generate: the text, date and time functions (WP-M2-07), dates in arithmetic,
+this version does not generate: a pattern, a replacement, a format, a group or the decimals of
+`FIXED` that is not written in the expression (`not_constant`), the holidays of `NETWORKDAYS` and
+`WORKDAY` (`holidays`), `TEXT` of a text or a boolean, a format or a zone for a value that is not
+text, dates in arithmetic,
 a division of two decimals, `MROUND`, `CEILING`, `FLOOR`, `EVEN`, `ODD` and `CLAMP` of decimals,
 a context other than the row, an expression above `MAX_PLAN_NODES` (20,000), `MAX_CALL_ARGS` (256)
 or `MAX_PLAN_DEPTH` (200).

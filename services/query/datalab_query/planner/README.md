@@ -31,9 +31,9 @@ sixth, of the user functions):
 |---|---|
 | `division_by_zero` | A zero divisor (an empty divisor is zero), `MOD`, `QUOTIENT`, `ATAN2(0, 0)`, `LOG(x, 1)`, `0 ^ negative`, `FLOOR(x, 0)`. `DIVIDE` does not fail: it gives its third argument, or empty |
 | `invalid_conversion` | Text that is not a number, a boolean or an ISO date where one is needed; a number that is not whole in `TOINTEGER` |
-| `domain` | `SQRT` of a negative number, `LN` and `LOG` of a number that is not above zero, `ASIN` and `ACOS` outside -1 and 1, `0 ^ 0`, a negative number to a power that is not whole, a negative argument of `GCD`, `LCM`, `FACT`, a sign that does not fit in `MROUND`, `CEILING`, `FLOOR`, `CLAMP` with low above high |
-| `overflow` | An integer or decimal result out of range, a number that is infinite or not a number (also read from the data), `FACT` above 170, text that is a number too large |
-| `not_available` | `NA()`, `IFS` and `SWITCH` with nothing that matches |
+| `domain` | A text, date or time function given a value outside what it takes (WP-M2-07, below), `SQRT` of a negative number, `LN` and `LOG` of a number that is not above zero, `ASIN` and `ACOS` outside -1 and 1, `0 ^ 0`, a negative number to a power that is not whole, a negative argument of `GCD`, `LCM`, `FACT`, a sign that does not fit in `MROUND`, `CEILING`, `FLOOR`, `CLAMP` with low above high |
+| `overflow` | A date before 0001-01-01 or after 9999-12-31, a text of more than 32,767 characters from `REPT`, `PADLEFT`, `PADRIGHT`, a number of 10^15 or more in `TEXT` and `FIXED`, an integer or decimal result out of range, a number that is infinite or not a number (also read from the data), `FACT` above 170, text that is a number too large |
+| `not_available` | `NA()`, `IFS` and `SWITCH` with nothing that matches, a needle that is not found (`FIND`, `SEARCH`, `TEXTBEFORE`, `TEXTAFTER`, `REGEXEXTRACT`) |
 | `missing_attribute` | `USERATTRIBUTE` of a name the user does not have |
 
 A call whose argument failed is empty and carries the failures of its arguments, so a failure
@@ -79,6 +79,60 @@ grants no row, whatever the comparison.
 | `gcd` `lcm` `clamp` | | `GCD` and `LCM` of whole numbers |
 | `user_email` `user_groups` `user_attribute` `user_in_group` | | Read the facts of the security context passed to `build` (`UserFacts`); never anything of the plan. Without it they are refused. `USERGROUPS()` is the sorted names joined by commas |
 
+### Text, date and time operations (WP-M2-07)
+
+Their meaning is in [expression-language.md](../../../../docs/05-api/expression-language.md)
+("Text, date and time function decisions"). An empty text operand is the empty text, an empty
+number is 0, an empty date or time gives an empty result without a failure. Every optional operand
+is written in the plan, with its default. A pattern, a replacement, a group, a format and the
+decimals of `fixed` are literals of the plan, and the generator reads them again as strictly as
+the compiler wrote them: a plan that gives anything else is refused before the query is built.
+
+| `op` | Operands | Result |
+|---|---|---|
+| `len` `upper` `lower` `proper` `trim` `clean` | text | integer or text |
+| `left` `right` | text, count | text; a negative count is `domain` |
+| `mid` | text, start, count | text; a start before 1 or a negative count is `domain` |
+| `concat_all` | text, ... | text |
+| `substitute` | text, old, new, instance (`null` for every occurrence) | text; an instance below 1 is `domain` |
+| `replace` | text, start, count, new | text |
+| `find` `search` | needle, text, start | integer; `search` has the wildcards `?`, `*`, `~` |
+| `exact` `contains` | text, text | boolean |
+| `rept` | text, count | text |
+| `text_number` | number (`of`: `integer`, `number`, `decimal`), the number format | text; the format is the JSON list `[prefix, digits, grouping, decimals, percent, suffix]` |
+| `text_date` | date, instant or time (`of`: `date`, `datetime`, `time`), the date format | text; the format is the JSON list of `["t", token]` and `["l", literal]` |
+| `fixed` | number (`of`), decimals, no_commas | text; the last two are literals |
+| `char` `unichar` | code | text |
+| `code` `unicode` | text | integer |
+| `t` | any value (`of`) | text |
+| `textbefore` `textafter` | text, delimiter, instance | text |
+| `splitpart` | text, delimiter, index | text |
+| `padleft` `padright` | text, length, with | text |
+| `regextest` | text, pattern | boolean |
+| `regexextract` | text, pattern, group | text; no match is `not_available` |
+| `regexreplace` | text, pattern, replacement | text; every match, `\0` to `\9` and `\\` |
+| `today` `now` | none | date, instant: the instant `now` given to the query (`build`, `Stager`) |
+| `date` `time` | whole numbers | date, time |
+| `parse_date` | text, the reading format | date; text that does not read is `invalid_conversion` |
+| `parse_datetime` | text, the reading format or `null` (ISO), zone or `null` (UTC) | instant |
+| `year` `month` `day` `quarter` | date | integer |
+| `hour` `minute` `second` | time | integer |
+| `weekday` `weeknum` | date, type | integer |
+| `isoweeknum` | date | integer |
+| `eomonth` `edate` | date, months | date |
+| `datedif` | start, end, unit | integer |
+| `days` `networkdays` `workday` | dates, (days) | integer, integer, date |
+| `yearfrac` | start, end, basis | number |
+| `dateadd` | date or instant (`of`), count, unit | date or instant |
+| `datetrunc` | date or instant (`of`), unit | date or instant |
+| `converttz` | instant, from zone, to zone | instant |
+| `monthname` `dayname` | date, short | text |
+
+The conversions of `convert` also read text as a time and an instant as a time of day (UTC).
+The engine macros of these operations (`dl_left`, `dl_proper`, `dl_search`, `dl_date`,
+`dl_local_instant`...) are installed with the others; a character of a text is a code point, so the
+cuts go through the list of the characters of the text and not through the engine's `left`.
+
 ## Limits
 
 An expression has at most 20,000 nodes, a call at most 256 operands, and its plan is at most 200
@@ -88,6 +142,11 @@ one level is refused as `too_deep`. A column named in the plan is quoted as an i
 it, so `a.b`, `*` and a name with quotes are one column each.
 
 ## What is evaluated how
+
+A zone name is checked against `sqlgen/zones.py` (the IANA names the engine knows) before it is
+given to the engine, and a pattern is checked once against the engine before the first row is
+read, so that neither can fail the query half way. The time zone of the session of the engine is
+never used.
 
 The calls of one height are evaluated together as columns of the relation (a stage), and the
 calls above read those columns, so an operation that uses an operand twice does not copy its

@@ -91,7 +91,7 @@ mod tests {
             "[nope]",
             "IF([a])",
             "[a] + \"x\" + SUM([a])",
-            "UPPER([s])",
+            "TEXT([s], \"0\")",
         ] {
             let result = run(text);
             assert_eq!(result["ok"], false, "{text}");
@@ -101,7 +101,10 @@ mod tests {
                 "{text}"
             );
         }
-        assert_eq!(run("UPPER([s])")["diagnostics"][0]["code"], "not_compiled");
+        assert_eq!(
+            run("TEXT([s], \"0\")")["diagnostics"][0]["code"],
+            "not_compiled"
+        );
         assert_eq!(compile_expression("1", "{", None), Err("invalid_schema"));
     }
 }

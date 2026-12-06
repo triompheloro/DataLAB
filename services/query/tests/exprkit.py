@@ -108,7 +108,13 @@ def run_plan(
     built = build_checked(engine, plan, root, user, now=now)
     # Arrow, so that an instant comes back as a time zone aware value without a time zone module.
     table = built.relation.to_arrow_table()
-    return table.column("result").to_pylist(), built.warnings()
+    # An instant comes back in the time zone of the session: in UTC it is the same value, and
+    # unambiguous (two datetimes of different zones in a repeated hour never compare equal).
+    values = [
+        v.astimezone(datetime.UTC) if isinstance(v, datetime.datetime) and v.tzinfo else v
+        for v in table.column("result").to_pylist()
+    ]
+    return values, built.warnings()
 
 
 def evaluate(

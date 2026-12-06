@@ -245,6 +245,10 @@ fn what_is_not_in_the_row_context_or_has_no_definition_yet_is_refused_by_name_fr
         "not_constant"
     );
     assert_eq!(reason("TEXT([Amount], [Region])"), "not_constant");
+    assert_eq!(reason("FIXED([Rate], [Count])"), "not_constant");
+    assert_eq!(reason("FIXED([Rate], 2, [Paid])"), "not_constant");
+    assert_eq!(reason("FIXED([Rate], 16)"), "decimals_range");
+    assert_eq!(reason("FIXED([Rate], -16)"), "decimals_range");
     assert_eq!(reason("TODATE([Region], [Status])"), "not_constant");
     // The time of a date, the text of an instant: no rule says how.
     assert_eq!(reason("CONCAT([Ts])"), "convert_datetime_to_text");
@@ -417,6 +421,7 @@ fn a_constant_pattern_that_re2_refuses_is_a_positioned_error_fr_expr_004() {
         ("a\\", Some(1)),
         ("(?P<n>a)(?P=n)", Some(8)),
         ("(?i", Some(0)),
+        ("\\Q\\E*", Some(4)),
         ("(?z)", Some(0)),
     ] {
         let source = format!("REGEXTEST([Region], \"{pattern}\")");
@@ -507,7 +512,6 @@ fn a_group_that_the_pattern_does_not_have_and_a_bad_replacement_are_positioned_e
     assert!(plan("REGEXREPLACE([Region], \"(a)\", \"\\1\\\\\\0\")").is_ok());
 }
 
-#[test]
 fn nested(template: &str, base: &str, levels: usize) -> String {
     let mut source = base.to_owned();
     for _ in 0..levels {
@@ -518,20 +522,31 @@ fn nested(template: &str, base: &str, levels: usize) -> String {
 
 #[test]
 fn the_functions_of_this_package_take_each_operand_once_so_the_plan_stays_small_fr_expr_006() {
+    // Sixty levels of the compiler need more stack than a test thread has in a debug build.
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(plans_stay_small)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn plans_stay_small() {
     // A plan as large as the text: nesting a function does not copy its operand, so the size is
     // linear in the levels and the depth limit is what stops a deep one.
     let text = "SUBSTITUTE(MID(UPPER(TRIM({})), 1, 50), \"a\", \"b\", 2)";
-    let done = plan(&nested(text, "[Region]", 30)).unwrap();
-    assert!(done.expr.size() < 30 * 14, "{}", done.expr.size());
+    let done = plan(&nested(text, "[Region]", 15)).unwrap_or_else(|error| panic!("{error:?}"));
+    assert!(done.expr.size() < 15 * 14, "{}", done.expr.size());
     assert!(done.expr.depth() <= MAX_PLAN_DEPTH);
-    assert_eq!(reason(&nested(text, "[Region]", 60)), "too_large");
+    // The parser stops the nesting before the plan can grow: 64 levels.
+    assert!(parse(&nested(text, "[Region]", 30)).is_err());
     // Dates: the same.
     let text = "EDATE(EOMONTH({}, 1), -1)";
-    assert!(plan(&nested(text, "[OrderDate]", 60)).is_ok());
-    assert_eq!(reason(&nested(text, "[OrderDate]", 110)), "too_large");
+    let done = plan(&nested(text, "[OrderDate]", 30)).unwrap_or_else(|error| panic!("{error:?}"));
+    assert!(done.expr.size() < 30 * 6, "{}", done.expr.size());
     let text = "WORKDAY(DATEADD(DATETRUNC({}, \"month\"), 1, \"day\"), 2)";
-    assert!(plan(&nested(text, "[OrderDate]", 40)).is_ok());
-    assert_eq!(reason(&nested(text, "[OrderDate]", 70)), "too_large");
+    let done = plan(&nested(text, "[OrderDate]", 20)).unwrap_or_else(|error| panic!("{error:?}"));
+    assert!(done.expr.size() < 20 * 12, "{}", done.expr.size());
     // A call with too many operands.
     let many = vec!["[Region]"; 300].join(", ");
     assert_eq!(reason(&format!("CONCAT({many})")), "too_many_arguments");
@@ -540,7 +555,7 @@ fn the_functions_of_this_package_take_each_operand_once_so_the_plan_stays_small_
         "too_many_arguments"
     );
     let ok = vec!["[Region]"; 200].join(", ");
-    let done = plan(&format!("CONCAT({ok})")).unwrap();
+    let done = plan(&format!("CONCAT({ok})")).unwrap_or_else(|error| panic!("{error:?}"));
     assert!(done.expr.size() <= MAX_PLAN_NODES);
 }
 

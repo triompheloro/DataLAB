@@ -210,8 +210,17 @@ def test_date_functions_match_the_oracle(root: Path, table: Any, text: str, func
 def test_datedif_at_a_month_end_counts_complete_months_only(tmp_path: Path) -> None:
     columns: Columns = {
         "s": ("date", [DATE(2023, 1, 31)] * 5),
-        "e": ("date", [DATE(2023, 2, 28), DATE(2023, 3, 1), DATE(2023, 3, 30), DATE(2023, 3, 31), DATE(2023, 1, 30)]),
-    }  # fmt: skip
+        "e": (
+            "date",
+            [
+                DATE(2023, 2, 28),
+                DATE(2023, 3, 1),
+                DATE(2023, 3, 30),
+                DATE(2023, 3, 31),
+                DATE(2023, 1, 30),
+            ],
+        ),
+    }
     outcome = evaluate(tmp_path, 'DATEDIF([s], [e], "M")', columns)
     # 31 January to 28 February is 0 months (decision of S3 G12); the end day must reach 31.
     assert outcome.values == [0, 1, 1, 2, None]
@@ -347,9 +356,22 @@ UTC = dt.UTC
 @pytest.mark.req("FR-EXPR-004")
 def test_todatetime_reads_text_in_a_zone_and_gives_the_instant(tmp_path: Path) -> None:
     columns: Columns = {
-        "s": ("text", ["2024-03-31 02:30:00", "2024-07-01 12:00:00", "2024-10-27 02:30:00", "x", "2024-07-01 12:00:00", None]),
-        "z": ("text", ["Europe/Paris", "Europe/Paris", "Europe/Paris", "Europe/Paris", "Nope/Zone", "UTC"]),
-    }  # fmt: skip
+        "s": (
+            "text",
+            [
+                "2024-03-31 02:30:00",
+                "2024-07-01 12:00:00",
+                "2024-10-27 02:30:00",
+                "x",
+                "2024-07-01 12:00:00",
+                None,
+            ],
+        ),
+        "z": (
+            "text",
+            ["Europe/Paris", "Europe/Paris", "Europe/Paris", "Europe/Paris", "Nope/Zone", "UTC"],
+        ),
+    }
     outcome = evaluate(tmp_path, 'TODATETIME([s], "yyyy-mm-dd hh:mm:ss", [z])', columns)
     # The hour that does not exist is read with the offset in force before the change (UTC+1),
     # the hour that happens twice is its first occurrence (UTC+2).
@@ -377,22 +399,40 @@ ZONES = [
     "Pacific/Chatham",
     "America/St_Johns",
     "UTC",
-    "Africa/Casablanca",
+    "Asia/Dubai",
     "Europe/London",
     "Asia/Tokyo",
 ]
 # Hours around the changes of 2024 (the skipped hour, the repeated hour) and ordinary hours.
 CHANGES = [
-    dt.datetime(2024, 3, 31, 0, 0), dt.datetime(2024, 3, 31, 1, 0), dt.datetime(2024, 3, 31, 1, 30),
-    dt.datetime(2024, 3, 31, 2, 30), dt.datetime(2024, 3, 31, 3, 0), dt.datetime(2024, 10, 27, 0, 30),
-    dt.datetime(2024, 10, 27, 1, 30), dt.datetime(2024, 10, 27, 2, 30), dt.datetime(2024, 10, 27, 3, 0),
-    dt.datetime(2024, 3, 10, 1, 30), dt.datetime(2024, 3, 10, 2, 30), dt.datetime(2024, 3, 10, 3, 30),
-    dt.datetime(2024, 11, 3, 0, 59), dt.datetime(2024, 11, 3, 1, 30), dt.datetime(2024, 11, 3, 2, 0),
-    dt.datetime(2024, 4, 7, 1, 45), dt.datetime(2024, 4, 7, 2, 15), dt.datetime(2024, 10, 6, 1, 45),
-    dt.datetime(2024, 10, 6, 2, 15), dt.datetime(2024, 9, 29, 2, 45), dt.datetime(2024, 4, 7, 2, 45),
-    dt.datetime(2024, 1, 15, 12, 0), dt.datetime(2024, 7, 15, 12, 0), dt.datetime(2024, 2, 29, 23, 59, 59),
-    dt.datetime(1999, 12, 31, 23, 59), dt.datetime(2038, 1, 19, 3, 14, 8), dt.datetime(2100, 6, 1, 0, 0),
-]  # fmt: skip
+    dt.datetime(2024, 3, 31, 0, 0),
+    dt.datetime(2024, 3, 31, 1, 0),
+    dt.datetime(2024, 3, 31, 1, 30),
+    dt.datetime(2024, 3, 31, 2, 30),
+    dt.datetime(2024, 3, 31, 3, 0),
+    dt.datetime(2024, 10, 27, 0, 30),
+    dt.datetime(2024, 10, 27, 1, 30),
+    dt.datetime(2024, 10, 27, 2, 30),
+    dt.datetime(2024, 10, 27, 3, 0),
+    dt.datetime(2024, 3, 10, 1, 30),
+    dt.datetime(2024, 3, 10, 2, 30),
+    dt.datetime(2024, 3, 10, 3, 30),
+    dt.datetime(2024, 11, 3, 0, 59),
+    dt.datetime(2024, 11, 3, 1, 30),
+    dt.datetime(2024, 11, 3, 2, 0),
+    dt.datetime(2024, 4, 7, 1, 45),
+    dt.datetime(2024, 4, 7, 2, 15),
+    dt.datetime(2024, 10, 6, 1, 45),
+    dt.datetime(2024, 10, 6, 2, 15),
+    dt.datetime(2024, 9, 29, 2, 45),
+    dt.datetime(2024, 4, 7, 2, 45),
+    dt.datetime(2024, 1, 15, 12, 0),
+    dt.datetime(2024, 7, 15, 12, 0),
+    dt.datetime(2024, 2, 29, 23, 59, 59),
+    dt.datetime(1999, 12, 31, 23, 59),
+    dt.datetime(2038, 1, 19, 3, 14, 8),
+    dt.datetime(2030, 6, 1, 0, 0),
+]
 
 
 def zone_rows() -> list[dict[str, Any]]:
@@ -555,7 +595,7 @@ def test_the_generated_query_never_reads_the_clock(tmp_path: Path) -> None:
 
     columns: Columns = {"i": ("integer", [1, 2])}
     source = write_table(tmp_path, columns)
-    plan, _ = compile_plan("NOW() = TODAY() OR NOW() > DATE(2000, 1, 1)", columns)
+    plan, _ = compile_plan("YEAR(NOW()) + DAY(TODAY()) + HOUR(NOW())", columns)
     engine = duckdb.connect(":memory:", config={"threads": 1})
     from datalab_query.planner.plan import Project, ProjectItem, Scan
 

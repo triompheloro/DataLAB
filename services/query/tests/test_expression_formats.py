@@ -53,14 +53,46 @@ def number_text(
 
 
 VALUES: Columns = {
-    "x": ("number", [0.0, 1.5, -1.5, 1234567.891, -1234567.891, 0.005, 2.675, 1e14, 0.4, -0.4, None, 1e15, 0.999, 1.005]),
+    "x": (
+        "number",
+        [
+            0.0,
+            1.5,
+            -1.5,
+            1234567.891,
+            -1234567.891,
+            0.005,
+            2.675,
+            1e14,
+            0.4,
+            -0.4,
+            None,
+            1e15,
+            0.999,
+            1.005,
+        ],
+    ),
     "i": ("integer", [0, 1, -1, 1234567, -1234567, 5, 12, -3, 999, 1000, None, 10**15, 7, 100]),
     "d": (
         "decimal",
-        [D("0.000"), D("1.005"), D("-1.005"), D("1234.568"), D("-0.500"), D("0.004"), D("2.675"),
-         D("99999.999"), D("0.500"), D("-0.400"), None, D("-2.675"), D("0.995"), D("12.000")],
+        [
+            D("0.000"),
+            D("1.005"),
+            D("-1.005"),
+            D("1234.568"),
+            D("-0.500"),
+            D("0.004"),
+            D("2.675"),
+            D("99999.999"),
+            D("0.500"),
+            D("-0.400"),
+            None,
+            D("-2.675"),
+            D("0.995"),
+            D("12.000"),
+        ],
     ),
-}  # fmt: skip
+}
 ROWS = [
     {"x": x, "i": i, "d": d}
     for x, i, d in zip(VALUES["x"][1], VALUES["i"][1], VALUES["d"][1], strict=True)
@@ -96,19 +128,35 @@ def test_text_formats_numbers_as_the_oracle_does(
 
 
 DATES: list[dt.date | None] = [
-    dt.date(2024, 2, 29), dt.date(2023, 12, 31), dt.date(1999, 1, 5), dt.date(999, 7, 4),
-    dt.date(2000, 10, 9), None, dt.date(9999, 12, 31), dt.date(2024, 11, 3),
-]  # fmt: skip
+    dt.date(2024, 2, 29),
+    dt.date(2023, 12, 31),
+    dt.date(1999, 1, 5),
+    dt.date(999, 7, 4),
+    dt.date(2000, 10, 9),
+    None,
+    dt.date(9999, 12, 31),
+    dt.date(2024, 11, 3),
+]
 STAMPS: list[dt.datetime | None] = [
-    dt.datetime(2024, 2, 29, 13, 5, 9, tzinfo=UTC), dt.datetime(2023, 12, 31, 0, 0, 0, tzinfo=UTC),
-    dt.datetime(1999, 1, 5, 12, 0, 1, tzinfo=UTC), dt.datetime(2000, 10, 9, 23, 59, 59, tzinfo=UTC),
-    None, dt.datetime(2024, 11, 3, 9, 7, 0, tzinfo=UTC), dt.datetime(2024, 3, 3, 0, 30, 0, tzinfo=UTC),
+    dt.datetime(2024, 2, 29, 13, 5, 9, tzinfo=UTC),
+    dt.datetime(2023, 12, 31, 0, 0, 0, tzinfo=UTC),
+    dt.datetime(1999, 1, 5, 12, 0, 1, tzinfo=UTC),
+    dt.datetime(2000, 10, 9, 23, 59, 59, tzinfo=UTC),
+    None,
+    dt.datetime(2024, 11, 3, 9, 7, 0, tzinfo=UTC),
+    dt.datetime(2024, 3, 3, 0, 30, 0, tzinfo=UTC),
     dt.datetime(2024, 3, 3, 11, 59, 59, tzinfo=UTC),
-]  # fmt: skip
+]
 TIMES: list[dt.time | None] = [
-    dt.time(13, 5, 9), dt.time(0, 0, 0), dt.time(12, 0, 1), dt.time(23, 59, 59), None,
-    dt.time(9, 7, 0), dt.time(0, 30, 0), dt.time(11, 59, 59),
-]  # fmt: skip
+    dt.time(13, 5, 9),
+    dt.time(0, 0, 0),
+    dt.time(12, 0, 1),
+    dt.time(23, 59, 59),
+    None,
+    dt.time(9, 7, 0),
+    dt.time(0, 30, 0),
+    dt.time(11, 59, 59),
+]
 TEMPORAL: Columns = {
     "d": ("date", DATES),
     "x": ("datetime", STAMPS),
@@ -124,21 +172,53 @@ DATE_FORMATS: list[tuple[str, str, Callable[[Any], str]]] = [
     ("d", "yyyy-mm-dd", lambda v: f"{v.year:04d}-{v.month:02d}-{v.day:02d}"),
     ("d", "d/m/yy", lambda v: f"{v.day}/{v.month}/{v.year % 100:02d}"),
     ("d", "dd.mm.yyyy", lambda v: f"{v.day:02d}.{v.month:02d}.{v.year:04d}"),
-    ("d", "dddd d mmmm yyyy", lambda v: f"{o.DAYS[v.weekday()]} {v.day} {o.MONTHS[v.month - 1]} {v.year:04d}"),
-    ("d", "ddd, mmm dd", lambda v: f"{o.DAYS[v.weekday()][:3]}, {o.MONTHS[v.month - 1][:3]} {v.day:02d}"),
+    (
+        "d",
+        "dddd d mmmm yyyy",
+        lambda v: f"{o.DAYS[v.weekday()]} {v.day} {o.MONTHS[v.month - 1]} {v.year:04d}",
+    ),
+    (
+        "d",
+        "ddd, mmm dd",
+        lambda v: f"{o.DAYS[v.weekday()][:3]}, {o.MONTHS[v.month - 1][:3]} {v.day:02d}",
+    ),
     ("d", 'yyyy"Q"', lambda v: f"{v.year:04d}Q"),
     ("d", "yyyy\\-mm", lambda v: f"{v.year:04d}-{v.month:02d}"),
     ("d", "hh:mm:ss", lambda v: "00:00:00"),
-    ("x", "yyyy-mm-dd hh:mm:ss", lambda v: f"{v.year:04d}-{v.month:02d}-{v.day:02d} {v.hour:02d}:{v.minute:02d}:{v.second:02d}"),
-    ("x", 'yyyy-mm-dd"T"hh:mm', lambda v: f"{v.year:04d}-{v.month:02d}-{v.day:02d}T{v.hour:02d}:{v.minute:02d}"),
-    ("x", "h:mm AM/PM", lambda v: f"{clock12(v.hour)}:{v.minute:02d} {'AM' if v.hour < 12 else 'PM'}"),
-    ("x", "hh:mm:ss AM/PM", lambda v: f"{clock12(v.hour):02d}:{v.minute:02d}:{v.second:02d} {'AM' if v.hour < 12 else 'PM'}"),
+    (
+        "x",
+        "yyyy-mm-dd hh:mm:ss",
+        lambda v: (
+            f"{v.year:04d}-{v.month:02d}-{v.day:02d} {v.hour:02d}:{v.minute:02d}:{v.second:02d}"
+        ),
+    ),
+    (
+        "x",
+        'yyyy-mm-dd"T"hh:mm',
+        lambda v: f"{v.year:04d}-{v.month:02d}-{v.day:02d}T{v.hour:02d}:{v.minute:02d}",
+    ),
+    (
+        "x",
+        "h:mm AM/PM",
+        lambda v: f"{clock12(v.hour)}:{v.minute:02d} {'AM' if v.hour < 12 else 'PM'}",
+    ),
+    (
+        "x",
+        "hh:mm:ss AM/PM",
+        lambda v: (
+            f"{clock12(v.hour):02d}:{v.minute:02d}:{v.second:02d} {'AM' if v.hour < 12 else 'PM'}"
+        ),
+    ),
     ("x", "mm/dd mm:ss", lambda v: f"{v.month:02d}/{v.day:02d} {v.minute:02d}:{v.second:02d}"),
     ("x", "m h:m:s", lambda v: f"{v.month} {v.hour}:{v.minute}:{v.second}"),
     ("t", "hh:mm:ss", lambda v: f"{v.hour:02d}:{v.minute:02d}:{v.second:02d}"),
     ("t", "h:mm", lambda v: f"{v.hour}:{v.minute:02d}"),
-    ("t", "h:mm AM/PM", lambda v: f"{clock12(v.hour)}:{v.minute:02d} {'AM' if v.hour < 12 else 'PM'}"),
-]  # fmt: skip
+    (
+        "t",
+        "h:mm AM/PM",
+        lambda v: f"{clock12(v.hour)}:{v.minute:02d} {'AM' if v.hour < 12 else 'PM'}",
+    ),
+]
 
 
 @pytest.mark.req("FR-EXPR-004")

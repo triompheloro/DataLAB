@@ -126,7 +126,10 @@ CASES: list[Case] = [
     # Substitute and search.
     ('SUBSTITUTE([t], [u], "_")', lambda r: t.substitute(r["t"], r["u"], "_")),
     ('SUBSTITUTE([t], "X", [u], 2)', lambda r: t.substitute(r["t"], "X", r["u"], 2)),
-    ('SUBSTITUTE([t], [u], "+", [k])', lambda r: t.substitute(r["t"], r["u"], "+", r["k"])),
+    (
+        'SUBSTITUTE([t], [u], "+", [k])',
+        lambda r: t.substitute(r["t"], r["u"], "+", t.count(r["k"])),
+    ),
     ("FIND([u], [t])", lambda r: t.find(r["u"], r["t"])),
     ("FIND([u], [t], [k])", lambda r: t.find(r["u"], r["t"], r["k"])),
     ('FIND("b", [t])', lambda r: t.find("b", r["t"])),
@@ -205,7 +208,7 @@ NUMBER_COLUMNS: Columns = {
             None,
             D("-2.675"),
         ],
-    ),  # fmt: skip
+    ),
 }
 NUMBER_ROWS = [
     {"x": x, "i": i, "d": d}

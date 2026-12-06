@@ -160,20 +160,18 @@ def call(op: str, kind: str, *args: Any, of: str | None = None) -> Call:
 
 @pytest.mark.req("NFR-SEC-008", "FR-EXPR-004")
 def test_a_plan_that_names_an_operation_outside_the_list_is_refused_when_read() -> None:
-    plan = {
-        "kind": "call", "op": "len", "type": "integer",
-        "args": [{"kind": "literal", "value": "x"}],
-    }  # fmt: skip
+    one: list[dict[str, Any]] = [{"kind": "literal", "value": "x"}]
+    plan: dict[str, Any] = {"kind": "call", "op": "len", "type": "integer", "args": one}
     adapter = TypeAdapter(Expression)
     assert adapter.validate_python(plan).op == "len"  # type: ignore[union-attr]
     for bad in (
         {**plan, "op": "len; DROP TABLE t"},
         {**plan, "op": "regexp_matches"},
         {**plan, "args": []},
-        {**plan, "args": plan["args"] * 2},
-        {**plan, "op": "left", "args": plan["args"] * 3},
-        {**plan, "op": "converttz", "args": plan["args"] * 2},
-        {**plan, "op": "today", "args": plan["args"]},
+        {**plan, "args": one * 2},
+        {**plan, "op": "left", "args": one * 3},
+        {**plan, "op": "converttz", "args": one * 2},
+        {**plan, "op": "today", "args": one},
     ):
         with pytest.raises(ValidationError):
             adapter.validate_python(bad)

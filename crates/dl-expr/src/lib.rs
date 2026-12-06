@@ -7,11 +7,14 @@
 
 mod check;
 mod compile;
+mod compile_text;
 mod error;
+mod format;
 mod functions;
 pub mod fuzz;
 mod lexer;
 mod parser;
+mod pattern;
 mod schema;
 mod suggest;
 mod syntax;

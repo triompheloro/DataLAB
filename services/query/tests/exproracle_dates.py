@@ -151,46 +151,50 @@ def is_last_february(day: dt.date) -> bool:
     return day.month == 2 and day.day == calendar.monthrange(day.year, 2)[1]
 
 
+def thirty_360(start: dt.date, end: dt.date, european: bool) -> float:
+    d1, d2 = start.day, end.day
+    if european:
+        d1, d2 = min(d1, 30), min(d2, 30)
+    else:
+        if is_last_february(start) and is_last_february(end):
+            d2 = 30
+        if is_last_february(start):
+            d1 = 30
+        if d2 == 31 and d1 >= 30:
+            d2 = 30
+        if d1 == 31:
+            d1 = 30
+    return ((end.year - start.year) * 360 + (end.month - start.month) * 30 + d2 - d1) / 360
+
+
+def actual_actual(start: dt.date, end: dt.date) -> float:
+    days = (end - start).days
+    within_a_year = end.year == start.year or (
+        end.year == start.year + 1 and (start.month, start.day) >= (end.month, end.day)
+    )
+    if not within_a_year:
+        years = range(start.year, end.year + 1)
+        return days / (sum(366 if calendar.isleap(y) else 365 for y in years) / len(years))
+    if start.year == end.year:
+        return days / (366 if calendar.isleap(start.year) else 365)
+    feb29s = [dt.date(y, 2, 29) for y in (start.year, end.year) if calendar.isleap(y)]
+    return days / (366 if any(start <= f <= end for f in feb29s) else 365)
+
+
 def yearfrac(start: dt.date | None, end: dt.date | None, basis: int | None = 0) -> float | None:
     if start is None or end is None:
         return None
     if basis not in (0, 1, 2, 3, 4) and basis is not None:
         raise Fail("domain")
-    basis = n(basis)
     start, end = min(start, end), max(start, end)
     days = (end - start).days
-    if basis == 2:
-        return days / 360
-    if basis == 3:
-        return days / 365
-    if basis in (0, 4):
-        d1, d2 = start.day, end.day
-        if basis == 0:
-            if is_last_february(start) and is_last_february(end):
-                d2 = 30
-            if is_last_february(start):
-                d1 = 30
-            if d2 == 31 and d1 >= 30:
-                d2 = 30
-            if d1 == 31:
-                d1 = 30
-        else:
-            d1, d2 = min(d1, 30), min(d2, 30)
-        return ((end.year - start.year) * 360 + (end.month - start.month) * 30 + d2 - d1) / 360
-    # Actual / actual.
-    one_year = end.year == start.year or (
-        end.year == start.year + 1 and (start.month, start.day) >= (end.month, end.day)
-    )
-    if one_year:
-        if start.year == end.year:
-            length = 366 if calendar.isleap(start.year) else 365
-        else:
-            feb29s = [dt.date(y, 2, 29) for y in (start.year, end.year) if calendar.isleap(y)]
-            length = 366 if any(start <= f <= end for f in feb29s) else 365
-    else:
-        years = range(start.year, end.year + 1)
-        length = sum(366 if calendar.isleap(y) else 365 for y in years) / len(years)
-    return days / length
+    return {
+        0: lambda: thirty_360(start, end, european=False),
+        1: lambda: actual_actual(start, end),
+        2: lambda: days / 360,
+        3: lambda: days / 365,
+        4: lambda: thirty_360(start, end, european=True),
+    }[n(basis)]()
 
 
 def add_months(day: dt.date, months: int) -> dt.date:
@@ -199,9 +203,17 @@ def add_months(day: dt.date, months: int) -> dt.date:
 
 
 DATE_UNITS = {
-    "day": 1, "days": 1, "week": 7, "weeks": 7,
-    "month": 0, "months": 0, "quarter": 0, "quarters": 0, "year": 0, "years": 0,
-}  # fmt: skip
+    "day": 1,
+    "days": 1,
+    "week": 7,
+    "weeks": 7,
+    "month": 0,
+    "months": 0,
+    "quarter": 0,
+    "quarters": 0,
+    "year": 0,
+    "years": 0,
+}
 CLOCK_UNITS = {"hour": 3600, "hours": 3600, "minute": 60, "minutes": 60, "second": 1, "seconds": 1}
 MONTH_STEPS = {"month": 1, "months": 1, "quarter": 3, "quarters": 3, "year": 12, "years": 12}
 
