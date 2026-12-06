@@ -35,6 +35,7 @@ from datalab_common.config import SecretValue
 from datalab_common.database import Database
 from datalab_common.testing import write_master_key
 from datalab_common.testing_postgres import ScratchDatabase
+from datalab_query.codegen.kit import fixture_registry
 from datalab_query.connectors import Capabilities, Description, Registry, Table, Target, TestResult
 from datalab_query.connectors.protocol import Column, TableRef
 from fastapi import APIRouter, FastAPI, WebSocket
@@ -448,6 +449,14 @@ MATRIX.update(
         ("GET", "/api/v1/step-types"): row(
             anonymous=401, session=200, deactivated=401, token_read=200
         ),
+        # Code from parameters and parameters from code (WP-M2-24): read-only, for everyone who
+        # is signed in; a token needs the read scope.
+        ("POST", "/api/v1/steps/generate"): row(
+            anonymous=401, session=200, deactivated=401, token_read=200
+        ),
+        ("POST", "/api/v1/steps/match"): row(
+            anonymous=401, session=200, deactivated=401, token_read=200
+        ),
         ("POST", "/api/v1/connections"): {
             **row(anonymous=401, session=404, deactivated=401, token_write=201),
             "wadmin": 201,
@@ -488,9 +497,25 @@ UNSAVED: Final = {
 }
 
 
+STEP_CONTEXT: Final = {"inputs": [{"name": "input"}], "output": "paid_orders"}
+
+
 def bodies(clock: ManualClock) -> dict[tuple[str, str], Any]:
     """A valid body for each operation that takes one."""
     return {
+        ("POST", "/api/v1/steps/generate"): {
+            "type": "fixture.select",
+            "type_version": 1,
+            "params": {"columns": ["Status"]},
+            "language": "sql",
+            "context": STEP_CONTEXT,
+        },
+        ("POST", "/api/v1/steps/match"): {
+            "type": "fixture.select",
+            "language": "sql",
+            "code": 'SELECT "Status"\nFROM {input}',
+            "context": STEP_CONTEXT,
+        },
         ("POST", "/api/v1/auth/reauthenticate"): {},
         ("PATCH", "/api/v1/me"): {"theme": "dark"},
         ("POST", "/api/v1/workspaces"): {"name": "Matrix"},
@@ -836,6 +861,7 @@ async def site(
     found = Registry()
     found.add(Fake())
     app.state.connectors = found
+    app.state.step_types = fixture_registry()
     app.state.egress_operator = (egress.Destination("data_source", HOST, frozenset({5432})),)
 
     async def resolver(name: str, port: int) -> list[egress.Address]:

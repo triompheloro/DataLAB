@@ -9,7 +9,7 @@ and nothing in it is trusted to be what it says.
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Final, Literal
+from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints
 
@@ -333,3 +333,87 @@ class Preview(BaseModel):
 
     columns: list[PreviewColumn]
     rows: list[list[JsonValue]]
+
+
+# --- Code of a step (steps.md, "Generation and matching"; WP-M2-24) ---------------------------
+
+NAME_PATTERN: Final = r"^[A-Za-z_][A-Za-z0-9_]*$"
+MAX_CODE_CHARS: Final = 100_000
+MAX_INPUTS: Final = 64
+InputName = Annotated[str, StringConstraints(min_length=1, max_length=64, pattern=NAME_PATTERN)]
+
+
+class StepCodeColumn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str, StringConstraints(min_length=1, max_length=1000)]
+    type: Annotated[str, StringConstraints(min_length=1, max_length=100)]
+
+
+class StepCodeInput(BaseModel):
+    """An input of the step: the name the code gives it and, when the client knows them, its
+    columns and their types."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: InputName
+    columns: list[StepCodeColumn] = Field(default_factory=list, max_length=MAX_COLUMNS)
+
+
+class StepCodeContext(BaseModel):
+    """What the code needs besides the parameters: the inputs of the step (one is written
+    `{input}`, several `{name}`) and the name of its output."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    inputs: list[StepCodeInput] = Field(min_length=1, max_length=MAX_INPUTS)
+    output: Annotated[str, StringConstraints(max_length=64, pattern=NAME_PATTERN)] | None = None
+
+
+StepTypeName = Annotated[str, StringConstraints(min_length=1, max_length=100)]
+
+
+class GenerateRequest(BaseModel):
+    """`POST /steps/generate`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: StepTypeName
+    type_version: Annotated[int, Field(ge=1, le=1_000_000)]
+    params: dict[ShortText, Any] = Field(max_length=200)
+    language: Literal["sql", "python"]
+    context: StepCodeContext
+
+
+class GeneratedCode(BaseModel):
+    code: str
+
+
+class MatchRequest(BaseModel):
+    """`POST /steps/match`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: StepTypeName
+    language: Literal["sql", "python"]
+    code: Annotated[str, StringConstraints(max_length=MAX_CODE_CHARS)]
+    context: StepCodeContext
+
+
+class StepMatched(BaseModel):
+    """The code is an instance of the type: the form follows with these parameters."""
+
+    match: Literal[True] = True
+    params: dict[str, JsonValue]
+
+
+class StepNotMatched(BaseModel):
+    """The code is not: `reason` is a code (never a piece of the code), `closest_type` another
+    type the code is an instance of, when there is one."""
+
+    match: Literal[False] = False
+    reason: str
+    closest_type: str | None
+
+
+StepMatch = StepMatched | StepNotMatched
