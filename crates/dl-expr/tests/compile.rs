@@ -412,3 +412,30 @@ fn the_operands_of_each_function_are_converted_as_the_signature_says_fr_expr_004
         Type::Boolean
     );
 }
+
+#[test]
+fn nested_switch_is_refused_before_the_copies_are_made_fr_expr_006() {
+    // The subject of SWITCH is copied into each case: twenty levels would be a plan of 30^20.
+    let cases = (0..30).fold(String::new(), |text, k| text + &format!(", {k}, {k}"));
+    let mut source = String::from("[Amount]");
+    for _ in 0..20 {
+        source = format!("SWITCH({source}{cases}, 0)");
+    }
+    assert_eq!(reason(plan_with(&source, &[])), "too_large");
+}
+
+#[test]
+fn a_decimal_rounded_at_digits_not_written_is_refused_with_its_place_fr_expr_006() {
+    for source in [
+        "ROUND([Price], [Amount])",
+        "ROUNDUP([Price], 31)",
+        "TRUNC([Price], -31)",
+    ] {
+        let list = plan_with(source, &[])
+            .err()
+            .unwrap_or_else(|| panic!("{source} compiled"));
+        assert_eq!(list[0].param("reason"), Some("decimal_digits"), "{source}");
+        assert!(list[0].span.start > 0, "{source}");
+    }
+    assert!(plan_with("ROUND([Price], -2)", &[]).is_ok());
+}

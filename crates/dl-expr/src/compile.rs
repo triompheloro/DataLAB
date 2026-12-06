@@ -84,12 +84,9 @@ pub fn compile(
     }
     let mut compiler = Compiler { types, nodes: 0 };
     let value = compiler.node(tree).map_err(|d| vec![d])?;
-    // Operations that use an operand twice copy it: the size of the result is what is bounded.
-    if value.e.size() > MAX_PLAN_NODES || value.e.depth() > MAX_PLAN_DEPTH {
-        return Err(vec![
-            Diagnostic::new(Code::NotCompiled, tree.span).with("reason", "too_large"),
-        ]);
-    }
+    // The size and depth of the plan are bounded by construction: the nodes compiled, SWITCH (the
+    // one operation that copies an operand) and the length of a chain are counted before the
+    // plan is built; the fuzz target asserts the bounds.
     debug_assert_eq!(value.ty, checked.ty, "the compiler agrees with the checker");
     Ok(Compiled {
         expr: value.e,
@@ -548,6 +545,12 @@ impl Compiler {
                 // The value is compared with each case as `=` compares; no default and no match
                 // is the failure not available, as in Excel.
                 let rest = count - 1;
+                // The subject is copied into every case: the copies are counted before they are
+                // made, so that nested SWITCH cannot grow a plan the size check never sees.
+                let copies = (rest / 2).max(1);
+                if vals[0].e.size().saturating_mul(copies) > MAX_PLAN_NODES {
+                    return Err(not_compiled(name_span, "function", def.name, "too_large"));
+                }
                 let mut list = Vec::new();
                 for pair in 0..rest / 2 {
                     let case = vals[1 + 2 * pair].clone();
@@ -721,6 +724,12 @@ impl Compiler {
                     Some(d) => Self::integer_argument(d, at(1))?,
                     None => PlanExpr::Int(0),
                 };
+                // A decimal is rounded exactly, which needs the digits written in the expression.
+                if ty == Type::Decimal
+                    && !matches!(digits, PlanExpr::Int(whole) if whole.abs() <= 30)
+                {
+                    return Err(not_compiled(at(1), "function", def.name, "decimal_digits"));
+                }
                 let op = match def.name {
                     "TRUNC" => "trunc",
                     "ROUND" => "round",

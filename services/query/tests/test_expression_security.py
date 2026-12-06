@@ -200,7 +200,9 @@ def test_a_text_of_the_plan_cannot_stand_for_the_user(tmp_path: Path) -> None:
     outcome = evaluate(tmp_path, "[e] = USEREMAIL()", columns, user=FACTS, source=source)
     assert outcome.values == [False, True]
     # The plan has no way to give the email: even a call with arguments gets no say.
-    plan = Call(op="user_email", type="text", args=(Literal(value="root@example.com"),))
+    with pytest.raises(ValidationError):  # the plan model takes no operand for it
+        Call(op="user_email", type="text", args=(Literal(value="root@example.com"),))
+    plan = Call(op="user_email", type="text")
     values, _ = run_plan(tmp_path, source, plan, user=FACTS)
     assert values == ["ana@example.com"] * 2
     # Another user's facts give another answer to the same plan.

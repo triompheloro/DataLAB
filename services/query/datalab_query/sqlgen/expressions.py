@@ -22,6 +22,7 @@ failure.
 import datetime
 import decimal
 import math
+import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Final
@@ -274,6 +275,8 @@ def _compare(op: str) -> Plain:
         if "," in of:
             # Values of different types order as numbers < text < booleans, and are never equal.
             rank = {"integer": 0, "number": 0, "decimal": 0, "text": 1, "boolean": 2}
+            if any(side not in rank for side in of.split(",")):
+                raise ValidationFailedError(f"the comparison of {of} is not generated")
             left, right = (rank[side] for side in of.split(","))
             both = a.isnotnull() & b.isnotnull()
             if op == "eq":
@@ -346,14 +349,26 @@ def _text_to_integer(x: Expression) -> tuple[Expression, Own]:
         as_number.isnotnull()
         & _isfinite(as_number)
         & (as_number == _fn("trunc", as_number))
-        & (_fn("abs", as_number) < 9.2e18)
+        & (as_number >= -9223372036854775808.0)
+        & (as_number < 9223372036854775808.0)
     )
     value = _case(
         (exact_text.isnotnull(), exact_text),
         (integral, _fn("trunc", as_number).cast("BIGINT")),
         otherwise=_NULL,
     )
-    return value, [(INVALID_CONVERSION, x.isnotnull() & value.isnull())]
+    # Digits that are a whole number too large for 64 bits are an overflow, not bad text.
+    too_large = _yes(_fn("regexp_full_match", x, _const(r"[ ]*[+-]?[0-9]+[ ]*"))) & value.isnull()
+    whole_text = (
+        _fn("dl_text_number", x).isnotnull()
+        & _isfinite(as_number)
+        & (as_number == _fn("trunc", as_number))
+    )
+    big = x.isnotnull() & value.isnull() & (too_large | _yes(whole_text))
+    return value, [
+        (INVALID_CONVERSION, x.isnotnull() & value.isnull() & ~big),
+        (OVERFLOW, big),
+    ]
 
 
 def _whole_to_integer(inside: Callable[[Expression], Expression]) -> Converter:
@@ -372,7 +387,8 @@ def _whole_to_integer(inside: Callable[[Expression], Expression]) -> Converter:
 
 
 def _double_fits(x: Expression) -> Expression:
-    return _yes(_fn("abs", x) < 9.2e18) & _isfinite(x)
+    # 2^63 is a double; the largest integer is just below it.
+    return _yes((x >= -9223372036854775808.0) & (x < 9223372036854775808.0)) & _isfinite(x)
 
 
 def _decimal_fits(x: Expression) -> Expression:
@@ -470,7 +486,7 @@ def _convert(context: _Context, call: Call, args: list[_Val]) -> tuple[Expressio
 def _trunc_int(context: _Context, call: Call, args: list[_Val]) -> tuple[Expression, Own]:
     x = args[0].v
     if call.of == "number":
-        inside = _yes(_fn("abs", x) < 9.2e18) & _isfinite(x)
+        inside = _double_fits(x)
     else:
         inside = _yes(_fn("abs", x) <= _INT_MAX)
     value = _case((inside, _fn("trunc", x).cast("BIGINT")), otherwise=_NULL)
@@ -791,7 +807,7 @@ def _quotient(context: _Context, call: Call, args: list[_Val]) -> tuple[Expressi
         tried = _fn("dl_try", _case((d == 0, _NULL), otherwise=n // d))
         return tried, [(DIVISION_BY_ZERO, d == 0), (OVERFLOW, tried.isnull() & (d != 0))]
     ratio = _sig15(n / _case((d == 0, _NULL), otherwise=d))
-    inside = _yes(_fn("abs", ratio) < 9.2e18)
+    inside = _double_fits(_fn("trunc", ratio))
     value = _case((d == 0, _NULL), (inside, _fn("trunc", ratio).cast("BIGINT")), otherwise=_NULL)
     return value, [(DIVISION_BY_ZERO, d == 0), (OVERFLOW, (d != 0) & ~inside)]
 
@@ -1107,6 +1123,8 @@ def _plain(context: _Context, call: Call, args: list[_Val]) -> _Val:
     if call.type == "number":
         # No operation gives infinity or NaN: the value would be wrong, so it is empty and counted.
         own = [*own, (OVERFLOW, ~_isfinite(value) & value.isnotnull())]
+    if call.type == "number":
+        value = value + 0.0  # -0.0 + 0.0 is 0.0: a number has no negative zero
     inherited = _merge(args)
     inherited_any = _any(inherited)
     flags = dict(inherited)
@@ -1126,6 +1144,20 @@ def _plain(context: _Context, call: Call, args: list[_Val]) -> _Val:
 
 
 # --- Staging ----------------------------------------------------------------------------------
+
+
+def _sticky(args: list[_Val], result: _Val) -> _Val:
+    """A rule that read an attribute the user lacks must grant nothing, whatever the operations
+    above it do with the failure (IFERROR, ISERROR, TYPE, ...): that failure is never cleared."""
+    missing = [a.failures[MISSING_ATTRIBUTE] for a in args if MISSING_ATTRIBUTE in a.failures]
+    if not missing:
+        return result
+    flags = dict(result.failures)
+    carried = _or(*missing)
+    flags[MISSING_ATTRIBUTE] = (
+        _yes(flags[MISSING_ATTRIBUTE] | carried) if MISSING_ATTRIBUTE in flags else _yes(carried)
+    )
+    return _Val(result.v, flags)
 
 
 def _check_size(root: PlanExpression) -> None:
@@ -1190,7 +1222,8 @@ class Stager:
         self._context = _Context(user)
         names = list(relation.columns)
         prefix = "__dl_"
-        while any(name.startswith(prefix) for name in names):
+        # The engine reads names without regard to case: so does the check.
+        while any(name.lower().startswith(prefix) for name in names):
             prefix += "_"
         self._prefix = prefix
         self._counter = 0
@@ -1198,8 +1231,34 @@ class Stager:
         # The failures that reach the value of an expression: the ones `IFERROR` handled do not.
         self.failure_columns: dict[str, list[str]] = {}
         self._flag_names: dict[int, str] = {}
+        self._types = self._column_types()
         self._heights: dict[int, int] = {}
         self._staged: dict[int, _Val] = {}
+
+    def _column_types(self) -> dict[str, str]:
+        """The engine type of each column of the relation, by lower-case name."""
+        return {
+            name.lower(): str(kind)
+            for name, kind in zip(self.relation.columns, self.relation.types, strict=True)
+        }
+
+    def _operand(self, node: Column) -> _Val:
+        """A column read as the operand of a call. A number that is not finite (it can only come
+        from the data) is a failed operand, `overflow`, and is empty: no function of the engine
+        is given infinity or NaN. A decimal is widened to 38 digits, keeping its scale, so that
+        the arithmetic on it does not run out of room at the width of the column."""
+        reference = named_column(node.name)
+        kind = self._types.get(node.name.lower(), "")
+        if kind in ("DOUBLE", "FLOAT"):
+            finite = _isfinite(reference)
+            return _Val(
+                _case((finite, reference), otherwise=_NULL),
+                {OVERFLOW: reference.isnotnull() & ~finite},
+            )
+        match = re.fullmatch(r"DECIMAL\((\d+),\s*(\d+)\)", kind)
+        if match and int(match.group(1)) < 38:
+            return _Val(reference.cast(f"DECIMAL(38,{int(match.group(2))})"))
+        return _Val(reference)
 
     def _name(self, kind: str) -> str:
         self._counter += 1
@@ -1232,12 +1291,14 @@ class Stager:
         return _legacy(node, self._read)
 
     def _evaluate(self, node: Call) -> _Val:
-        args = [self._read(arg) for arg in node.args]
+        args = [self._operand(a) if isinstance(a, Column) else self._read(a) for a in node.args]
         if node.op in _CONTROL:
-            return _CONTROL[node.op](self._context, node, args)
-        if node.op in _PLAIN:
-            return _plain(self._context, node, args)
-        raise ValidationFailedError(f"the operation {node.op} is not generated")  # pragma: no cover
+            result = _CONTROL[node.op](self._context, node, args)
+        elif node.op in _PLAIN:
+            result = _plain(self._context, node, args)
+        else:  # pragma: no cover - the plan model lists the operations of the two tables
+            raise ValidationFailedError(f"the operation {node.op} is not generated")
+        return _sticky(args, result)
 
     def _stage(self, nodes: list[Call]) -> None:
         """The calls of one height, as columns of the relation."""
@@ -1255,6 +1316,7 @@ class Stager:
                 self._flag_names[id(flags[kind])] = flag_name
             produced[id(node)] = _Val(ColumnExpression(value_name), flags)
         self.relation = self.relation.project(StarExpression(), *columns)
+        self._types = self._column_types()
         self._staged.update(produced)
 
     def _record(self, expression: PlanExpression, extra: list[Expression]) -> Compiled:
