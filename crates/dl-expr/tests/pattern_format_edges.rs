@@ -218,6 +218,18 @@ fn every_way_a_date_format_is_refused_has_its_reason_and_place_fr_expr_004() {
         ("TEXT([OrderDate], \"{}\")", "AM", "unknown_character", 0),
         ("TEXT([OrderDate], \"{}\")", "am/pm", "unknown_character", 0),
         ("TEXT([Clock], \"{}\")", "yy", "date_part_in_time", 0),
+    ] {
+        assert_eq!(
+            format_error(template, format),
+            (reason.to_owned(), offset),
+            "{format:?}"
+        );
+    }
+}
+
+#[test]
+fn every_way_a_reading_format_is_refused_has_its_reason_and_place_fr_expr_004() {
+    for (template, format, reason, offset) in [
         (
             "TODATE([Label], \"{}\")",
             "yyyy-mm-dd hh",
