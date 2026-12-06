@@ -33,7 +33,7 @@ def test_text_the_engine_parses_is_accepted(sql: str) -> None:
         ("DELETE FROM {input}", "sql_not_a_select"),
         ("SELECT * FROM {other}", "sql_unknown_input"),
         ("SELECT * FROM {input} WHERE a = '‮'", "sql_forbidden_characters"),
-        ("SELECT 1" + " " * 100_001, "sql_too_large"),
+        ("SELECT 1".ljust(100_001), "sql_too_large"),
     ],
 )
 def test_text_the_engine_refuses_is_refused_with_a_reason(sql: str, reason: str) -> None:

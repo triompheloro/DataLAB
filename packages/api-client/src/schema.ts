@@ -1085,6 +1085,48 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/steps/generate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Generate Code
+     * @description The code of a step for the language (`FR-CODE-001`), deterministic (`-002`) and readable
+     *     (`-003`). A step type of an older version is migrated first.
+     */
+    post: operations["generate_code_api_v1_steps_generate_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/steps/match": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Match Code
+     * @description Whether edited code still matches its step type (`FR-CODE-005`): the parameters the form
+     *     shows, or why it does not and the type it matches instead (`-006`).
+     */
+    post: operations["match_code_api_v1_steps_match_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/uploads": {
     parameters: {
       query?: never;
@@ -2003,6 +2045,31 @@ export interface components {
       next_cursor?: string | null;
     };
     /**
+     * GenerateRequest
+     * @description `POST /steps/generate`.
+     */
+    GenerateRequest: {
+      context: components["schemas"]["StepCodeContext"];
+      /**
+       * Language
+       * @enum {string}
+       */
+      language: "sql" | "python";
+      /** Params */
+      params: {
+        [key: string]: unknown;
+      };
+      /** Type */
+      type: string;
+      /** Type Version */
+      type_version: number;
+    };
+    /** GeneratedCode */
+    GeneratedCode: {
+      /** Code */
+      code: string;
+    };
+    /**
      * GrantItem
      * @description One direct grant on an object or a folder (FR-WS-032).
      */
@@ -2120,6 +2187,22 @@ export interface components {
       email: string;
     };
     JsonValue: unknown;
+    /**
+     * MatchRequest
+     * @description `POST /steps/match`.
+     */
+    MatchRequest: {
+      /** Code */
+      code: string;
+      context: components["schemas"]["StepCodeContext"];
+      /**
+       * Language
+       * @enum {string}
+       */
+      language: "sql" | "python";
+      /** Type */
+      type: string;
+    };
     /**
      * Member
      * @description A user or a group with a role in a workspace (FR-WS-023).
@@ -2532,6 +2615,68 @@ export interface components {
     SignOut: {
       /** Location */
       location: string;
+    };
+    /** StepCodeColumn */
+    StepCodeColumn: {
+      /** Name */
+      name: string;
+      /** Type */
+      type: string;
+    };
+    /**
+     * StepCodeContext
+     * @description What the code needs besides the parameters: the inputs of the step (one is written
+     *     `{input}`, several `{name}`) and the name of its output.
+     */
+    StepCodeContext: {
+      /** Inputs */
+      inputs: components["schemas"]["StepCodeInput"][];
+      /** Output */
+      output?: string | null;
+    };
+    /**
+     * StepCodeInput
+     * @description An input of the step: the name the code gives it and, when the client knows them, its
+     *     columns and their types.
+     */
+    StepCodeInput: {
+      /** Columns */
+      columns?: components["schemas"]["StepCodeColumn"][];
+      /** Name */
+      name: string;
+    };
+    /**
+     * StepMatched
+     * @description The code is an instance of the type: the form follows with these parameters.
+     */
+    StepMatched: {
+      /**
+       * Match
+       * @default true
+       * @constant
+       */
+      match?: true;
+      /** Params */
+      params: {
+        [key: string]: components["schemas"]["JsonValue"];
+      };
+    };
+    /**
+     * StepNotMatched
+     * @description The code is not: `reason` is a code (never a piece of the code), `closest_type` another
+     *     type the code is an instance of, when there is one.
+     */
+    StepNotMatched: {
+      /** Closest Type */
+      closest_type: string | null;
+      /**
+       * Match
+       * @default false
+       * @constant
+       */
+      match?: false;
+      /** Reason */
+      reason: string;
     };
     /**
      * StepTypeDefinition
@@ -4997,6 +5142,73 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["StepTypes"];
+        };
+      };
+    };
+  };
+  generate_code_api_v1_steps_generate_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GenerateRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GeneratedCode"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  match_code_api_v1_steps_match_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MatchRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            components["schemas"]["StepMatched"] | components["schemas"]["StepNotMatched"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

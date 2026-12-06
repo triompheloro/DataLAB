@@ -10,8 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from datalab_query.codegen import Context, NoMatch, generate, match, sqlkit
-from datalab_query.codegen import kit
+from datalab_query.codegen import Context, NoMatch, generate, kit, match, sqlkit
 from datalab_query.codegen.kit.params import runnable_sets
 from datalab_query.codegen.kit.sql_types import FILTER, GROUP, PIVOT, SELECT
 from datalab_query.planner.steptypes import StepType
@@ -47,13 +46,17 @@ def test_the_parameter_sets_are_valid_varied_and_the_same_every_time(step: StepT
 def test_match_of_generate_gives_back_the_parameters(step: StepType) -> None:
     """Acceptance criterion 2, for every type registered here: 100 seeded random parameter sets
     with awkward names (quotes, accents, braces, comment markers)."""
-    kit.round_trip(step, kit.parameter_sets(step.type), kit.CONTEXTS[step.type], language=language_of(step))
+    kit.round_trip(
+        step, kit.parameter_sets(step.type), kit.CONTEXTS[step.type], language=language_of(step)
+    )
 
 
 @pytest.mark.req("FR-CODE-002")
 @EVERY_TYPE
 def test_generation_is_deterministic(step: StepType) -> None:
-    kit.determinism(step, kit.parameter_sets(step.type, 30), kit.CONTEXTS[step.type], language=language_of(step))
+    kit.determinism(
+        step, kit.parameter_sets(step.type, 30), kit.CONTEXTS[step.type], language=language_of(step)
+    )
 
 
 @pytest.mark.req("FR-CODE-003")
@@ -79,7 +82,7 @@ def test_the_round_trip_fails_for_a_type_that_does_not_round_trip() -> None:
 def test_determinism_fails_for_a_generator_that_varies() -> None:
     counter = iter(range(10_000))
     varying = FILTER.__class__(
-        **{**FILTER.__dict__, "generators": {"recipe": lambda p, c: f"SELECT {next(counter)}"}}
+        **{**FILTER.__dict__, "generators": {"recipe": lambda p, c: "-- " + str(next(counter))}}
     )
     with pytest.raises(AssertionError):
         kit.determinism(varying, kit.parameter_sets(FILTER.type, 3), kit.CONTEXTS[FILTER.type])
@@ -87,7 +90,9 @@ def test_determinism_fails_for_a_generator_that_varies() -> None:
 
 @pytest.mark.req("FR-CODE-001")
 @pytest.mark.parametrize("step", [FILTER, SELECT], ids=lambda t: t.type)
-def test_the_generated_sql_and_the_plan_node_give_the_same_rows(step: StepType, tables: kit.Tables) -> None:
+def test_the_generated_sql_and_the_plan_node_give_the_same_rows(
+    step: StepType, tables: kit.Tables
+) -> None:
     kit.equivalence(step, runnable_sets(step.type), kit.CONTEXTS[step.type], tables)
 
 
@@ -145,10 +150,15 @@ def test_mutants_are_the_same_every_time_and_differ_from_the_code(tables: kit.Ta
 @pytest.mark.req("FR-CODE-004")
 def test_python_code_is_generated_for_the_pandas_example_of_the_specification() -> None:
     impute = PYTHON[0]
-    params = {"columns": [{"column": "Age", "strategy": "mean"}, {"column": "City", "strategy": "constant", "value": "?"}]}
+    params = {
+        "columns": [
+            {"column": "Age", "strategy": "mean"},
+            {"column": "City", "strategy": "constant", "value": "?"},
+        ]
+    }
     code = generate(impute, params, kit.CONTEXTS[impute.type], language="python")
     assert code == (
-        'df_imputed = df.copy()\n'
+        "df_imputed = df.copy()\n"
         'df_imputed["Age"] = df_imputed["Age"].fillna(df_imputed["Age"].mean())\n'
         'df_imputed["City"] = df_imputed["City"].fillna("?")'
     )
@@ -159,7 +169,10 @@ def test_python_code_is_generated_for_the_pandas_example_of_the_specification() 
 def test_python_differences_are_kept_or_refused_as_for_sql() -> None:
     impute = PYTHON[0]
     context = kit.CONTEXTS[impute.type]
-    base = 'df_imputed = df.copy()\ndf_imputed["Age"] = df_imputed["Age"].fillna(df_imputed["Age"].mean())'
+    base = (
+        "df_imputed = df.copy()\n"
+        'df_imputed["Age"] = df_imputed["Age"].fillna(df_imputed["Age"].mean())'
+    )
     params = {"columns": [{"column": "Age", "strategy": "mean"}]}
     for kept in (
         base.replace('"', "'"),

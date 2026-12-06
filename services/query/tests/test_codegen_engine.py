@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# ruff: noqa: RUF001 - the look-alike characters of the refusal cases are the point of those cases
+# ruff: noqa: E501
+# Justification: E501 - a case is a piece of code kept whole, so that it reads as the edit it is
 """Generation and matching of SQL (steps.md, "Generation and matching"; ADR-0009; WP-M2-24,
 acceptance criteria 1, 3, 4 and 6): the core area, tested over the fixture step types of the kit.
 
@@ -73,7 +74,7 @@ def test_the_same_parameters_and_context_give_the_same_bytes() -> None:
 def test_the_code_is_readable_one_clause_per_line_names_as_typed_no_internal_name() -> None:
     code = generate(GROUP, GROUP_PARAMS, INPUT)
     assert code == GROUP_CODE
-    awkward = {"columns": ['Total (EUR)', 'a"b', "Café", "{input}", "select"]}
+    awkward = {"columns": ["Total (EUR)", 'a"b', "Café", "{input}", "select"]}
     text = generate(SELECT, awkward, INPUT)
     assert text == 'SELECT "Total (EUR)", "a""b", "Café", "{input}", "select"\nFROM {input}'
     assert "__in_" not in text and "\r" not in text
@@ -157,16 +158,16 @@ def test_commutative_operands_are_kept_and_the_parameters_follow_the_order_writt
 @pytest.mark.req("FR-CODE-005")
 def test_the_group_by_in_another_order_is_kept() -> None:
     params = {**GROUP_PARAMS, "by": ["Region", "Year"]}
-    code = generate(GROUP, params, INPUT).replace('GROUP BY "Region", "Year"', 'GROUP BY "Year", "Region"')
+    code = generate(GROUP, params, INPUT).replace(
+        'GROUP BY "Region", "Year"', 'GROUP BY "Year", "Region"'
+    )
     assert match(GROUP, code, INPUT) == params
 
 
 @pytest.mark.req("FR-CODE-005")
 def test_aliases_of_tables_are_kept() -> None:
     params = {"kind": "inner", "keys": [{"left": "Id", "right": "CustomerId"}], "bring": ["Name"]}
-    code = (
-        'SELECT o.*, c."Name"\nFROM {orders} AS o\nJOIN {customers} AS c\n  ON c."CustomerId" = o."Id"'
-    )
+    code = 'SELECT o.*, c."Name"\nFROM {orders} AS o\nJOIN {customers} AS c\n  ON c."CustomerId" = o."Id"'
     assert match(JOIN, code, CONTEXTS["fixture.join"]) == params
 
 
@@ -246,7 +247,11 @@ def test_a_refused_difference_gives_no_match_and_a_reason(name: str) -> None:
 
 @pytest.mark.req("FR-CODE-006")
 def test_a_clause_the_type_does_not_name_is_refused_for_every_type() -> None:
-    code = generate(PIVOT, {"index": ["a"], "column": "b", "values": [1, 2], "value_column": "c", "agg": "sum"}, INPUT)
+    code = generate(
+        PIVOT,
+        {"index": ["a"], "column": "b", "values": [1, 2], "value_column": "c", "agg": "sum"},
+        INPUT,
+    )
     assert match(PIVOT, code, INPUT)["values"] == [1, 2]
     for extra in ("\nHAVING COUNT(*) > 1", "\nORDER BY 1", "\nLIMIT 3"):
         with pytest.raises(NoMatch):
@@ -255,21 +260,26 @@ def test_a_clause_the_type_does_not_name_is_refused_for_every_type() -> None:
 
 @pytest.mark.req("FR-CODE-006")
 def test_a_matcher_that_cannot_read_the_code_refuses_it_rather_than_failing() -> None:
-    crashing = FILTER.__class__(
-        **{**FILTER.__dict__, "matchers": {"recipe": lambda code, context: {}["missing"]}}
-    )
+
+    def unreadable(code: str, context: Context) -> dict[str, Any]:
+        raise KeyError("missing")
+
+    crashing = FILTER.__class__(**{**FILTER.__dict__, "matchers": {"recipe": unreadable}})
     with pytest.raises(NoMatch) as raised:
-        match(crashing, "SELECT * FROM {input} WHERE \"a\" = 1", INPUT)
+        match(crashing, 'SELECT * FROM {input} WHERE "a" = 1', INPUT)
     assert raised.value.reason == "unreadable"
 
 
 @pytest.mark.req("FR-CODE-006")
 def test_parameters_a_matcher_reads_that_are_not_valid_are_refused() -> None:
     liar = FILTER.__class__(
-        **{**FILTER.__dict__, "matchers": {"recipe": lambda code, context: {"condition": {"all": []}}}}
+        **{
+            **FILTER.__dict__,
+            "matchers": {"recipe": lambda code, context: {"condition": {"all": []}}},
+        }
     )
     with pytest.raises(NoMatch) as raised:
-        match(liar, "SELECT * FROM {input} WHERE \"a\" = 1", INPUT)
+        match(liar, 'SELECT * FROM {input} WHERE "a" = 1', INPUT)
     assert raised.value.reason == "invalid_parameters"
 
 
@@ -280,7 +290,11 @@ def test_parameters_that_regenerate_other_code_are_refused() -> None:
     forgetful = FILTER.__class__(
         **{
             **FILTER.__dict__,
-            "matchers": {"recipe": lambda code, context: {"condition": {"field": "a", "op": "eq", "value": 1}}},
+            "matchers": {
+                "recipe": lambda code, context: {
+                    "condition": {"field": "a", "op": "eq", "value": 1}
+                }
+            },
         }
     )
     with pytest.raises(NoMatch) as raised:
@@ -324,7 +338,10 @@ def test_the_gate_looks_at_the_code_before_any_matcher_runs() -> None:
 def test_a_refusal_names_another_type_the_code_is_an_instance_of_when_there_is_one() -> None:
     registry = fixture_registry()
     code = generate(SELECT, {"columns": ["a", "b"]}, INPUT)
-    assert closest_type(registry, code, INPUT, language="sql", excluding="fixture.filter") == "fixture.select"
+    assert (
+        closest_type(registry, code, INPUT, language="sql", excluding="fixture.filter")
+        == "fixture.select"
+    )
     assert closest_type(registry, code, INPUT, language="sql", excluding="fixture.select") is None
     other = 'SELECT "a" FROM {input} ORDER BY "a"'
     assert closest_type(registry, other, INPUT, language="sql", excluding="fixture.filter") is None
@@ -350,8 +367,9 @@ def step_of(registry: StepRegistry, **changes: Any) -> dict[str, Any]:
 
 @pytest.fixture
 def registry() -> StepRegistry:
-    from datalab_query.planner.steptypes import load
     from pathlib import Path
+
+    from datalab_query.planner.steptypes import load
 
     found = load(Path(__file__).resolve().parents[3] / "steps")
     found.types.update(fixture_registry().types)
@@ -359,7 +377,9 @@ def registry() -> StepRegistry:
 
 
 @pytest.mark.req("FR-CODE-005")
-def test_edited_code_that_still_matches_updates_the_form_and_keeps_the_text(registry: StepRegistry) -> None:
+def test_edited_code_that_still_matches_updates_the_form_and_keeps_the_text(
+    registry: StepRegistry,
+) -> None:
     text = "select * from {input}\n-- paid\nwhere \"Status\" = 'open'"
     edit = apply_code_edit(registry, step_of(registry), text, INPUT)
     assert edit.matched and not edit.converted and not edit.needs_confirmation
@@ -375,7 +395,9 @@ def test_code_equal_to_the_generated_one_leaves_the_step_graphical(registry: Ste
 
 
 @pytest.mark.req("FR-CODE-006")
-def test_code_that_does_not_match_changes_nothing_until_the_client_confirms(registry: StepRegistry) -> None:
+def test_code_that_does_not_match_changes_nothing_until_the_client_confirms(
+    registry: StepRegistry,
+) -> None:
     before = step_of(registry)
     code = 'SELECT *\nFROM {input}\nWHERE "Status" = \'paid\'\nORDER BY "Status"'
     edit = apply_code_edit(registry, before, code, INPUT)
@@ -385,7 +407,9 @@ def test_code_that_does_not_match_changes_nothing_until_the_client_confirms(regi
 
 
 @pytest.mark.req("FR-CODE-006")
-def test_confirmed_conversion_makes_a_code_step_that_keeps_the_text_and_the_rest(registry: StepRegistry) -> None:
+def test_confirmed_conversion_makes_a_code_step_that_keeps_the_text_and_the_rest(
+    registry: StepRegistry,
+) -> None:
     code = 'SELECT *\nFROM {input}\nWHERE "Status" = \'paid\'\nORDER BY "Status" -- sorted\n'
     edit = apply_code_edit(registry, step_of(registry), code, INPUT, confirm=True)
     assert edit.converted and not edit.needs_confirmation
@@ -399,13 +423,21 @@ def test_confirmed_conversion_makes_a_code_step_that_keeps_the_text_and_the_rest
 
 @pytest.mark.req("FR-CODE-006")
 def test_confirming_a_code_that_matches_does_not_convert_it(registry: StepRegistry) -> None:
-    edit = apply_code_edit(registry, step_of(registry), generate(FILTER, PAID, INPUT), INPUT, confirm=True)
+    edit = apply_code_edit(
+        registry, step_of(registry), generate(FILTER, PAID, INPUT), INPUT, confirm=True
+    )
     assert edit.matched and not edit.converted and edit.step["type"] == "fixture.filter"
 
 
 @pytest.mark.req("FR-CODE-006")
 def test_the_edit_of_a_code_step_is_the_text_and_never_a_conversion(registry: StepRegistry) -> None:
-    code_step = {"id": "s_aaaaaa", "type": "code.sql", "type_version": 1, "params": {}, "code": "SELECT 1"}
+    code_step = {
+        "id": "s_aaaaaa",
+        "type": "code.sql",
+        "type_version": 1,
+        "params": {},
+        "code": "SELECT 1",
+    }
     edit = apply_code_edit(registry, code_step, "SELECT 2", INPUT)
     assert edit.step["code"] == "SELECT 2" and not edit.converted and not edit.needs_confirmation
 
@@ -418,11 +450,15 @@ def test_an_invalid_step_is_refused_naming_the_field(registry: StepRegistry) -> 
 
 
 @pytest.mark.req("FR-CODE-005")
-def test_the_kept_code_is_dropped_when_the_form_no_longer_agrees_with_it(registry: StepRegistry) -> None:
+def test_the_kept_code_is_dropped_when_the_form_no_longer_agrees_with_it(
+    registry: StepRegistry,
+) -> None:
     text = "select * from {input} where \"Status\" = 'paid'"
     agreeing = step_of(registry, code=text)
     assert reconcile_code(registry, agreeing, INPUT)["code"] == text
-    changed = step_of(registry, code=text, params={"condition": {"field": "Status", "op": "eq", "value": "open"}})
+    changed = step_of(
+        registry, code=text, params={"condition": {"field": "Status", "op": "eq", "value": "open"}}
+    )
     assert reconcile_code(registry, changed, INPUT)["code"] is None
     stale = step_of(registry, code="SELECT 1")
     assert reconcile_code(registry, stale, INPUT)["code"] is None

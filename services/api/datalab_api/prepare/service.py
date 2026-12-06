@@ -4,7 +4,7 @@ boundaries")."""
 
 from fastapi import APIRouter
 
-from datalab_api.prepare import connections, step_types
+from datalab_api.prepare import connections, step_code, step_types
 from datalab_api.prepare.code_step import (
     CodeCrashedError,
     CodeLimitError,
@@ -27,6 +27,7 @@ router.include_router(upload_router)
 router.include_router(connections.router)
 router.include_router(connections.types_router)
 router.include_router(step_types.router)
+router.include_router(step_code.router)
 
 __all__ = [
     "CodeCrashedError",

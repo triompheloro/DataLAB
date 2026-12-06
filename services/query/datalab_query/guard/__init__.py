@@ -11,13 +11,16 @@ from datalab_query.guard.convert import (
     convert,
     convert_step,
 )
+from datalab_query.guard.parse_gate import EngineRejectedError, check_engine_parses
 
 __all__ = [
     "REASONS",
     "Converted",
+    "EngineRejectedError",
     "Relation",
     "Resolver",
     "SqlRefusedError",
+    "check_engine_parses",
     "convert",
     "convert_step",
 ]
