@@ -2,7 +2,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { currentCompletions, startCompletion } from "@codemirror/autocomplete";
+import { acceptCompletion, currentCompletions, startCompletion } from "@codemirror/autocomplete";
 import { StreamLanguage } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { useState } from "react";
@@ -381,5 +381,342 @@ describe("ExpressionInput", () => {
     first.unmount();
     render(<Expression fixed />);
     expect(screen.queryByRole("combobox", { name: "Language" })).toBeNull();
+  });
+});
+
+const LABELS = {
+  input: "Formula",
+  language: "Language",
+  excel: "Excel-like",
+  python: "Python",
+  sql: "SQL",
+  expand: "Expand",
+  collapse: "Collapse",
+};
+const INSERTING: CodeName[] = [
+  { label: "Amount", insert: "[Amount]", kind: "column", detail: "number" },
+  { label: "Unit price", insert: "[Unit price]", kind: "column" },
+  { label: "Sales", insert: "Sales", kind: "dataset" },
+];
+
+describe("completion inserts what the caller says [FR-EXPR-010] [FR-CODE-009]", () => {
+  it("inserts the text of the item, not its label", async () => {
+    let text = "";
+    render(
+      <ExpressionInput
+        value=""
+        onChange={(next) => {
+          text = next;
+        }}
+        language="excel"
+        names={INSERTING}
+        placeLabel={PLACE}
+        labels={LABELS}
+      />,
+    );
+    const editor = view(content("Formula"));
+    act(() => {
+      editor.dispatch({ changes: { from: 0, insert: "Am" }, selection: { anchor: 2 } });
+      startCompletion(editor);
+    });
+    await vi.waitFor(() => {
+      expect(currentCompletions(editor.state).map((each) => each.label)).toEqual(["Amount"]);
+    });
+    // CodeMirror ignores a choice made in the first 75 ms after the list opens.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      acceptCompletion(editor);
+    });
+    expect(text).toBe("[Amount]");
+  });
+
+  it("inside brackets, replaces the closing bracket that was already there", async () => {
+    let text = "";
+    render(
+      <ExpressionInput
+        value=""
+        onChange={(next) => {
+          text = next;
+        }}
+        language="excel"
+        names={INSERTING}
+        placeLabel={PLACE}
+        labels={LABELS}
+      />,
+    );
+    const editor = view(content("Formula"));
+    act(() => {
+      editor.dispatch({ changes: { from: 0, insert: "1+[Unit]" }, selection: { anchor: 7 } });
+      startCompletion(editor);
+    });
+    await vi.waitFor(() => {
+      expect(currentCompletions(editor.state)[0]?.label).toBe("[Unit price]");
+    });
+    // CodeMirror ignores a choice made in the first 75 ms after the list opens.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      acceptCompletion(editor);
+    });
+    expect(text).toBe("1+[Unit price]");
+  });
+});
+
+describe("a value given back late [FR-NAV-008]", () => {
+  it("keeps what was typed since: the echo of an earlier text does not erase it", () => {
+    const props = {
+      onChange: vi.fn(),
+      language: "excel" as const,
+      names: [],
+      placeLabel: PLACE,
+      labels: LABELS,
+    };
+    const { rerender } = render(<ExpressionInput value="" {...props} />);
+    const editor = view(content("Formula"));
+    act(() => {
+      editor.dispatch({ changes: { from: 0, insert: "a" }, selection: { anchor: 1 } });
+      editor.dispatch({ changes: { from: 1, insert: "b" }, selection: { anchor: 2 } });
+    });
+    // The caller gives back the first text after the second was typed.
+    rerender(<ExpressionInput value="a" {...props} />);
+    expect(editor.state.doc.toString()).toBe("ab");
+    rerender(<ExpressionInput value="ab" {...props} />);
+    expect(editor.state.doc.toString()).toBe("ab");
+    // A different value is a change from outside.
+    rerender(<ExpressionInput value="zz" {...props} />);
+    expect(editor.state.doc.toString()).toBe("zz");
+  });
+});
+
+describe("disabled and announced [NFR-USE-002] [FR-CODE-009]", () => {
+  it("a disabled editor is dimmed, not editable, out of the tab order and said so", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <>
+        <CodeEditor
+          label="Code"
+          value="df = sales"
+          onChange={vi.fn()}
+          language="python"
+          disabled
+          placeLabel={PLACE}
+        />
+        <button type="button">After</button>
+      </>,
+    );
+    const box = content("Code");
+    expect(box.getAttribute("aria-disabled")).toBe("true");
+    expect(box.getAttribute("contenteditable")).toBe("false");
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "After" }));
+    expect(container.querySelector(".dl-code--disabled")).not.toBeNull();
+    expect(await axe(container)).toEqual([]);
+  });
+
+  it("an expression input can be disabled or read-only", () => {
+    const props = {
+      value: "1+2",
+      onChange: vi.fn(),
+      language: "excel" as const,
+      names: [],
+      placeLabel: PLACE,
+      labels: LABELS,
+    };
+    const { rerender } = render(<ExpressionInput {...props} disabled />);
+    expect(content("Formula").getAttribute("aria-disabled")).toBe("true");
+    expect(screen.getByRole("button", { name: "Expand" }).hasAttribute("disabled")).toBe(true);
+    rerender(<ExpressionInput {...props} readOnly />);
+    expect(content("Formula").getAttribute("aria-readonly")).toBe("true");
+  });
+
+  it("the errors are in a live region that is there before the first error", () => {
+    const { container, rerender } = render(<Editor />);
+    const region = container.querySelector(".dl-code__live");
+    expect(region?.getAttribute("aria-live")).toBe("polite");
+    expect(region?.textContent).toBe("");
+    rerender(
+      <Editor problems={[{ from: 0, to: 2, severity: "error", message: "Unknown name" }]} />,
+    );
+    expect(container.querySelector(".dl-code__live")).toBe(region);
+    expect(region?.textContent).toContain("Unknown name");
+  });
+});
+
+describe("completion in the middle of a reference, and stale errors [FR-EXPR-010] [FR-EXPR-009]", () => {
+  const labels = LABELS;
+  const props = { language: "excel" as const, placeLabel: PLACE, labels };
+
+  it("replaces up to the closing bracket when completing inside a reference", async () => {
+    let text = "";
+    render(
+      <ExpressionInput
+        value=""
+        onChange={(next) => {
+          text = next;
+        }}
+        names={INSERTING}
+        {...props}
+      />,
+    );
+    const editor = view(content("Formula"));
+    act(() => {
+      editor.dispatch({
+        changes: { from: 0, insert: "[Unitt] + [Amount]" },
+        selection: { anchor: 5 },
+      });
+      startCompletion(editor);
+    });
+    await vi.waitFor(() => {
+      expect(currentCompletions(editor.state)[0]?.label).toBe("[Unit price]");
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      acceptCompletion(editor);
+    });
+    expect(text).toBe("[Unit price] + [Amount]");
+  });
+
+  it("after a quote, offers the names written in quotes and includes the quote", async () => {
+    let text = "";
+    render(
+      <ExpressionInput
+        value=""
+        onChange={(next) => {
+          text = next;
+        }}
+        names={[{ label: "Order lines", insert: "'Order lines'", kind: "dataset" }, ...INSERTING]}
+        {...props}
+      />,
+    );
+    const editor = view(content("Formula"));
+    act(() => {
+      editor.dispatch({ changes: { from: 0, insert: "'Ord" }, selection: { anchor: 4 } });
+      startCompletion(editor);
+    });
+    await vi.waitFor(() => {
+      expect(currentCompletions(editor.state).map((each) => each.label)).toEqual(["'Order lines'"]);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      acceptCompletion(editor);
+    });
+    expect(text).toBe("'Order lines'");
+  });
+
+  it("an error keeps its place when the text changes before it, until new ones come", async () => {
+    function Controlled() {
+      const [value, setValue] = useState("abcdef");
+      return (
+        <ExpressionInput
+          value={value}
+          onChange={setValue}
+          problems={[{ from: 3, to: 5, severity: "error", message: "x" }]}
+          names={[]}
+          {...props}
+        />
+      );
+    }
+    const { container } = render(<Controlled />);
+    const editor = view(content("Formula"));
+    await vi.waitFor(() => {
+      expect(container.querySelector(".cm-lintRange-error")?.textContent).toBe("de");
+    });
+    act(() => {
+      editor.dispatch({ changes: { from: 0, insert: "XX" } });
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(container.querySelector(".cm-lintRange-error")?.textContent).toBe("de");
+  });
+});
+
+describe("round 2 of the review [FR-EXPR-010] [FR-EXPR-009]", () => {
+  const props = { language: "excel" as const, placeLabel: PLACE, labels: LABELS };
+  const NAMES2: CodeName[] = [
+    { label: "Order lines", insert: "'Order lines'", kind: "dataset" },
+    { label: "Qty", insert: "[Qty]", kind: "column" },
+    { label: "ROUND", kind: "function", signature: "ROUND(n, digits)" },
+    { label: "LEFT", kind: "function", signature: "LEFT(text, [n])" },
+  ];
+
+  async function offered(text: string, cursor: number): Promise<string[]> {
+    render(<ExpressionInput value="" onChange={vi.fn()} names={NAMES2} {...props} />);
+    const editor = view(content("Formula"));
+    act(() => {
+      editor.dispatch({ changes: { from: 0, insert: text }, selection: { anchor: cursor } });
+      startCompletion(editor);
+    });
+    await vi.waitFor(() => {
+      expect(currentCompletions(editor.state).length).toBeGreaterThan(0);
+    });
+    return currentCompletions(editor.state).map((each) => each.label);
+  }
+
+  it("keeps the errors in the text when the value is replaced from outside with the same errors", async () => {
+    const problems = [{ from: 3, to: 5, severity: "error" as const, message: "x" }];
+    const { container, rerender } = render(
+      <CodeEditor
+        label="Code"
+        value="abcdef"
+        onChange={vi.fn()}
+        language="sql"
+        problems={problems}
+        placeLabel={PLACE}
+      />,
+    );
+    await vi.waitFor(() => {
+      expect(container.querySelector(".cm-lintRange-error")?.textContent).toBe("de");
+    });
+    rerender(
+      <CodeEditor
+        label="Code"
+        value="ABCDEF"
+        onChange={vi.fn()}
+        language="sql"
+        problems={problems}
+        placeLabel={PLACE}
+      />,
+    );
+    await vi.waitFor(() => {
+      expect(container.querySelector(".cm-lintRange-error")?.textContent).toBe("DE");
+    });
+  });
+
+  it("an apostrophe or a closing quote earlier on the line does not open a name in quotes", async () => {
+    expect(await offered("SUM('Order lines'[Qty]) + rou", 29)).toContain("ROUND");
+    cleanup();
+    const second = await offered('"it\'s" & LE', 11);
+    expect(second).toContain("LEFT");
+    expect(second).not.toContain("'Order lines'");
+  });
+
+  it("completes in the middle of a name in quotes, spaces included", async () => {
+    let text = "";
+    render(
+      <ExpressionInput
+        value=""
+        onChange={(next) => {
+          text = next;
+        }}
+        names={NAMES2}
+        {...props}
+      />,
+    );
+    const editor = view(content("Formula"));
+    act(() => {
+      editor.dispatch({
+        changes: { from: 0, insert: "'Ordxx lines' + 1" },
+        selection: { anchor: 4 },
+      });
+      startCompletion(editor);
+    });
+    await vi.waitFor(() => {
+      expect(currentCompletions(editor.state).map((each) => each.label)).toEqual(["'Order lines'"]);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      acceptCompletion(editor);
+    });
+    expect(text).toBe("'Order lines' + 1");
   });
 });

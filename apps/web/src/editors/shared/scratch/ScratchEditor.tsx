@@ -4,6 +4,7 @@
 // proved end to end before a real editor exists. It is bundled only in test builds
 // (`DL_TEST_KINDS=scratch`; apps/web/vite.config.ts) and a build check asserts that no other
 // build holds it (tools/tests/test_web_build.py).
+import type { ExpressionSchema } from "@datalab/core-wasm";
 import { Button, Checkbox, IconButton, Input, Skeleton } from "@datalab/ui";
 import { type SyntheticEvent, useState } from "react";
 import * as Y from "yjs";
@@ -12,6 +13,7 @@ import type { DocumentStore, Person } from "../../../doc/index.js";
 import { useI18n } from "../../../i18n/context.js";
 import type { VersionView } from "../EditorFrame.js";
 import { EditorScreen } from "../EditorScreen.js";
+import { ExpressionField } from "../ExpressionField.js";
 import { useContent } from "../useDocument.js";
 import "./Scratch.css";
 import { setText } from "./text.js";
@@ -19,6 +21,20 @@ import { setText } from "./text.js";
 /** What the production-absence check looks for in a built bundle. */
 export const SCRATCH_MARKER = "datalab-scratch-editor";
 const KIND = "scratch";
+
+/** What the formula field checks against: the expression input is exercised end to end here until
+ * an editor uses it (WP-M2-08; the text is not part of the document). */
+const FORMULA_SCHEMA: ExpressionSchema = {
+  datasets: [
+    {
+      name: "Sales",
+      columns: [
+        { name: "Amount", type: "number" },
+        { name: "Region", type: "text" },
+      ],
+    },
+  ],
+};
 
 interface Item {
   readonly id: string;
@@ -93,6 +109,7 @@ export function ScratchBody({
   useContent(store);
   const content = readContent(store);
   const [draft, setDraft] = useState("");
+  const [formula, setFormula] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const select = (id: string | null) => {
     setSelected(id);
@@ -156,6 +173,15 @@ export function ScratchBody({
         onFocus={() => {
           select(null);
         }}
+      />
+      <ExpressionField
+        label={t("editor.scratch.formula")}
+        value={formula}
+        onChange={setFormula}
+        schema={FORMULA_SCHEMA}
+        context="row"
+        owner="Sales"
+        readOnly={readOnly}
       />
       <h2 className="dl-scratch__heading">{t("editor.scratch.items")}</h2>
       {content.items.length === 0 ? (

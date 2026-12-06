@@ -41,6 +41,7 @@
 
 .dl-expression__line {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--space-2);
 }
@@ -51,7 +52,7 @@
 }
 
 .dl-expression__editor {
-  flex: 1;
+  flex: 1 1 12rem;
 }
 
 .dl-expression__editor .cm-editor {
@@ -72,4 +73,30 @@
 .dl-expression__signature code {
   color: var(--text);
   font-family: var(--font-mono);
+}
+
+.dl-code--disabled .cm-editor {
+  border-color: var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+.dl-code--disabled .cm-content,
+.dl-code--disabled .cm-line {
+  cursor: not-allowed;
+}
+
+/* Completion and its documentation stay inside the viewport at 320 px (WP-M2-08). */
+.cm-tooltip.cm-tooltip-autocomplete {
+  max-width: calc(100vw - var(--space-4));
+}
+
+.cm-tooltip.cm-tooltip-autocomplete > ul {
+  max-width: 100%;
+}
+
+.cm-tooltip .cm-completionInfo {
+  max-width: min(20rem, calc(100vw - var(--space-4)));
+  overflow-wrap: anywhere;
 }

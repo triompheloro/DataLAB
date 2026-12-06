@@ -27,6 +27,9 @@ export type CodeLanguage = "excel" | "python" | "sql";
 /** A name the editor completes: a column, a dataset, a function or a keyword. */
 export interface CodeName {
   label: string;
+  /** The text inserted when the name is chosen, when it is not the label (a name that needs
+   * brackets or quotes). */
+  insert?: string;
   kind: "column" | "dataset" | "function" | "keyword" | "variable";
   /** A short detail shown beside it, for example a column's type. */
   detail?: string;
@@ -172,6 +175,34 @@ const THEME = EditorView.theme({
 
 export const LOOK: Extension = [THEME, syntaxHighlighting(HIGHLIGHT)];
 
+let constructed: Document | undefined;
+
+/** The root the editors are mounted in. CodeMirror writes its styles in a `<style>` element of
+ * the page, which the application's content security policy refuses (`style-src 'self'`, with
+ * no inline style: application-security.md). Given a root without a `head`, it adopts a
+ * constructed style sheet instead, which the policy allows: this is the page's document seen
+ * without its `head`, for the browsers that have constructed style sheets. */
+export function styleRoot(): Document | undefined {
+  if (typeof document === "undefined" || !("adoptedStyleSheets" in document)) {
+    return undefined;
+  }
+  constructed ??= new Proxy(document, {
+    get(target, key) {
+      if (key === "head") {
+        return undefined;
+      }
+      const value: unknown = Reflect.get(target, key);
+      return typeof value === "function"
+        ? (value as (...args: unknown[]) => unknown).bind(target)
+        : value;
+    },
+    set(target, key, value) {
+      return Reflect.set(target, key, value);
+    },
+  });
+  return constructed;
+}
+
 const KIND_TYPE: Record<CodeName["kind"], string> = {
   column: "property",
   dataset: "class",
@@ -180,25 +211,98 @@ const KIND_TYPE: Record<CodeName["kind"], string> = {
   variable: "variable",
 };
 
+/** The name in quotes that is still open before the cursor, if any: the quotes are counted from
+ * the start of the line, leaving out texts in double quotes and references in brackets, so that a
+ * closing quote or an apostrophe in a text does not open one. */
+function openQuote(context: CompletionContext): { from: number; to: number; text: string } | null {
+  const line = context.state.doc.lineAt(context.pos);
+  const before = context.state.sliceDoc(line.from, context.pos);
+  let start = -1;
+  let inText = false;
+  let inBracket = false;
+  for (let index = 0; index < before.length; index += 1) {
+    const char = before.charAt(index);
+    if (start !== -1) {
+      if (char === "'") {
+        start = -1;
+      }
+    } else if (inText) {
+      inText = char !== '"';
+    } else if (inBracket) {
+      inBracket = char !== "]";
+    } else if (char === "'") {
+      start = index;
+    } else if (char === '"') {
+      inText = true;
+    } else if (char === "[") {
+      inBracket = true;
+    }
+  }
+  return start === -1
+    ? null
+    : { from: line.from + start, to: context.pos, text: before.slice(start) };
+}
+
 /** Completion from the caller's names, matching the word before the cursor, case-insensitively
  * (FR-CODE-009, FR-EXPR-010). Inside `[`, only columns are offered. */
 export function completeFrom(names: () => readonly CodeName[]) {
   return (context: CompletionContext): CompletionResult | null => {
-    const bracket = context.matchBefore(/\[[^\]]*/u);
-    const word = bracket ?? context.matchBefore(/[\w.]+/u);
+    // A reference in brackets, or a name in quotes, still open before the cursor.
+    const bracket = context.matchBefore(/\[(?:[^\]]|\]\])*/u);
+    const quote = bracket === null ? openQuote(context) : null;
+    const open = bracket ?? quote;
+    const word = open ?? context.matchBefore(/[\p{L}\p{N}_.]+/u);
     if (word === null || (word.from === word.to && !context.explicit)) {
       return null;
     }
-    const inBracket = bracket !== null;
+    // The rest of the reference after the cursor, up to its closing character, is replaced too:
+    // as typed with closing brackets on, or when completing in the middle of a name. (Not past
+    // another `[`, and in quotes not past a space: that would be the next reference.)
+    const rest = context.state.sliceDoc(
+      context.pos,
+      Math.min(context.state.doc.length, context.pos + 200),
+    );
+    const ending =
+      bracket !== null ? /^(?:[^[\]\n]|\]\])*\]/u : quote !== null ? /^[^'\n]*'/u : null;
+    const extra = ending?.exec(rest)?.[0].length ?? 0;
     const options: Completion[] = names()
-      .filter((name) => !inBracket || name.kind === "column")
-      .map((name) => ({
-        label: inBracket ? `[${name.label}]` : name.label,
-        type: KIND_TYPE[name.kind],
-        detail: name.detail ?? name.signature,
-        info: name.description,
-      }));
-    return { from: word.from, options, validFor: inBracket ? /^\[[^\]]*$/u : /^[\w.]*$/u };
+      .filter((name) => bracket === null || name.kind === "column")
+      .map((name) => ({ name, text: name.insert ?? name.label }))
+      // In quotes, only the names written in quotes.
+      .filter(({ text }) => quote === null || text.startsWith("'"))
+      .map(({ name, text }) => {
+        const inserted = bracket === null ? text : (name.insert ?? `[${name.label}]`);
+        return {
+          label: bracket === null ? (quote === null ? name.label : text) : `[${name.label}]`,
+          apply:
+            extra === 0
+              ? name.insert
+              : (view: EditorView, _completion: Completion, from: number, to: number) => {
+                  view.dispatch({
+                    changes: {
+                      from,
+                      to: Math.min(to + extra, view.state.doc.length),
+                      insert: inserted,
+                    },
+                    selection: { anchor: from + inserted.length },
+                    userEvent: "input.complete",
+                  });
+                },
+          type: KIND_TYPE[name.kind],
+          detail: name.detail ?? name.signature,
+          info: name.description,
+        };
+      });
+    return {
+      from: word.from,
+      options,
+      validFor:
+        bracket !== null
+          ? /^\[(?:[^\]]|\]\])*$/u
+          : quote !== null
+            ? /^'[^']*$/u
+            : /^[\p{L}\p{N}_.]*$/u,
+    };
   };
 }
 

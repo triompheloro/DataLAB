@@ -48,6 +48,8 @@ export function Code() {
   const [broken, setBroken] = useState("SUM([Amont])");
   const [python, setPython] = useState(PYTHON);
   const [sql, setSql] = useState(SQL);
+  const [empty, setEmpty] = useState("");
+  const [typed, setTyped] = useState("SELECT region, total\nFROM sales");
   return (
     <>
       <Section title="Expression input">
@@ -75,6 +77,38 @@ export function Code() {
             placeLabel={PLACE}
           />
         </div>
+        <div className="gallery__wide">
+          <ExpressionInput
+            value={empty}
+            onChange={setEmpty}
+            language="excel"
+            names={NAMES}
+            labels={{ ...LABELS, input: "Empty formula" }}
+            placeLabel={PLACE}
+          />
+        </div>
+        <div className="gallery__wide">
+          <ExpressionInput
+            value="SUM([Amount])"
+            onChange={setEmpty}
+            language="excel"
+            names={NAMES}
+            readOnly
+            labels={{ ...LABELS, input: "Formula, read-only" }}
+            placeLabel={PLACE}
+          />
+        </div>
+        <div className="gallery__wide">
+          <ExpressionInput
+            value="SUM([Amount])"
+            onChange={setEmpty}
+            language="excel"
+            names={NAMES}
+            disabled
+            labels={{ ...LABELS, input: "Formula, disabled" }}
+            placeLabel={PLACE}
+          />
+        </div>
       </Section>
       <Section title="Code editor">
         <div className="gallery__wide">
@@ -92,6 +126,29 @@ export function Code() {
                 message: "The column amount is named Amount.",
               },
             ]}
+            placeLabel={PLACE}
+          />
+        </div>
+        <div className="gallery__wide">
+          <CodeEditor
+            label="SQL query, with an error"
+            value={typed}
+            onChange={setTyped}
+            language="sql"
+            names={NAMES}
+            problems={[
+              { from: 15, to: 20, severity: "error", message: "The column total does not exist." },
+            ]}
+            placeLabel={PLACE}
+          />
+        </div>
+        <div className="gallery__wide">
+          <CodeEditor
+            label="Python code, disabled"
+            value="print(1)"
+            onChange={setTyped}
+            language="python"
+            disabled
             placeLabel={PLACE}
           />
         </div>

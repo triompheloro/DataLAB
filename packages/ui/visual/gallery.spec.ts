@@ -12,6 +12,7 @@ const ORIGIN = "http://127.0.0.1:4310";
 
 declare global {
   interface Window {
+    blocked: string[];
     axe: {
       run: (
         context: Document,
@@ -249,6 +250,122 @@ test.describe("states shown by acting on the gallery", () => {
     await expect(page.getByRole("region", { name: "Fields" })).toHaveCount(0);
     await page.getByRole("button", { name: "Show fields" }).press("Enter");
     await expect(page.getByRole("region", { name: "Fields" })).toBeVisible();
+  });
+
+  for (const theme of THEMES) {
+    test(`completion open in the expression input and in SQL, ${theme} [FR-EXPR-010] [FR-CODE-009] [NFR-USE-002]`, async ({
+      page,
+    }) => {
+      await open(page, "code", theme);
+      const formula = page.getByRole("textbox", { name: "Formula", exact: true });
+      await formula.click();
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.type("su");
+      await expect(page.getByRole("option", { name: /SUM/u })).toBeVisible();
+      // The documentation of the function is beside the list.
+      await expect(page.locator(".cm-completionInfo")).toContainText("Adds numbers.");
+      expect(await violations(page)).toEqual([]);
+      await expect(page.getByRole("region", { name: "Expression input" })).toHaveScreenshot(
+        `completion-expression-${theme}.png`,
+      );
+      // Esc closes the list and keeps the text; the focus is not held: Tab leaves.
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("option")).toHaveCount(0);
+      await expect(formula).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(formula).not.toBeFocused();
+
+      const sql = page.getByRole("textbox", { name: "SQL query, with an error", exact: true });
+      await sql.click();
+      await page.keyboard.press("ControlOrMeta+End");
+      await page.keyboard.type(" sa");
+      await expect(page.getByRole("option", { name: /Sales/u })).toBeVisible();
+      expect(await violations(page)).toEqual([]);
+      await expect(page.getByRole("region", { name: "Code editor" })).toHaveScreenshot(
+        `completion-sql-${theme}.png`,
+      );
+    });
+  }
+
+  test("the completion list and the documentation stay inside the viewport at 320 px [NFR-USE-003] [FR-EXPR-010]", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await open(page, "code", "light");
+    const formula = page.getByRole("textbox", { name: "Formula", exact: true });
+    await formula.click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("su");
+    await expect(page.getByRole("option", { name: /SUM/u })).toBeVisible();
+    await expect(page.locator(".cm-completionInfo")).toBeVisible();
+    const outside = await page.evaluate(() =>
+      [...document.querySelectorAll(".cm-tooltip, .cm-completionInfo")]
+        .map((element) => {
+          const box = element.getBoundingClientRect();
+          return { left: box.left, right: box.right, width: box.width };
+        })
+        .filter((box) => box.width > 0 && (box.left < -0.5 || box.right > window.innerWidth + 0.5)),
+    );
+    expect(outside).toEqual([]);
+    // CodeMirror ignores Enter for 75 ms after the list opens, against accidental choices.
+    await page.waitForTimeout(150);
+    await page.keyboard.press("Enter");
+    // The signature help under the input wraps instead of overflowing.
+    await page.keyboard.type("(1, ");
+    const signature = page.locator(".dl-expression__signature").first();
+    await expect(signature).toContainText("SUM(number1, [number2], …)");
+    const box = await signature.boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(320);
+  });
+
+  test("under the application's content security policy the editors work and raise no violation [NFR-SEC-006] [FR-CODE-009]", async ({
+    page,
+  }) => {
+    // The policy of the gateway (application-security.md): no inline style, no outside origin.
+    const policy =
+      "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; " +
+      "img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; " +
+      "frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+    await page.route("**/*", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        headers: { ...response.headers(), "content-security-policy": policy },
+      });
+    });
+    await page.addInitScript(() => {
+      window.blocked = [];
+      document.addEventListener("securitypolicyviolation", (event) => {
+        window.blocked.push(`${event.violatedDirective} ${event.blockedURI}`);
+      });
+    });
+    const requests = await open(page, "code", "light");
+    const formula = page.getByRole("textbox", { name: "Empty formula", exact: true });
+    await formula.click();
+    await page.keyboard.type("su");
+    await expect(page.getByRole("option", { name: /SUM/u })).toBeVisible();
+    await expect(page.locator(".cm-completionInfo")).toBeVisible();
+    // The editor is styled although its styles are not in a <style> element: its frame is drawn.
+    expect(
+      await formula.evaluate(
+        (node) => getComputedStyle(node.closest(".cm-editor") ?? node).borderTopWidth,
+      ),
+    ).toBe("1px");
+    expect(await page.evaluate(() => window.blocked)).toEqual([]);
+    expect(requests.filter((url) => !url.startsWith(ORIGIN))).toEqual([]);
+  });
+
+  test("an error is announced: the list of errors is in a live region [FR-EXPR-009] [NFR-USE-002]", async ({
+    page,
+  }) => {
+    await open(page, "code", "light");
+    const live = page.locator(".dl-code__live").first();
+    await expect(live).toHaveAttribute("aria-live", "polite");
+    const broken = page.getByRole("textbox", { name: "Formula with an error", exact: true });
+    await expect(broken).toHaveAttribute("aria-describedby", /problems/u);
+    await expect(
+      page.locator(".dl-code__problems", { hasText: "No column is named Amont" }),
+    ).toBeVisible();
   });
 
   test("the expression input completes from the keyboard [FR-NAV-008]", async ({ page }) => {

@@ -21,6 +21,7 @@ import {
   language,
   LOOK,
   position,
+  styleRoot,
 } from "./code.js";
 import { Icon } from "./Icon.js";
 
@@ -30,6 +31,8 @@ export interface CodeOptions {
   onChange: (value: string) => void;
   language: CodeLanguage;
   readOnly: boolean;
+  /** Not editable and out of the tab order; dimmed, and said so to assistive technology. */
+  disabled: boolean;
   names: readonly CodeName[];
   problems: readonly CodeProblem[];
   /** One line: a new line typed or pasted becomes a space. */
@@ -69,6 +72,7 @@ function attributes(
   describedBy: string | undefined,
   multiline: boolean,
   readOnly: boolean,
+  disabled: boolean,
 ): Extension {
   const found: Record<string, string> = {
     "aria-label": label,
@@ -80,6 +84,9 @@ function attributes(
   if (readOnly) {
     found["aria-readonly"] = "true";
   }
+  if (disabled) {
+    found["aria-disabled"] = "true";
+  }
   return EditorView.contentAttributes.of(found);
 }
 
@@ -88,7 +95,7 @@ export function useCode(options: CodeOptions): {
   host: RefObject<HTMLDivElement | null>;
   problemsId: string;
 } {
-  const { label, value, language: name, readOnly, problems, multiline } = options;
+  const { label, value, language: name, readOnly, disabled, problems, multiline } = options;
   const id = useId();
   const problemsId = `${id}-problems`;
   const listed = problems.length > 0;
@@ -96,11 +103,17 @@ export function useCode(options: CodeOptions): {
   const view = useRef<EditorView | null>(null);
   const initial = useRef(options);
   const latest = useRef(options);
+  // The texts the editor reported that the caller has not given back yet. A caller's value that
+  // is one of them is the echo of what was typed, possibly late: the text is kept as it is.
+  const reported = useRef<string[]>([]);
+  // The problems last put in the text (null: none, or dropped by a replacement of the text).
+  const applied = useRef<string | null>(null);
   latest.current = options;
   const parts = useRef({
     language: new Compartment(),
     readOnly: new Compartment(),
     attributes: new Compartment(),
+    editable: new Compartment(),
     lines: new Compartment(),
   });
 
@@ -113,6 +126,7 @@ export function useCode(options: CodeOptions): {
     const compartments = parts.current;
     const editor = new EditorView({
       parent,
+      root: styleRoot(),
       state: EditorState.create({
         doc: start.value,
         extensions: [
@@ -123,12 +137,15 @@ export function useCode(options: CodeOptions): {
           compartments.language.of(language(start.language)),
           compartments.readOnly.of(EditorState.readOnly.of(start.readOnly)),
           compartments.attributes.of(
-            attributes(start.label, undefined, start.multiline, start.readOnly),
+            attributes(start.label, undefined, start.multiline, start.readOnly, start.disabled),
           ),
+          compartments.editable.of(EditorView.editable.of(!start.disabled)),
           compartments.lines.of(start.multiline ? [] : SINGLE_LINE),
           EditorView.updateListener.of((update) => {
             const text = update.state.doc.toString();
             if (update.docChanged && text !== latest.current.value) {
+              reported.current.push(text);
+              reported.current.splice(0, reported.current.length - 50);
               latest.current.onChange(text);
             }
             if (update.docChanged || update.selectionSet) {
@@ -148,7 +165,15 @@ export function useCode(options: CodeOptions): {
   // A value given from outside (another user's edit, an undo elsewhere) replaces the text.
   useEffect(() => {
     const editor = view.current;
+    const echoed = reported.current.indexOf(value);
+    if (echoed !== -1) {
+      reported.current.splice(0, echoed + 1);
+      return;
+    }
+    reported.current = [];
     if (editor !== null && editor.state.doc.toString() !== value) {
+      // The replacement drops the errors shown in the text: they are put back below.
+      applied.current = null;
       editor.dispatch({
         changes: { from: 0, to: editor.state.doc.length, insert: value },
         annotations: FROM_OUTSIDE.of(true),
@@ -163,18 +188,23 @@ export function useCode(options: CodeOptions): {
       effects: [
         parts.current.readOnly.reconfigure(EditorState.readOnly.of(readOnly)),
         parts.current.attributes.reconfigure(
-          attributes(label, listed ? problemsId : undefined, multiline, readOnly),
+          attributes(label, listed ? problemsId : undefined, multiline, readOnly, disabled),
         ),
+        parts.current.editable.reconfigure(EditorView.editable.of(!disabled)),
         parts.current.lines.reconfigure(multiline ? [] : SINGLE_LINE),
       ],
     });
-  }, [label, listed, problemsId, multiline, readOnly]);
+  }, [label, listed, problemsId, multiline, readOnly, disabled]);
+  // The problems are put in the text when they change in content, not at each render: after an
+  // edit, the ones already shown follow the text until the caller gives new ones.
+  const shown = JSON.stringify(problems);
   useEffect(() => {
     const editor = view.current;
-    if (editor !== null) {
+    if (editor !== null && applied.current !== shown) {
+      applied.current = shown;
       editor.dispatch(setDiagnostics(editor.state, diagnostics(problems, editor.state.doc.length)));
     }
-  }, [problems, value]);
+  }, [shown, problems, value]);
   // Names are read from `latest` when completion runs: nothing to push.
   return { host, problemsId };
 }
@@ -189,22 +219,24 @@ export interface ProblemListProps {
 /** The problems in words, with their place: what the wavy underline means, readable without a
  * pointer (FR-EXPR-009). */
 export function ProblemList({ id, text, problems, placeLabel }: ProblemListProps) {
-  if (problems.length === 0) {
-    return null;
-  }
+  // The live region is always there, so that an error that appears is announced (FR-EXPR-009).
   return (
-    <ul id={id} className="dl-code__problems">
-      {problems.map((problem, index) => {
-        const place = position(text, problem.from);
-        return (
-          <li key={index} className={`dl-code__problem dl-code__problem--${problem.severity}`}>
-            <Icon name={problem.severity === "error" ? "error" : "warning"} />
-            <span>
-              {placeLabel(place.line, place.column)}: {problem.message}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="dl-code__live" aria-live="polite" aria-atomic="false">
+      {problems.length > 0 && (
+        <ul id={id} className="dl-code__problems">
+          {problems.map((problem, index) => {
+            const place = position(text, problem.from);
+            return (
+              <li key={index} className={`dl-code__problem dl-code__problem--${problem.severity}`}>
+                <Icon name={problem.severity === "error" ? "error" : "warning"} />
+                <span>
+                  {placeLabel(place.line, place.column)}: {problem.message}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }
