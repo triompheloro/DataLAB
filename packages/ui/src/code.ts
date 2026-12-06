@@ -215,28 +215,56 @@ const KIND_TYPE: Record<CodeName["kind"], string> = {
  * (FR-CODE-009, FR-EXPR-010). Inside `[`, only columns are offered. */
 export function completeFrom(names: () => readonly CodeName[]) {
   return (context: CompletionContext): CompletionResult | null => {
+    // A reference in brackets, or a name in quotes, still open before the cursor.
     const bracket = context.matchBefore(/\[[^\]]*/u);
-    const word = bracket ?? context.matchBefore(/[\p{L}\p{N}_.]+/u);
+    const quote = bracket === null ? context.matchBefore(/'[^']*/u) : null;
+    const open = bracket ?? quote;
+    const word = open ?? context.matchBefore(/[\p{L}\p{N}_.]+/u);
     if (word === null || (word.from === word.to && !context.explicit)) {
       return null;
     }
-    const inBracket = bracket !== null;
+    // The rest of the reference after the cursor, up to its closing character, is replaced too:
+    // as typed with closing brackets on, or when completing in the middle of a name. (Not past
+    // another `[`, and in quotes not past a space: that would be the next reference.)
+    const rest = context.state.sliceDoc(
+      context.pos,
+      Math.min(context.state.doc.length, context.pos + 200),
+    );
+    const ending = bracket !== null ? /^[^[\]\n]*\]/u : quote !== null ? /^[^'\s]*'/u : null;
+    const extra = ending?.exec(rest)?.[0].length ?? 0;
     const options: Completion[] = names()
-      .filter((name) => !inBracket || name.kind === "column")
-      .map((name) => ({
-        label: inBracket ? `[${name.label}]` : name.label,
-        apply: name.insert,
-        type: KIND_TYPE[name.kind],
-        detail: name.detail ?? name.signature,
-        info: name.description,
-      }));
-    // `[` typed with closing brackets on leaves its `]` after the cursor: the choice replaces it.
-    const closed = inBracket && context.state.sliceDoc(context.pos, context.pos + 1) === "]";
+      .filter((name) => bracket === null || name.kind === "column")
+      .map((name) => ({ name, text: name.insert ?? name.label }))
+      // In quotes, only the names written in quotes.
+      .filter(({ text }) => quote === null || text.startsWith("'"))
+      .map(({ name, text }) => {
+        const inserted = bracket === null ? text : (name.insert ?? `[${name.label}]`);
+        return {
+          label: bracket === null ? (quote === null ? name.label : text) : `[${name.label}]`,
+          apply:
+            extra === 0
+              ? name.insert
+              : (view: EditorView, _completion: Completion, from: number, to: number) => {
+                  view.dispatch({
+                    changes: {
+                      from,
+                      to: Math.min(to + extra, view.state.doc.length),
+                      insert: inserted,
+                    },
+                    selection: { anchor: from + inserted.length },
+                    userEvent: "input.complete",
+                  });
+                },
+          type: KIND_TYPE[name.kind],
+          detail: name.detail ?? name.signature,
+          info: name.description,
+        };
+      });
     return {
       from: word.from,
-      to: closed ? context.pos + 1 : undefined,
       options,
-      validFor: inBracket ? /^\[[^\]]*$/u : /^[\p{L}\p{N}_.]*$/u,
+      validFor:
+        bracket !== null ? /^\[[^\]]*$/u : quote !== null ? /^'[^']*$/u : /^[\p{L}\p{N}_.]*$/u,
     };
   };
 }

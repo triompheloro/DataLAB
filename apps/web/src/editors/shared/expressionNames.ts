@@ -26,7 +26,9 @@ export function signatureText(signature: FunctionSignature): string {
 
 /** A name written in the language: as it is when it reads as one, otherwise in quotes. */
 export function dataset(name: string): string {
-  return /^[\p{L}_][\p{L}\p{N}_.]*$/u.test(name) ? name : `'${name.replaceAll("'", "''")}'`;
+  return /^[\p{L}_][\p{L}\p{N}_.]*$/u.test(name) && !/^(true|false)$/iu.test(name)
+    ? name
+    : `'${name.replaceAll("'", "''")}'`;
 }
 
 /** A column or measure reference: `[Name]`, a closing bracket doubled. */
@@ -35,6 +37,10 @@ export function reference(name: string): string {
 }
 
 function available(signature: FunctionSignature, context: ExpressionContext): boolean {
+  // A value per row cannot hold an aggregation.
+  if (context === "row" && signature.aggregates) {
+    return false;
+  }
   return (
     signature.availability === "all" ||
     (signature.availability === "sheets") === (context === "cell")
@@ -61,12 +67,12 @@ export function functionNames(
     });
 }
 
-/** The datasets, columns and measures of the schema. A column of the owner dataset (or of the
- * only dataset) is written `[Column]`; the columns of other datasets are written
+/** The datasets, columns and measures of the schema. A column of the owner dataset is written `[Column]`; the columns of other datasets are written
  * `Dataset[Column]`. */
 export function schemaNames(schema: ExpressionSchema, owner: string | undefined): CodeName[] {
   const datasets = schema.datasets ?? [];
-  const home = owner ?? (datasets.length === 1 ? datasets[0]?.name : undefined);
+  // Only the owner's columns are written bare: the check reads a bare name against the owner.
+  const home = owner;
   const names: CodeName[] = [];
   for (const each of datasets) {
     names.push({ label: each.name, insert: dataset(each.name), kind: "dataset" });

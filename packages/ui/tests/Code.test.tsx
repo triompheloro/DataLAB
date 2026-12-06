@@ -540,3 +540,92 @@ describe("disabled and announced [NFR-USE-002] [FR-CODE-009]", () => {
     expect(region?.textContent).toContain("Unknown name");
   });
 });
+
+describe("completion in the middle of a reference, and stale errors [FR-EXPR-010] [FR-EXPR-009]", () => {
+  const labels = LABELS;
+  const props = { language: "excel" as const, placeLabel: PLACE, labels };
+
+  it("replaces up to the closing bracket when completing inside a reference", async () => {
+    let text = "";
+    render(
+      <ExpressionInput
+        value=""
+        onChange={(next) => {
+          text = next;
+        }}
+        names={INSERTING}
+        {...props}
+      />,
+    );
+    const editor = view(content("Formula"));
+    act(() => {
+      editor.dispatch({
+        changes: { from: 0, insert: "[Unitt] + [Amount]" },
+        selection: { anchor: 5 },
+      });
+      startCompletion(editor);
+    });
+    await vi.waitFor(() => {
+      expect(currentCompletions(editor.state)[0]?.label).toBe("[Unit price]");
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      acceptCompletion(editor);
+    });
+    expect(text).toBe("[Unit price] + [Amount]");
+  });
+
+  it("after a quote, offers the names written in quotes and includes the quote", async () => {
+    let text = "";
+    render(
+      <ExpressionInput
+        value=""
+        onChange={(next) => {
+          text = next;
+        }}
+        names={[{ label: "Order lines", insert: "'Order lines'", kind: "dataset" }, ...INSERTING]}
+        {...props}
+      />,
+    );
+    const editor = view(content("Formula"));
+    act(() => {
+      editor.dispatch({ changes: { from: 0, insert: "'Ord" }, selection: { anchor: 4 } });
+      startCompletion(editor);
+    });
+    await vi.waitFor(() => {
+      expect(currentCompletions(editor.state).map((each) => each.label)).toEqual(["'Order lines'"]);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      acceptCompletion(editor);
+    });
+    expect(text).toBe("'Order lines'");
+  });
+
+  it("an error keeps its place when the text changes before it, until new ones come", async () => {
+    function Controlled() {
+      const [value, setValue] = useState("abcdef");
+      return (
+        <ExpressionInput
+          value={value}
+          onChange={setValue}
+          problems={[{ from: 3, to: 5, severity: "error", message: "x" }]}
+          names={[]}
+          {...props}
+        />
+      );
+    }
+    const { container } = render(<Controlled />);
+    const editor = view(content("Formula"));
+    await vi.waitFor(() => {
+      expect(container.querySelector(".cm-lintRange-error")?.textContent).toBe("de");
+    });
+    act(() => {
+      editor.dispatch({ changes: { from: 0, insert: "XX" } });
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(container.querySelector(".cm-lintRange-error")?.textContent).toBe("de");
+  });
+});

@@ -8,7 +8,7 @@ import type { CodeProblem } from "@datalab/ui";
 
 import type { MessageKey } from "../../i18n/catalogue.js";
 import type { Translate } from "../../i18n/translate.js";
-import { DIAGNOSTIC_MESSAGES, TYPE_NAMES } from "./expressionKeys.js";
+import { DIAGNOSTIC_MESSAGES, REASONS, TYPE_NAMES } from "./expressionKeys.js";
 
 /** The offset in UTF-16 units of the character at `index` (a count of code points); past the
  * end, the length of the text. */
@@ -54,6 +54,16 @@ function keyOf(diagnostic: ExpressionDiagnostic): string {
   }
 }
 
+/** The words for a reason, which the checker gives as a stable word; the ones it builds from type
+ * names (`convert_text_to_date`) are told by their start. A reason that is not known (a text from
+ * the pattern engine, for instance) is shown as it is, never hidden. */
+export function reasonText(reason: string, t: Translate): string {
+  const key =
+    REASONS.get(reason) ??
+    REASONS.get(/^(convert|arithmetic_on|integer_from)_/u.exec(reason)?.[1] ?? "");
+  return key === undefined ? reason : t(key);
+}
+
 /** The message of a diagnostic in the language of the person. A code this version does not know
  * is shown as itself, never hidden. */
 export function diagnosticMessage(diagnostic: ExpressionDiagnostic, t: Translate): string {
@@ -64,10 +74,16 @@ export function diagnosticMessage(diagnostic: ExpressionDiagnostic, t: Translate
   const values = Object.fromEntries(
     Object.entries(diagnostic.params).map(([name, value]) => {
       const type = name === "expected" || name === "found" ? TYPE_NAMES.get(value) : undefined;
+      if (name === "reason") {
+        return [name, reasonText(value, t)];
+      }
       return [name, type === undefined ? value : t(type)];
     }),
   );
-  const text = t(key, values);
+  const counted: Record<string, number> = /^wrong_argument_count/u.test(keyOf(diagnostic))
+    ? { count: Number(diagnostic.params["max"] ?? diagnostic.params["min"] ?? 0) }
+    : {};
+  const text = t(key, { ...values, ...counted });
   const suggestion = diagnostic.params["suggestion"];
   return suggestion === undefined ? text : `${text} ${t("expr.input.suggestion", { suggestion })}`;
 }

@@ -52,8 +52,13 @@ export function useExpressionProblems(
       return undefined;
     }
     const timer = setTimeout(() => {
-      const checked = checkExpression(text, schema, context, owner);
-      setProblems(problemsOf(text, checked.diagnostics, t));
+      try {
+        const checked = checkExpression(text, schema, context, owner);
+        setProblems(problemsOf(text, checked.diagnostics, t));
+      } catch {
+        // A schema or a context the checker refuses: said, never taken for a valid expression.
+        setProblems([{ from: 0, to: 0, severity: "error", message: t("expr.input.unavailable") }]);
+      }
     }, CHECK_DELAY_MS);
     return () => {
       clearTimeout(timer);

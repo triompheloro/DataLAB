@@ -31,7 +31,7 @@ export interface ExpressionFieldProps {
 }
 
 export function ExpressionField({
-  value,
+  value: given,
   onChange,
   schema,
   context,
@@ -42,6 +42,8 @@ export function ExpressionField({
   onSubmit,
 }: ExpressionFieldProps) {
   const { t } = useI18n();
+  // The editor keeps one character for a line break, and the checker counts what it is given.
+  const value = given.replace(/\r\n?/gu, "\n");
   const core = useExpressionCore();
   const problems = useExpressionProblems(value, schema, context, owner);
   const names = useMemo(

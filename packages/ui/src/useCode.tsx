@@ -191,12 +191,17 @@ export function useCode(options: CodeOptions): {
       ],
     });
   }, [label, listed, problemsId, multiline, readOnly, disabled]);
+  // The problems are put in the text when they change in content, not at each render: after an
+  // edit, the ones already shown follow the text until the caller gives new ones.
+  const shown = JSON.stringify(problems);
+  const applied = useRef<string | null>(null);
   useEffect(() => {
     const editor = view.current;
-    if (editor !== null) {
+    if (editor !== null && applied.current !== shown) {
+      applied.current = shown;
       editor.dispatch(setDiagnostics(editor.state, diagnostics(problems, editor.state.doc.length)));
     }
-  }, [problems, value]);
+  }, [shown, problems]);
   // Names are read from `latest` when completion runs: nothing to push.
   return { host, problemsId };
 }

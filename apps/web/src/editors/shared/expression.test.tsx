@@ -7,7 +7,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { type ExpressionDiagnostic, type ExpressionSchema } from "@datalab/core-wasm";
+import {
+  checkExpression,
+  type ExpressionDiagnostic,
+  type ExpressionSchema,
+} from "@datalab/core-wasm";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { useState } from "react";
@@ -22,20 +26,26 @@ import { translator } from "../../i18n/translate.js";
 import { messages } from "../../i18n/catalogue.js";
 import { formatter } from "../../i18n/format.js";
 import { CodeField } from "./CodeField.js";
-import { diagnosticMessage, problemsOf, unitsAt } from "./expressionDiagnostics.js";
+import { diagnosticMessage, problemsOf, reasonText, unitsAt } from "./expressionDiagnostics.js";
 import { ExpressionField } from "./ExpressionField.js";
 import { functionLibrary } from "./expressionCore.js";
-import { FUNCTION_DOCUMENTATION } from "./expressionKeys.js";
-import { signatureText } from "./expressionNames.js";
+import { FUNCTION_DOCUMENTATION, TYPE_NAMES } from "./expressionKeys.js";
+import { dataset, functionNames, schemaNames, signatureText } from "./expressionNames.js";
 import { CHECK_DELAY_MS } from "./useExpressionProblems.js";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
 
 // The module is read from disk: jsdom has no fetch of a file address.
+const checked = vi.hoisted(() => [] as string[]);
+
 vi.mock("@datalab/core-wasm", async (original) => {
   const real = await original<typeof import("@datalab/core-wasm")>();
   return {
     ...real,
+    checkExpression: (...args: Parameters<typeof real.checkExpression>) => {
+      checked.push(args[0]);
+      return real.checkExpression(...args);
+    },
     initialise: () => {
       real.initialiseSync(readFileSync(join(ROOT, "target", "core-wasm", "pkg", "core_bg.wasm")));
       return Promise.resolve();
@@ -187,7 +197,13 @@ describe("translations of the expression language", () => {
         { ...count, params: { function: "SUM", min: "1", got: "0" } },
         translatorFor("en"),
       ),
-    ).toBe("SUM expects at least 1 arguments, 0 given.");
+    ).toBe("SUM expects at least 1 argument, 0 given.");
+    expect(
+      diagnosticMessage(
+        { ...count, params: { function: "SUM", min: "2", got: "1" } },
+        translatorFor("fr"),
+      ),
+    ).toBe("SUM attend au moins 2 arguments (reçu : 1).");
     expect(diagnosticMessage({ ...count, code: "something_new" }, translatorFor("en"))).toBe(
       "something_new",
     );
@@ -282,13 +298,91 @@ describe("ExpressionField", () => {
   });
 
   it("shows no error for an empty or a valid expression [FR-EXPR-009]", async () => {
-    const { container, rerender } = render(<Field initial="" />);
+    const { container, unmount } = render(<Field key="empty" initial="" />);
     await ready();
     await new Promise((resolve) => setTimeout(resolve, CHECK_DELAY_MS + 50));
     expect(container.querySelector(".dl-code__problems")).toBeNull();
-    rerender(<Field initial="IF([Amount] > 10, ROUND([Amount], 1), 0)" />);
-    await new Promise((resolve) => setTimeout(resolve, CHECK_DELAY_MS + 50));
-    expect(container.querySelector(".dl-code__problems")).toBeNull();
+    unmount();
+    // A fresh field: the same expression broken shows its error, so the check does run.
+    const valid = "IF([Amount] > 10, ROUND([Amount], 1), 0)";
+    const broken = render(<Field key="broken" initial={`${valid} +`} />);
+    await waitFor(() => {
+      expect(broken.container.querySelector(".dl-code__problems")).not.toBeNull();
+    });
+    broken.unmount();
+    checked.length = 0;
+    const fine = render(<Field key="valid" initial={valid} />);
+    await waitFor(() => {
+      expect(checked).toContain(valid);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fine.container.querySelector(".dl-code__problems")).toBeNull();
+  });
+
+  it("completes only what the check accepts, with or without an owner, in every context [FR-EXPR-009] [FR-EXPR-010]", async () => {
+    render(<Field />);
+    await ready();
+    const schema: ExpressionSchema = {
+      datasets: [
+        { name: "Sales", columns: [{ name: "Amount", type: "number" }] },
+        { name: "TRUE", columns: [{ name: "Odd ]name", type: "text" }] },
+      ],
+    };
+    for (const owner of [undefined, "Sales"]) {
+      for (const context of ["cell", "row", "aggregate"] as const) {
+        for (const name of schemaNames(schema, owner)) {
+          if (name.kind === "dataset") continue;
+          const written = name.insert ?? name.label;
+          const wrapped = context === "aggregate" ? `SUM(${written})` : written;
+          const codes = checkExpression(wrapped, schema, context, owner).diagnostics.map(
+            (each) => each.code,
+          );
+          expect(
+            codes.filter((code) => code.startsWith("unknown")),
+            `${context} ${wrapped}`,
+          ).toEqual([]);
+        }
+      }
+    }
+    // A bare column is offered only to the owner.
+    expect(schemaNames(schema, undefined).some((name) => name.insert === "[Amount]")).toBe(false);
+    expect(schemaNames(schema, "Sales").some((name) => name.insert === "[Amount]")).toBe(true);
+    expect(dataset("TRUE")).toBe("'TRUE'");
+    expect(dataset("false")).toBe("'false'");
+    // No aggregation is offered for a value per row.
+    const library = functionLibrary();
+    const row = functionNames(library, "row", translatorFor("en")).map((name) => name.label);
+    expect(row).not.toContain("SUM");
+    expect(
+      functionNames(library, "aggregate", translatorFor("en")).map((name) => name.label),
+    ).toContain("SUM");
+  });
+
+  it("shows an error, not silence, when the checker refuses the schema or the context [FR-EXPR-009]", async () => {
+    const { container } = render(
+      <I18nProvider language="en" region="en-GB">
+        <ExpressionField
+          value="1"
+          onChange={() => undefined}
+          schema={SCHEMA}
+          context={"bogus" as "row"}
+        />
+      </I18nProvider>,
+    );
+    await waitFor(() => {
+      expect(container.querySelector(".dl-code__problems")?.textContent).toContain(
+        en.expr.input.unavailable,
+      );
+    });
+  });
+
+  it("checks a value with Windows line breaks as the editor holds it [FR-EXPR-009]", async () => {
+    checked.length = 0;
+    render(<Field initial={"1 +\r\n2"} />);
+    await waitFor(() => {
+      expect(checked).toContain("1 +\n2");
+    });
+    expect(checked.some((text) => text.includes("\r"))).toBe(false);
   });
 
   it("has no accessibility violation and is operated by keyboard, Tab leaving it [FR-EXPR-010] [NFR-USE-002] [FR-NAV-008]", async () => {
@@ -387,5 +481,95 @@ describe("CodeField", () => {
     await user.keyboard("zz");
     expect(screen.getByTestId("value").textContent).toBe("x = 1");
     expect(await axe(container)).toEqual([]);
+  });
+});
+
+describe("every word of a diagnostic is translated [FR-EXPR-009] [NFR-USE-004]", () => {
+  const sources = (): string[] => {
+    const folder = join(ROOT, "crates", "dl-expr", "src");
+    return [
+      readFileSync(join(folder, "check.rs"), "utf8"),
+      readFileSync(join(folder, "compile.rs"), "utf8"),
+      readFileSync(join(folder, "compile_text.rs"), "utf8"),
+      readFileSync(join(folder, "format.rs"), "utf8"),
+      readFileSync(join(folder, "pattern.rs"), "utf8"),
+    ];
+  };
+  /** The last quoted word of each call of `name(`, up to its closing `;` or `,`-ended line. */
+  const lastWordOfCalls = (name: string, end: string): Set<string> =>
+    new Set(
+      sources().flatMap((text) =>
+        text
+          .split(`${name}(`)
+          .slice(1)
+          .map((call) => call.split(end)[0] ?? "")
+          .map((args) => [...args.matchAll(/"(\w+)"/gu)].at(-1)?.[1] ?? "")
+          .filter((word) => word !== "" && !["function", "operator", "reason"].includes(word)),
+      ),
+    );
+  const all = (pattern: RegExp): Set<string> =>
+    new Set(
+      sources().flatMap((text) => [...text.matchAll(pattern)].map((match) => match[1] ?? "")),
+    );
+
+  it("has a name for every type or kind an argument is expected to be", () => {
+    const expected = new Set([
+      ...all(/\.with\("expected",\s*"([^"]+)"/gu),
+      ...all(/invalid\(self,\s*"([^"]+)"/gu),
+    ]);
+    expect(expected.size).toBeGreaterThan(5);
+    for (const word of expected) {
+      expect(TYPE_NAMES.has(word), word).toBe(true);
+    }
+  });
+
+  it("has words for every reason the checker and the compiler give", () => {
+    const reasons = new Set([
+      ...lastWordOfCalls("fail", ")"),
+      ...lastWordOfCalls("not_compiled", ";"),
+      ...all(/with\("reason",\s*"(\w+)"/gu),
+      ...all(/^\s*"(zone_needs_text|format_needs_text)"/gmu),
+    ]);
+    expect(reasons.size).toBeGreaterThan(40);
+    for (const language of ["en", "fr"] as const) {
+      for (const reason of [
+        ...reasons,
+        "convert_text_to_date",
+        "arithmetic_on_text",
+        "integer_from_date",
+      ]) {
+        expect(reasonText(reason, translatorFor(language)), `${language} ${reason}`).not.toBe(
+          reason,
+        );
+      }
+    }
+    expect(reasonText("a new reason", translatorFor("fr"))).toBe("a new reason");
+  });
+
+  it("speaks French for an invalid argument and a refused construct", () => {
+    const french = translatorFor("fr");
+    const text = diagnosticMessage(
+      {
+        code: "invalid_argument",
+        start: 0,
+        end: 1,
+        params: { function: "SUM", argument: "1", expected: "column of another dataset" },
+        message: "",
+      },
+      french,
+    );
+    expect(text).toBe("L'argument 1 de SUM doit être une colonne d'un autre jeu de données.");
+    expect(
+      diagnosticMessage(
+        {
+          code: "not_compiled",
+          start: 0,
+          end: 1,
+          params: { function: "TEXT", reason: "text_value_type" },
+          message: "",
+        },
+        french,
+      ),
+    ).toContain("la valeur n'est pas d'un type");
   });
 });

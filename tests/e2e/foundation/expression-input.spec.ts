@@ -75,14 +75,16 @@ test("typing an expression with an error shows it with its place, then clears it
   await expect(errors).toHaveCount(0, { timeout: 300 });
 
   // Completion: a function with its signature and documentation, a column of the schema.
-  await page.keyboard.type(" + su");
-  await expect(page.getByRole("option", { name: /SUM/u })).toBeVisible();
-  await expect(page.locator(".cm-completionInfo")).toContainText("Adds numbers.");
+  await page.keyboard.type(" + rou");
+  await expect(page.getByRole("option", { name: /ROUND\(n, digits\)/u })).toBeVisible();
+  await expect(page.locator(".cm-completionInfo")).toContainText(
+    "Rounds a number to a number of digits.",
+  );
   // CodeMirror ignores Enter for 75 ms after the list opens, against accidental choices.
   await page.waitForTimeout(150);
   await page.keyboard.press("Enter");
   await page.keyboard.type("(");
-  await expect(page.locator(".dl-expression__signature").first()).toContainText("SUM(x, …)");
+  await expect(page.locator(".dl-expression__signature").first()).toContainText("ROUND(n, digits)");
   await page.keyboard.press("Escape");
 
   // Accessible in both themes, reached and left by keyboard.
