@@ -78,6 +78,7 @@ def install(connection: duckdb.DuckDBPyConnection) -> None:
         "ELSE 0 END)[1] END], lambda q: "
         "CASE WHEN d BETWEEN 0 AND 22 THEN q / power(10.0, d) "
         "WHEN d BETWEEN -22 AND -1 THEN q * power(10.0, -d) "
-        "ELSE CAST(CAST(q AS VARCHAR) || 'e' || CAST(-d AS VARCHAR) AS DOUBLE) END)[1] END)[1])[1] "
+        "ELSE TRY_CAST(CAST(q AS VARCHAR) || 'e' || CAST(-d AS VARCHAR) AS DOUBLE) END)[1] "
+        "END)[1])[1] "
         "END"
     )

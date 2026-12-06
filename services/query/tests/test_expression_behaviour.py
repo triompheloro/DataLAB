@@ -370,3 +370,29 @@ def test_a_function_of_another_work_package_is_refused_by_name(text: str) -> Non
     assert result["ok"] is False
     assert "plan" not in result
     assert result["diagnostics"][0]["code"] in ("not_compiled", "aggregate_in_row_context")
+
+
+@pytest.mark.req("FR-EXPR-004", "FR-EXPR-006")
+def test_extreme_digits_and_values_do_not_break_the_rounding(tmp_path: Path) -> None:
+    top, bottom = 2**63 - 1, -(2**63)
+    columns: Columns = {
+        "x": ("number", [1.5, 5.0, 1e300, math.nan, 1e-300]),
+        "i": ("integer", [top, bottom, 400, -400, 0]),
+    }
+    outcome = evaluate(tmp_path, "ROUND([x], [i])", columns)
+    # At 2^63 digits nothing is dropped; at -2^63 everything is.
+    assert outcome.values == [1.5, 0.0, 1e300, None, 0.0]
+    assert outcome.warnings == {"overflow": 1}
+    outcome = evaluate(tmp_path, "ROUNDUP([x], [i])", columns)
+    assert outcome.values[0] == 1.5
+    assert outcome.values[1] is None  # 5 rounded up at -2^63 digits is out of range
+    assert outcome.warnings == {"overflow": 2}  # that, and the value that is not a number
+    outcome = evaluate(tmp_path, "ROUND([i], [i])", columns)
+    assert outcome.values == [top, 0, 400, 0, 0]
+    assert evaluate(tmp_path, "TOTEXT([x])", columns).values == [
+        "1.5",
+        "5",
+        "1E+300",
+        None,
+        "1E-300",
+    ]

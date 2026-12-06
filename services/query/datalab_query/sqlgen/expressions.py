@@ -396,7 +396,10 @@ def _to_varchar(x: Expression) -> tuple[Expression, Own]:
 
 
 def _number_to_text(x: Expression) -> tuple[Expression, Own]:
-    return _fn("dl_number_text", x), []
+    # A value that is not finite (it can only come from the data) has no text.
+    return _case((~_isfinite(x), _NULL), otherwise=_fn("dl_number_text", x)), [
+        (OVERFLOW, x.isnotnull() & ~_isfinite(x))
+    ]
 
 
 def _text_to(macro: str) -> Converter:
@@ -774,6 +777,9 @@ def _mod(context: _Context, call: Call, args: list[_Val]) -> tuple[Expression, O
     )
     safe = _case((d == 0, _NULL), otherwise=shifted)
     if call.type == "integer":
+        # Whatever the dividend, the remainder of a division by -1 is 0 (the engine overflows on
+        # the smallest integer).
+        safe = _case((d == -1, _const(0)), otherwise=safe)
         tried = _fn("dl_try", safe)
         return tried, [(DIVISION_BY_ZERO, d == 0), (OVERFLOW, tried.isnull() & (d != 0))]
     return safe, [(DIVISION_BY_ZERO, d == 0)]
@@ -802,7 +808,13 @@ def _sig15(value: Expression) -> Expression:
 def _rounding(mode: str) -> Plain:
     def build(context: _Context, call: Call, args: list[_Val]) -> tuple[Expression, Own]:
         x = _num(args[0].v, call.type)
-        digits = CoalesceOperator(args[1].v, _const(0))
+        # Rounding at 400 digits or more changes no double, and at -400 or fewer leaves nothing (or
+        # overflows): the digits are kept in that range, so that negating them cannot overflow.
+        digits = _fn(
+            "least",
+            _fn("greatest", CoalesceOperator(args[1].v, _const(0)), _const(-400)),
+            _const(400),
+        )
         if call.type == "number":
             rounded = _fn("dl_round_double", x, digits, _const(mode))
             return _case((~_isfinite(x), _NULL), otherwise=rounded), [(OVERFLOW, ~_isfinite(x))]
