@@ -27,6 +27,8 @@ jobs:
       # The only place the integration and security suites run (ci-cd.md, "Development phase").
       - run: just test test-integration
       - run: just static-analysis
+      # The long budget of the property and fuzz tests of the expression language (WP-M2-05).
+      - run: just test-fuzz
       - run: just test-e2e
       - run: just coverage
 

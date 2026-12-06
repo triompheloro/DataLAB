@@ -1,0 +1,244 @@
+# The signatures of the R1 function library: one function per line, as data.
+#
+#   NAME | parameters | result | availability [flags]
+#
+# Parameters: `name:type`, `?name:type` when optional, and one `{...}+` group that repeats at
+# least once (after the fixed parameters, before the optional ones that close the list).
+# Types: n number, i integer, t text, b boolean, d date, dt datetime, tm time, a any value,
+# r range or column, ds dataset, c column reference, dc dataset or column reference, m filter
+# modifier (a boolean row expression or a filter function).
+# Results: n i t b d dt tm dur a arr f(ilter); =k the numeric type of argument k; ~k the type of
+# argument k; date(k) a date, or a datetime when argument k is one; num(sel) the widest numeric type of the selected arguments; common(sel) the one type
+# of the selected arguments, which must widen without loss. Selectors: all, from1, odd, switch,
+# or a list of positions from 0.
+# Availability: A all contexts, S sheets, D datasets. Flags: agg aggregates over the rows of a
+# group; calc is CALCULATE; mod modifies filters; win is a window over the groups; look reads
+# columns of another dataset; rel is RELATED.
+#
+# Logical
+IF | condition:b, then:a, ?else:a | common(1,2) | A
+IFS | {condition:b, value:a}+ | common(odd) | A
+AND | {a:b}+ | b | A
+OR | {a:b}+ | b | A
+NOT | a:b | b | A
+XOR | {a:b}+ | b | A
+SWITCH | value:a, {case:a, result:a}+, ?default:a | common(switch) | A
+IFERROR | value:a, otherwise:a | common(0,1) | A
+IFNA | value:a, otherwise:a | common(0,1) | A
+COALESCE | {a:a}+ | common(all) | A
+TRUE | | b | A
+FALSE | | b | A
+# Information
+ISBLANK | value:a | b | A
+ISNUMBER | value:a | b | A
+ISTEXT | value:a | b | A
+ISLOGICAL | value:a | b | A
+ISDATE | value:a | b | A
+ISERROR | value:a | b | A
+ISERR | value:a | b | S
+ISNA | value:a | b | A
+ISEVEN | number:n | b | A
+ISODD | number:n | b | A
+NA | | a | A
+TYPE | value:a | i | A
+# Math
+ABS | n:n | =0 | A
+SIGN | n:n | i | A
+SQRT | n:n | n | A
+POWER | n:n, p:n | n | A
+EXP | n:n | n | A
+LN | n:n | n | A
+LOG | n:n, ?base:n | n | A
+LOG10 | n:n | n | A
+MOD | n:n, d:n | num(0,1) | A
+QUOTIENT | n:n, d:n | i | A
+DIVIDE | n:n, d:n, ?otherwise:n | n | A
+INT | n:n | n | A
+TRUNC | n:n, ?digits:i | =0 | A
+ROUND | n:n, digits:i | =0 | A
+ROUNDUP | n:n, digits:i | =0 | A
+ROUNDDOWN | n:n, digits:i | =0 | A
+MROUND | n:n, multiple:n | num(0,1) | A
+CEILING | n:n, ?significance:n | =0 | A
+FLOOR | n:n, ?significance:n | =0 | A
+EVEN | n:n | =0 | A
+ODD | n:n | =0 | A
+PI | | n | A
+SIN | x:n | n | A
+COS | x:n | n | A
+TAN | x:n | n | A
+ASIN | x:n | n | A
+ACOS | x:n | n | A
+ATAN | x:n | n | A
+ATAN2 | x:n, y:n | n | A
+DEGREES | x:n | n | A
+RADIANS | x:n | n | A
+GCD | {a:n}+ | i | A
+LCM | {a:n}+ | i | A
+FACT | n:n | n | A
+RAND | | n | S
+RANDBETWEEN | low:i, high:i | i | S
+SUMPRODUCT | {range:r}+ | n | S
+CLAMP | n:n, low:n, high:n | num(0,1,2) | A
+# Aggregation
+SUM | {x:n}+ | num(all) | A agg
+AVERAGE | {x:n}+ | n | A agg
+MIN | {x:a}+ | common(all) | A agg
+MAX | {x:a}+ | common(all) | A agg
+COUNT | {x:a}+ | i | A agg
+COUNTA | {x:a}+ | i | A agg
+COUNTBLANK | x:a | i | A agg
+COUNTROWS | ?dataset:ds | i | D agg
+DISTINCTCOUNT | x:a | i | A agg
+MEDIAN | {x:n}+ | n | A agg
+MODE | {x:n}+ | n | A agg
+PRODUCT | {x:n}+ | n | A agg
+STDEV | {x:n}+ | n | A agg
+STDEVP | {x:n}+ | n | A agg
+VAR | {x:n}+ | n | A agg
+VARP | {x:n}+ | n | A agg
+PERCENTILE | x:r, k:n | n | A agg
+QUARTILE | x:r, quart:n | n | A agg
+GEOMEAN | {x:n}+ | n | A agg
+CORREL | x:r, y:r | n | A agg
+FIRST | x:a, ?order_by:a | ~0 | D agg
+LAST | x:a, ?order_by:a | ~0 | D agg
+TEXTJOIN | delimiter:t, ignore_empty:b, {x:a}+ | t | A agg
+WEIGHTEDAVERAGE | x:n, weights:n | n | A agg
+# Conditional aggregation
+SUMIF | range:r, criterion:a, ?sum_range:r | n | A agg
+SUMIFS | sum_range:r, {range:r, criterion:a}+ | num(0) | A agg
+COUNTIF | range:r, criterion:a | i | A agg
+COUNTIFS | {range:r, criterion:a}+ | i | A agg
+AVERAGEIF | range:r, criterion:a, ?average_range:r | n | A agg
+AVERAGEIFS | average_range:r, {range:r, criterion:a}+ | n | A agg
+MINIFS | min_range:r, {range:r, criterion:a}+ | ~0 | A agg
+MAXIFS | max_range:r, {range:r, criterion:a}+ | ~0 | A agg
+# Text
+LEN | text:t | i | A
+LEFT | text:t, ?n:i | t | A
+RIGHT | text:t, ?n:i | t | A
+MID | text:t, start:i, n:i | t | A
+UPPER | text:t | t | A
+LOWER | text:t | t | A
+PROPER | text:t | t | A
+TRIM | text:t | t | A
+CLEAN | text:t | t | A
+CONCAT | {a:t}+ | t | A
+CONCATENATE | {a:t}+ | t | A
+SUBSTITUTE | text:t, old:t, new:t, ?instance:i | t | A
+REPLACE | text:t, start:i, n:i, new:t | t | A
+FIND | needle:t, text:t, ?start:i | i | A
+SEARCH | needle:t, text:t, ?start:i | i | A
+EXACT | a:t, b:t | b | A
+REPT | text:t, n:i | t | A
+TEXT | value:a, format:t | t | A
+VALUE | text:a | n | A
+NUMBERVALUE | text:t, ?decimal:t, ?group:t | n | A
+FIXED | n:n, ?decimals:i, ?no_commas:b | t | A
+CHAR | code:i | t | A
+CODE | text:t | i | A
+UNICHAR | code:i | t | A
+UNICODE | text:t | i | A
+T | value:a | t | A
+TEXTBEFORE | text:t, delimiter:t, ?instance:i | t | A
+TEXTAFTER | text:t, delimiter:t, ?instance:i | t | A
+TEXTSPLIT | text:t, column_delimiter:t, ?row_delimiter:t | arr | S
+SPLITPART | text:t, delimiter:t, index:i | t | A
+REGEXTEST | text:t, pattern:t | b | A
+REGEXEXTRACT | text:t, pattern:t, ?group:i | t | A
+REGEXREPLACE | text:t, pattern:t, replacement:t | t | A
+PADLEFT | text:t, length:i, ?with:t | t | A
+PADRIGHT | text:t, length:i, ?with:t | t | A
+CONTAINS | text:t, needle:t | b | A
+# Date and time
+TODAY | | d | A
+NOW | | dt | A
+DATE | year:i, month:i, day:i | d | A
+TIME | hour:i, minute:i, second:i | tm | A
+DATEVALUE | text:t, ?format:t | d | A
+TIMEVALUE | text:t | tm | A
+YEAR | d:d | i | A
+MONTH | d:d | i | A
+DAY | d:d | i | A
+HOUR | t:tm | i | A
+MINUTE | t:tm | i | A
+SECOND | t:tm | i | A
+QUARTER | d:d | i | A
+WEEKDAY | d:d, ?type:i | i | A
+WEEKNUM | d:d, ?type:i | i | A
+ISOWEEKNUM | d:d | i | A
+EOMONTH | d:d, months:i | d | A
+EDATE | d:d, months:i | d | A
+DATEDIF | start:d, end:d, unit:t | i | A
+DAYS | end:d, start:d | i | A
+NETWORKDAYS | start:d, end:d, ?holidays:r | i | A
+WORKDAY | start:d, days:i, ?holidays:r | d | A
+YEARFRAC | start:d, end:d, ?basis:i | n | A
+DATEADD | d:d, n:i, unit:t | date(0) | A
+DATETRUNC | d:d, unit:t | date(0) | A
+CONVERTTZ | datetime:dt, from_zone:t, to_zone:t | dt | A
+MONTHNAME | d:d, ?short:b | t | A
+DAYNAME | d:d, ?short:b | t | A
+# Lookup and reference
+XLOOKUP | value:a, lookup:r, return:r, ?if_not_found:a, ?match_mode:i, ?search_mode:i | common(2,3) | A look
+VLOOKUP | value:a, table:r, column_index:i, ?approximate:b | ~1 | A look
+HLOOKUP | value:a, table:r, row_index:i, ?approximate:b | a | S
+INDEX | range:r, row:i, ?column:i | a | S
+MATCH | value:a, range:r, ?match_type:i | i | S
+XMATCH | value:a, range:r, ?match_mode:i, ?search_mode:i | i | S
+CHOOSE | index:i, {value:a}+ | common(from1) | A
+RELATED | column:c | ~0 | D rel
+OFFSET | reference:r, rows:i, columns:i, ?height:i, ?width:i | a | S
+INDIRECT | text:t | a | S
+ROW | ?reference:r | i | S
+COLUMN | ?reference:r | i | S
+ROWS | range:r | i | S
+COLUMNS | range:r | i | S
+# Dynamic arrays
+FILTER | array:r, include:r, ?if_empty:a | arr | S
+SORT | array:r, ?index:i, ?order:i, ?by_column:b | arr | S
+SORTBY | array:r, {by:a}+ | arr | S
+UNIQUE | array:r, ?by_column:b, ?exactly_once:b | arr | S
+SEQUENCE | rows:i, ?columns:i, ?start:n, ?step:n | arr | S
+TRANSPOSE | array:r | arr | S
+TAKE | array:r, rows:i, ?columns:i | arr | S
+DROP | array:r, rows:i, ?columns:i | arr | S
+VSTACK | {array:r}+ | arr | S
+HSTACK | {array:r}+ | arr | S
+# Filter modification and windows
+CALCULATE | expression:a, {modifier:m}+ | ~0 | D calc
+ALL | | f | D mod
+REMOVEFILTERS | {target:dc}+ | f | D mod
+KEEPFILTERS | condition:m | f | D mod
+ALLEXCEPT | dataset:ds, {column:c}+ | f | D mod
+DATESBETWEEN | start:d, end:d | f | D mod
+PREVIOUSPERIOD | ?n:i | f | D mod
+SAMEPERIODLASTYEAR | | f | D mod
+PARALLELPERIOD | n:i, unit:t | f | D mod
+YTD | ?year_end:t | f | D mod
+QTD | | f | D mod
+MTD | | f | D mod
+RUNNINGTOTAL | measure:a, ?order_by:a | ~0 | D win
+ROLLING | measure:a, n:i, unit:t, ?aggregation:t | ~0 | D win
+RANK | measure:a, ?order:t, ?ties:t | i | D win
+SHAREOF | measure:a, ?level:a | n | D win
+# Conversion
+TONUMBER | value:a | n | A
+TOINTEGER | value:a | i | A
+TOTEXT | value:a | t | A
+TODATE | value:a, ?format:t | d | A
+TODATETIME | value:a, ?format:t, ?zone:t | dt | A
+TOBOOLEAN | value:a | b | A
+# Current user
+USEREMAIL | | t | D
+USERGROUPS | | t | D
+USERATTRIBUTE | name:t | t | D
+USERINGROUP | group:t | b | D
+# Financial
+PMT | rate:n, periods:n, present:n, ?future:n, ?type:i | n | S
+PV | rate:n, periods:n, payment:n, ?future:n, ?type:i | n | S
+FV | rate:n, periods:n, payment:n, ?present:n, ?type:i | n | S
+NPV | rate:n, {value:r}+ | n | S
+IRR | values:r, ?guess:n | n | S
+RATE | periods:n, payment:n, present:n, ?future:n, ?type:i, ?guess:n | n | S

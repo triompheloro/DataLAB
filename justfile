@@ -97,6 +97,11 @@ test: bindings
     pnpm exec vitest run --reporter=default --reporter=junit --outputFile.junit={{ results }}/typescript.xml
     cargo test --workspace --locked 2>&1 | tee {{ results }}/rust.txt
 
+# The long run of the property and fuzz tests of the expression language: PROPTEST_CASES sets the
+# budget (a change runs the fixed one inside `just test`)
+test-fuzz cases="200000":
+    PROPTEST_CASES={{ cases }} cargo test -p dl-expr --release --locked --test fuzz --test properties
+
 # Integration, security and operations suites; the last two install the stack (Docker needed)
 test-integration:
     mkdir -p {{ results }}

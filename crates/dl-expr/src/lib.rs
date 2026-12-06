@@ -1,10 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! DataLab expression language.
+//! DataLab expression language: the lexer, the parser, the types and the type checker, and the
+//! signature table of the function library. One implementation for the browser and the server
+//! (`FR-EXPR-001`); the evaluators and the SQL compiler build on it (WP-M2-06 and -07).
+//!
+//! The crate has no clock, file or network access, and builds for native and `wasm32`.
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn crate_declares_the_project_licence_nfr_mnt_004() {
-        assert_eq!(env!("CARGO_PKG_LICENSE"), "AGPL-3.0-or-later");
-    }
-}
+mod check;
+mod error;
+mod functions;
+pub mod fuzz;
+mod lexer;
+mod parser;
+mod schema;
+mod suggest;
+mod syntax;
+mod types;
+
+pub use check::{Checked, MAX_CALCULATE_DEPTH, check};
+pub use error::{Code, Diagnostic, Span};
+pub use functions::{
+    ArgType, Arity, Availability, Function, Kind, Param, ResultRule, Select, broken_lines,
+    function, functions,
+};
+pub use parser::{MAX_LEN, MAX_NEST, Parsed, parse};
+pub use schema::{ColumnSchema, Context, DatasetSchema, MeasureSchema, NameSchema, Schema};
+pub use suggest::closest;
+pub use syntax::{
+    BinaryOp, CellPart, Line, Name, Node, NodeKind, Reference, TableRef, Target, UnaryOp,
+    column_letters,
+};
+pub use types::Type;
