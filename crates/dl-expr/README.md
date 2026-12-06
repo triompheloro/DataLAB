@@ -45,5 +45,5 @@ the same text, which `crates/dl-py/tests/fixtures/expression_parity.json` pins
 ## Fuzzing and the long run
 
 `tests/fuzz.rs` replays the whole corpus, its prefixes and suffixes, hostile shapes and generated
-input through `fuzz::parse_and_check`, with a fixed budget. `PROPTEST_CASES=1000000 cargo test -p
-dl-expr --release` is the long run of the nightly.
+input through `fuzz::parse_and_check`, with a fixed budget. `just test-fuzz` (200,000 cases, `PROPTEST_CASES` sets the
+budget) is the long run of the nightly; there is no cargo-fuzz directory.

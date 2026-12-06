@@ -8,7 +8,7 @@
 # r range or column, ds dataset, c column reference, dc dataset or column reference, m filter
 # modifier (a boolean row expression or a filter function).
 # Results: n i t b d dt tm dur a arr f(ilter); =k the numeric type of argument k; ~k the type of
-# argument k; num(sel) the widest numeric type of the selected arguments; common(sel) the one type
+# argument k; date(k) a date, or a datetime when argument k is one; num(sel) the widest numeric type of the selected arguments; common(sel) the one type
 # of the selected arguments, which must widen without loss. Selectors: all, from1, odd, switch,
 # or a list of positions from 0.
 # Availability: A all contexts, S sheets, D datasets. Flags: agg aggregates over the rows of a
@@ -175,14 +175,14 @@ DAYS | end:d, start:d | i | A
 NETWORKDAYS | start:d, end:d, ?holidays:r | i | A
 WORKDAY | start:d, days:i, ?holidays:r | d | A
 YEARFRAC | start:d, end:d, ?basis:i | n | A
-DATEADD | d:d, n:i, unit:t | ~0 | A
-DATETRUNC | d:d, unit:t | ~0 | A
+DATEADD | d:d, n:i, unit:t | date(0) | A
+DATETRUNC | d:d, unit:t | date(0) | A
 CONVERTTZ | datetime:dt, from_zone:t, to_zone:t | dt | A
 MONTHNAME | d:d, ?short:b | t | A
 DAYNAME | d:d, ?short:b | t | A
 # Lookup and reference
-XLOOKUP | value:a, lookup:r, return:r, ?if_not_found:a, ?match_mode:i, ?search_mode:i | ~2 | A look
-VLOOKUP | value:a, table:r, column_index:i, ?approximate:b | a | A look
+XLOOKUP | value:a, lookup:r, return:r, ?if_not_found:a, ?match_mode:i, ?search_mode:i | common(2,3) | A look
+VLOOKUP | value:a, table:r, column_index:i, ?approximate:b | ~1 | A look
 HLOOKUP | value:a, table:r, row_index:i, ?approximate:b | a | S
 INDEX | range:r, row:i, ?column:i | a | S
 MATCH | value:a, range:r, ?match_type:i | i | S
@@ -232,7 +232,7 @@ TODATETIME | value:a, ?format:t, ?zone:t | dt | A
 TOBOOLEAN | value:a | b | A
 # Current user
 USEREMAIL | | t | D
-USERGROUPS | | a | D
+USERGROUPS | | t | D
 USERATTRIBUTE | name:t | t | D
 USERINGROUP | group:t | b | D
 # Financial

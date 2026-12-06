@@ -61,9 +61,9 @@ fn the_s3_suite_is_typed_as_the_specification_says_fr_expr_001_fr_expr_009() {
             rejected += 1;
         }
     }
-    assert_eq!(accepted, 180);
+    assert_eq!(accepted, 178);
     assert_eq!(rejected, 15);
-    assert_eq!(deferred.len(), 5, "{deferred:?}");
+    assert_eq!(deferred.len(), 7, "{deferred:?}");
 }
 
 #[test]

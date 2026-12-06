@@ -320,3 +320,31 @@ fn the_deepest_expression_is_checked_without_overflowing_the_stack_fr_expr_009()
             .all(|d| d.code == Code::WrongArgumentCount)
     );
 }
+
+#[test]
+fn the_search_for_suggestions_is_bounded_fr_expr_009() {
+    let corpus = load(TYPING);
+    let sales = schema(&corpus, Some("Sales"));
+    // 400 distinct names, each one letter from a column: only the first 50 are searched for.
+    let source = (0..400)
+        .map(|n| format!("[Amoun{n}]"))
+        .collect::<Vec<_>>()
+        .join("+");
+    let result = check(&parse(&source).unwrap(), &sales, Context::Row);
+    assert_eq!(result.diagnostics.len(), 400);
+    let suggested = result
+        .diagnostics
+        .iter()
+        .filter(|d| d.param("suggestion").is_some())
+        .count();
+    assert!(suggested <= 50, "{suggested}");
+    // The same unknown name repeated is searched once and suggested every time.
+    let repeated = vec!["[Amout]"; 200].join("+");
+    let result = check(&parse(&repeated).unwrap(), &sales, Context::Row);
+    assert!(
+        result
+            .diagnostics
+            .iter()
+            .all(|d| d.param("suggestion") == Some("Amount"))
+    );
+}

@@ -11,6 +11,8 @@ use crate::schema::{Context, DatasetSchema, Schema};
 use crate::suggest::closest;
 use crate::syntax::{BinaryOp, Name, Node, NodeKind, UnaryOp};
 use crate::types::Type;
+use std::cell::RefCell;
+use std::collections::HashMap;
 
 /// How deep `CALCULATE` may nest (expression-language.md, "Filter modification").
 pub const MAX_CALCULATE_DEPTH: usize = 8;
@@ -37,6 +39,8 @@ struct Env {
     scope: Scope,
     /// Columns of other datasets are allowed: the arguments of a lookup.
     lookup: bool,
+    /// Inside the arguments of an aggregation function of an aggregate expression.
+    in_agg: bool,
     /// Inside the modifiers of `CALCULATE`.
     in_calc: bool,
     calc_depth: usize,
@@ -46,7 +50,21 @@ struct Checker<'s> {
     schema: &'s Schema,
     context: Context,
     diagnostics: Vec<Diagnostic>,
+    /// The dataset whose columns the aggregation being checked reads.
+    agg_dataset: Option<String>,
+    suggestions: RefCell<Suggestions>,
 }
+
+/// The suggestions of one check: bounded, so that an expression full of unknown names costs a
+/// bounded search, and cached by name.
+#[derive(Default)]
+struct Suggestions {
+    cache: HashMap<String, Option<String>>,
+    computed: usize,
+}
+
+/// The most suggestions searched for in one check.
+const MAX_SUGGESTIONS: usize = 50;
 
 /// Checks `parsed` against `schema`, in `context`.
 #[must_use]
@@ -55,6 +73,8 @@ pub fn check(parsed: &Parsed, schema: &Schema, context: Context) -> Checked {
         schema,
         context,
         diagnostics: Vec::new(),
+        agg_dataset: None,
+        suggestions: RefCell::new(Suggestions::default()),
     };
     let scope = match context {
         Context::Cell => Scope::Cell,
@@ -64,6 +84,7 @@ pub fn check(parsed: &Parsed, schema: &Schema, context: Context) -> Checked {
     let env = Env {
         scope,
         lookup: false,
+        in_agg: false,
         in_calc: false,
         calc_depth: 0,
     };
@@ -116,6 +137,47 @@ fn select(select: &Select, count: usize) -> Vec<usize> {
 }
 
 impl Checker<'_> {
+    /// The close name among the candidates of one kind (`tag`), if one is close. The search is
+    /// done once per distinct name and at most `MAX_SUGGESTIONS` times in a check.
+    fn suggest<'a>(
+        &self,
+        tag: &str,
+        name: &str,
+        candidates: impl IntoIterator<Item = &'a str>,
+    ) -> Option<String> {
+        let key = format!("{tag}\u{0}{name}");
+        let mut state = self.suggestions.borrow_mut();
+        if let Some(known) = state.cache.get(&key) {
+            return known.clone();
+        }
+        if state.computed >= MAX_SUGGESTIONS {
+            return None;
+        }
+        state.computed += 1;
+        let found = closest(name, candidates).map(str::to_owned);
+        state.cache.insert(key, found.clone());
+        found
+    }
+
+    /// Whether a sheet formula part reads a dataset or a measure: a dataset part is evaluated by
+    /// the engine, in aggregate scope (expression-language.md, "Where expressions are used").
+    fn mentions_dataset(&self, node: &Node) -> bool {
+        match &node.kind {
+            NodeKind::Column {
+                dataset: Some(_), ..
+            } => true,
+            NodeKind::Column {
+                dataset: None,
+                field,
+            } => self.schema.measures.iter().any(|m| m.name == field.text),
+            NodeKind::Name(text) => self.dataset(text).is_some(),
+            _ => node
+                .children()
+                .into_iter()
+                .any(|child| self.mentions_dataset(child)),
+        }
+    }
+
     fn lenient(&self) -> bool {
         self.context == Context::Cell
     }
@@ -238,6 +300,11 @@ impl Checker<'_> {
             .iter()
             .find(|n| n.name.eq_ignore_ascii_case(text))
         {
+            // Named ranges and recipe parameters are for cells and rows, not for measures.
+            if self.context == Context::Aggregate {
+                self.report(Diagnostic::new(Code::NotAllowedInContext, span).with("name", text));
+                return Type::Any;
+            }
             return named.ty;
         }
         if self.dataset(text).is_some() {
@@ -250,7 +317,7 @@ impl Checker<'_> {
             .map(|n| n.name.as_str())
             .chain(self.schema.datasets.iter().map(|d| d.name.as_str()));
         let mut diagnostic = Diagnostic::new(Code::UnknownName, span).with("name", text);
-        if let Some(suggestion) = closest(text, candidates) {
+        if let Some(suggestion) = self.suggest("name", text, candidates) {
             diagnostic = diagnostic.with("suggestion", suggestion);
         }
         self.report(diagnostic);
@@ -264,7 +331,8 @@ impl Checker<'_> {
             let Some(found) = self.dataset(&dataset_name.text) else {
                 let mut diagnostic = Diagnostic::new(Code::UnknownDataset, dataset_name.span)
                     .with("dataset", dataset_name.text.as_str());
-                if let Some(suggestion) = closest(
+                if let Some(suggestion) = self.suggest(
+                    "dataset",
                     &dataset_name.text,
                     self.schema.datasets.iter().map(|d| d.name.as_str()),
                 ) {
@@ -283,8 +351,11 @@ impl Checker<'_> {
             let mut diagnostic = Diagnostic::new(Code::UnknownColumn, field.span)
                 .with("column", column)
                 .with("dataset", found.name.as_str());
-            if let Some(suggestion) = closest(column, found.columns.iter().map(|c| c.name.as_str()))
-            {
+            if let Some(suggestion) = self.suggest(
+                &format!("col:{}", found.name),
+                column,
+                found.columns.iter().map(|c| c.name.as_str()),
+            ) {
                 diagnostic = diagnostic.with("suggestion", suggestion);
             }
             self.report(diagnostic);
@@ -333,7 +404,7 @@ impl Checker<'_> {
                     .chain(self.schema.measures.iter().map(|m| m.name.as_str()));
                 let mut diagnostic =
                     Diagnostic::new(Code::UnknownColumn, field.span).with("column", column);
-                if let Some(suggestion) = closest(column, candidates) {
+                if let Some(suggestion) = self.suggest("owner", column, candidates) {
                     diagnostic = diagnostic.with("suggestion", suggestion);
                 }
                 self.report(diagnostic);
@@ -362,6 +433,19 @@ impl Checker<'_> {
                             .with("dataset", dataset),
                     );
                     return Type::Any;
+                }
+                if env.in_agg && !env.lookup && self.context == Context::Aggregate {
+                    match &self.agg_dataset {
+                        None => self.agg_dataset = Some(dataset.clone()),
+                        Some(first) if *first != dataset => {
+                            self.report(
+                                Diagnostic::new(Code::ForeignColumnInRow, span)
+                                    .with("column", name.clone())
+                                    .with("dataset", dataset.clone()),
+                            );
+                        }
+                        Some(_) => {}
+                    }
                 }
                 let foreign = self.schema.owner.as_deref() != Some(dataset.as_str());
                 if self.context == Context::Row && foreign && !env.lookup {
@@ -496,7 +580,9 @@ impl Checker<'_> {
         let Some(def) = function(name) else {
             let mut diagnostic =
                 Diagnostic::new(Code::UnknownFunction, name_span).with("function", name);
-            if let Some(suggestion) = closest(name, functions().iter().map(|f| f.name)) {
+            if let Some(suggestion) =
+                self.suggest("function", name, functions().iter().map(|f| f.name))
+            {
                 diagnostic = diagnostic.with("suggestion", suggestion);
             }
             self.report(diagnostic);
@@ -511,6 +597,16 @@ impl Checker<'_> {
             );
             return Type::Any;
         }
+        if self.lenient()
+            && def.availability == crate::functions::Availability::Datasets
+            && !env.in_calc
+            && !args.iter().any(|arg| self.mentions_dataset(arg))
+        {
+            self.report(
+                Diagnostic::new(Code::NotAvailableInContext, name_span).with("function", def.name),
+            );
+            return Type::Any;
+        }
         let mut refused = false;
         let mut refuse = |this: &mut Self, code: Code| {
             this.report(Diagnostic::new(code, name_span).with("function", def.name));
@@ -520,6 +616,7 @@ impl Checker<'_> {
             scope: self.aggregate(),
             in_calc: false,
             lookup: false,
+            in_agg: false,
             ..env
         };
         let mut inner = env;
@@ -537,8 +634,7 @@ impl Checker<'_> {
                 inner.scope = self.rowlike();
                 inner.in_calc = true;
             }
-            Kind::Lookup => inner.lookup = true,
-            Kind::Plain | Kind::Related => {}
+            Kind::Plain | Kind::Related | Kind::Lookup => {}
         }
         if def.aggregates {
             if env.scope == Scope::Rowlike {
@@ -546,6 +642,7 @@ impl Checker<'_> {
             }
             inner.scope = self.rowlike();
             inner.in_calc = false;
+            inner.in_agg = !self.lenient();
         }
         if def.kind == Kind::Calculate {
             inner.calc_depth = env.calc_depth + 1;
@@ -569,10 +666,24 @@ impl Checker<'_> {
             }
             return Type::Any;
         }
+        let types = self.arguments(def, args, inner);
+        if refused {
+            return Type::Any;
+        }
+        self.result(def, args, &types)
+    }
+
+    /// The arguments of a call against the parameters: the type of each.
+    fn arguments(&mut self, def: &Function, args: &[Node], inner: Env) -> Vec<Type> {
+        let saved_dataset = if def.aggregates {
+            self.agg_dataset.take()
+        } else {
+            None
+        };
         let mut types = Vec::with_capacity(args.len());
         for (index, arg) in args.iter().enumerate() {
             let param = def.param_at(index, args.len()).map(|p| p.ty);
-            let arg_env = if def.kind == Kind::Calculate && index > 0 {
+            let mut arg_env = if def.kind == Kind::Calculate && index > 0 {
                 Env {
                     scope: self.rowlike(),
                     in_calc: true,
@@ -581,13 +692,40 @@ impl Checker<'_> {
             } else {
                 inner
             };
+            // Only the lookup and return arguments read another dataset's columns.
+            if def.kind == Kind::Lookup && param == Some(ArgType::Range) {
+                arg_env.lookup = true;
+            }
+            if def.name == "ALLEXCEPT" && index > 0 && self.outside_dataset(args, arg) {
+                self.report(
+                    Diagnostic::new(Code::InvalidArgument, arg.span)
+                        .with("function", def.name)
+                        .with("argument", (index + 1).to_string())
+                        .with("expected", "column of the dataset"),
+                );
+                types.push(Type::Any);
+                continue;
+            }
             let ty = self.argument(def, index, arg, param, arg_env);
             types.push(ty);
         }
-        if refused {
-            return Type::Any;
+        if def.aggregates {
+            self.agg_dataset = saved_dataset;
         }
-        self.result(def, args, &types)
+        types
+    }
+
+    /// Whether a column argument of `ALLEXCEPT` is of another dataset than its first argument.
+    fn outside_dataset(&self, args: &[Node], arg: &Node) -> bool {
+        match (&args[0].kind, &arg.kind) {
+            (
+                NodeKind::Name(dataset),
+                NodeKind::Column {
+                    dataset: Some(of), ..
+                },
+            ) => self.dataset(dataset).is_some() && of.text != *dataset,
+            _ => false,
+        }
     }
 
     /// One argument against its parameter: the type of the argument.
@@ -673,9 +811,11 @@ impl Checker<'_> {
             return Type::Dataset;
         }
         let mut diagnostic = Diagnostic::new(Code::UnknownDataset, span).with("dataset", text);
-        if let Some(suggestion) =
-            closest(text, self.schema.datasets.iter().map(|d| d.name.as_str()))
-        {
+        if let Some(suggestion) = self.suggest(
+            "dataset",
+            text,
+            self.schema.datasets.iter().map(|d| d.name.as_str()),
+        ) {
             diagnostic = diagnostic.with("suggestion", suggestion);
         }
         self.report(diagnostic);
@@ -692,7 +832,14 @@ impl Checker<'_> {
 
     fn result(&mut self, def: &Function, args: &[Node], types: &[Type]) -> Type {
         match &def.result {
+            // NA() is no value in a dataset: it is empty there, and an error value in a sheet.
+            ResultRule::Fixed(_) if def.name == "NA" && !self.lenient() => Type::Empty,
             ResultRule::Fixed(ty) => *ty,
+            ResultRule::DateOf(at) => match types.get(*at).copied() {
+                Some(Type::DateTime) => Type::DateTime,
+                Some(Type::Any) | None => Type::Any,
+                Some(_) => Type::Date,
+            },
             ResultRule::Same(at) => types.get(*at).copied().unwrap_or(Type::Any),
             ResultRule::Numeric(at) => match types.get(*at).copied() {
                 Some(Type::Any) | None => Type::Any,

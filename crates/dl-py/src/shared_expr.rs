@@ -273,6 +273,7 @@ fn result_rule(rule: &ResultRule) -> Value {
     match rule {
         ResultRule::Fixed(ty) => json!({ "rule": "fixed", "type": ty.as_str() }),
         ResultRule::Numeric(at) => json!({ "rule": "numeric", "argument": at }),
+        ResultRule::DateOf(at) => json!({ "rule": "date_of", "argument": at }),
         ResultRule::Same(at) => json!({ "rule": "same", "argument": at }),
         ResultRule::Widest(chosen) => json!({ "rule": "widest", "select": select(chosen) }),
         ResultRule::Common(chosen) => json!({ "rule": "common", "select": select(chosen) }),

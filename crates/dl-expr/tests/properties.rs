@@ -5,8 +5,8 @@
 
 mod common;
 
-use common::{TYPING, load, schema};
-use dl_expr::{Context, check, parse};
+use common::{TYPING, load, parse_bounded, schema};
+use dl_expr::{Context, check};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, FileFailurePersistence};
 
@@ -72,7 +72,7 @@ proptest! {
     /// The text of a parsed expression is kept as written.
     #[test]
     fn the_text_round_trips_fr_expr_001(source in expression()) {
-        let parsed = parse(&source).unwrap();
+        let parsed = parse_bounded(&source).unwrap();
         prop_assert_eq!(parsed.to_text(), source);
     }
 
@@ -80,9 +80,9 @@ proptest! {
     /// the browser and the server (the same code) cannot parse an expression differently.
     #[test]
     fn the_canonical_form_is_a_fixed_point_fr_expr_001(source in expression()) {
-        let parsed = parse(&source).unwrap();
+        let parsed = parse_bounded(&source).unwrap();
         let canonical = parsed.canonical();
-        let again = parse(&canonical).unwrap();
+        let again = parse_bounded(&canonical).unwrap();
         prop_assert_eq!(again.tree().to_sexp(), parsed.tree().to_sexp());
         prop_assert_eq!(again.canonical(), canonical);
     }
@@ -90,7 +90,7 @@ proptest! {
     /// Every node's span is inside the text and inside its parent's.
     #[test]
     fn spans_are_inside_the_text_fr_expr_009(source in expression()) {
-        let parsed = parse(&source).unwrap();
+        let parsed = parse_bounded(&source).unwrap();
         let length = source.chars().count();
         let mut stack = vec![(parsed.tree(), 0, length)];
         while let Some((node, from, to)) = stack.pop() {
@@ -107,7 +107,7 @@ proptest! {
     #[test]
     fn any_text_gives_a_tree_or_a_positioned_error_fr_expr_009(source in "\\PC{0,60}") {
         let length = source.chars().count();
-        match parse(&source) {
+        match parse_bounded(&source) {
             Ok(parsed) => {
                 let corpus = load(TYPING);
                 for context in [Context::Cell, Context::Row, Context::Aggregate] {
@@ -139,7 +139,7 @@ proptest! {
         }
         let mutated: String = chars.into_iter().collect();
         let length = mutated.chars().count();
-        if let Err(error) = parse(&mutated) {
+        if let Err(error) = parse_bounded(&mutated) {
             prop_assert!(error.span.end <= length);
         }
     }
@@ -148,7 +148,7 @@ proptest! {
     #[test]
     fn function_names_ignore_case_fr_expr_002(flips in prop::collection::vec(any::<bool>(), 3..4)) {
         let name: String = "SUM".chars().zip(flips).map(|(c, up)| if up { c } else { c.to_ascii_lowercase() }).collect();
-        let parsed = parse(&format!("{name}(1)")).unwrap();
+        let parsed = parse_bounded(&format!("{name}(1)")).unwrap();
         prop_assert_eq!(parsed.canonical(), "SUM(1)");
     }
 }

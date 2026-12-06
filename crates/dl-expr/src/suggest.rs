@@ -46,6 +46,10 @@ pub fn closest<'a>(name: &str, candidates: impl IntoIterator<Item = &'a str>) ->
         if candidate.chars().count() > 64 {
             continue;
         }
+        // Too different in length to be within the limit: not worth the matrix.
+        if candidate.chars().count().abs_diff(name.chars().count()) > limit {
+            continue;
+        }
         let found = distance(name, candidate);
         if found <= limit && best.is_none_or(|(known, _)| found < known) {
             best = Some((found, candidate));

@@ -81,6 +81,8 @@ pub enum ResultRule {
     Numeric(usize),
     /// The type of one argument.
     Same(usize),
+    /// A date or a datetime: `datetime` stays one; a date, a text or an empty value gives a date.
+    DateOf(usize),
     /// The widest numeric type of the selected arguments.
     Widest(Select),
     /// The one type of the selected arguments, which must widen without loss.
@@ -239,6 +241,12 @@ fn parse_result(text: &str) -> Option<ResultRule> {
         _ => {
             if let Some(index) = text.strip_prefix('=') {
                 return Some(ResultRule::Numeric(index.parse().ok()?));
+            }
+            if let Some(index) = text
+                .strip_prefix("date(")
+                .and_then(|rest| rest.strip_suffix(')'))
+            {
+                return Some(ResultRule::DateOf(index.parse().ok()?));
             }
             if let Some(index) = text.strip_prefix('~') {
                 return Some(ResultRule::Same(index.parse().ok()?));
@@ -425,7 +433,7 @@ mod tests {
     }
 
     #[test]
-    fn every_parameter_type_has_a_name_fr_expr_010() {
+    fn every_parameter_type_has_a_name_fr_expr_004() {
         for ty in [
             ArgType::Number,
             ArgType::Integer,

@@ -146,7 +146,7 @@ fn arity_is_the_one_of_the_specification_fr_expr_009() {
 }
 
 #[test]
-fn every_parameter_has_a_name_fr_expr_010() {
+fn every_parameter_has_a_name_fr_expr_004() {
     for f in functions() {
         for param in &f.params {
             assert!(!param.name.is_empty(), "{}", f.name);

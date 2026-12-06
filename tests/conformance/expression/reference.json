@@ -546,8 +546,10 @@
       "expression": "SUM([Amount])",
       "gaps": ["G17"],
       "expect": {
-        "code": "aggregate_in_row_context"
-      }
+        "code": "aggregate_in_row_context",
+        "note": "provisional: S3 G17, decided in M3"
+      },
+      "note": "provisional: S3 G17, decided in M3"
     },
     {
       "id": "E-002",
@@ -790,7 +792,9 @@
       "context": "aggregate",
       "expression": "SUM(Sales[Quantity] * Products[UnitCost])",
       "gaps": [],
-      "expect": "ok"
+      "expect": {
+        "deferred": "columns of two datasets in one aggregation: S3 G11, decided in M3"
+      }
     },
     {
       "id": "A-023",
@@ -1510,7 +1514,8 @@
       "expect": {
         "code": "aggregate_in_row_context",
         "note": "provisional: S3 G7 is decided in M3"
-      }
+      },
+      "note": "provisional: S3 G7 is decided in M3"
     },
     {
       "id": "D-057",
@@ -2026,7 +2031,9 @@
       "context": "aggregate",
       "expression": "SUM(Sales[Quantity] * Products[UnitCost])",
       "gaps": [],
-      "expect": "ok"
+      "expect": {
+        "deferred": "columns of two datasets in one aggregation: S3 G11, decided in M3"
+      }
     },
     {
       "id": "S-016",

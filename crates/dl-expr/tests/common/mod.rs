@@ -5,6 +5,10 @@
 #![allow(dead_code)]
 
 use dl_expr::{ColumnSchema, Context, DatasetSchema, MeasureSchema, NameSchema, Schema, Type};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
+
 use serde_json::Value;
 
 pub const GRAMMAR: &str = include_str!("../../../../tests/conformance/expression/grammar.json");
@@ -74,4 +78,22 @@ pub fn context(name: &str) -> Context {
         "aggregate" => Context::Aggregate,
         other => panic!("unknown context {other}"),
     }
+}
+
+/// Runs `work` and fails when it does not return within five seconds: a hang is a failure, not a
+/// test that never ends.
+pub fn watchdog<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = sender.send(work());
+    });
+    receiver
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap_or_else(|error| panic!("no answer within five seconds: {error}"))
+}
+
+/// `parse`, under the watchdog.
+pub fn parse_bounded(text: &str) -> Result<dl_expr::Parsed, dl_expr::Diagnostic> {
+    let owned = text.to_owned();
+    watchdog(move || dl_expr::parse(&owned))
 }
