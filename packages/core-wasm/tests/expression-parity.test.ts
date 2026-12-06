@@ -22,8 +22,22 @@ import {
   parseExpression as rawParse,
 } from "../../../target/core-wasm/pkg/core.js";
 
+interface Case {
+  id: string;
+  text: string;
+  context: "cell" | "row" | "aggregate";
+  owner: string | null;
+}
+
+interface ReferenceCase {
+  id: string;
+  expression: string;
+  context: "cell" | "row" | "aggregate";
+  dataset: string;
+}
+
 const root = join(import.meta.dirname, "..", "..", "..");
-const corpus = (name: string): any =>
+const corpus = (name: string): unknown =>
   JSON.parse(readFileSync(join(root, "tests", "conformance", "expression", name), "utf8"));
 const fixture = JSON.parse(
   readFileSync(
@@ -32,12 +46,15 @@ const fixture = JSON.parse(
   ),
 ) as { parse: Record<string, string>; check: Record<string, string>; signatures: string };
 
-const grammar = corpus("grammar.json");
-const typing = corpus("typing.json");
-const reference = corpus("reference.json");
+const grammar = corpus("grammar.json") as {
+  trees: { id: string; text: string }[];
+  errors: { id: string; text: string }[];
+};
+const typing = corpus("typing.json") as { schema: unknown; cases: Case[] };
+const reference = corpus("reference.json") as { schema: unknown; cases: ReferenceCase[] };
 const parsed: [string, string][] = [
-  ...[...grammar.trees, ...grammar.errors].map((c: any): [string, string] => [c.id, c.text]),
-  ...reference.cases.map((c: any): [string, string] => [c.id, c.expression]),
+  ...[...grammar.trees, ...grammar.errors].map((c): [string, string] => [c.id, c.text]),
+  ...reference.cases.map((c): [string, string] => [c.id, c.expression]),
 ];
 
 beforeAll(() => {
@@ -70,7 +87,7 @@ describe("the WebAssembly build gives the native expression results", () => {
 
   it("has the whole corpus in the fixture [FR-EXPR-001]", () => {
     expect(new Set(Object.keys(fixture.parse))).toEqual(new Set(parsed.map(([id]) => id)));
-    const ids = [...typing.cases, ...reference.cases].map((c: any) => c.id);
+    const ids = [...typing.cases, ...reference.cases].map((c) => c.id);
     expect(new Set(Object.keys(fixture.check))).toEqual(new Set(ids));
   });
 
