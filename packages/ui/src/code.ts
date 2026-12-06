@@ -27,6 +27,9 @@ export type CodeLanguage = "excel" | "python" | "sql";
 /** A name the editor completes: a column, a dataset, a function or a keyword. */
 export interface CodeName {
   label: string;
+  /** The text inserted when the name is chosen, when it is not the label (a name that needs
+   * brackets or quotes). */
+  insert?: string;
   kind: "column" | "dataset" | "function" | "keyword" | "variable";
   /** A short detail shown beside it, for example a column's type. */
   detail?: string;
@@ -172,6 +175,34 @@ const THEME = EditorView.theme({
 
 export const LOOK: Extension = [THEME, syntaxHighlighting(HIGHLIGHT)];
 
+let constructed: Document | undefined;
+
+/** The root the editors are mounted in. CodeMirror writes its styles in a `<style>` element of
+ * the page, which the application's content security policy refuses (`style-src 'self'`, with
+ * no inline style: application-security.md). Given a root without a `head`, it adopts a
+ * constructed style sheet instead, which the policy allows: this is the page's document seen
+ * without its `head`, for the browsers that have constructed style sheets. */
+export function styleRoot(): Document | undefined {
+  if (typeof document === "undefined" || !("adoptedStyleSheets" in document)) {
+    return undefined;
+  }
+  constructed ??= new Proxy(document, {
+    get(target, key) {
+      if (key === "head") {
+        return undefined;
+      }
+      const value: unknown = Reflect.get(target, key);
+      return typeof value === "function"
+        ? (value as (...args: unknown[]) => unknown).bind(target)
+        : value;
+    },
+    set(target, key, value) {
+      return Reflect.set(target, key, value);
+    },
+  });
+  return constructed;
+}
+
 const KIND_TYPE: Record<CodeName["kind"], string> = {
   column: "property",
   dataset: "class",
@@ -185,7 +216,7 @@ const KIND_TYPE: Record<CodeName["kind"], string> = {
 export function completeFrom(names: () => readonly CodeName[]) {
   return (context: CompletionContext): CompletionResult | null => {
     const bracket = context.matchBefore(/\[[^\]]*/u);
-    const word = bracket ?? context.matchBefore(/[\w.]+/u);
+    const word = bracket ?? context.matchBefore(/[\p{L}\p{N}_.]+/u);
     if (word === null || (word.from === word.to && !context.explicit)) {
       return null;
     }
@@ -194,11 +225,19 @@ export function completeFrom(names: () => readonly CodeName[]) {
       .filter((name) => !inBracket || name.kind === "column")
       .map((name) => ({
         label: inBracket ? `[${name.label}]` : name.label,
+        apply: name.insert,
         type: KIND_TYPE[name.kind],
         detail: name.detail ?? name.signature,
         info: name.description,
       }));
-    return { from: word.from, options, validFor: inBracket ? /^\[[^\]]*$/u : /^[\w.]*$/u };
+    // `[` typed with closing brackets on leaves its `]` after the cursor: the choice replaces it.
+    const closed = inBracket && context.state.sliceDoc(context.pos, context.pos + 1) === "]";
+    return {
+      from: word.from,
+      to: closed ? context.pos + 1 : undefined,
+      options,
+      validFor: inBracket ? /^\[[^\]]*$/u : /^[\p{L}\p{N}_.]*$/u,
+    };
   };
 }
 

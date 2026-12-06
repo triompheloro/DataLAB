@@ -29,6 +29,10 @@ export interface ExpressionInputProps {
   language: CodeLanguage;
   /** Without it, no language picker: the language is fixed. */
   onLanguageChange?: (language: CodeLanguage) => void;
+  /** Shown and selectable, not editable. */
+  readOnly?: boolean;
+  /** Dimmed, not editable and skipped by Tab. */
+  disabled?: boolean;
   /** Columns, datasets and functions to complete; functions with their signature. */
   names: readonly CodeName[];
   problems?: readonly CodeProblem[];
@@ -65,6 +69,8 @@ export function ExpressionInput({
   onChange,
   language,
   onLanguageChange,
+  readOnly = false,
+  disabled = false,
   names,
   problems = [],
   onSubmit,
@@ -99,7 +105,8 @@ export function ExpressionInput({
     value,
     onChange,
     language,
-    readOnly: false,
+    readOnly,
+    disabled,
     names,
     problems,
     multiline: expanded,
@@ -128,13 +135,14 @@ export function ExpressionInput({
       ? null
       : signatureParts(named.signature, call.argument);
   return (
-    <div className="dl-expression">
+    <div className={classes("dl-expression", disabled && "dl-code--disabled")}>
       <div className="dl-expression__line">
         {onLanguageChange !== undefined && (
           <div className="dl-expression__language">
             <Select
               label={labels.language}
               value={language}
+              disabled={disabled}
               options={[
                 { value: "excel", label: labels.excel },
                 { value: "python", label: labels.python },
@@ -160,6 +168,7 @@ export function ExpressionInput({
           icon={expanded ? "collapse" : "expand"}
           label={expanded ? labels.collapse : labels.expand}
           aria-expanded={expanded}
+          disabled={disabled}
           onClick={() => {
             setExpanded(!expanded);
           }}

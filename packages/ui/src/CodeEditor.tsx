@@ -7,6 +7,7 @@ import { bracketMatching, indentOnInput } from "@codemirror/language";
 import { lintGutter } from "@codemirror/lint";
 import { lineNumbers } from "@codemirror/view";
 
+import { classes } from "./classes.js";
 import { type CodeLanguage, type CodeName, type CodeProblem } from "./code.js";
 import { ProblemList, useCode } from "./useCode.js";
 
@@ -18,6 +19,8 @@ export interface CodeEditorProps {
   language: Exclude<CodeLanguage, "excel">;
   /** Shown and selectable, not editable (design-system.md, "Code editor"). */
   readOnly?: boolean;
+  /** Dimmed, not editable and skipped by Tab. */
+  disabled?: boolean;
   /** The column and dataset names to complete (FR-CODE-009). */
   names?: readonly CodeName[];
   /** The errors to show in the text and listed below it. */
@@ -45,6 +48,7 @@ export function CodeEditor({
   onChange,
   language,
   readOnly = false,
+  disabled = false,
   names = [],
   problems = [],
   placeLabel,
@@ -55,6 +59,7 @@ export function CodeEditor({
     onChange,
     language,
     readOnly,
+    disabled,
     names,
     problems,
     multiline: true,
@@ -62,7 +67,7 @@ export function CodeEditor({
     keys: KEYS,
   });
   return (
-    <div className="dl-code">
+    <div className={classes("dl-code", disabled && "dl-code--disabled")}>
       <div ref={host} className="dl-code__editor" />
       <ProblemList id={problemsId} text={value} problems={problems} placeLabel={placeLabel} />
     </div>
