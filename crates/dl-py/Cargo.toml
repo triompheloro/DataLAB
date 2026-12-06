@@ -24,7 +24,7 @@ serde_json = "=1.0.154"
 dl-doc = { path = "../dl-doc", features = ["scratch"] }
 # The tests call the module's glue through an embedded interpreter (src/embedded.rs).
 pyo3 = { version = "=0.30.1", features = ["auto-initialize"] }
-yrs = "=0.28.1"
+yrs = "=0.28.2"
 
 # Not the workspace lints: the binding layer requires unsafe (repository.md, "Rust" rule 3).
 [lints.rust]

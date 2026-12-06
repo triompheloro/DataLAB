@@ -20,7 +20,7 @@ base64 = "=0.23.1"
 ed25519-dalek = { version = "=3.0.0", default-features = false }
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
 # The `ring` provider only: aws-lc-rs carries the OpenSSL licence, which is not on the allow-list.
-rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "=0.23.47", default-features = false, features = ["ring", "std", "tls12"] }
 serde_json = "=1.0.154"
 # Already in the tree through tokio-postgres-rustls; the listeners need its server side. `ring` only.
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
@@ -30,10 +30,10 @@ tokio-postgres-rustls = "=0.14.0"
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
 uuid = { version = "=1.29.3", features = ["v4"] }
 # The `sync` feature makes the callbacks of a document Send, so that a document can live in a task.
-yrs = { version = "=0.28.1", features = ["sync"] }
+yrs = { version = "=0.28.2", features = ["sync"] }
 
 [dev-dependencies]
 dl-doc = { path = "../dl-doc", features = ["scratch"] }
 tokio = { version = "=1.54.1", features = ["test-util", "process", "fs"] }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect", "handshake"] }
-proptest = { version = "=1.11.0", default-features = false, features = ["std"] }
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
