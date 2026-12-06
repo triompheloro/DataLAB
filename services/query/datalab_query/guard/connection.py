@@ -9,6 +9,7 @@ network, loads and installs no extension, and its configuration cannot be change
 
 import contextlib
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 import duckdb
@@ -21,8 +22,10 @@ def locked_connection(
     memory_mb: int = 400,
     spill_path: Path | None = None,
     spill_mb: int = 2048,
+    allowed: Sequence[Path] | None = None,
 ) -> duckdb.DuckDBPyConnection:
-    """An in-memory connection that may read `storage_root`, and nothing else, for good.
+    """An in-memory connection that may read `storage_root` (or only the folders of `allowed`,
+    which a caller that knows what a plan reads narrows it to), and nothing else, for good.
 
     The order matters: the folders are allowed first, external access is switched off, and the
     configuration is locked last, so no later statement can undo any of it."""
@@ -40,7 +43,10 @@ def locked_connection(
         },
     )
     try:
-        engine.execute("SET allowed_directories=?", [[str(storage_root.resolve()), str(spill)]])
+        engine.execute(
+            "SET allowed_directories=?",
+            [[*(str(item.resolve()) for item in allowed or [storage_root]), str(spill)]],
+        )
         engine.execute("SET enable_external_access=false")
         engine.execute("SET lock_configuration=true")
     except BaseException:

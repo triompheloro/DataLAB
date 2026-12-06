@@ -17,9 +17,11 @@ def validate(params: Mapping[str, Any]) -> list[Problem]:
 
 def plan(params: Mapping[str, Any], inputs: Sequence[PlanNode], context: PlanContext) -> PlanNode:
     """`{input}` is the first input, `{name}` the input of that name."""
-    named = {"input": Relation(inputs[0], context.input_columns[0])}
+    named: dict[str, Relation] = {}
     for name, node, columns in zip(context.input_names, inputs, context.input_columns, strict=True):
         named[name] = Relation(node, columns)
+    # Set last: `{input}` is the first input, even when another input is called "input".
+    named["input"] = Relation(inputs[0], context.input_columns[0])
     assert context.code is not None  # noqa: S101 - a code step always carries its code
     return convert_step(context.code, named, context.resolver or (lambda name: None)).plan
 

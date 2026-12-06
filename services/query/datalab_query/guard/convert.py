@@ -14,6 +14,7 @@ than given another meaning (query-engine.md, "Wrong numbers are the worst defect
 """
 
 import math
+import re
 import secrets
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -64,6 +65,8 @@ REASONS: Final = (
     "sql_too_large",
     "sql_forbidden_characters",
 )
+# `LIMIT m, n`: the parser reads it as an offset and a limit, DuckDB does not accept it.
+COMMA_LIMIT: Final = re.compile(r"\blimit\s+[^\s,;()]+\s*,", re.IGNORECASE)
 MAX_AST_NODES: Final = 5_000
 MAX_CTES: Final = 32
 MAX_DEPTH: Final = 16
@@ -127,8 +130,10 @@ class SqlRefusedError(ValidationFailedError):
 
 
 def convert(sql: str, resolver: Resolver) -> Converted:
-    """The plan of a user's SELECT. Raises SqlRefusedError, and whatever the resolver raises for
-    a dataset the user may not read (PermissionDeniedError)."""
+    """The plan of a user's SELECT. A table name reaches the resolver as written, lower-cased
+    when it is not quoted, so the resolver matches dataset names ignoring case. Raises
+    SqlRefusedError, and whatever the resolver raises for a dataset the user may not read
+    (PermissionDeniedError)."""
     return convert_step(sql, {}, resolver)
 
 
@@ -145,6 +150,8 @@ def convert_step(sql: str, inputs: Mapping[str, Relation], resolver: Resolver) -
     except UnknownInputError:
         raise SqlRefusedError("sql_unknown_dataset") from None
     placeholders = {names[name].lower(): relation for name, relation in inputs.items()}
+    if COMMA_LIMIT.search(text):
+        raise SqlRefusedError("sql_unsupported")
     tree = _parse(text)
     return _Converter(resolver, placeholders).root(tree)
 
@@ -411,7 +418,9 @@ class _Converter:
         if not measures:
             raise SqlRefusedError("sql_unsupported")
         names = [produced for _, produced in outputs]
-        if len({name.lower() for name in names}) != len(names):
+        if len({name.lower() for name in names}) != len(names) or any(
+            measure.alias.lower() in {key.name.lower() for key in keys} for measure in measures
+        ):
             raise SqlRefusedError("sql_unsupported")
         aggregate = Aggregate(input=plan, group_by=tuple(keys), measures=tuple(measures))
         shaped = Project(
@@ -462,7 +471,10 @@ class _Converter:
             column = entry.this
             if not isinstance(column, exp.Column) or isinstance(column.this, exp.Star):
                 raise SqlRefusedError("sql_unsupported")
-            self.qualifier(column, source)
+            # A qualified key names a column of the source, which an alias of the result may
+            # shadow: it is refused rather than read as the alias.
+            if column.args.get("table") or column.args.get("db") or column.args.get("catalog"):
+                raise SqlRefusedError("sql_unsupported")
             name = by_name.get(_name(column.this).lower())
             # Only the columns of the result: the sort comes after the projection.
             if name is None:
@@ -482,8 +494,17 @@ class _Converter:
             if offset is not None:
                 raise SqlRefusedError("sql_unsupported")
             return None
-        if limit.args.get("offset") is not None and offset is None:
-            offset = limit.args["offset"]
+        # Only `LIMIT n [OFFSET m]`: not a percentage, a ties clause or a `ROWS` keyword, and no
+        # offset carried by the limit itself (the MySQL `LIMIT m, n`, which DuckDB refuses).
+        if not isinstance(limit, exp.Limit) or any(
+            key != "expression" and value for key, value in limit.args.items()
+        ):
+            raise SqlRefusedError("sql_unsupported")
+        if offset is not None and (
+            not isinstance(offset, exp.Offset)
+            or any(key != "expression" and value for key, value in offset.args.items())
+        ):
+            raise SqlRefusedError("sql_unsupported")
         return _count(limit.args.get("expression")), (
             _count(offset.args.get("expression")) if offset is not None else 0
         )

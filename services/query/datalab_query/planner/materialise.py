@@ -14,6 +14,7 @@ distinct, named, supported types. A file that fails is a failure of the step, no
 import asyncio
 import os
 import shutil
+import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
@@ -40,6 +41,9 @@ RESULT_CODES: Final = frozenset(
 )
 MAGIC: Final = b"PAR1"
 MAX_NAME_CHARS: Final = 1000
+MAX_DECIMAL_PRECISION: Final = 38
+# A scratch folder older than this belongs to a run that never ended.
+ORPHAN_SECONDS: Final = 24 * 3600
 SCRATCH: Final = ("code", "cuts")
 
 
@@ -50,6 +54,7 @@ class Limits:
     max_bytes: int = (2048 + 64) * 1024 * 1024
     max_rows: int = 100_000_000
     max_columns: int = 1_000
+    max_footer_bytes: int = 64 * 1024 * 1024
 
 
 class CodeStepError(Exception):
@@ -76,12 +81,34 @@ class SandboxRunner(Protocol):
 PlanWriter = Callable[[PlanNode, Path], Awaitable[None]]
 
 
+def _read_folders(plan: PlanNode, root: Path) -> list[Path]:
+    """The version folders of the extracts a plan scans: all it may read."""
+    found: dict[str, Path] = {}
+    pending: list[object] = [plan]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, Scan) and isinstance(node.source, ExtractSource):
+            source = node.source
+            found[f"{source.dataset_id}/{source.version}"] = (
+                root / "extracts" / str(source.dataset_id) / str(source.version)
+            )
+        pending.extend(
+            child
+            for name in ("input", "left", "right")
+            if (child := getattr(node, name, None)) is not None
+        )
+        pending.extend(getattr(node, "inputs", ()))
+    return list(found.values())
+
+
 def write_plan(root: Path) -> PlanWriter:
     """The writer of a plan's result as Parquet, run by the query service itself on its locked
-    connection. The plan it is given has been secured already (WP-M2-13)."""
+    connection, which may read the folders of the extracts the plan scans and write the folder
+    of the file, nothing else. The plan it is given has been secured already (WP-M2-13)."""
 
     def write(plan: PlanNode, path: Path) -> None:
-        with locked_connection(root) as engine:
+        allowed = [*_read_folders(plan, root), path.parent]
+        with locked_connection(root, allowed=allowed) as engine:
             relation = build(engine, parse_plan(plan.model_dump_json()), root)
             relation.write_parquet(str(path), compression="zstd")
 
@@ -92,12 +119,20 @@ def write_plan(root: Path) -> PlanWriter:
 
 
 def _flat(kind: pa.DataType) -> bool:
+    """A plain column type that the engine reads with the values that were written: decimals
+    up to 38 digits (not 256 bits), times in microseconds or coarser, no duration."""
+    if pa.types.is_dictionary(kind):
+        return _flat(kind.value_type)
+    if pa.types.is_decimal(kind):
+        return bool(pa.types.is_decimal128(kind) and kind.precision <= MAX_DECIMAL_PRECISION)
+    if pa.types.is_time64(kind):
+        return str(kind.unit) == "us"
     supported = (
-        pa.types.is_boolean, pa.types.is_integer, pa.types.is_floating, pa.types.is_decimal,
-        pa.types.is_string, pa.types.is_large_string, pa.types.is_date, pa.types.is_timestamp,
-        pa.types.is_time, pa.types.is_duration, pa.types.is_null,
+        pa.types.is_boolean, pa.types.is_integer, pa.types.is_floating, pa.types.is_string,
+        pa.types.is_large_string, pa.types.is_date, pa.types.is_timestamp, pa.types.is_time32,
+        pa.types.is_null,
     )  # fmt: skip
-    return any(check(kind) for check in supported)
+    return bool(any(check(kind) for check in supported))
 
 
 def check_returned(path: Path, limits: Limits) -> list[str]:
@@ -110,9 +145,11 @@ def check_returned(path: Path, limits: Limits) -> list[str]:
             raise invalid
         with path.open("rb") as handle:
             head = handle.read(4)
-            handle.seek(-4, os.SEEK_END)
-            tail = handle.read(4)
-        if head != MAGIC or tail != MAGIC:
+            handle.seek(-8, os.SEEK_END)
+            footer = handle.read(8)
+        # The footer's length is read first and capped, before a library parses the footer.
+        length = int.from_bytes(footer[:4], "little")
+        if head != MAGIC or footer[4:] != MAGIC or length > limits.max_footer_bytes:
             raise invalid
         metadata = pq.read_metadata(path)
         if (
@@ -213,6 +250,27 @@ def _failure(job: PythonJob, error: CodeStepError) -> ValidationFailedError:
     return ValidationFailedError(problems=(problem,))
 
 
+def sweep_orphans(root: Path, now: float | None = None) -> None:
+    """Remove the scratch folders of runs that never ended (a crash), with the result extract
+    each names. Only folders older than `ORPHAN_SECONDS` go: a run that is going on is never
+    touched."""
+    base = root.joinpath(*SCRATCH)
+    if not base.is_dir():
+        return
+    limit = (time.time() if now is None else now) - ORPHAN_SECONDS
+    for folder in base.iterdir():
+        try:
+            if folder.is_symlink() or not folder.is_dir() or folder.stat().st_mtime > limit:
+                continue
+            marker = folder / "extract"
+            if marker.is_file():
+                dataset = uuid.UUID(marker.read_text(encoding="utf-8").strip())
+                shutil.rmtree(root / "extracts" / str(dataset), ignore_errors=True)
+            shutil.rmtree(folder, ignore_errors=True)
+        except OSError, ValueError:
+            continue
+
+
 async def run_cuts(
     plan: PlanNode,
     jobs: Mapping[str, PythonJob],
@@ -226,6 +284,7 @@ async def run_cuts(
     the sandboxes returned. A failure of a sandbox or an invalid file is a
     `ValidationFailedError` at `/steps/<index>/code`; nothing of the run stays behind."""
     result = CutResult(plan)
+    await asyncio.to_thread(sweep_orphans, root)
     try:
         while (cut := _innermost(result.plan)) is not None:
             job = jobs.get(cut.purpose)
@@ -272,6 +331,7 @@ async def _run_one(
     folder = root / "extracts" / str(dataset) / "1"
     folder.mkdir(parents=True)
     result.folders.append(root / "extracts" / str(dataset))
+    (scratch / "extract").write_text(str(dataset), encoding="utf-8")
     target = folder / "part-0.parquet"
     try:
         os.link(returned, target, follow_symlinks=False)

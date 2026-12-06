@@ -198,7 +198,7 @@ def test_input_and_named_inputs_are_substituted_in_code_not_in_text(
     assert '"value":"{input}"' in found.plan.model_dump_json()
     assert rows_of(found, root) == []
     named = convert_step(
-        "select a.id from {orders} a where a.id < 3 order by a.id", {"orders": first}, resolver
+        "select a.id from {orders} a where a.id < 3 order by id", {"orders": first}, resolver
     )
     assert rows_of(named, root) == [(0,), (1,), (2,)]
 
