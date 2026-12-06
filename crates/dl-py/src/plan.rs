@@ -22,7 +22,9 @@ fn plan(expr: &PlanExpr) -> Value {
         }),
         PlanExpr::Text(value) => json!({ "kind": "literal", "value": value }),
         PlanExpr::Column(name) => json!({ "kind": "column", "name": name }),
-        PlanExpr::Call { op, ty, of, args } => json!({
+        PlanExpr::Call {
+            op, ty, of, args, ..
+        } => json!({
             "kind": "call",
             "op": op,
             "type": ty.as_str(),

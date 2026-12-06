@@ -81,8 +81,10 @@ grants no row, whatever the comparison.
 
 ## Limits
 
-An expression has at most 20,000 nodes, a call at most 256 operands, and the compiler keeps the
-nesting under 200. A column named in the plan is quoted as an identifier before the engine reads
+An expression has at most 20,000 nodes, a call at most 256 operands, and its plan is at most 200
+deep. The compiler counts both as it builds and refuses (`not_compiled`, `too_large`) as soon as
+they are passed, so the work is bounded whatever the text; a chain of more than 199 operators of
+one level is refused as `too_deep`. A column named in the plan is quoted as an identifier before the engine reads
 it, so `a.b`, `*` and a name with quotes are one column each.
 
 ## What is evaluated how

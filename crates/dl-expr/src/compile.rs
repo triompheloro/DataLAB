@@ -43,6 +43,10 @@ pub enum PlanExpr {
         ty: Type,
         of: Option<String>,
         args: Vec<PlanExpr>,
+        /// The nodes and the depth of this tree, kept as it is built so that its size is known
+        /// without walking it.
+        size: usize,
+        depth: usize,
     },
 }
 
@@ -100,11 +104,19 @@ struct Compiler {
 }
 
 fn call(op: &'static str, ty: Type, of: Option<Type>, args: Vec<PlanExpr>) -> PlanExpr {
+    call_of(op, ty, of.map(|t| t.as_str().to_owned()), args)
+}
+
+fn call_of(op: &'static str, ty: Type, of: Option<String>, args: Vec<PlanExpr>) -> PlanExpr {
+    let size = 1 + args.iter().map(PlanExpr::size).sum::<usize>();
+    let depth = 1 + args.iter().map(PlanExpr::depth).max().unwrap_or(0);
     PlanExpr::Call {
         op,
         ty,
-        of: of.map(|t| t.as_str().to_owned()),
+        of,
         args,
+        size,
+        depth,
     }
 }
 
@@ -161,7 +173,17 @@ impl Compiler {
             .unwrap_or(Type::Any)
     }
 
+    /// A node, refused as soon as the plan built for it is larger or deeper than the limits: no
+    /// work follows the length of the text beyond them.
     fn node(&mut self, node: &Node) -> Res<V> {
+        let value = self.build(node)?;
+        if value.e.size() > MAX_PLAN_NODES || value.e.depth() > MAX_PLAN_DEPTH {
+            return Err(not_compiled(node.span, "function", "", "too_large"));
+        }
+        Ok(value)
+    }
+
+    fn build(&mut self, node: &Node) -> Res<V> {
         self.tick(node.span)?;
         let ty = self.type_of(node);
         match &node.kind {
@@ -214,6 +236,9 @@ impl Compiler {
                     let right = self.node(operand)?;
                     span = span.to(operand.span);
                     left = Self::binary(*op, left, right, span)?;
+                    if left.e.size() > MAX_PLAN_NODES || left.e.depth() > MAX_PLAN_DEPTH {
+                        return Err(not_compiled(span, "operator", "chain", "too_large"));
+                    }
                 }
                 Ok(left)
             }
@@ -452,12 +477,7 @@ impl Compiler {
         if let (Some(lf), Some(rf)) = (family(lt), family(rt)) {
             if lf != rf {
                 let of = format!("{},{}", lt.as_str(), rt.as_str());
-                return boolean(PlanExpr::Call {
-                    op: name,
-                    ty: Type::Boolean,
-                    of: Some(of),
-                    args: vec![l.e, r.e],
-                });
+                return boolean(call_of(name, Type::Boolean, Some(of), vec![l.e, r.e]));
             }
             let common = if lf == 0 { widest(lt, rt) } else { lt };
             let a = Self::coerce(l, common, span)?;
@@ -887,7 +907,7 @@ impl PlanExpr {
     #[must_use]
     pub fn depth(&self) -> usize {
         match self {
-            PlanExpr::Call { args, .. } => 1 + args.iter().map(PlanExpr::depth).max().unwrap_or(0),
+            PlanExpr::Call { depth, .. } => *depth,
             _ => 1,
         }
     }
@@ -896,7 +916,7 @@ impl PlanExpr {
     #[must_use]
     pub fn size(&self) -> usize {
         match self {
-            PlanExpr::Call { args, .. } => 1 + args.iter().map(PlanExpr::size).sum::<usize>(),
+            PlanExpr::Call { size, .. } => *size,
             _ => 1,
         }
     }

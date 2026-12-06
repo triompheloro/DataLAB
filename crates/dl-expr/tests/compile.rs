@@ -439,3 +439,35 @@ fn a_decimal_rounded_at_digits_not_written_is_refused_with_its_place_fr_expr_006
     }
     assert!(plan_with("ROUND([Price], -2)", &[]).is_ok());
 }
+
+#[test]
+fn a_chain_in_every_level_of_nesting_is_refused_quickly_fr_expr_006() {
+    // Sixty levels of the compiler need more stack than a test thread has in a debug build.
+    std::thread::Builder::new()
+        .stack_size(32 << 20)
+        .spawn(chain_in_every_level)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn chain_in_every_level() {
+    // 198 operators (just under the limit of a chain) inside 60 levels of parentheses: a plan 60
+    // times 198 deep, which must be refused as soon as it passes 200, not after it is built.
+    let mut source = String::from("[Amount]");
+    for _ in 0..60 {
+        source = format!("({source}{})", "+1".repeat(198));
+    }
+    // No clock in this crate: a refusal that is not quick fails the wait.
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(reason(plan_with(&source, &[])));
+    });
+    let answer = receiver.recv_timeout(std::time::Duration::from_secs(2));
+    assert_eq!(answer.as_deref(), Ok("too_large"));
+    // Wide and shallow is fine, deep is not: the limits are on the plan.
+    let nested = format!("{}[Amount]{}", "ABS(".repeat(60), ")".repeat(60));
+    assert!(plan_with(&nested, &[]).is_ok());
+    let two = format!("(({}))", vec!["[Amount]"; 150].join("+"));
+    assert!(plan_with(&two, &[]).is_ok());
+}
