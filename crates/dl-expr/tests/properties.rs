@@ -10,9 +10,9 @@ use dl_expr::{Context, check, parse};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, FileFailurePersistence};
 
+/// The budget of a change is proptest's default (256 cases); `PROPTEST_CASES` sets the nightly one.
 fn config() -> Config {
     Config {
-        cases: 256,
         failure_persistence: Some(Box::new(FileFailurePersistence::WithSource(
             "proptest-regressions",
         ))),

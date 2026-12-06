@@ -37,21 +37,28 @@ interface ReferenceCase {
 }
 
 const root = join(import.meta.dirname, "..", "..", "..");
-const corpus = (name: string): unknown =>
-  JSON.parse(readFileSync(join(root, "tests", "conformance", "expression", name), "utf8"));
+const corpus = join(root, "tests", "conformance", "expression");
 const fixture = JSON.parse(
   readFileSync(
     join(root, "crates", "dl-py", "tests", "fixtures", "expression_parity.json"),
     "utf8",
   ),
 ) as { parse: Record<string, string>; check: Record<string, string>; signatures: string };
+const parsedResults = new Map(Object.entries(fixture.parse));
+const checkedResults = new Map(Object.entries(fixture.check));
 
-const grammar = corpus("grammar.json") as {
+const grammar = JSON.parse(readFileSync(join(corpus, "grammar.json"), "utf8")) as {
   trees: { id: string; text: string }[];
   errors: { id: string; text: string }[];
 };
-const typing = corpus("typing.json") as { schema: unknown; cases: Case[] };
-const reference = corpus("reference.json") as { schema: unknown; cases: ReferenceCase[] };
+const typing = JSON.parse(readFileSync(join(corpus, "typing.json"), "utf8")) as {
+  schema: unknown;
+  cases: Case[];
+};
+const reference = JSON.parse(readFileSync(join(corpus, "reference.json"), "utf8")) as {
+  schema: unknown;
+  cases: ReferenceCase[];
+};
 const parsed: [string, string][] = [
   ...[...grammar.trees, ...grammar.errors].map((c): [string, string] => [c.id, c.text]),
   ...reference.cases.map((c): [string, string] => [c.id, c.expression]),
@@ -65,7 +72,7 @@ describe("the WebAssembly build gives the native expression results", () => {
   it("parses every example of the corpus as natively [FR-EXPR-001]", () => {
     expect(parsed.length).toBeGreaterThan(380);
     for (const [id, text] of parsed) {
-      expect(rawParse(text), id).toBe(fixture.parse[id]);
+      expect(rawParse(text), id).toBe(parsedResults.get(id));
     }
   });
 
@@ -73,14 +80,14 @@ describe("the WebAssembly build gives the native expression results", () => {
     const typingSchema = JSON.stringify(typing.schema);
     for (const c of typing.cases) {
       expect(rawCheck(c.text, typingSchema, c.context, c.owner ?? undefined), c.id).toBe(
-        fixture.check[c.id],
+        checkedResults.get(c.id),
       );
     }
     const referenceSchema = JSON.stringify(reference.schema);
     for (const c of reference.cases) {
       const owner = c.context === "row" ? c.dataset : undefined;
       expect(rawCheck(c.expression, referenceSchema, c.context, owner), c.id).toBe(
-        fixture.check[c.id],
+        checkedResults.get(c.id),
       );
     }
   });

@@ -106,9 +106,10 @@ fn bytes_that_are_not_text_are_refused_fr_expr_009() {
     assert!(bounded(b"1+1"));
 }
 
+/// A change runs at least 1024 cases; `PROPTEST_CASES` sets a longer budget for the nightly run.
 fn config() -> Config {
     Config {
-        cases: 1024,
+        cases: Config::default().cases.max(1024),
         failure_persistence: Some(Box::new(FileFailurePersistence::WithSource(
             "proptest-regressions",
         ))),
