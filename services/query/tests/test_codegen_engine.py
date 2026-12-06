@@ -463,3 +463,146 @@ def test_the_kept_code_is_dropped_when_the_form_no_longer_agrees_with_it(
     stale = step_of(registry, code="SELECT 1")
     assert reconcile_code(registry, stale, INPUT)["code"] is None
     assert reconcile_code(registry, step_of(registry), INPUT)["code"] is None
+
+
+# --- What is attached to the input table (review F1) ------------------------------------------
+
+SOURCE_FORMS = {
+    "a column list of one": ' AS t("x")',
+    "a column list that swaps columns": ' AS t("Amount", "Region")',
+    "a sample": " TABLESAMPLE (10 PERCENT)",
+    "a reservoir sample": " TABLESAMPLE RESERVOIR (5 ROWS)",
+    "a pivot": ' PIVOT(SUM("a") FOR "b" IN (1))',
+    "an unpivot": ' UNPIVOT(v FOR n IN ("a"))',
+    "a version": " AT (VERSION => 1)",
+}
+SQL_FIXTURES = [FILTER, GROUP, JOIN, PIVOT, SELECT]
+
+
+def _with_source_form(code: str, form: str, *, before_alias: bool) -> list[str]:
+    """The code with `form` after each input (and after its alias, written `AS l` or `AS r`):
+    one variant per input. A column list on an aliased table is written on the alias."""
+    import re
+
+    found = []
+    for m in re.finditer(r"\{\w+\}( AS [lr])?", code):
+        text = m.group(0)
+        if form.startswith(" AS t(") and m.group(1):
+            replacement = text + form[len(" AS t") :]
+        elif form.startswith(" AS t("):
+            replacement = text + form
+        else:
+            replacement = text + form
+        found.append(code[: m.start()] + replacement + code[m.end() :])
+    return found
+
+
+@pytest.mark.req("FR-CODE-006")
+@pytest.mark.parametrize("name", list(SOURCE_FORMS))
+@pytest.mark.parametrize("step", SQL_FIXTURES, ids=lambda t: t.type)
+def test_anything_attached_to_an_input_table_is_refused_for_every_type(
+    step: Any, name: str
+) -> None:
+    from datalab_query.codegen.kit import parameter_sets
+
+    context = CONTEXTS[step.type]
+    code = generate(step, parameter_sets(step.type, 3)[0], context)
+    variants = _with_source_form(code, SOURCE_FORMS[name], before_alias=False)
+    assert variants
+    for edited in variants:
+        with pytest.raises(NoMatch):
+            match(step, edited, context)
+
+
+@pytest.mark.req("FR-CODE-006")
+@pytest.mark.parametrize("name", list(SOURCE_FORMS))
+def test_the_canonical_comparison_catches_what_a_matcher_does_not_look_at(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """A matcher that checks nothing about the table is still not fooled: the code it reads
+    differs from the code its parameters generate."""
+    from datalab_query.codegen import sqlkit
+
+    def lenient(table: Any, context: Context, index: int) -> set[str]:
+        alias = table.args.get("alias")
+        return {str(alias.this.this)} if alias is not None else set()
+
+    monkeypatch.setattr(sqlkit, "input_table", lenient)
+    for step in (FILTER, GROUP, JOIN):
+        from datalab_query.codegen.kit import parameter_sets
+
+        context = CONTEXTS[step.type]
+        code = generate(step, parameter_sets(step.type, 3)[0], context)
+        for edited in _with_source_form(code, SOURCE_FORMS[name], before_alias=False):
+            with pytest.raises(NoMatch):
+                match(step, edited, context)
+
+
+@pytest.mark.req("FR-CODE-006")
+def test_a_column_with_a_database_or_a_mark_is_refused() -> None:
+    for code in (
+        'SELECT *\nFROM {input}\nWHERE "db"."t"."Amount" = 1',
+        'SELECT *\nFROM {input}\nWHERE "t"."Amount" = 1',
+    ):
+        with pytest.raises(NoMatch):
+            match(FILTER, code, INPUT)
+    join = 'SELECT l.*, r."Name"\nFROM {orders} AS l\nJOIN {customers} AS r\n  ON x.l."Id" = r."CustomerId"'
+    with pytest.raises(NoMatch):
+        match(JOIN, join, CONTEXTS["fixture.join"])
+
+
+# --- Cost of a refusal (review N1) and numbers that are not numbers (N2) ----------------------
+
+
+@pytest.mark.req("NFR-SEC-008")
+def test_a_text_full_of_comments_is_refused_at_once() -> None:
+    import time
+
+    from datalab_query.codegen import match_with_closest
+
+    code = 'SELECT *\nFROM {input}\nWHERE "a" = 1 ' + "/**/" * 24_000
+    started = time.monotonic()
+    with pytest.raises(NoMatch) as raised:
+        match_with_closest(fixture_registry(), FILTER, code, INPUT)
+    assert time.monotonic() - started < 1.0
+    assert raised.value.reason == "engine_rejected_too_large"
+    with pytest.raises(NoMatch):
+        match(FILTER, "-- c\n" * 600 + 'SELECT * FROM {input} WHERE "a" = 1', INPUT)
+
+
+@pytest.mark.req("NFR-SEC-008")
+def test_the_code_is_parsed_once_whatever_the_number_of_types(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from datalab_query import codegen
+    from datalab_query.codegen import engine
+
+    calls: list[str] = []
+    real = engine.check_engine_parses  # type: ignore[attr-defined]
+
+    def counting(sql: str, inputs: Any) -> None:
+        calls.append(sql)
+        real(sql, inputs)
+
+    monkeypatch.setattr(engine, "check_engine_parses", counting)
+    with pytest.raises(NoMatch):
+        codegen.match_with_closest(
+            fixture_registry(), FILTER, 'SELECT "a", "b"\nFROM {input}', INPUT
+        )
+    assert len(calls) == 1
+
+
+@pytest.mark.req("FR-CODE-002")
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+def test_a_number_that_is_not_finite_is_refused_as_a_parameter(bad: float) -> None:
+    from datalab_query.codegen import pykit, sqlkit
+
+    params = {"condition": {"field": "a", "op": "eq", "value": bad}}
+    with pytest.raises(ValidationFailedError) as raised:
+        generate(FILTER, params, INPUT)
+    assert raised.value.problems[0].code == "invalid_value"
+    assert raised.value.problems[0].path == "/params/condition/value"
+    with pytest.raises(ValueError, match="finite"):
+        sqlkit.literal(bad)
+    with pytest.raises(ValueError, match="finite"):
+        pykit.value(bad)
