@@ -106,6 +106,8 @@ export function useCode(options: CodeOptions): {
   // The texts the editor reported that the caller has not given back yet. A caller's value that
   // is one of them is the echo of what was typed, possibly late: the text is kept as it is.
   const reported = useRef<string[]>([]);
+  // The problems last put in the text (null: none, or dropped by a replacement of the text).
+  const applied = useRef<string | null>(null);
   latest.current = options;
   const parts = useRef({
     language: new Compartment(),
@@ -170,6 +172,8 @@ export function useCode(options: CodeOptions): {
     }
     reported.current = [];
     if (editor !== null && editor.state.doc.toString() !== value) {
+      // The replacement drops the errors shown in the text: they are put back below.
+      applied.current = null;
       editor.dispatch({
         changes: { from: 0, to: editor.state.doc.length, insert: value },
         annotations: FROM_OUTSIDE.of(true),
@@ -194,14 +198,13 @@ export function useCode(options: CodeOptions): {
   // The problems are put in the text when they change in content, not at each render: after an
   // edit, the ones already shown follow the text until the caller gives new ones.
   const shown = JSON.stringify(problems);
-  const applied = useRef<string | null>(null);
   useEffect(() => {
     const editor = view.current;
     if (editor !== null && applied.current !== shown) {
       applied.current = shown;
       editor.dispatch(setDiagnostics(editor.state, diagnostics(problems, editor.state.doc.length)));
     }
-  }, [shown, problems]);
+  }, [shown, problems, value]);
   // Names are read from `latest` when completion runs: nothing to push.
   return { host, problemsId };
 }

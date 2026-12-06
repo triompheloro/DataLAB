@@ -211,13 +211,45 @@ const KIND_TYPE: Record<CodeName["kind"], string> = {
   variable: "variable",
 };
 
+/** The name in quotes that is still open before the cursor, if any: the quotes are counted from
+ * the start of the line, leaving out texts in double quotes and references in brackets, so that a
+ * closing quote or an apostrophe in a text does not open one. */
+function openQuote(context: CompletionContext): { from: number; to: number; text: string } | null {
+  const line = context.state.doc.lineAt(context.pos);
+  const before = context.state.sliceDoc(line.from, context.pos);
+  let start = -1;
+  let inText = false;
+  let inBracket = false;
+  for (let index = 0; index < before.length; index += 1) {
+    const char = before.charAt(index);
+    if (start !== -1) {
+      if (char === "'") {
+        start = -1;
+      }
+    } else if (inText) {
+      inText = char !== '"';
+    } else if (inBracket) {
+      inBracket = char !== "]";
+    } else if (char === "'") {
+      start = index;
+    } else if (char === '"') {
+      inText = true;
+    } else if (char === "[") {
+      inBracket = true;
+    }
+  }
+  return start === -1
+    ? null
+    : { from: line.from + start, to: context.pos, text: before.slice(start) };
+}
+
 /** Completion from the caller's names, matching the word before the cursor, case-insensitively
  * (FR-CODE-009, FR-EXPR-010). Inside `[`, only columns are offered. */
 export function completeFrom(names: () => readonly CodeName[]) {
   return (context: CompletionContext): CompletionResult | null => {
     // A reference in brackets, or a name in quotes, still open before the cursor.
-    const bracket = context.matchBefore(/\[[^\]]*/u);
-    const quote = bracket === null ? context.matchBefore(/'[^']*/u) : null;
+    const bracket = context.matchBefore(/\[(?:[^\]]|\]\])*/u);
+    const quote = bracket === null ? openQuote(context) : null;
     const open = bracket ?? quote;
     const word = open ?? context.matchBefore(/[\p{L}\p{N}_.]+/u);
     if (word === null || (word.from === word.to && !context.explicit)) {
@@ -230,7 +262,8 @@ export function completeFrom(names: () => readonly CodeName[]) {
       context.pos,
       Math.min(context.state.doc.length, context.pos + 200),
     );
-    const ending = bracket !== null ? /^[^[\]\n]*\]/u : quote !== null ? /^[^'\s]*'/u : null;
+    const ending =
+      bracket !== null ? /^(?:[^[\]\n]|\]\])*\]/u : quote !== null ? /^[^'\n]*'/u : null;
     const extra = ending?.exec(rest)?.[0].length ?? 0;
     const options: Completion[] = names()
       .filter((name) => bracket === null || name.kind === "column")
@@ -264,7 +297,11 @@ export function completeFrom(names: () => readonly CodeName[]) {
       from: word.from,
       options,
       validFor:
-        bracket !== null ? /^\[[^\]]*$/u : quote !== null ? /^'[^']*$/u : /^[\p{L}\p{N}_.]*$/u,
+        bracket !== null
+          ? /^\[(?:[^\]]|\]\])*$/u
+          : quote !== null
+            ? /^'[^']*$/u
+            : /^[\p{L}\p{N}_.]*$/u,
     };
   };
 }

@@ -629,3 +629,94 @@ describe("completion in the middle of a reference, and stale errors [FR-EXPR-010
     expect(container.querySelector(".cm-lintRange-error")?.textContent).toBe("de");
   });
 });
+
+describe("round 2 of the review [FR-EXPR-010] [FR-EXPR-009]", () => {
+  const props = { language: "excel" as const, placeLabel: PLACE, labels: LABELS };
+  const NAMES2: CodeName[] = [
+    { label: "Order lines", insert: "'Order lines'", kind: "dataset" },
+    { label: "Qty", insert: "[Qty]", kind: "column" },
+    { label: "ROUND", kind: "function", signature: "ROUND(n, digits)" },
+    { label: "LEFT", kind: "function", signature: "LEFT(text, [n])" },
+  ];
+
+  async function offered(text: string, cursor: number): Promise<string[]> {
+    render(<ExpressionInput value="" onChange={vi.fn()} names={NAMES2} {...props} />);
+    const editor = view(content("Formula"));
+    act(() => {
+      editor.dispatch({ changes: { from: 0, insert: text }, selection: { anchor: cursor } });
+      startCompletion(editor);
+    });
+    await vi.waitFor(() => {
+      expect(currentCompletions(editor.state).length).toBeGreaterThan(0);
+    });
+    return currentCompletions(editor.state).map((each) => each.label);
+  }
+
+  it("keeps the errors in the text when the value is replaced from outside with the same errors", async () => {
+    const problems = [{ from: 3, to: 5, severity: "error" as const, message: "x" }];
+    const { container, rerender } = render(
+      <CodeEditor
+        label="Code"
+        value="abcdef"
+        onChange={vi.fn()}
+        language="sql"
+        problems={problems}
+        placeLabel={PLACE}
+      />,
+    );
+    await vi.waitFor(() => {
+      expect(container.querySelector(".cm-lintRange-error")?.textContent).toBe("de");
+    });
+    rerender(
+      <CodeEditor
+        label="Code"
+        value="ABCDEF"
+        onChange={vi.fn()}
+        language="sql"
+        problems={problems}
+        placeLabel={PLACE}
+      />,
+    );
+    await vi.waitFor(() => {
+      expect(container.querySelector(".cm-lintRange-error")?.textContent).toBe("DE");
+    });
+  });
+
+  it("an apostrophe or a closing quote earlier on the line does not open a name in quotes", async () => {
+    expect(await offered("SUM('Order lines'[Qty]) + rou", 29)).toContain("ROUND");
+    cleanup();
+    const second = await offered('"it\'s" & LE', 11);
+    expect(second).toContain("LEFT");
+    expect(second).not.toContain("'Order lines'");
+  });
+
+  it("completes in the middle of a name in quotes, spaces included", async () => {
+    let text = "";
+    render(
+      <ExpressionInput
+        value=""
+        onChange={(next) => {
+          text = next;
+        }}
+        names={NAMES2}
+        {...props}
+      />,
+    );
+    const editor = view(content("Formula"));
+    act(() => {
+      editor.dispatch({
+        changes: { from: 0, insert: "'Ordxx lines' + 1" },
+        selection: { anchor: 4 },
+      });
+      startCompletion(editor);
+    });
+    await vi.waitFor(() => {
+      expect(currentCompletions(editor.state).map((each) => each.label)).toEqual(["'Order lines'"]);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      acceptCompletion(editor);
+    });
+    expect(text).toBe("'Order lines' + 1");
+  });
+});
