@@ -109,6 +109,11 @@ codes! {
     ForeignColumnInRow => "foreign_column_in_row",
     /// `CALCULATE` nested more than 8 levels.
     CalculateTooDeep => "calculate_too_deep",
+    /// A constant regular expression, or the replacement of one, that RE2 or the subset of
+    /// DataLab refuses. Parameters: `function`, `argument`, `reason`, and `offset` (characters).
+    InvalidPattern => "invalid_pattern",
+    /// A constant format that cannot be applied. Parameters: as `invalid_pattern`.
+    InvalidFormat => "invalid_format",
     /// A well-typed expression that this version of the compiler does not turn into a plan:
     /// a function of a later work package, dates in arithmetic, a decimal division. Parameters:
     /// `function` or `operator`, and `reason`.
@@ -119,7 +124,7 @@ codes! {
 ///
 /// Parameters, by key: `function`, `column`, `dataset`, `suggestion` (the close name, when one
 /// exists), `argument` (1-based position), `expected` and `found` (type names), `operator`,
-/// `min`, `max` and `got` (argument counts).
+/// `min`, `max` and `got` (argument counts), `reason` and `offset` (a pattern or a format).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Diagnostic {
     pub code: Code,
@@ -163,6 +168,22 @@ impl Diagnostic {
 }
 
 impl Diagnostic {
+    /// The rendering of a pattern or a format that cannot be applied.
+    fn english_text(&self) -> String {
+        let name = |key: &str| self.param(key).unwrap_or("?");
+        let what = if self.code == Code::InvalidPattern {
+            "pattern"
+        } else {
+            "format"
+        };
+        format!(
+            "argument {} of {} is not a valid {what} ({})",
+            name("argument"),
+            name("function"),
+            name("reason")
+        )
+    }
+
     /// The English rendering of the code and its parameters.
     fn english(&self) -> String {
         let name = |key: &str| self.param(key).unwrap_or("?");
@@ -244,6 +265,7 @@ impl Diagnostic {
                 name("dataset"),
                 name("column")
             ),
+            Code::InvalidPattern | Code::InvalidFormat => self.english_text(),
             Code::CalculateTooDeep => format!("{} is nested more than 8 levels", name("function")),
             Code::NotCompiled => match (self.param("function"), self.param("operator")) {
                 (Some(function), _) if !function.is_empty() => {

@@ -104,19 +104,7 @@ fn a_context_other_than_the_row_is_not_compiled_fr_expr_006() {
 }
 
 #[test]
-fn the_functions_of_the_other_work_packages_are_refused_by_name_fr_expr_006() {
-    for (source, function) in [
-        ("TEXT([Amount], \"0\")", "TEXT"),
-        ("UPPER([Region])", "UPPER"),
-        ("DATE(2024, 1, 1)", "DATE"),
-        ("YEAR([OrderDate])", "YEAR"),
-        ("TODATE([Region], \"yyyy\")", "TODATE"),
-    ] {
-        let result = plan_of(source);
-        let list = result.err().unwrap_or_else(|| panic!("{source} compiled"));
-        assert_eq!(list[0].code, Code::NotCompiled, "{source}");
-        assert_eq!(list[0].param("function"), Some(function), "{source}");
-    }
+fn what_this_version_does_not_generate_is_refused_by_name_fr_expr_006() {
     for source in [
         "[OrderDate] + 1",
         "[Price] / [Price]",

@@ -99,8 +99,8 @@ the audit writer, 09 and 10, run before sign-in, 06 to 08, which emits audit eve
 | [WP-M2-03](work-packages/WP-M2-03.md) | Upload and parse files in the parser sandbox | `FR-PREP-001`…`-003`, `-010`, `NFR-SEC-009` | M2-02 | done |
 | [WP-M2-04](work-packages/WP-M2-04.md) | Add connections and the connector interface (PostgreSQL, MySQL/MariaDB, SQL Server) | `FR-PREP-004`…`-009`, `-011`, `NFR-MNT-007` (connectors) | M2-01 | done |
 | [WP-M2-05](work-packages/WP-M2-05.md) | Build the expression language core: lexer, parser, types, errors | `FR-EXPR-001`…`-003`, `-009` | M1; S3 | done |
-| [WP-M2-06](work-packages/WP-M2-06.md) | Expression functions for the row context, part 1, with the SQL back end | `FR-EXPR-004` (logical, math, type conversion), `-006` | M2-05 | in review |
-| [WP-M2-07](work-packages/WP-M2-07.md) | Expression functions for the row context, part 2 | `FR-EXPR-004` (text, date and time) | M2-06 | ready |
+| [WP-M2-06](work-packages/WP-M2-06.md) | Expression functions for the row context, part 1, with the SQL back end | `FR-EXPR-004` (logical, math, type conversion), `-006` | M2-05 | done |
+| [WP-M2-07](work-packages/WP-M2-07.md) | Expression functions for the row context, part 2 | `FR-EXPR-004` (text, date and time) | M2-06 | in review |
 | [WP-M2-08](work-packages/WP-M2-08.md) | Build the expression input and the code editor component | `FR-EXPR-010`, `FR-CODE-009` | M2-05 | ready |
 | [WP-M2-09](work-packages/WP-M2-09.md) | Build the step framework: definitions, catalogue endpoint, code steps, plan building | `FR-CODE-004`, `-007`, `FR-PREP-047` | M2-01, M2-02; S5 | ready |
 | [WP-M2-24](work-packages/WP-M2-24.md) | Generate code from steps and match edited code back to the form | `FR-CODE-001`…`-003`, `-005`, `-006` | M2-09; S5 | ready |

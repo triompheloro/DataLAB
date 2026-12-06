@@ -23,19 +23,16 @@ import datetime
 import decimal
 import math
 import re
-from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
-from typing import Any, Final
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Final
 
 import duckdb
-from datalab_common.errors import PermissionDeniedError, ValidationFailedError
+from datalab_common.errors import ValidationFailedError
 from duckdb import (
-    CaseExpression,
     CoalesceOperator,
     ColumnExpression,
-    ConstantExpression,
     Expression,
-    FunctionExpression,
     SQLExpression,
     StarExpression,
 )
@@ -52,35 +49,41 @@ from datalab_query.planner.plan import (
     Or,
 )
 from datalab_query.planner.plan import Expression as PlanExpression
-
-# The kinds of failure, and what each warning says (a stable code for the consumer).
-DIVISION_BY_ZERO: Final = "division_by_zero"
-INVALID_CONVERSION: Final = "invalid_conversion"
-DOMAIN: Final = "domain"
-OVERFLOW: Final = "overflow"
-NOT_AVAILABLE: Final = "not_available"
-MISSING_ATTRIBUTE: Final = "missing_attribute"
-KINDS: Final = (
+from datalab_query.sqlgen import text_date
+from datalab_query.sqlgen.kit import (
+    _FALSE,
+    _INT_MAX,
+    _NULL,
+    _TRUE,
     DIVISION_BY_ZERO,
-    INVALID_CONVERSION,
     DOMAIN,
-    OVERFLOW,
-    NOT_AVAILABLE,
+    INVALID_CONVERSION,
+    KINDS,
     MISSING_ATTRIBUTE,
+    NOT_AVAILABLE,
+    OVERFLOW,
+    Control,
+    Own,
+    Plain,
+    _and,
+    _any,
+    _case,
+    _const,
+    _Context,
+    _fn,
+    _isfinite,
+    _merge,
+    _need_user,
+    _num,
+    _or,
+    _Val,
+    _yes,
+)
+from datalab_query.sqlgen.kit import (
+    UserFacts as UserFacts,
 )
 
-_INT_MAX: Final = 9223372036854775807
 _FACTORIALS: Final = tuple(float(math.factorial(n)) for n in range(171))
-
-
-@dataclass(frozen=True)
-class UserFacts:
-    """What USEREMAIL, USERGROUPS, USERATTRIBUTE and USERINGROUP read: values of the security
-    context the API service passed with the query, never anything of the plan."""
-
-    email: str | None = None
-    groups: tuple[str, ...] = ()
-    attributes: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -111,112 +114,7 @@ def named_column(name: str) -> Expression:
     return SQLExpression('"' + name.replace('"', '""') + '"')
 
 
-def _fn(name: str, *args: Expression) -> Expression:
-    return FunctionExpression(name, *args)
-
-
-def _const(value: Any) -> Expression:
-    return ConstantExpression(value)
-
-
-_TRUE: Final = _const(True)
-_FALSE: Final = _const(False)
-_NULL: Final = _const(None)
-
-
-def _or(*parts: Expression) -> Expression:
-    result = parts[0]
-    for part in parts[1:]:
-        result = result | part
-    return result
-
-
-def _and(*parts: Expression) -> Expression:
-    result = parts[0]
-    for part in parts[1:]:
-        result = result & part
-    return result
-
-
-def _case(*branches: tuple[Expression, Expression], otherwise: Expression) -> Expression:
-    """CASE WHEN first THEN ... ELSE otherwise END."""
-    (head_condition, head_value), *rest = branches
-    case = CaseExpression(head_condition, head_value)
-    for condition, value in rest:
-        case = case.when(condition, value)
-    return case.otherwise(otherwise)
-
-
-def _yes(condition: Expression) -> Expression:
-    """A boolean that is never empty: an empty condition is false."""
-    return CoalesceOperator(condition, _FALSE)
-
-
-def _zero(type_name: str) -> Expression:
-    return _const(0.0 if type_name == "number" else 0)
-
-
-def _num(value: Expression, type_name: str) -> Expression:
-    """Empty is zero in arithmetic (expression-language.md, "Types")."""
-    return CoalesceOperator(value, _zero(type_name))
-
-
-# --- Staged values ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class _Val:
-    """A value of a plan node as the next level reads it."""
-
-    v: Expression
-    failures: Mapping[str, Expression] = field(default_factory=dict)
-
-    def any_failure(self) -> Expression | None:
-        found = list(self.failures.values())
-        return _or(*found) if found else None
-
-
-def _merge(values: Iterable[_Val]) -> dict[str, Expression]:
-    merged: dict[str, Expression] = {}
-    for value in values:
-        for kind, flag in value.failures.items():
-            merged[kind] = flag if kind not in merged else merged[kind] | flag
-    return merged
-
-
-def _any(flags: Mapping[str, Expression]) -> Expression | None:
-    return _or(*flags.values()) if flags else None
-
-
-# An operation: the value computed when its operands are fine, and the failures of its own, each
-# a condition on the operands; the value is only read where there is no failure.
-Own = list[tuple[str, Expression]]
-Plain = Callable[["_Context", Call, list[_Val]], tuple[Expression, Own]]
-Control = Callable[["_Context", Call, list[_Val]], _Val]
-
-
-@dataclass
-class _Context:
-    user: UserFacts | None
-    # The facts a rule reads, when the expression is used as a security rule.
-
-
-def _need_user(context: _Context) -> UserFacts:
-    if context.user is None:
-        # Deny by default: without a security context, a user function has nothing to read.
-        raise PermissionDeniedError("a user function was used without a security context")
-    return context.user
-
-
-def _values(args: list[_Val]) -> list[Expression]:
-    return [a.v for a in args]
-
-
 # --- Operations ------------------------------------------------------------------------------
-
-
-def _isfinite(value: Expression) -> Expression:
-    return _yes(_fn("isfinite", value))
 
 
 def _add_sub_mul(op: str) -> Plain:
@@ -309,7 +207,9 @@ def _compare(op: str) -> Plain:
 
 def _concat(context: _Context, call: Call, args: list[_Val]) -> tuple[Expression, Own]:
     a, b = (CoalesceOperator(arg.v, _const("")) for arg in args)
-    return _fn("concat", a, b), []
+    # More than 32,767 characters is an overflow, found from the lengths before the join is made.
+    size = _fn("length", a) + _fn("length", b)
+    return _fn("concat", a, b), [(OVERFLOW, size > text_date.MAX_TEXT)]
 
 
 # Conversions: (from, to) -> (value, own failures) over the operand.
@@ -472,6 +372,9 @@ _CONVERSIONS: Final[dict[tuple[str, str], Converter]] = {
     ("datetime", "datetime"): _same,
     ("date", "datetime"): _date_to_datetime,
     ("text", "datetime"): _text_to("dl_text_datetime"),
+    ("text", "time"): _text_to("dl_text_time"),
+    ("datetime", "time"): lambda x: (_fn("timezone", _const("UTC"), x).cast("TIME"), []),
+    ("time", "time"): _same,
 }
 
 
@@ -1099,6 +1002,7 @@ _PLAIN: Final[dict[str, Plain]] = {
     "user_groups": _user_groups,
     "user_attribute": _user_attribute,
     "user_in_group": _user_in_group,
+    **text_date.PLAIN,
 }
 _CONTROL: Final[dict[str, Control]] = {
     "if": _if,
@@ -1217,9 +1121,16 @@ def _legacy(node: PlanExpression, read: Callable[[PlanExpression], _Val]) -> _Va
 class Stager:
     """Stages the expressions of one plan node over the relation they read."""
 
-    def __init__(self, relation: duckdb.DuckDBPyRelation, user: UserFacts | None) -> None:
+    def __init__(
+        self,
+        relation: duckdb.DuckDBPyRelation,
+        user: UserFacts | None,
+        now: datetime.datetime | None = None,
+    ) -> None:
         self.relation = relation
-        self._context = _Context(user)
+        if now is not None and now.utcoffset() is None:
+            raise ValidationFailedError("the instant of a query has a time zone")
+        self._context = _Context(user, now)
         names = list(relation.columns)
         prefix = "__dl_"
         # The engine reads names without regard to case: so does the check.

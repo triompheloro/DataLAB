@@ -57,12 +57,12 @@ pub struct Compiled {
     pub ty: Type,
 }
 
-type Res<T> = Result<T, Diagnostic>;
+pub(crate) type Res<T> = Result<T, Diagnostic>;
 
 #[derive(Clone, Debug)]
-struct V {
-    e: PlanExpr,
-    ty: Type,
+pub(crate) struct V {
+    pub(crate) e: PlanExpr,
+    pub(crate) ty: Type,
 }
 
 /// Compiles an expression of a row context.
@@ -98,12 +98,12 @@ pub fn compile(
     })
 }
 
-struct Compiler {
+pub(crate) struct Compiler {
     types: NodeTypes,
     nodes: usize,
 }
 
-fn call(op: &'static str, ty: Type, of: Option<Type>, args: Vec<PlanExpr>) -> PlanExpr {
+pub(crate) fn call(op: &'static str, ty: Type, of: Option<Type>, args: Vec<PlanExpr>) -> PlanExpr {
     call_of(op, ty, of.map(|t| t.as_str().to_owned()), args)
 }
 
@@ -120,7 +120,7 @@ fn call_of(op: &'static str, ty: Type, of: Option<String>, args: Vec<PlanExpr>) 
     }
 }
 
-fn not_compiled(span: Span, what: &'static str, name: &str, reason: &str) -> Diagnostic {
+pub(crate) fn not_compiled(span: Span, what: &'static str, name: &str, reason: &str) -> Diagnostic {
     Diagnostic::new(Code::NotCompiled, span)
         .with(what, name)
         .with("reason", reason)
@@ -259,8 +259,8 @@ impl Compiler {
     // --- Conversions ------------------------------------------------------------------------
 
     /// The value `v` as type `to`, with the conversion the language implies written out.
-    fn coerce(v: V, to: Type, span: Span) -> Res<PlanExpr> {
-        use Type::{Boolean, Date, DateTime, Decimal, Empty, Integer, Number, Text};
+    pub(crate) fn coerce(v: V, to: Type, span: Span) -> Res<PlanExpr> {
+        use Type::{Boolean, Date, DateTime, Decimal, Empty, Integer, Number, Text, Time};
         let from = v.ty;
         if from == to || from == Empty {
             return Ok(v.e);
@@ -279,8 +279,9 @@ impl Compiler {
             | (Integer | Number | Decimal | Text | Boolean, Integer)
             | (Integer | Number | Decimal | Text, Boolean)
             | (Integer | Number | Decimal | Boolean | Date, Text)
-            | (Text | DateTime, Date)
-            | (Text | Date, DateTime) => convert(v.e),
+            | (Text, Date | DateTime | Time)
+            | (DateTime, Date | Time)
+            | (Date, DateTime) => convert(v.e),
             _ => Err(not_compiled(
                 span,
                 "function",
@@ -290,11 +291,11 @@ impl Compiler {
         }
     }
 
-    fn boolean(v: V, span: Span) -> Res<PlanExpr> {
+    pub(crate) fn boolean(v: V, span: Span) -> Res<PlanExpr> {
         Self::coerce(v, Type::Boolean, span)
     }
 
-    fn text(v: V, span: Span) -> Res<PlanExpr> {
+    pub(crate) fn text(v: V, span: Span) -> Res<PlanExpr> {
         Self::coerce(v, Type::Text, span)
     }
 
@@ -303,7 +304,7 @@ impl Compiler {
     }
 
     /// A numeric operand keeping its class: booleans and empty are integers, text is a number.
-    fn numeric(v: V, span: Span) -> Res<V> {
+    pub(crate) fn numeric(v: V, span: Span) -> Res<V> {
         match v.ty {
             Type::Integer | Type::Number | Type::Decimal => Ok(v),
             Type::Boolean | Type::Empty => {
@@ -330,7 +331,7 @@ impl Compiler {
     }
 
     /// An integer argument (a number of digits): a number is cut toward zero, as Excel does.
-    fn integer_argument(v: V, span: Span) -> Res<PlanExpr> {
+    pub(crate) fn integer_argument(v: V, span: Span) -> Res<PlanExpr> {
         match v.ty {
             Type::Integer | Type::Empty => Ok(v.e),
             Type::Boolean => Self::coerce(v, Type::Integer, span),
@@ -832,23 +833,6 @@ impl Compiler {
                 let e = Self::convert_explicit(&vals[0], Type::Boolean, at(0))?;
                 result(e, Type::Boolean)
             }
-            "TODATE" | "DATEVALUE" | "TODATETIME" => {
-                if count > 1 {
-                    return Err(not_compiled(
-                        name_span,
-                        "function",
-                        def.name,
-                        "format_or_zone",
-                    ));
-                }
-                let to = if def.name == "TODATETIME" {
-                    Type::DateTime
-                } else {
-                    Type::Date
-                };
-                let e = Self::convert_explicit(&vals[0], to, at(0))?;
-                result(e, to)
-            }
             "NUMBERVALUE" => {
                 let text = Self::text(vals[0].clone(), at(0))?;
                 let decimal = match args_of(1) {
@@ -881,12 +865,7 @@ impl Compiler {
                 };
                 result(call(op, ty, None, vec![a]), ty)
             }
-            other => Err(not_compiled(
-                name_span,
-                "function",
-                other,
-                "not_in_this_version",
-            )),
+            other => Self::text_date_call(other, name_span, &vals, &spans, ty),
         }
     }
 

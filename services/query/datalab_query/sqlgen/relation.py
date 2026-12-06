@@ -8,6 +8,7 @@ columns and values are DuckDB expression objects, so a literal can never become 
 (deny by default), and never through a link.
 """
 
+import datetime
 import os
 from collections import defaultdict
 from dataclasses import dataclass
@@ -97,13 +98,16 @@ def build_checked(
     plan: PlanNode,
     root: Path,
     user: UserFacts | None = None,
+    now: datetime.datetime | None = None,
 ) -> Built:
     """The relation of a plan, with the checks of its expressions. `user` holds the facts of the
     security context that USEREMAIL, USERGROUPS, USERATTRIBUTE and USERINGROUP read; without it
-    those functions are refused. Raises PermissionDeniedError or ValidationFailedError."""
+    those functions are refused. `now` is the one instant of the query, a time zone aware value,
+    that TODAY and NOW give for every row; without it those two are refused. Raises
+    PermissionDeniedError or ValidationFailedError."""
     macros.install(connection)
     checks: list[Check] = []
-    relation = _build(connection, plan, root, user, checks)
+    relation = _build(connection, plan, root, user, now, checks)
     return Built(relation, tuple(checks))
 
 
@@ -112,9 +116,10 @@ def build(
     plan: PlanNode,
     root: Path,
     user: UserFacts | None = None,
+    now: datetime.datetime | None = None,
 ) -> duckdb.DuckDBPyRelation:
     """The relation of a plan. Raises PermissionDeniedError or ValidationFailedError."""
-    return build_checked(connection, plan, root, user).relation
+    return build_checked(connection, plan, root, user, now).relation
 
 
 def _build(
@@ -122,10 +127,11 @@ def _build(
     plan: PlanNode,
     root: Path,
     user: UserFacts | None,
+    now: datetime.datetime | None,
     checks: list[Check],
 ) -> duckdb.DuckDBPyRelation:
     def child(node: PlanNode) -> duckdb.DuckDBPyRelation:
-        return _build(connection, node, root, user, checks)
+        return _build(connection, node, root, user, now, checks)
 
     match plan:
         case Scan(source=ExtractSource() as source, columns=columns):
@@ -136,11 +142,11 @@ def _build(
         case Scan(source=ConnectorSource()):
             raise _unsupported("Scan of a connector stream")
         case Filter(input=node, predicate=predicate):
-            return _filter(child(node), predicate, user, checks)
+            return _filter(child(node), predicate, user, now, checks)
         case Project(input=node, items=items):
-            return _project(child(node), items, user, checks)
+            return _project(child(node), items, user, now, checks)
         case Sort(input=node, keys=keys):
-            return _sort(child(node), keys, user, checks)
+            return _sort(child(node), keys, user, now, checks)
         case Limit(input=node, count=count, offset=offset):
             return child(node).limit(count, offset)
         case Distinct(input=node):
@@ -152,9 +158,10 @@ def _staged(
     relation: duckdb.DuckDBPyRelation,
     expressions: list[PlanExpression],
     user: UserFacts | None,
+    now: datetime.datetime | None,
     checks: list[Check],
 ) -> tuple[Stager, list[Compiled]]:
-    stager = Stager(relation, user)
+    stager = Stager(relation, user, now)
     compiled = stager.compile(expressions)
     if stager.failure_columns:
         checks.append(Check(stager.relation, stager.failure_columns))
@@ -165,9 +172,10 @@ def _filter(
     relation: duckdb.DuckDBPyRelation,
     predicate: PlanExpression,
     user: UserFacts | None,
+    now: datetime.datetime | None,
     checks: list[Check],
 ) -> duckdb.DuckDBPyRelation:
-    stager, (compiled,) = _staged(relation, [predicate], user, checks)
+    stager, (compiled,) = _staged(relation, [predicate], user, now, checks)
     return _visible(stager.relation.filter(compiled.value), stager)
 
 
@@ -175,9 +183,10 @@ def _project(
     relation: duckdb.DuckDBPyRelation,
     items: tuple[ProjectItem, ...],
     user: UserFacts | None,
+    now: datetime.datetime | None,
     checks: list[Check],
 ) -> duckdb.DuckDBPyRelation:
-    stager, compiled = _staged(relation, [item.expression for item in items], user, checks)
+    stager, compiled = _staged(relation, [item.expression for item in items], user, now, checks)
     return stager.relation.project(
         *(value.value.alias(item.alias) for value, item in zip(compiled, items, strict=True))
     )
@@ -187,9 +196,10 @@ def _sort(
     relation: duckdb.DuckDBPyRelation,
     keys: tuple[SortKey, ...],
     user: UserFacts | None,
+    now: datetime.datetime | None,
     checks: list[Check],
 ) -> duckdb.DuckDBPyRelation:
-    stager, compiled = _staged(relation, [key.expression for key in keys], user, checks)
+    stager, compiled = _staged(relation, [key.expression for key in keys], user, now, checks)
     ordering = []
     for key, value in zip(keys, compiled, strict=True):
         expression = value.value.desc() if key.descending else value.value.asc()

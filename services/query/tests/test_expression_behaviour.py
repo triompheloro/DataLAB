@@ -358,9 +358,6 @@ def test_an_expression_the_checker_rejects_is_not_compiled(text: str, code: str)
 @pytest.mark.parametrize(
     "text",
     [
-        'TEXT([qty], "0")',
-        "DATE(2024, 1, 1)",
-        "UPPER([note])",
         "[qty] / 1.5 + SUM([qty])",
         "SUMIF([qty], 1)",
     ],

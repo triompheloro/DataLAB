@@ -81,6 +81,14 @@ CallOp = Kind[
     "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "degrees", "radians",
     "gcd", "lcm", "fact", "clamp",
     "user_email", "user_groups", "user_attribute", "user_in_group",
+    "len", "left", "right", "mid", "upper", "lower", "proper", "trim", "clean", "concat_all",
+    "substitute", "replace", "find", "search", "exact", "rept", "text_number", "text_date",
+    "fixed", "char", "code", "unichar", "unicode", "t", "textbefore", "textafter", "splitpart",
+    "regextest", "regexextract", "regexreplace", "padleft", "padright", "contains",
+    "today", "now", "date", "time", "parse_date", "parse_datetime", "year", "month", "day",
+    "quarter", "hour", "minute", "second", "weekday", "weeknum", "isoweeknum", "eomonth", "edate",
+    "datedif", "days", "networkdays", "workday", "yearfrac", "dateadd", "datetrunc", "converttz",
+    "monthname", "dayname",
 ]  # fmt: skip
 
 
@@ -103,6 +111,26 @@ ARITY: Final[dict[str, tuple[int, int | None]]] = {
     **dict.fromkeys(("iferror", "ifna"), (2, 2)),
     **dict.fromkeys(("and", "or", "xor", "coalesce", "gcd", "lcm"), (1, _MANY)),
     "ifs": (2, _MANY),
+    **dict.fromkeys(("len", "upper", "lower", "proper", "trim", "clean", "char", "code"), (1, 1)),
+    **dict.fromkeys(("unichar", "unicode", "t", "year", "month", "day", "quarter", "hour"), (1, 1)),
+    **dict.fromkeys(("minute", "second", "isoweeknum"), (1, 1)),
+    **dict.fromkeys(
+        ("left", "right", "exact", "rept", "text_number", "text_date", "contains"), (2, 2)
+    ),
+    **dict.fromkeys(("regextest", "parse_date", "weekday", "weeknum", "eomonth", "edate"), (2, 2)),
+    **dict.fromkeys(
+        ("days", "networkdays", "workday", "datetrunc", "monthname", "dayname"), (2, 2)
+    ),
+    **dict.fromkeys(
+        ("mid", "textbefore", "textafter", "splitpart", "regexextract", "regexreplace"), (3, 3)
+    ),
+    **dict.fromkeys(
+        ("padleft", "padright", "fixed", "date", "time", "parse_datetime", "datedif"), (3, 3)
+    ),
+    **dict.fromkeys(("yearfrac", "dateadd", "converttz", "find", "search"), (3, 3)),
+    **dict.fromkeys(("substitute", "replace"), (4, 4)),
+    **dict.fromkeys(("today", "now"), (0, 0)),
+    "concat_all": (1, _MANY),
 }
 _TYPE_NAMES = "integer|number|decimal|text|boolean|date|datetime|time|duration|empty"
 
