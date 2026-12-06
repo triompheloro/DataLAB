@@ -612,3 +612,22 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn a_group_above_nine_and_a_date_format_of_more_than_200_items_are_refused_fr_expr_004() {
+    // The engine reads the groups 0 to 9 of a pattern; the checker says so with the position.
+    let groups = "(a)".repeat(12);
+    for group in [10, 11] {
+        let diagnostic = only(&format!("REGEXEXTRACT([Region], \"{groups}\", {group})"));
+        assert_eq!(diagnostic.code, Code::InvalidArgument, "{group}");
+        assert_eq!(diagnostic.param("argument"), Some("3"));
+    }
+    assert!(plan(&format!("REGEXEXTRACT([Region], \"{groups}\", 9)")).is_ok());
+    // A date format has at most 200 tokens and literals.
+    let long = "d/".repeat(101);
+    let diagnostic = only(&format!("TEXT([OrderDate], \"{long}\")"));
+    assert_eq!(diagnostic.code, Code::InvalidFormat);
+    assert_eq!(diagnostic.param("reason"), Some("too_many_items"));
+    let fits = "d/".repeat(100);
+    assert!(plan(&format!("TEXT([OrderDate], \"{fits}\")")).is_ok());
+}

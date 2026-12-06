@@ -12,6 +12,7 @@ result too large.
 
 import decimal
 import re
+import unicodedata
 from typing import Any
 
 from .exproracle import FailError as Fail
@@ -50,7 +51,7 @@ def proper(t: str | None) -> str:
     out, after_letter = [], False
     for c in s(t):
         out.append(simple_lower(c) if after_letter else simple_upper(c))
-        after_letter = c.isalpha()
+        after_letter = c.isalpha() or unicodedata.category(c).startswith("M")
     return "".join(out)
 
 
@@ -120,7 +121,7 @@ def wildcard_regex(needle: str) -> str:
     out, i = [], 0
     while i < len(needle):
         c = needle[i]
-        if c == "~" and i + 1 < len(needle):
+        if c == "~" and i + 1 < len(needle) and needle[i + 1] in "*?~":
             out.append(re.escape(needle[i + 1]))
             i += 2
             continue
