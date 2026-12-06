@@ -145,6 +145,15 @@ Questions about measures, filter modification, periods and relationships (S3 G1,
 G11, G14, G16, G17, G19, G20; issues #197, #201 to #203, #206, #207, #210, #212, #213, #215,
 #217) concern milestone M3 and are decided when its sheets are written.
 
+### Checker decisions (WP-M2-05, #271)
+
+- Error spans count characters (code points); the editor converts to UTF-16. Diagnostics are a stable code plus parameters, translated by the consumer.
+- Limits: 100,000 characters, 64 nesting levels, `CALCULATE` nested at most 8 deep.
+- Column and dataset names are matched with their exact case; function names and `TRUE`/`FALSE` are case-insensitive.
+- In datasets `NA()` is empty; `USERGROUPS()` is text; `VLOOKUP` and `XLOOKUP` take the type of the returned column; `DATEADD` and `DATETRUNC` give a date, or a datetime for a datetime argument.
+- One dataset per aggregation argument; another dataset's column only through `RELATED` or a lookup.
+- A datasets-only function in a sheet cell is refused unless the formula reads a dataset. Cross-dataset aggregations, `COUNTROWS(Sales)` in cells and scalar `MAX(a, b)` in a calculated column stay provisional on S3 G11 and G17 (M3).
+
 ## Filter modification and periods
 
 Measures can change the filters under which an aggregation is evaluated (`FR-EXPR-005`). The
