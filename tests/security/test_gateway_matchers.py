@@ -35,7 +35,9 @@ def site_blocks(text: str) -> dict[str, str]:
 
 @pytest.mark.req("NFR-SEC-008")
 def test_every_matcher_used_in_a_site_is_defined_in_it() -> None:
-    blocks = {name: body for name, body in site_blocks(CADDYFILE).items() if name.startswith("http")}
+    blocks = {
+        name: body for name, body in site_blocks(CADDYFILE).items() if name.startswith("http")
+    }
     assert blocks
     for name, body in blocks.items():
         defined = set(re.findall(r"^\s*(@\w+)\s", body, flags=re.MULTILINE))
