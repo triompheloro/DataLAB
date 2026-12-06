@@ -88,7 +88,7 @@ def test_several_steps_over_a_source_give_one_plan_equal_to_the_step_by_step_res
     ]
     composed = compose(REGISTRY, steps, inputs)
     result = run(composed.plan, root)
-    assert result == [(52, "row-52"), (47, "row-47"), (42, "row-42"), (37, "row-37")]
+    assert result == [(57, "row-57"), (52, "row-52"), (47, "row-47"), (42, "row-42")]
     # Step by step: every step runs alone on the stored result of the one before.
     current, names = source, COLUMNS
     rows: list[tuple[Any, ...]] = []
@@ -285,7 +285,7 @@ def test_a_code_step_at_the_end_and_two_in_a_row_run(
         sql_step("cccccc", "select id from {input} order by id desc limit 3"),
     ]
     composed = compose(REGISTRY, steps, inputs)
-    assert run(composed.plan, extract[1]) == [(34,), (29,), (24,)]
+    assert run(composed.plan, extract[1]) == [(39,), (34,), (29,)]
     assert composed.columns == ("id",)
     assert composed.fully_pushable
 

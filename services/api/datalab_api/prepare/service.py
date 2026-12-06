@@ -4,7 +4,7 @@ boundaries")."""
 
 from fastapi import APIRouter
 
-from datalab_api.prepare import connections
+from datalab_api.prepare import connections, step_types
 from datalab_api.prepare.parsing import (
     ParserCrashedError,
     ParserLimitError,
@@ -12,17 +12,20 @@ from datalab_api.prepare.parsing import (
     Runner,
 )
 from datalab_api.prepare.routes import router as upload_router
+from datalab_api.prepare.step_types import require_valid_step
 
 # Uploads, connections and the connector types: one router for the application to include.
 router = APIRouter()
 router.include_router(upload_router)
 router.include_router(connections.router)
 router.include_router(connections.types_router)
+router.include_router(step_types.router)
 
 __all__ = [
     "ParserCrashedError",
     "ParserLimitError",
     "ParserUnavailableError",
     "Runner",
+    "require_valid_step",
     "router",
 ]

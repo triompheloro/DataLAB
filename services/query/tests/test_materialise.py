@@ -58,6 +58,7 @@ class Runner:
         self.root = root
         self.make = make
         self.calls: list[dict[str, Any]] = []
+        self.released: list[Path] = []
 
     async def run(self, *, input_file: Path, code: str, parameters: Mapping[str, object]) -> Path:
         table = pq.read_table(input_file)
@@ -70,6 +71,9 @@ class Runner:
         else:
             pq.write_table(table.append_column("doubled", pc.multiply(table["id"], 2)), out)
         return out
+
+    async def release(self, result: Path) -> None:
+        self.released.append(result)
 
 
 def plan_with_cut(extract: tuple[ExtractSource, Path]) -> tuple[PlanNode, dict[str, PythonJob]]:
@@ -185,7 +189,7 @@ def bad_file(kind: str) -> Any:
         elif kind == "directory":
             out.mkdir()
         elif kind == "huge":
-            pq.write_table(pa.table({"a": ["x" * 100] * 500}), out)
+            pq.write_table(pa.table({"a": [os.urandom(50).hex() for _ in range(500)]}), out)
 
     return make
 

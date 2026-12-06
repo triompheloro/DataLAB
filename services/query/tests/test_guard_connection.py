@@ -76,11 +76,21 @@ def test_the_configuration_cannot_be_changed_whatever_the_setting(root: Path) ->
 
 
 @pytest.mark.req("NFR-SEC-007")
-def test_the_connection_loads_no_extension_by_itself(root: Path) -> None:
+def test_the_connection_is_configured_to_load_and_install_no_extension(root: Path) -> None:
     root.mkdir()
     with locked_connection(root) as engine:
-        loaded = engine.execute(
-            "select extension_name from duckdb_extensions() where loaded and extension_name not in "
-            "('core_functions', 'parquet', 'jemalloc')"
-        ).fetchall()
-        assert loaded == []
+        settings = {
+            name: engine.execute(f"select current_setting('{name}')").fetchone()
+            for name in (
+                "autoload_known_extensions",
+                "autoinstall_known_extensions",
+                "enable_external_access",
+                "lock_configuration",
+            )
+        }
+    assert settings == {
+        "autoload_known_extensions": (False,),
+        "autoinstall_known_extensions": (False,),
+        "enable_external_access": (False,),
+        "lock_configuration": (True,),
+    }

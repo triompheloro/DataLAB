@@ -2286,6 +2286,101 @@
         "title": "SignOut",
         "type": "object"
       },
+      "StepTypeDefinition": {
+        "description": "A step type of the catalogue (steps.md, \"Step type definition\"); `title` and `summary` are\nby language.",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "form": {
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "title": "Form",
+            "type": "array"
+          },
+          "language": {
+            "enum": ["sql", "python"],
+            "title": "Language",
+            "type": "string"
+          },
+          "params_schema": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Params Schema",
+            "type": "object"
+          },
+          "requirements": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Requirements",
+            "type": "array"
+          },
+          "summary": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Summary",
+            "type": "object"
+          },
+          "targets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Targets",
+            "type": "array"
+          },
+          "title": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Title",
+            "type": "object"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "type",
+          "version",
+          "language",
+          "targets",
+          "category",
+          "title",
+          "params_schema",
+          "form",
+          "summary",
+          "requirements"
+        ],
+        "title": "StepTypeDefinition",
+        "type": "object"
+      },
+      "StepTypes": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StepTypeDefinition"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": ["items"],
+        "title": "StepTypes",
+        "type": "object"
+      },
       "TableEntries": {
         "properties": {
           "items": {
@@ -6402,6 +6497,28 @@
         },
         "summary": "Search",
         "tags": ["search"],
+        "x-datalab-requires": "signed in",
+        "x-datalab-scope": "read"
+      }
+    },
+    "/api/v1/step-types": {
+      "get": {
+        "description": "Every step type with its parameter schema, form and titles (`FR-CODE-004`).",
+        "operationId": "list_step_types_api_v1_step_types_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepTypes"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Step Types",
+        "tags": ["steps"],
         "x-datalab-requires": "signed in",
         "x-datalab-scope": "read"
       }
