@@ -11,7 +11,9 @@ helpers read a quoted name, a constant or a column off the tree and refuse every
 Nothing here executes a text: a statement is parsed, never run.
 """
 
+import math
 from collections.abc import Iterable, Mapping, Sequence
+from functools import lru_cache
 from typing import Any, Final
 
 import sqlglot
@@ -19,6 +21,7 @@ from sqlglot import TokenType, exp
 
 from datalab_query.codegen.context import Context
 from datalab_query.codegen.errors import NoMatch, refuse
+from datalab_query.guard.parse_gate import too_many_comments
 from datalab_query.guard.text import MAX_CHARS, TextRefusedError, UnknownInputError, scan
 
 # What an identifier made of an input's name looks like inside the parser. A name of this shape in
@@ -43,6 +46,8 @@ def literal(value: bool | int | float | str) -> str:
         raise TypeError("a boolean is not a constant of the generated SQL")
     if isinstance(value, str):
         return "'" + value.replace("'", "''") + "'"
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError("a number that is not finite is not a constant of the generated SQL")
     return repr(value)
 
 
@@ -91,14 +96,21 @@ def placeholders(context: Context) -> dict[str, str]:
 
 
 def parse_select(code: str, context: Context) -> exp.Select:
+    """A copy of the parsed statement (see `_parsed`): the same text is read by the matcher and
+    by the canonical form of both sides, and a parse is the dearest step."""
+    return _parsed(code, tuple(placeholders(context).items())).copy()
+
+
+@lru_cache(maxsize=16)
+def _parsed(code: str, inputs: tuple[tuple[str, str], ...]) -> exp.Select:
     """The single SELECT of the code, or a refusal: too long, characters that are not allowed,
     an input the step does not have, a syntax error, several statements, not a SELECT."""
-    if len(code) > MAX_CHARS:
+    if len(code) > MAX_CHARS or too_many_comments(code):
         raise refuse("sql_too_large")
     if PLACEHOLDER_PREFIX in code:
         raise refuse("reserved_name")
     try:
-        text = scan(code, placeholders(context))
+        text = scan(code, dict(inputs))
     except TextRefusedError as refused:
         raise refuse(refused.reason) from None
     except UnknownInputError:
@@ -165,14 +177,23 @@ def quoted_name(node: exp.Expr | None) -> str:
     return str(node.this)
 
 
-def column(node: exp.Expr, qualifiers: Iterable[str] = ()) -> str:
-    """The name of a quoted column, bare or qualified by one of the table aliases given."""
-    if not isinstance(node, exp.Column) or node.args.get("db") or node.args.get("catalog"):
+def qualified_column(node: exp.Expr, qualifiers: Iterable[str] = ()) -> tuple[str | None, str]:
+    """A quoted column as (qualifier, name). Only a name and a qualifier are allowed on a column:
+    anything else attached to it (a database, a catalog, an outer-join mark) is a refusal."""
+    if not isinstance(node, exp.Column) or any(
+        value for key, value in node.args.items() if key not in ("this", "table")
+    ):
         raise refuse("not_a_column")
     qualifier = node.args.get("table")
-    if qualifier is not None and identifier_text(qualifier) not in set(qualifiers):
+    found = None if qualifier is None else identifier_text(qualifier)
+    if found is not None and found not in set(qualifiers):
         raise refuse("unknown_qualifier")
-    return quoted_name(node.this)
+    return found, quoted_name(node.this)
+
+
+def column(node: exp.Expr, qualifiers: Iterable[str] = ()) -> str:
+    """The name of a quoted column, bare or qualified by one of the table aliases given."""
+    return qualified_column(node, qualifiers)[1]
 
 
 def number(node: exp.Literal, negative: bool) -> int | float:
@@ -202,12 +223,23 @@ def from_input(select_: exp.Select, context: Context, index: int = 0) -> set[str
 
 
 def input_table(table: exp.Expr | None, context: Context, index: int) -> set[str]:
-    if not isinstance(table, exp.Table) or table.args.get("db") or table.args.get("joins"):
+    """Check that `table` is the input the code names `{reference}`, with nothing attached to it
+    but a bare alias (an allow-list: a column list `AS t("x")`, a sample, a pivot, a version, a
+    lateral, a hint are all refused, for they change what the table is), and return the alias."""
+    if not isinstance(table, exp.Table) or any(
+        value for key, value in table.args.items() if key not in ("this", "alias")
+    ):
         raise refuse("unexpected_source")
     if str(table.this.this) != placeholders(context).get(context.references[index]):
         raise refuse("other_input")
     alias = table.args.get("alias")
-    return {identifier_text(alias.this)} if alias is not None else set()
+    if alias is None:
+        return set()
+    if not isinstance(alias, exp.TableAlias) or any(
+        value for key, value in alias.args.items() if key != "this"
+    ):
+        raise refuse("unexpected_source")
+    return {identifier_text(alias.this)}
 
 
 # --- Canonical form ---------------------------------------------------------------------------
@@ -222,10 +254,7 @@ def canonical(code: str, context: Context) -> Any:
     role: left, right). Two pieces of code with the same canonical form do the same thing."""
     found = parse_select(code, context)
     roles = _roles(found)
-    clean = found.copy()
-    for table in clean.find_all(exp.Table):
-        table.set("alias", None)
-    return _canon(clean, roles)
+    return _canon(found, roles)
 
 
 def _roles(found: exp.Select) -> dict[str, str]:
@@ -258,11 +287,17 @@ def _canon(node: Any, roles: Mapping[str, str]) -> Any:
     if isinstance(node, exp.Column):
         table = node.args.get("table")
         role = (roles.get(str(table.this)) or None) if table is not None else None
-        return ("Column", role, _canon(node.this, roles))
+        rest = {key: value for key, value in node.args.items() if key not in ("this", "table")}
+        return ("Column", role, _canon(node.this, roles), _canon_args(rest, roles))
     if isinstance(node, exp.Identifier):
         return ("Identifier", node.this, bool(node.args.get("quoted")))
     if isinstance(node, exp.Table):
-        return ("Table", str(node.this.this))
+        # Everything attached to a table counts, but the name of its alias (a role stands for
+        # it): a column list, a sample, a pivot, a version.
+        alias = node.args.get("alias")
+        rest = {key: value for key, value in node.args.items() if key not in ("this", "alias")}
+        columns = alias.args.get("columns") if alias is not None else None
+        return ("Table", str(node.this.this), _canon_args(rest, roles), _canon(columns, roles))
     return _canon_clause(node, roles)
 
 
@@ -311,6 +346,7 @@ __all__ = [
     "number",
     "only_clauses",
     "parse_select",
+    "qualified_column",
     "quoted_name",
     "reference",
     "select",

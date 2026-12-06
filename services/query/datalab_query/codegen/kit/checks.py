@@ -193,9 +193,25 @@ def _newline(
         gaps[i] = "\n   "
 
 
+SOURCE_FORMS: Final = (
+    'AS t("x")', 'AS t("a", "b")', "TABLESAMPLE (10 PERCENT)", "TABLESAMPLE RESERVOIR (5 ROWS)",
+    'PIVOT(SUM("a") FOR "b" IN (1))', 'UNPIVOT(v FOR n IN ("a"))', "AT (VERSION => 1)",
+)  # fmt: skip
+
+
+def _after_source(
+    pieces: list[str], gaps: list[str], i: int, j: int, rng: random.Random, language: str
+) -> None:
+    """Put something that changes what the table is right after an input's name."""
+    places = [k for k, piece in enumerate(pieces) if piece.startswith("{")]
+    if language == "sql" and places:
+        k = rng.choice(places)
+        pieces[k] = pieces[k] + " " + rng.choice(SOURCE_FORMS)
+
+
 OPERATORS: Final = (
     _delete, _dup, _swap, _swap_adjacent, _replace, _pool, _insert, _number, _unquote, _case,
-    _comment, _newline,
+    _comment, _newline, _after_source, _after_source,
 )  # fmt: skip
 
 

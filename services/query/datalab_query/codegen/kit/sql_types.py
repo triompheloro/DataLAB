@@ -369,9 +369,10 @@ def _join_key(node: exp.Expr, left: str, right: str) -> dict[str, str]:
         raise refuse("not_an_equality")
     sides: dict[str, str] = {}
     for operand in (node.left, node.right):
-        if not isinstance(operand, exp.Column) or operand.args.get("table") is None:
+        qualifier, name = sqlkit.qualified_column(operand, (left, right))
+        if qualifier is None:
             raise refuse("unqualified_key")
-        sides[sqlkit.identifier_text(operand.args["table"])] = sqlkit.quoted_name(operand.this)
+        sides[qualifier] = name
     if set(sides) != {left, right}:
         raise refuse("key_not_across_sides")
     return {"left": sides[left], "right": sides[right]}

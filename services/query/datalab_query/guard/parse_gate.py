@@ -22,7 +22,7 @@ import duckdb
 from datalab_query.guard.connection import locked_connection
 from datalab_query.guard.text import MAX_CHARS, TextRefusedError, UnknownInputError, scan
 
-__all__ = ["EngineRejectedError", "check_engine_parses"]
+__all__ = ["MAX_COMMENTS", "EngineRejectedError", "check_engine_parses", "too_many_comments"]
 
 
 class EngineRejectedError(Exception):
@@ -35,23 +35,34 @@ class EngineRejectedError(Exception):
         self.reason = reason
 
 
-_LOCK: Final = threading.Lock()
-_STATE: dict[str, duckdb.DuckDBPyConnection] = {}
+# DuckDB's parser is slow on a text with very many comments (14 s for 24,000 of them in 96 KB),
+# and a person editing code does not write hundreds: more are refused before any parse.
+MAX_COMMENTS: Final = 500
+_FOLDER: Final = tempfile.TemporaryDirectory(prefix="datalab-parse-gate-")
+_LOCAL: Final = threading.local()
+
+
+def too_many_comments(sql: str) -> bool:
+    """Whether the text has more comment markers than `MAX_COMMENTS` (a marker inside a string
+    counts too: the check is cheap and errs on the side of refusing)."""
+    return sql.count("--") + sql.count("/*") > MAX_COMMENTS
 
 
 def _connection() -> duckdb.DuckDBPyConnection:
-    """One locked-down connection for the process, made when first needed. It holds no data and
-    its folder is an empty one of its own."""
-    if "gate" not in _STATE:
-        root = Path(tempfile.mkdtemp(prefix="datalab-parse-gate-"))
-        _STATE["gate"] = locked_connection(root, memory_mb=64, spill_mb=16)
-    return _STATE["gate"]
+    """The locked-down connection of this thread, made when first needed: it holds no data and
+    its folder is an empty one, shared and removed when the process ends. One per thread, so that
+    a long text never makes another request wait."""
+    found: duckdb.DuckDBPyConnection | None = getattr(_LOCAL, "gate", None)
+    if found is None:
+        found = locked_connection(Path(_FOLDER.name), memory_mb=64, spill_mb=16)
+        _LOCAL.gate = found
+    return found
 
 
 def check_engine_parses(sql: str, inputs: Mapping[str, str]) -> None:
     """Return when the engine's parser accepts `sql` as exactly one SELECT, with each `{name}` of
     `inputs` replaced by the identifier it maps to; raise `EngineRejectedError` otherwise."""
-    if len(sql) > MAX_CHARS:
+    if len(sql) > MAX_CHARS or too_many_comments(sql):
         raise EngineRejectedError("sql_too_large")
     try:
         text = scan(sql, inputs)
@@ -59,11 +70,10 @@ def check_engine_parses(sql: str, inputs: Mapping[str, str]) -> None:
         raise EngineRejectedError(refused.reason) from None
     except UnknownInputError:
         raise EngineRejectedError("sql_unknown_input") from None
-    with _LOCK:
-        try:
-            statements = _connection().extract_statements(text)
-        except duckdb.Error:
-            raise EngineRejectedError("sql_syntax") from None
+    try:
+        statements = _connection().extract_statements(text)
+    except duckdb.Error:
+        raise EngineRejectedError("sql_syntax") from None
     if len(statements) != 1:
         raise EngineRejectedError("sql_multiple_statements")
     if statements[0].type != duckdb.StatementType.SELECT:

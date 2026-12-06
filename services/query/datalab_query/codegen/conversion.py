@@ -16,7 +16,7 @@ from typing import Any, Final
 from datalab_common.errors import ValidationFailedError
 
 from datalab_query.codegen.context import Context
-from datalab_query.codegen.engine import generate, match_with_closest
+from datalab_query.codegen.engine import generate, match, match_with_closest
 from datalab_query.codegen.errors import NoMatch
 from datalab_query.planner.steptypes import StepRegistry, require_valid
 
@@ -89,7 +89,7 @@ def reconcile_code(
     if definition.takes_code or code is None:
         return current
     try:
-        params = match_with_closest(registry, definition, code, context, language=language)
+        params = match(definition, code, context, language=language)
     except NoMatch, ValidationFailedError:
         return {**current, "code": None}
     same = _same(params, current["params"])

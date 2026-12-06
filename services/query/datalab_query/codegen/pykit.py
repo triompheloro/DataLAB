@@ -9,6 +9,7 @@ code runs only in a sandbox.
 
 import ast
 import json
+import math
 from collections.abc import Callable, Mapping
 from typing import Any, Final
 
@@ -24,6 +25,8 @@ def string(value: str) -> str:
 
 
 def value(item: Any) -> str:
+    if isinstance(item, float) and not math.isfinite(item):
+        raise ValueError("a number that is not finite is not a constant of the generated code")
     return string(item) if isinstance(item, str) else repr(item)
 
 

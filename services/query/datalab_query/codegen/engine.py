@@ -17,6 +17,7 @@ Python is parsed by `ast`; user code runs only in a sandbox.
 """
 
 import copy
+import math
 from collections.abc import Callable, Mapping
 from typing import Any, Final
 
@@ -69,6 +70,7 @@ def check_parameters(step: StepType, params: Mapping[str, Any]) -> None:
     """Raise `ValidationFailedError`, naming each field (`/params/columns/0`), when the parameters
     break the schema or an invariant of the type."""
     problems = schema_problems(step.params_schema, params, "/params")
+    problems += _not_finite(params, "/params")
     if not problems:
         try:
             invariants = list(step.validate(params))
@@ -77,6 +79,23 @@ def check_parameters(step: StepType, params: Mapping[str, Any]) -> None:
         problems = [FieldProblem(item.path, item.code, item.code) for item in invariants]
     if problems:
         raise ValidationFailedError(problems=tuple(problems))
+
+
+def _not_finite(node: Any, path: str) -> list[FieldProblem]:
+    """A number that is not finite (NaN, Infinity) has no text in SQL or Python: JSON as Python
+    reads it allows them, so they are refused as parameters."""
+    if isinstance(node, float):
+        return [] if math.isfinite(node) else [FieldProblem(path, "invalid_value", "invalid_value")]
+    if isinstance(node, Mapping):
+        items = [(f"{path}/{key}", value) for key, value in node.items()]
+    elif isinstance(node, list):
+        items = [(f"{path}/{index}", value) for index, value in enumerate(node)]
+    else:
+        return []
+    found: list[FieldProblem] = []
+    for place, value in items:
+        found += _not_finite(value, place)
+    return found[:50]
 
 
 def generate(
@@ -94,16 +113,33 @@ def _canonical(language: str, code: str, context: Context) -> Any:
     return sqlkit.canonical(code, context) if language == "sql" else pykit.canonical(code, context)
 
 
-def match(step: StepType, code: str, context: Context, *, language: str = "sql") -> dict[str, Any]:
+def precheck(code: str, context: Context, *, language: str) -> None:
+    """What every type needs of the code before its matcher reads it, done once per code: for SQL
+    the engine's parser accepts it as one SELECT and SQLGlot reads it. Raises `NoMatch`."""
+    if language != "sql":
+        return
+    try:
+        check_engine_parses(code, dict(sqlkit.placeholders(context)))
+    except EngineRejectedError as rejected:
+        raise NoMatch("engine_rejected_" + rejected.reason.removeprefix("sql_")) from None
+    sqlkit.parse_select(code, context)
+
+
+def match(
+    step: StepType,
+    code: str,
+    context: Context,
+    *,
+    language: str = "sql",
+    prechecked: bool = False,
+) -> dict[str, Any]:
     """The parameters the code stands for, or `NoMatch` with the reason. The parameters returned
-    are valid and generate code with the canonical form of `code`."""
+    are valid and generate code with the canonical form of `code`. `prechecked` says that
+    `precheck` already passed for this code."""
     matcher = _hook(step.matchers, language)
     _hook(step.generators, language)
-    if language == "sql":
-        try:
-            check_engine_parses(code, dict(sqlkit.placeholders(context)))
-        except EngineRejectedError as rejected:
-            raise NoMatch("engine_rejected_" + rejected.reason.removeprefix("sql_")) from None
+    if not prechecked:
+        precheck(code, context, language=language)
     try:
         found = matcher(code, context)
         params = dict(found)
@@ -122,15 +158,26 @@ def match(step: StepType, code: str, context: Context, *, language: str = "sql")
 
 
 def closest_type(
-    registry: StepRegistry, code: str, context: Context, *, language: str, excluding: str
+    registry: StepRegistry,
+    code: str,
+    context: Context,
+    *,
+    language: str,
+    excluding: str,
+    prechecked: bool = False,
 ) -> str | None:
     """Another step type that the code is an instance of, by name order, when there is one."""
+    if not prechecked:
+        try:
+            precheck(code, context, language=language)
+        except NoMatch:
+            return None
     for name in sorted(registry.types):
         definition = registry.types[name].definition
         if name == excluding or definition.takes_code or not supports(definition, language):
             continue
         try:
-            match(definition, code, context, language=language)
+            match(definition, code, context, language=language, prechecked=True)
         except NoMatch:
             continue
         return name
@@ -141,10 +188,11 @@ def match_with_closest(
     registry: StepRegistry, step: StepType, code: str, context: Context, *, language: str = "sql"
 ) -> dict[str, Any]:
     """`match`, and on a refusal the refusal carries the closest other type."""
+    precheck(code, context, language=language)
     try:
-        return match(step, code, context, language=language)
+        return match(step, code, context, language=language, prechecked=True)
     except NoMatch as refused:
-        raise NoMatch(
-            refused.reason,
-            closest_type(registry, code, context, language=language, excluding=step.type),
-        ) from None
+        other = closest_type(
+            registry, code, context, language=language, excluding=step.type, prechecked=True
+        )
+        raise NoMatch(refused.reason, other) from None
