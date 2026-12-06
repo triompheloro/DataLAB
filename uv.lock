@@ -427,21 +427,25 @@ version = "0.0.0"
 source = { editable = "services/query" }
 dependencies = [
     { name = "duckdb" },
+    { name = "jsonschema" },
     { name = "pg8000" },
     { name = "pyarrow" },
     { name = "pymysql" },
     { name = "pyopenssl" },
     { name = "python-tds" },
+    { name = "sqlglot" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "duckdb", specifier = "==1.5.4" },
+    { name = "jsonschema", specifier = "==4.25.1" },
     { name = "pg8000", specifier = "==1.31.8" },
     { name = "pyarrow", specifier = "==26.0.1" },
     { name = "pymysql", specifier = "==1.2.4" },
     { name = "pyopenssl", specifier = "==26.5.1" },
     { name = "python-tds", specifier = "==1.17.1" },
+    { name = "sqlglot", specifier = "==30.0.0" },
 ]
 
 [[package]]
@@ -1237,6 +1241,15 @@ wheels = [
 [package.optional-dependencies]
 asyncio = [
     { name = "greenlet" },
+]
+
+[[package]]
+name = "sqlglot"
+version = "30.0.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/36/86/5a2ad4faa66c8dfbc4bb2e526bf7c1b5fe807e2bcb01c44b95b0079b64a4/sqlglot-30.0.0.tar.gz", hash = "sha256:d4cde14082142324fc6eeb2b8090d8d651c2fe69401a198a1488d9ec63b3dccd", size = 5784014, upload-time = "2026-03-16T19:24:12.82Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/8b/55/c90f31cb0558cacb148cd94130a2d1c55d879144fdd5c75a2c8ecc69a8fb/sqlglot-30.0.0-py3-none-any.whl", hash = "sha256:07d5b181b4cc5172a9ca80c01432481fcd25e7bf4e04df6e4edbc39bcf593d70", size = 648755, upload-time = "2026-03-16T19:24:10.076Z" },
 ]
 
 [[package]]

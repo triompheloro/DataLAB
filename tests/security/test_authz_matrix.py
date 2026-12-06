@@ -444,6 +444,10 @@ MATRIX.update(
         ("GET", "/api/v1/connector-types"): row(
             anonymous=401, session=200, deactivated=401, token_read=200
         ),
+        # The step type catalogue (WP-M2-09): the same for everyone who is signed in.
+        ("GET", "/api/v1/step-types"): row(
+            anonymous=401, session=200, deactivated=401, token_read=200
+        ),
         ("POST", "/api/v1/connections"): {
             **row(anonymous=401, session=404, deactivated=401, token_write=201),
             "wadmin": 201,

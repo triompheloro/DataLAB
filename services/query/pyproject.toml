@@ -6,11 +6,13 @@ license = "AGPL-3.0-or-later"
 requires-python = "==3.14.*"
 dependencies = [
     "duckdb==1.5.4",
+    "jsonschema==4.25.1",
     "pg8000==1.31.8",
     "pyarrow==26.0.1",
     "pymysql==1.2.4",
     "pyopenssl==26.5.1",
     "python-tds==1.17.1",
+    "sqlglot==30.0.0",
 ]
 
 [build-system]
