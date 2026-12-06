@@ -103,3 +103,15 @@ def test_the_connection_is_configured_to_load_and_install_no_extension(root: Pat
         "enable_external_access": (False,),
         "lock_configuration": (True,),
     }
+
+
+@pytest.mark.req("NFR-SEC-007")
+def test_a_connection_can_be_narrowed_to_the_folders_of_the_plan(root: Path) -> None:
+    mine, _ = make_extract(root, 5)
+    other, _ = make_extract(root, 3)
+    folder = (root / mine.files[0]).parent
+    with locked_connection(root, allowed=[folder]) as engine:
+        count = engine.execute("select count(*) from read_parquet(?)", [str(root / mine.files[0])])
+        assert count.fetchall() == [(5,)]
+        with pytest.raises(duckdb.Error):
+            engine.execute("select count(*) from read_parquet(?)", [str(root / other.files[0])])

@@ -413,3 +413,22 @@ def test_a_sql_step_after_a_python_step_has_unknown_columns(
         )
     assert raised.value.problems[0].path == "/steps/1/code"
     assert raised.value.problems[0].code == "sql_unknown_column"
+
+
+@pytest.mark.req("FR-PREP-047")
+def test_input_is_the_first_input_even_when_another_input_is_called_input(
+    extract: tuple[ExtractSource, Path], tmp_path: Path
+) -> None:
+    second, _ = make_extract(tmp_path / "other", 7)
+    inputs = {
+        "orders": Relation(Scan(source=extract[0]), COLUMNS),
+        "input": Relation(Scan(source=second), COLUMNS),
+    }
+    steps = [sql_step("aaaaaa", "select count(*) as n from {input}", inputs=["orders", "input"])]
+    composed = compose(REGISTRY, steps, inputs)
+    with locked_connection(extract[1]) as engine:
+        engine.execute("select 1")
+    assert "aggregate" in composed.plan.model_dump_json()
+    # {input} reads the first of the step's inputs: the 60 rows of `orders`, not the 7 of `input`.
+    assert str(extract[0].dataset_id) in composed.plan.model_dump_json()
+    assert str(second.dataset_id) not in composed.plan.model_dump_json()

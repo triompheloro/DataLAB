@@ -4,7 +4,10 @@
 from a sandbox"): the secured result of the steps before is written as Parquet, a sandbox returns
 a file, the file is checked as data, and the plan goes on from it."""
 
+import datetime
+import decimal
 import os
+import uuid
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -207,6 +210,18 @@ BAD_FILES: dict[str, Any] = {
     "nested": lambda out, table: pq.write_table(pa.table({"a": [[1], [2]]}), out),
     "struct": lambda out, table: pq.write_table(pa.table({"a": [{"x": 1}]}), out),
     "too many rows": lambda out, table: pq.write_table(pa.table({"a": list(range(50))}), out),
+    "decimal256": lambda out, table: pq.write_table(
+        pa.table({"a": pa.array([decimal.Decimal("1.5")], pa.decimal256(50, 1))}), out
+    ),
+    "duration": lambda out, table: pq.write_table(
+        pa.table({"a": pa.array([datetime.timedelta(seconds=5)], pa.duration("us"))}), out
+    ),
+    "time64 ns": lambda out, table: pq.write_table(
+        pa.table({"a": pa.array([datetime.time(1, 2, 3)], pa.time64("ns"))}), out
+    ),
+    "footer length beyond the cap": lambda out, table: out.write_bytes(
+        b"PAR1" + b"\0" * 100 + (2**31 - 1).to_bytes(4, "little") + b"PAR1"
+    ),
     "symlink": _symlink,
     "directory": lambda out, table: out.mkdir(),
     "huge": lambda out, table: pq.write_table(
@@ -321,3 +336,54 @@ async def test_a_cut_without_its_job_is_refused(extract: tuple[ExtractSource, Pa
     plan, _ = plan_with_cut(extract)
     with pytest.raises(ValidationFailedError):
         await run_cuts(plan, {}, write=write_plan(root), runner=Runner(root), root=root)
+
+
+@pytest.mark.req("FR-PREP-047")
+def test_the_types_that_are_accepted_are_read_with_the_values_that_were_written(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "ok.parquet"
+    table = pa.table(
+        {
+            "d": pa.array([decimal.Decimal("1.5"), None], pa.decimal128(38, 1)),
+            "t": pa.array([datetime.time(1, 2, 3, 4), None], pa.time64("us")),
+            "c": pa.array(["x", "y"]).dictionary_encode(),
+            "ts": pa.array([datetime.datetime(2024, 5, 6, 7, 8, 9), None], pa.timestamp("us")),
+        }
+    )
+    pq.write_table(table, path)
+    assert check_returned(path, Limits()) == ["d", "t", "c", "ts"]
+    with duckdb.connect(":memory:") as engine:
+        read = engine.execute("select d, t, c, ts from read_parquet(?)", [str(path)]).fetchall()
+    assert read == [
+        (
+            decimal.Decimal("1.5"),
+            datetime.time(1, 2, 3, 4),
+            "x",
+            datetime.datetime(2024, 5, 6, 7, 8, 9),
+        ),
+        (None, None, "y", None),
+    ]
+
+
+@pytest.mark.req("FR-PREP-047")
+@pytest.mark.anyio
+async def test_scratch_folders_of_runs_that_never_ended_are_swept_when_a_run_starts(
+    extract: tuple[ExtractSource, Path],
+) -> None:
+    _, root = extract
+    orphan = uuid.uuid4()
+    scratch = root / "code" / "cuts" / "dead"
+    (root / "extracts" / str(orphan) / "1").mkdir(parents=True)
+    scratch.mkdir(parents=True)
+    (scratch / "extract").write_text(str(orphan))
+    old = datetime.datetime.now().timestamp() - 3 * 86400
+    os.utime(scratch, (old, old))
+    recent = root / "code" / "cuts" / "alive"
+    recent.mkdir()
+    plan, jobs = plan_with_cut(extract)
+    cut = await run_cuts(plan, jobs, write=write_plan(root), runner=Runner(root), root=root)
+    cut.discard()
+    assert not scratch.exists()
+    assert not (root / "extracts" / str(orphan)).exists()
+    assert recent.exists()

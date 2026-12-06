@@ -105,7 +105,7 @@ ACCEPTED = {
     "two ctes": "with a as (select id, grp from orders), b as (select id from a where grp = 2) "
     "select id from b order by id desc limit 3",
     "subquery": "select n from (select id as n from orders where id < 6) s order by n",
-    "table alias": "select o.id from orders o where o.grp = 1 order by o.id",
+    "table alias": "select o.id from orders o where o.grp = 1 order by id",
     "comment ignored": "select id from orders -- ; drop table orders\n where id < 3 order by id",
     "block comment ignored": "select id /* ; */ from orders where id < 3 order by id",
     "trailing semicolon": "select id from orders where id < 3 order by id;",
@@ -445,6 +445,30 @@ REFUSED: dict[str, tuple[str, set[str]]] = {
         "select id from orders intersect all select id from orders",
         {"sql_unsupported", "sql_not_a_select"},
     ),
+    # Reviewed: a qualified sort key means the source column, which the output may shadow
+    "qualified order by shadowed by an alias": (
+        "select label as id from orders order by orders.id",
+        {"sql_unsupported"},
+    ),
+    "qualified order by with a table alias": (
+        "select o.label as id from orders o order by o.id",
+        {"sql_unsupported"},
+    ),
+    "qualified order by": ("select id from orders o order by o.id", {"sql_unsupported"}),
+    # Reviewed: other forms of LIMIT than a row count
+    "limit percent": ("select id from orders limit 10 percent", {"sql_unsupported"}),
+    "limit percent sign": ("select id from orders limit 40%", {"sql_unsupported"}),
+    "limit rows": ("select id from orders limit 10 rows", {"sql_unsupported"}),
+    "limit with ties": ("select id from orders order by id limit 5 with ties", {"sql_unsupported"}),
+    "limit comma offset": ("select id from orders limit 1, 2", {"sql_unsupported", "sql_syntax"}),
+    "fetch first": (
+        "select id from orders fetch first 3 rows only",
+        {"sql_unsupported", "sql_syntax"},
+    ),
+    "aggregate alias equal to a group key": (
+        "select grp, count(*) as GRP from orders group by grp",
+        {"sql_unsupported"},
+    ),
     # Recursion and size
     "recursive cte": (
         "with recursive r as (select 1 as n union all select n + 1 from r where n < 10) "
@@ -552,3 +576,31 @@ def test_no_user_text_reaches_the_plan_as_sql(resolver: Resolver) -> None:
     # The text is a literal value of the plan, whole, and nothing else.
     assert "x' or 1=1 --" in document
     assert "select" not in document.lower() or "x' or 1=1" in document
+
+
+@pytest.mark.req("FR-PREP-047")
+def test_an_unqualified_sort_key_means_the_alias_as_in_the_engine(
+    extract: tuple[ExtractSource, Path], resolver: Resolver
+) -> None:
+    source, root = extract
+    sql = "select label as id from orders order by id desc limit 5"
+    assert rows_of(convert(sql, resolver), root) == oracle(sql, source, root, {"orders": ""})
+
+
+@pytest.mark.req("FR-PREP-047")
+def test_dataset_names_reach_the_resolver_whatever_their_quoting_and_it_matches_ignoring_case(
+    extract: tuple[ExtractSource, Path],
+) -> None:
+    asked: list[str] = []
+
+    def resolve(name: str) -> Relation | None:
+        asked.append(name)
+        return Relation(Scan(source=extract[0]), COLUMNS) if name.lower() == "orders" else None
+
+    for sql in (
+        "select id from ORDERS",
+        'select id from "Orders"',
+        "select id from Orders o",
+    ):
+        assert convert(sql, resolve).columns == ("id",)
+    assert {name.lower() for name in asked} == {"orders"}
