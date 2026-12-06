@@ -9,6 +9,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 
+mod plan;
 mod shared;
 mod shared_expr;
 
@@ -160,6 +161,14 @@ fn check_expression(
     shared_expr::check_expression(expression, schema, context, owner).map_err(PyValueError::new_err)
 }
 
+/// Compiles an expression of a row context to a plan expression: JSON text with the plan, or the
+/// diagnostics of the checker (nothing is compiled then).
+#[pyfunction]
+#[pyo3(signature = (expression, schema, owner=None))]
+fn compile_expression(expression: &str, schema: &str, owner: Option<&str>) -> PyResult<String> {
+    plan::compile_expression(expression, schema, owner).map_err(PyValueError::new_err)
+}
+
 /// The signatures of the function library: JSON text.
 #[pyfunction]
 fn function_signatures() -> String {
@@ -179,6 +188,7 @@ fn datalab_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(diff, module)?)?;
     module.add_function(wrap_pyfunction!(parse_expression, module)?)?;
     module.add_function(wrap_pyfunction!(check_expression, module)?)?;
+    module.add_function(wrap_pyfunction!(compile_expression, module)?)?;
     module.add_function(wrap_pyfunction!(function_signatures, module)?)?;
     Ok(())
 }

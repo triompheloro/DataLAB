@@ -20,7 +20,7 @@ fn span(span: dl_expr::Span) -> Value {
     json!([span.start, span.end])
 }
 
-fn diagnostic(diagnostic: &Diagnostic) -> Value {
+pub fn diagnostic(diagnostic: &Diagnostic) -> Value {
     let params: Map<String, Value> = diagnostic
         .params
         .iter()
@@ -162,7 +162,7 @@ fn node(node: &Node) -> Value {
     Value::Object(out)
 }
 
-fn text(value: &Value) -> String {
+pub fn text(value: &Value) -> String {
     // Writing a `Value` cannot fail: the keys are strings and the numbers are finite.
     serde_json::to_string(value).unwrap_or_default()
 }
@@ -187,7 +187,7 @@ fn read_type(value: &Value) -> Option<Type> {
     Type::from_name(value.as_str()?)
 }
 
-fn read_schema(schema: &str, owner: Option<&str>) -> Option<Schema> {
+pub fn read_schema(schema: &str, owner: Option<&str>) -> Option<Schema> {
     let value: Value = serde_json::from_str(schema).ok()?;
     let list = |key: &str| {
         value

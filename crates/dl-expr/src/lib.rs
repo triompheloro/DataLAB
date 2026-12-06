@@ -6,6 +6,7 @@
 //! The crate has no clock, file or network access, and builds for native and `wasm32`.
 
 mod check;
+mod compile;
 mod error;
 mod functions;
 pub mod fuzz;
@@ -17,6 +18,7 @@ mod syntax;
 mod types;
 
 pub use check::{Checked, MAX_CALCULATE_DEPTH, check};
+pub use compile::{Compiled, MAX_CALL_ARGS, MAX_PLAN_DEPTH, MAX_PLAN_NODES, PlanExpr, compile};
 pub use error::{Code, Diagnostic, Span};
 pub use functions::{
     ArgType, Arity, Availability, Function, Kind, Param, ResultRule, Select, broken_lines,

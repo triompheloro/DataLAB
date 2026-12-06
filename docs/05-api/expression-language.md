@@ -154,6 +154,13 @@ G11, G14, G16, G17, G19, G20; issues #197, #201 to #203, #206, #207, #210, #212,
 - One dataset per aggregation argument; another dataset's column only through `RELATED` or a lookup.
 - A datasets-only function in a sheet cell is refused unless the formula reads a dataset. Cross-dataset aggregations, `COUNTROWS(Sales)` in cells and scalar `MAX(a, b)` in a calculated column stay provisional on S3 G11 and G17 (M3).
 
+### Row-context function decisions (WP-M2-06, #275)
+
+- Empty is 0 in arithmetic and in the numeric arguments of the math functions, as in Excel (`SQRT(empty)` is 0, `LN(empty)` is a domain failure). Conversion functions keep empty as empty. In logic empty is false. Equality: empty equals only empty (the empty text equals empty for text equality); ordered comparisons with an empty operand are false.
+- A failed operation gives empty plus a warning counted once per row and kind: `division_by_zero`, `invalid_conversion`, `domain`, `overflow`, `not_available`, `missing_attribute`. `overflow` also covers integer or decimal results out of range, an infinite or NaN number (also read from data) and text too large for a number. `IFERROR` replaces any failure and never a data empty; `IFNA` replaces only `not_available` (`NA()`, `IFS`/`SWITCH` without match). `missing_attribute` is never cleared: a rule that reads an attribute the user lacks grants no row.
+- Decimals compute at 38 digits with their own scale; decimal division and decimal `ROUND` with non-literal or more than 30 digits are not compiled yet. `TOINTEGER` fails on a non-whole number; `TOTEXT` of a number uses 15 significant digits; text comparison is case-insensitive then binary; `USERGROUPS()` joins the sorted group names with commas.
+- Plan limits: 20,000 nodes, 256 operands per call, depth 200, checked while building.
+
 ## Filter modification and periods
 
 Measures can change the filters under which an aggregation is evaluated (`FR-EXPR-005`). The

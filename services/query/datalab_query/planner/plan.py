@@ -11,9 +11,13 @@ from typing import Annotated, Final
 from typing import Literal as Kind
 
 from datalab_common.query_context import QueryContext
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 MAX_WINDOW_ROWS: Final = 100_000
+# The most nodes of one expression, and the most operands of one call: what a hostile expression
+# can cost (the compiler of dl-expr keeps to the same numbers).
+MAX_PLAN_NODES: Final = 20_000
+MAX_CALL_ARGS: Final = 256
 # A float must be finite: JSON has no infinity or NaN, so they would round-trip as null.
 Value = bool | int | Annotated[float, Field(allow_inf_nan=False)] | str | None
 
@@ -62,8 +66,70 @@ class IsNull(Node):
     operand: Expression
 
 
+ValueType = Kind[
+    "integer", "number", "decimal", "text", "boolean",
+    "date", "datetime", "time", "duration", "empty",
+]  # fmt: skip
+# The operations of the expression language, each defined in planner/README.md.
+CallOp = Kind[
+    "add", "sub", "mul", "div", "pow", "neg", "pos",
+    "eq", "ne", "lt", "le", "gt", "ge", "concat", "convert", "trunc_int", "numbervalue",
+    "if", "ifs", "and", "or", "xor", "not", "iferror", "ifna", "coalesce", "na",
+    "is_blank", "has_value", "is_error", "is_na", "is_even", "is_odd", "type_code",
+    "abs", "sign", "sqrt", "exp", "ln", "log", "log10", "mod", "quotient", "divide", "int",
+    "trunc", "round", "roundup", "rounddown", "mround", "ceiling", "floor", "even", "odd",
+    "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "degrees", "radians",
+    "gcd", "lcm", "fact", "clamp",
+    "user_email", "user_groups", "user_attribute", "user_in_group",
+]  # fmt: skip
+
+
+# The operands each operation takes: (fewest, most), None for no upper bound. A plan that gives
+# another number is refused when it is read, so that the generator never indexes past them.
+_MANY = None
+ARITY: Final[dict[str, tuple[int, int | None]]] = {
+    **dict.fromkeys(
+        ("add", "sub", "mul", "div", "pow", "eq", "ne", "lt", "le", "gt", "ge"), (2, 2)
+    ),
+    **dict.fromkeys(("concat", "mod", "mround", "quotient", "atan2", "round", "roundup"), (2, 2)),
+    **dict.fromkeys(("rounddown", "trunc", "log", "ceiling", "floor"), (2, 2)),
+    **dict.fromkeys(("neg", "pos", "convert", "trunc_int", "not", "is_blank", "has_value"), (1, 1)),
+    **dict.fromkeys(("is_error", "is_na", "is_even", "is_odd", "type_code", "abs", "sign"), (1, 1)),
+    **dict.fromkeys(("sqrt", "exp", "ln", "log10", "int", "sin", "cos", "tan", "asin"), (1, 1)),
+    **dict.fromkeys(("acos", "atan", "degrees", "radians", "fact", "even", "odd"), (1, 1)),
+    **dict.fromkeys(("user_attribute", "user_in_group"), (1, 1)),
+    **dict.fromkeys(("na", "user_email", "user_groups"), (0, 0)),
+    **dict.fromkeys(("numbervalue", "if", "divide", "clamp"), (3, 3)),
+    **dict.fromkeys(("iferror", "ifna"), (2, 2)),
+    **dict.fromkeys(("and", "or", "xor", "coalesce", "gcd", "lcm"), (1, _MANY)),
+    "ifs": (2, _MANY),
+}
+_TYPE_NAMES = "integer|number|decimal|text|boolean|date|datetime|time|duration|empty"
+
+
+class Call(Node):
+    """An operation of the expression language (WP-M2-06): `type` is the type of its result,
+    `of` the type of its operands where the meaning depends on it (`"integer"`, or
+    `"number,text"` for two operands of different types)."""
+
+    kind: Kind["call"] = "call"
+    op: CallOp
+    type: ValueType
+    of: str | None = Field(default=None, pattern=rf"^({_TYPE_NAMES})(,({_TYPE_NAMES}))?$")
+    args: tuple[Expression, ...] = Field(default=(), max_length=MAX_CALL_ARGS)
+
+    @model_validator(mode="after")
+    def _operands(self) -> Call:
+        low, high = ARITY[self.op]
+        if len(self.args) < low or (high is not None and len(self.args) > high):
+            raise ValueError(f"{self.op} takes {low} to {high} operands")
+        if self.op == "ifs" and len(self.args) % 2:
+            raise ValueError("ifs takes pairs of a condition and a value")
+        return self
+
+
 Expression = Annotated[
-    Column | Literal | Compare | And | Or | Not | IsNull, Field(discriminator="kind")
+    Column | Literal | Compare | And | Or | Not | IsNull | Call, Field(discriminator="kind")
 ]
 
 
@@ -195,8 +261,8 @@ AnyNode = (
 PlanNode = Annotated[AnyNode, Field(discriminator="node")]
 
 _MODELS: tuple[type[Node], ...] = (
-    Compare, And, Or, Not, IsNull, Filter, Project, ProjectItem, SortKey, Sort, Limit, Distinct,
-    Join, Measure, Aggregate, Union, Materialise,
+    Compare, And, Or, Not, IsNull, Call, Filter, Project, ProjectItem, SortKey, Sort, Limit,
+    Distinct, Join, Measure, Aggregate, Union, Materialise,
 )  # fmt: skip
 for _model in _MODELS:
     _model.model_rebuild()

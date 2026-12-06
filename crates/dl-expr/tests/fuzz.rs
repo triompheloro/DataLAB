@@ -26,6 +26,19 @@ fn corpus() -> Vec<String> {
     for case in array(&load(REFERENCE), "cases") {
         all.push(text(case, "expression").to_owned());
     }
+    // Seeds from review: a chain of 198 operators in every level of nesting, and SWITCH nested
+    // so that copying its subject would be exponential. Both are refused, quickly.
+    let mut chain = String::from("[Amount]");
+    for _ in 0..12 {
+        chain = format!("({chain}{})", "+1".repeat(198));
+    }
+    all.push(chain);
+    let cases = (0..30).fold(String::new(), |text, k| text + &format!(", {k}, {k}"));
+    let mut switch = String::from("[Amount]");
+    for _ in 0..12 {
+        switch = format!("SWITCH({switch}{cases}, 0)");
+    }
+    all.push(switch);
     all
 }
 
