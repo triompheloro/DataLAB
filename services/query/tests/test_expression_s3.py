@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The cases of the reference suite of spike S3 that belong to the logical, math and conversion
-groups, over the sample model, with the results the suite expects (WP-M2-06; the data and the
+"""The cases of the reference suite of spike S3 that belong to the logical, math, conversion, text
+and date groups, over the sample model, with the results the suite expects (WP-M2-06; the data and the
 cases are in `fixtures/s3/`, from commit 99bdf78 of the repository). Row expressions give one
 value per row; filters give the keys of the rows they keep; the rejections never reach the
 generator."""
@@ -40,8 +40,17 @@ TYPES = {
         "ListPrice": "integer",
         "UnitCost": "integer",
     },
+    "Calendar": {
+        "Date": "date",
+        "Year": "integer",
+        "Quarter": "integer",
+        "Month": "integer",
+        "MonthName": "text",
+        "YearMonth": "text",
+        "Day": "integer",
+    },
 }
-KEYS = {"Sales": "OrderId", "Customers": "Id", "Products": "Id"}
+KEYS = {"Sales": "OrderId", "Customers": "Id", "Products": "Id", "Calendar": "Date"}
 CASES: list[dict[str, Any]] = json.loads((FIXTURES / "cases.json").read_text("utf-8"))["cases"]
 
 
@@ -63,6 +72,8 @@ def load(dataset: str) -> Columns:
 
 
 def agree(got: Any, wanted: Any) -> bool:
+    if isinstance(got, datetime.date):
+        got = got.isoformat()
     if isinstance(wanted, float) or isinstance(got, float):
         return (
             got is not None

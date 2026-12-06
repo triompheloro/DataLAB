@@ -36,6 +36,8 @@ ARROW = {
     "text": pa.string(),
     "boolean": pa.bool_(),
     "date": pa.date32(),
+    "datetime": pa.timestamp("us", tz="UTC"),
+    "time": pa.time64("us"),
 }
 # A column: its language type and its values, None being the empty value.
 Columns = dict[str, tuple[str, list[Any]]]
@@ -90,6 +92,7 @@ def run_plan(
     expression: PlanExpression,
     user: UserFacts | None = None,
     connection: duckdb.DuckDBPyConnection | None = None,
+    now: datetime.datetime | None = None,
 ) -> tuple[list[Any], list[QueryWarning]]:
     plan = Sort(
         input=Project(
@@ -102,9 +105,10 @@ def run_plan(
         keys=(SortKey(expression=Column(name="_row")),),
     )
     engine = connection or duckdb.connect(":memory:", config={"threads": 1})
-    built = build_checked(engine, plan, root, user)
-    rows = built.relation.fetchall()
-    return [row[1] for row in rows], built.warnings()
+    built = build_checked(engine, plan, root, user, now=now)
+    # Arrow, so that an instant comes back as a time zone aware value without a time zone module.
+    table = built.relation.to_arrow_table()
+    return table.column("result").to_pylist(), built.warnings()
 
 
 def evaluate(
@@ -113,9 +117,13 @@ def evaluate(
     columns: Columns,
     user: UserFacts | None = None,
     source: ExtractSource | None = None,
+    now: datetime.datetime | None = None,
+    connection: duckdb.DuckDBPyConnection | None = None,
 ) -> Outcome:
     plan, kind = compile_plan(expression, columns)
-    values, warnings = run_plan(root, source or write_table(root, columns), plan, user)
+    values, warnings = run_plan(
+        root, source or write_table(root, columns), plan, user, connection, now
+    )
     return Outcome(values, {w.code: w.rows for w in warnings}, kind)
 
 
