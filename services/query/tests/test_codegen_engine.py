@@ -560,7 +560,7 @@ def test_a_text_full_of_comments_is_refused_at_once() -> None:
 
     from datalab_query.codegen import match_with_closest
 
-    code = 'SELECT *\nFROM {input}\nWHERE "a" = 1 ' + "/**/" * 24_000
+    code = "".join(['SELECT *\nFROM {input}\nWHERE "a" = 1 ', "/**/" * 24_000])
     started = time.monotonic()
     with pytest.raises(NoMatch) as raised:
         match_with_closest(fixture_registry(), FILTER, code, INPUT)
