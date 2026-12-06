@@ -5,6 +5,13 @@ boundaries")."""
 from fastapi import APIRouter
 
 from datalab_api.prepare import connections, step_types
+from datalab_api.prepare.code_step import (
+    CodeCrashedError,
+    CodeLimitError,
+    CodeRunner,
+    CodeUnavailableError,
+    SandboxedPython,
+)
 from datalab_api.prepare.parsing import (
     ParserCrashedError,
     ParserLimitError,
@@ -22,10 +29,15 @@ router.include_router(connections.types_router)
 router.include_router(step_types.router)
 
 __all__ = [
+    "CodeCrashedError",
+    "CodeLimitError",
+    "CodeRunner",
+    "CodeUnavailableError",
     "ParserCrashedError",
     "ParserLimitError",
     "ParserUnavailableError",
     "Runner",
+    "SandboxedPython",
     "require_valid_step",
     "router",
 ]

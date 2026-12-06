@@ -43,7 +43,7 @@ SCHEMA_KEEP: dict[str, Any] = {
     "additionalProperties": False,
 }
 
-MODULE = '''
+MODULE = """
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from datalab_query.planner.plan import Column, Project, ProjectItem
 from datalab_query.planner.steptypes import Problem, StepType
@@ -74,7 +74,7 @@ STEP = StepType(
     plan=@PLAN@,
     migrations=@MIGRATIONS@,
 )
-'''
+"""
 
 DEFAULTS: dict[str, str] = {
     "TYPE": '"fixture.keep"',

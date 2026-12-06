@@ -97,7 +97,8 @@ def test_an_invalid_module_is_refused_at_load_with_the_reason(tmp_path: Path, ca
     if constant == "module":
         write_type(root, module="# SPDX-License-Identifier: AGPL-3.0-or-later\nOTHER = 1\n")
     else:
-        write_type(root, **{constant: text})
+        overrides: dict[str, Any] = {constant: text}
+        write_type(root, **overrides)
     found = load(root)
     assert "fixture.keep" not in found.types
     assert [refusal.directory for refusal in found.refusals] == ["sql/fixture_keep"]
@@ -238,7 +239,10 @@ STEP_CASES = {
     "bad_id": (step(id="s_ABCDEF"), {"/steps/0/id": "invalid_value"}),
     "enabled_not_boolean": (step(enabled="yes"), {"/steps/0/enabled": "wrong_type"}),
     "extra_member": (step(colour="red"), {"/steps/0/colour": "unknown_field"}),
-    "params_missing": ({k: v for k, v in step().items() if k != "params"}, {"/steps/0/params": "missing"}),
+    "params_missing": (
+        {k: v for k, v in step().items() if k != "params"},
+        {"/steps/0/params": "missing"},
+    ),
 }
 
 

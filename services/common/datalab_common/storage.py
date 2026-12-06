@@ -30,7 +30,7 @@ from typing import Final, Protocol
 from datalab_common.errors import InternalError
 
 TOP_LEVEL: Final = frozenset(
-    {"extracts", "uploads", "models", "artifacts", "outputs", "exports", "logs", "cache"}
+    {"extracts", "uploads", "models", "artifacts", "outputs", "exports", "logs", "cache", "code"}
 )
 SEGMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
 MAX_KEY_LENGTH: Final = 1024

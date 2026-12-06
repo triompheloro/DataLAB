@@ -18,7 +18,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, cast
 
 from datalab_common.errors import FieldProblem, ValidationFailedError
 from jsonschema import Draft202012Validator
@@ -89,7 +89,8 @@ STEP_SCHEMA: Final[dict[str, Any]] = {
 @dataclass(frozen=True, slots=True)
 class Problem:
     """One thing wrong with a step, as an invariant of a type reports it: `path` is a JSON
-    Pointer from the step (`/params/columns`), `code` a code of `PROBLEM_CODES` or the type's own."""
+    Pointer from the step (`/params/columns`), `code` a code of `PROBLEM_CODES` or the type's
+    own."""
 
     path: str
     code: str
@@ -192,8 +193,8 @@ def load(root: Path, *, strict: bool = False) -> StepRegistry:
             try:
                 found = _load_directory(entry, language)
                 if found.definition.type in registry.types:
-                    raise _Reason("another directory already defines this type")
-            except _Reason as refused:
+                    raise _ReasonError("another directory already defines this type")
+            except _ReasonError as refused:
                 if strict:
                     raise StepTypeRefusedError(name, str(refused)) from None
                 registry.refusals.append(Refusal(name, str(refused)))
@@ -202,7 +203,7 @@ def load(root: Path, *, strict: bool = False) -> StepRegistry:
     return registry
 
 
-class _Reason(Exception):
+class _ReasonError(Exception):
     """Why a directory is refused, in a sentence for the developer."""
 
 
@@ -216,23 +217,23 @@ def _load_directory(directory: Path, language: str) -> LoadedType:
 def _import(directory: Path, language: str) -> StepType:
     init = directory / "__init__.py"
     if not init.is_file():
-        raise _Reason("the directory has no __init__.py")
+        raise _ReasonError("the directory has no __init__.py")
     name = f"datalab_steps_{language}_{directory.name}"
     spec = importlib.util.spec_from_file_location(
         name, init, submodule_search_locations=[str(directory)]
     )
     if spec is None or spec.loader is None:
-        raise _Reason("the directory cannot be imported")
+        raise _ReasonError("the directory cannot be imported")
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     try:
         spec.loader.exec_module(module)
     except Exception as error:  # a module's own failure is a refusal, not a crash of the loader
         sys.modules.pop(name, None)
-        raise _Reason(f"the module could not be imported ({type(error).__name__})") from None
+        raise _ReasonError(f"the module could not be imported ({type(error).__name__})") from None
     definition = getattr(module, "STEP", None)
     if not isinstance(definition, StepType):
-        raise _Reason("STEP is missing or is not a StepType")
+        raise _ReasonError("STEP is missing or is not a StepType")
     return definition
 
 
@@ -242,56 +243,58 @@ def _check_definition(step: StepType, directory: Path, language: str) -> None:
     for index, control in enumerate(step.form):
         _check_control(step, index, control)
     if not all(isinstance(item, str) and item for item in step.requirements):
-        raise _Reason("requirements must be identifiers")
+        raise _ReasonError("requirements must be identifiers")
     if not callable(step.validate) or not callable(step.plan):
-        raise _Reason("validate and plan must be functions")
+        raise _ReasonError("validate and plan must be functions")
     if set(step.migrations) != set(range(1, step.version)):
-        raise _Reason("migrations must cover every version before the current one, once")
+        raise _ReasonError("migrations must cover every version before the current one, once")
     for table, label in ((step.generators, "generators"), (step.matchers, "matchers")):
-        if not set(table) <= set(step.targets) or not all(callable(item) for item in table.values()):
-            raise _Reason(f"{label} are functions, one per target of the type")
+        if not set(table) <= set(step.targets) or not all(
+            callable(item) for item in table.values()
+        ):
+            raise _ReasonError(f"{label} are functions, one per target of the type")
     if not all(callable(item) for item in step.migrations.values()):
-        raise _Reason("a migration must be a function")
+        raise _ReasonError("a migration must be a function")
 
 
 def _check_identity(step: StepType, directory: Path, language: str) -> None:
     if not TYPE_NAME.fullmatch(step.type):
-        raise _Reason("type is not a valid identifier such as rows.filter")
+        raise _ReasonError("type is not a valid identifier such as rows.filter")
     if directory.name != step.type.replace(".", "_"):
-        raise _Reason(f"the directory must be named {step.type.replace('.', '_')}")
+        raise _ReasonError(f"the directory must be named {step.type.replace('.', '_')}")
     if step.language not in LANGUAGES:
-        raise _Reason("language is neither sql nor python")
+        raise _ReasonError("language is neither sql nor python")
     # `steps/sql` holds the recipe steps, `steps/python` the notebook and pipeline ones.
     if ("recipe" in step.targets) != (language == "sql"):
-        raise _Reason("a recipe step belongs in steps/sql and any other step in steps/python")
+        raise _ReasonError("a recipe step belongs in steps/sql and any other step in steps/python")
     if not isinstance(step.version, int) or isinstance(step.version, bool) or step.version < 1:
-        raise _Reason("version is a whole number from 1")
+        raise _ReasonError("version is a whole number from 1")
     if not step.targets or not set(step.targets) <= TARGETS:
-        raise _Reason("targets must name one or more of " + ", ".join(sorted(TARGETS)))
+        raise _ReasonError("targets must name one or more of " + ", ".join(sorted(TARGETS)))
     if not step.category or not isinstance(step.category, str):
-        raise _Reason("category is missing")
+        raise _ReasonError("category is missing")
 
 
 def _check_schema(step: StepType) -> None:
     schema = step.params_schema
     if not isinstance(schema, dict):
-        raise _Reason("params_schema must be a JSON Schema object")
+        raise _ReasonError("params_schema must be a JSON Schema object")
     try:
         Draft202012Validator.check_schema(schema)
     except SchemaError:
-        raise _Reason("params_schema is not a valid JSON Schema") from None
+        raise _ReasonError("params_schema is not a valid JSON Schema") from None
     if schema.get("type") != "object":
-        raise _Reason("params_schema must describe an object")
+        raise _ReasonError("params_schema must describe an object")
 
 
 def _check_control(step: StepType, index: int, control: dict[str, Any]) -> None:
     if not isinstance(control, dict) or control.get("control") not in CONTROLS:
-        raise _Reason(f"form[{index}] names no known control")
+        raise _ReasonError(f"form[{index}] names no known control")
     param = control.get("param")
     properties = step.params_schema.get("properties", {})
     # The one control that is not bound to a parameter is the code of a code step.
     if param not in properties and not (step.takes_code and param == "code"):
-        raise _Reason(f"form[{index}] binds a parameter the schema does not have")
+        raise _ReasonError(f"form[{index}] binds a parameter the schema does not have")
 
 
 def _translations(directory: Path, step: StepType) -> tuple[dict[str, str], dict[str, str]]:
@@ -300,19 +303,21 @@ def _translations(directory: Path, step: StepType) -> tuple[dict[str, str], dict
         path = directory / "translations" / f"{language}.json"
         try:
             content = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            raise _Reason(f"translations/{language}.json is missing or not JSON") from None
+        except OSError, ValueError:
+            raise _ReasonError(f"translations/{language}.json is missing or not JSON") from None
         valid = isinstance(content, dict) and all(
             isinstance(key, str) and isinstance(text, str) for key, text in content.items()
         )
         if not valid or set(content) != {"title", "summary"} or not content["title"]:
-            raise _Reason(f"translations/{language}.json must hold a title and a summary, only")
+            raise _ReasonError(
+                f"translations/{language}.json must hold a title and a summary, only"
+            )
         found[language] = content
     properties = set(step.params_schema.get("properties", {}))
     for language, texts in found.items():
         unknown = set(PLACEHOLDER.findall(texts["summary"])) - properties
         if unknown:
-            raise _Reason(f"the {language} summary names parameters the schema does not have")
+            raise _ReasonError(f"the {language} summary names parameters the schema does not have")
     return (
         {language: texts["title"] for language, texts in found.items()},
         {language: texts["summary"] for language, texts in found.items()},
@@ -339,20 +344,22 @@ def schema_problems(schema: Mapping[str, Any], instance: object, base: str) -> l
 
 def _problems_of(error: ValidationError, base: str) -> list[FieldProblem]:
     where = base + _pointer(list(error.absolute_path))
-    if error.validator == "required" and isinstance(error.instance, dict):
+    keyword = str(error.validator)
+    expected = cast("Any", error.validator_value)
+    if keyword == "required" and isinstance(error.instance, dict):
         return [
             FieldProblem(f"{where}/{name}", "missing", "missing")
-            for name in error.validator_value
+            for name in expected
             if name not in error.instance
         ]
-    if error.validator == "additionalProperties" and isinstance(error.instance, dict):
-        known = set(error.schema.get("properties", {}))
+    if keyword == "additionalProperties" and isinstance(error.instance, dict):
+        known = set(cast("Mapping[str, Any]", error.schema).get("properties", {}))
         return [
             FieldProblem(f"{where}{_pointer([name])}", "unknown_field", "unknown_field")
             for name in sorted(error.instance, key=str)
             if name not in known
         ]
-    code = _KEYWORDS.get(str(error.validator), "invalid_value")
+    code = _KEYWORDS.get(keyword, "invalid_value")
     return [FieldProblem(where, code, code)]
 
 
@@ -397,9 +404,7 @@ def _migrated(
     return {**step, "type_version": version}, None
 
 
-def _param_problems(
-    definition: StepType, step: Mapping[str, Any], path: str
-) -> list[FieldProblem]:
+def _param_problems(definition: StepType, step: Mapping[str, Any], path: str) -> list[FieldProblem]:
     found = schema_problems(definition.params_schema, step["params"], f"{path}/params")
     if found:
         return found

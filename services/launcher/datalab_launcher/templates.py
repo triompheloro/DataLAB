@@ -26,7 +26,7 @@ TOKEN: Final = r"^[A-Za-z0-9._~+/=-]{1,2048}$"  # noqa: S105 - a pattern, not a 
 USER: Final = "10001:10001"
 MIB: Final = 1024 * 1024
 # The image role each kind runs.
-ROLE: Final = {"task": "base", "parser": "parser"}
+ROLE: Final = {"task": "base", "parser": "parser", "code": "base"}
 # The fixed default limits are also the upper bounds (quotas come with WP-M7-12).
 MEMORY_MB: Final = 512
 PIDS: Final = 128
@@ -65,7 +65,7 @@ class Resources(BaseModel):
 class CreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
-    kind: Literal["task", "parser"]
+    kind: Literal["task", "parser", "code"]
     image: str = Field(pattern=f"^{DIGEST.pattern}$")
     workspace_id: str = Field(pattern=IDENTIFIER)
     user_id: str = Field(pattern=IDENTIFIER)
@@ -101,9 +101,11 @@ def build(
     """The container's configuration for `request`, started at `now` (epoch seconds)."""
     if dict(settings.images).get(ROLE[request.kind]) != request.image:
         raise RefusalError("image")
-    # A parser reads one file and has no network: it has no use for a credential.
-    if request.kind == "parser" and request.token is not None:
+    # A parser reads one file and a Python step one input, both with no network: no credential.
+    if request.kind in ("parser", "code") and request.token is not None:
         raise RefusalError("token")
+    if request.kind == "code" and request.job is not None:
+        raise RefusalError("job")
     limits = request.resources
     environment = (
         []
@@ -115,9 +117,12 @@ def build(
     )
     mounts: list[dict[str, object]] = []
     ulimits = [{"Name": "nofile", "Soft": FILES, "Hard": FILES}]
-    if request.job is not None:
+    if request.job is not None or request.kind == "code":
         mounts = parser_mounts(request, sandbox_id, settings)
-        environment += [f"DL_PARSE_JOB={request.job}", "TMPDIR=/scratch"]
+        environment += (
+            [f"DL_PARSE_JOB={request.job}"] if request.kind == "parser" else ["DL_TASK=code_step"]
+        )
+        environment.append("TMPDIR=/scratch")
         ulimits.append({"Name": "fsize", "Soft": FSIZE_BYTES, "Hard": FSIZE_BYTES})
     spec: dict[str, Any] = {
         "Image": request.image,
@@ -165,14 +170,15 @@ def parser_mounts(
     """The two mounts of a parser sandbox: of the storage volume, only the folders of one upload
     that the caller prepared, built from validated identifiers and never from a path: the raw file
     (read-only) and the folder for the results."""
-    if request.kind != "parser" or not settings.storage_volume:
+    if request.kind not in ("parser", "code") or not settings.storage_volume:
         raise RefusalError("job")
     if request.sandbox_id is None:
         raise RefusalError("sandbox_id")
     for value in (request.workspace_id, request.object_id):
         if not re.fullmatch(UUID, value):
             raise RefusalError("object_id")
-    base = f"uploads/{request.workspace_id}/{request.object_id}"
+    top = "uploads" if request.kind == "parser" else "code"
+    base = f"{top}/{request.workspace_id}/{request.object_id}"
 
     def mount(target: str, folder: str, *, read_only: bool) -> dict[str, object]:
         return {

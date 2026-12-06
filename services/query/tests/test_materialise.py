@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# ruff: noqa: S608 - the SQL that reads the fixture is fixed text
 """The cut of a plan at a Python step (WP-M2-09, acceptance criterion 5; sandbox.md, "Data access
 from a sandbox"): the secured result of the steps before is written as Parquet, a sandbox returns
 a file, the file is checked as data, and the plan goes on from it."""
@@ -9,9 +10,9 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
-import pyarrow as pa
-import pyarrow.compute as pc
-import pyarrow.parquet as pq
+import pyarrow as pa  # type: ignore[import-untyped]  # pyarrow ships no type stubs
+import pyarrow.compute as pc  # type: ignore[import-untyped]  # pyarrow ships no type stubs
+import pyarrow.parquet as pq  # type: ignore[import-untyped]  # pyarrow ships no type stubs
 import pytest
 from datalab_common.errors import ValidationFailedError
 from datalab_query.guard import Relation
@@ -19,7 +20,6 @@ from datalab_query.guard.connection import locked_connection
 from datalab_query.planner.materialise import (
     CodeStepError,
     Limits,
-    PythonJob,
     check_returned,
     run_cuts,
     write_plan,
@@ -32,7 +32,7 @@ from datalab_query.planner.plan import (
     Scan,
     parse_plan,
 )
-from datalab_query.planner.recipe import compose
+from datalab_query.planner.recipe import PythonJob, compose
 from datalab_query.sqlgen.relation import build
 
 from .helpers import make_extract
@@ -63,7 +63,12 @@ class Runner:
     async def run(self, *, input_file: Path, code: str, parameters: Mapping[str, object]) -> Path:
         table = pq.read_table(input_file)
         self.calls.append(
-            {"rows": table.num_rows, "columns": table.column_names, "code": code, "params": dict(parameters)}
+            {
+                "rows": table.num_rows,
+                "columns": table.column_names,
+                "code": code,
+                "params": dict(parameters),
+            }
         )
         out = self.root / f"returned-{len(self.calls)}.parquet"
         if self.make is not None:
@@ -79,15 +84,33 @@ class Runner:
 def plan_with_cut(extract: tuple[ExtractSource, Path]) -> tuple[PlanNode, dict[str, PythonJob]]:
     registry = registry_with_fixtures()
     steps = [
-        {"id": "s_aaaaaa", "type": "fixture.filter", "type_version": 1, "enabled": True,
-         "params": {"column": "grp", "equals": 1}},
-        {"id": "s_bbbbbb", "type": "code.python", "type_version": 1, "enabled": True,
-         "params": {}, "code": "return df"},
-        {"id": "s_cccccc", "type": "fixture.limit", "type_version": 1, "enabled": True,
-         "params": {"count": 2}},
+        {
+            "id": "s_aaaaaa",
+            "type": "fixture.filter",
+            "type_version": 1,
+            "enabled": True,
+            "params": {"column": "grp", "equals": 1},
+        },
+        {
+            "id": "s_bbbbbb",
+            "type": "code.python",
+            "type_version": 1,
+            "enabled": True,
+            "params": {},
+            "code": "return df",
+        },
+        {
+            "id": "s_cccccc",
+            "type": "fixture.limit",
+            "type_version": 1,
+            "enabled": True,
+            "params": {"count": 2},
+        },
     ]
     composed = compose(
-        registry, steps, {"orders": Relation(Scan(source=extract[0]), COLUMNS)},
+        registry,
+        steps,
+        {"orders": Relation(Scan(source=extract[0]), COLUMNS)},
         recipe_parameters={"Region": "north"},
     )
     return composed.plan, composed.python_jobs
@@ -139,7 +162,9 @@ async def test_the_input_given_to_the_sandbox_is_the_result_of_the_plan_before_t
     cut.discard()
     with duckdb.connect(":memory:") as engine:
         path = root / extract[0].files[0]
-        expected = engine.sql(f"select * from read_parquet('{path}') where grp = 1 order by id").fetchall()
+        expected = engine.sql(
+            f"select * from read_parquet('{path}') where grp = 1 order by id"
+        ).fetchall()
     assert seen == [expected]
 
 
@@ -162,36 +187,36 @@ async def test_two_cuts_run_in_order_the_second_on_the_result_of_the_first(
 # --- What comes back is data, checked, never trusted ------------------------------------------
 
 
-def bad_file(kind: str) -> Any:
-    def make(out: Path, table: pa.Table) -> None:
-        if kind == "not parquet":
-            out.write_bytes(b"this is not parquet at all")
-        elif kind == "empty file":
-            out.write_bytes(b"")
-        elif kind == "magic only":
-            out.write_bytes(b"PAR1PAR1")
-        elif kind == "no columns":
-            pq.write_table(pa.table({}), out)
-        elif kind == "duplicate columns":
-            pq.write_table(pa.Table.from_arrays([table["id"], table["id"]], names=["a", "A"]), out)
-        elif kind == "empty column name":
-            pq.write_table(pa.Table.from_arrays([table["id"]], names=[""]), out)
-        elif kind == "nested":
-            pq.write_table(pa.table({"a": [[1], [2]]}), out)
-        elif kind == "struct":
-            pq.write_table(pa.table({"a": [{"x": 1}]}), out)
-        elif kind == "too many rows":
-            pq.write_table(pa.table({"a": list(range(50))}), out)
-        elif kind == "symlink":
-            real = out.with_name("real.parquet")
-            pq.write_table(table, real)
-            os.symlink(real, out)
-        elif kind == "directory":
-            out.mkdir()
-        elif kind == "huge":
-            pq.write_table(pa.table({"a": [os.urandom(50).hex() for _ in range(500)]}), out)
+def _symlink(out: Path, table: pa.Table) -> None:
+    real = out.with_name("real.parquet")
+    pq.write_table(table, real)
+    os.symlink(real, out)
 
-    return make
+
+def _columns(table: pa.Table, names: list[str]) -> pa.Table:
+    return pa.Table.from_arrays([table["id"]] * len(names), names=names)
+
+
+BAD_FILES: dict[str, Any] = {
+    "not parquet": lambda out, table: out.write_bytes(b"this is not parquet at all"),
+    "empty file": lambda out, table: out.write_bytes(b""),
+    "magic only": lambda out, table: out.write_bytes(b"PAR1PAR1"),
+    "no columns": lambda out, table: pq.write_table(pa.table({}), out),
+    "duplicate columns": lambda out, table: pq.write_table(_columns(table, ["a", "A"]), out),
+    "empty column name": lambda out, table: pq.write_table(_columns(table, [""]), out),
+    "nested": lambda out, table: pq.write_table(pa.table({"a": [[1], [2]]}), out),
+    "struct": lambda out, table: pq.write_table(pa.table({"a": [{"x": 1}]}), out),
+    "too many rows": lambda out, table: pq.write_table(pa.table({"a": list(range(50))}), out),
+    "symlink": _symlink,
+    "directory": lambda out, table: out.mkdir(),
+    "huge": lambda out, table: pq.write_table(
+        pa.table({"a": [os.urandom(50).hex() for _ in range(500)]}), out
+    ),
+}
+
+
+def bad_file(kind: str) -> Any:
+    return BAD_FILES[kind]
 
 
 @pytest.mark.req("FR-PREP-047")
@@ -200,8 +225,18 @@ def bad_file(kind: str) -> Any:
 @pytest.mark.parametrize(
     "kind",
     [
-        "not parquet", "empty file", "magic only", "no columns", "duplicate columns",
-        "empty column name", "nested", "struct", "too many rows", "symlink", "directory", "huge",
+        "not parquet",
+        "empty file",
+        "magic only",
+        "no columns",
+        "duplicate columns",
+        "empty column name",
+        "nested",
+        "struct",
+        "too many rows",
+        "symlink",
+        "directory",
+        "huge",
     ],
 )
 async def test_a_file_that_is_not_a_plain_table_is_refused_on_the_step(
@@ -212,7 +247,12 @@ async def test_a_file_that_is_not_a_plain_table_is_refused_on_the_step(
     limits = Limits(max_bytes=2000, max_rows=40, max_columns=100)
     with pytest.raises(ValidationFailedError) as raised:
         await run_cuts(
-            plan, jobs, write=write_plan(root), runner=Runner(root, bad_file(kind)), root=root, limits=limits
+            plan,
+            jobs,
+            write=write_plan(root),
+            runner=Runner(root, bad_file(kind)),
+            root=root,
+            limits=limits,
         )
     assert [(p.path, p.code) for p in raised.value.problems] == [
         ("/steps/1/code", "python_invalid_result")
@@ -224,9 +264,7 @@ async def test_a_file_that_is_not_a_plain_table_is_refused_on_the_step(
 @pytest.mark.req("FR-PREP-047")
 def test_check_returned_gives_the_columns_of_a_good_table(tmp_path: Path) -> None:
     path = tmp_path / "ok.parquet"
-    pq.write_table(
-        pa.table({"a": [1], "b": ["x"], "c": [1.5], "d": [True], "e": [None]}), path
-    )
+    pq.write_table(pa.table({"a": [1], "b": ["x"], "c": [1.5], "d": [True], "e": [None]}), path)
     assert check_returned(path, Limits()) == ["a", "b", "c", "d", "e"]
 
 
@@ -242,6 +280,9 @@ async def test_a_failure_of_the_sandbox_is_reported_on_the_step(
     class Failing:
         async def run(self, **_: object) -> Path:
             raise CodeStepError(code, line=3)
+
+        async def release(self, result: Path) -> None:
+            return None
 
     with pytest.raises(ValidationFailedError) as raised:
         await run_cuts(plan, jobs, write=write_plan(root), runner=Failing(), root=root)
@@ -262,6 +303,9 @@ async def test_a_failed_line_is_reported_as_a_position_in_the_code(
     class Failing:
         async def run(self, **_: object) -> Path:
             raise CodeStepError("python_failed", line=2)
+
+        async def release(self, result: Path) -> None:
+            return None
 
     with pytest.raises(ValidationFailedError) as raised:
         await run_cuts(plan, jobs, write=write_plan(root), runner=Failing(), root=root)

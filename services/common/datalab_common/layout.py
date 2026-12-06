@@ -44,6 +44,16 @@ def upload_run(workspace_id: object, upload_id: object, role: str, sandbox_id: s
     return key
 
 
+def code_run(workspace_id: object, recipe_id: object, role: str, sandbox_id: str) -> str:
+    """The folder one Python step's sandbox reads (`in`: the input, the code, the parameters) or
+    writes (`out`: the dataframe it returns and the report). It lives for the run."""
+    if role not in ("in", "out"):
+        raise ValueError("a code step folder is `in` or `out`")
+    key = f"code/{workspace_id}/{recipe_id}/{role}-{sandbox_id}"
+    check_key(key, prefix=True)
+    return key
+
+
 def model_file(run_id: object, name: str) -> str:
     return _key("models", run_id, "model", name)
 

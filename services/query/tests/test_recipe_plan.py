@@ -3,10 +3,12 @@
 steps of a recipe become one plan, chained by their inputs, from parameters only."""
 
 import uuid
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-import duckdb
+import pyarrow as pa  # type: ignore[import-untyped]  # pyarrow ships no type stubs
+import pyarrow.parquet as pq  # type: ignore[import-untyped]  # pyarrow ships no type stubs
 import pytest
 from datalab_common.errors import PermissionDeniedError, ValidationFailedError
 from datalab_common.layout import extract_part
@@ -33,11 +35,15 @@ def union_plan(params: dict[str, Any], inputs: Any, context: Any) -> PlanNode:
     return Union(inputs=tuple(inputs), distinct=False)
 
 
-DOUBLE = fixture_type("fixture.double", {"type": "object", "additionalProperties": False}, union_plan)
+DOUBLE = fixture_type(
+    "fixture.double", {"type": "object", "additionalProperties": False}, union_plan
+)
 REGISTRY = registry_with_fixtures(DOUBLE)
 
 
-def s(identifier: str, kind: str, params: dict[str, Any] | None = None, **more: Any) -> dict[str, Any]:
+def s(
+    identifier: str, kind: str, params: dict[str, Any] | None = None, **more: Any
+) -> dict[str, Any]:
     found = {
         "id": f"s_{identifier}",
         "type": kind,
@@ -71,7 +77,6 @@ def run(plan: PlanNode, root: Path) -> list[tuple[Any, ...]]:
         return build(engine, parse_plan(plan.model_dump_json()), root).fetchall()
 
 
-
 # --- Acceptance criterion 3 -------------------------------------------------------------------
 
 
@@ -90,7 +95,9 @@ def test_several_steps_over_a_source_give_one_plan_equal_to_the_step_by_step_res
     result = run(composed.plan, root)
     assert result == [(57, "row-57"), (52, "row-52"), (47, "row-47"), (42, "row-42")]
     # Step by step: every step runs alone on the stored result of the one before.
-    current, names = source, COLUMNS
+    current = source
+    names: tuple[str, ...] = COLUMNS
+    names_after: tuple[str, ...]
     rows: list[tuple[Any, ...]] = []
     for index, step in enumerate(steps):
         alone = compose(
@@ -99,8 +106,9 @@ def test_several_steps_over_a_source_give_one_plan_equal_to_the_step_by_step_res
             {"orders": Relation(Scan(source=current), names)},
         )
         rows = run(alone.plan, root)
-        names = COLUMNS if index == 0 else ("id", "label")
-        current = store(rows, root, names)
+        names_after = COLUMNS if index == 0 else ("id", "label")
+        current = store(rows, root, names_after)
+        names = names_after
     assert rows == result
     assert set(composed.step_plans) == {step["id"] for step in steps}
 
@@ -111,11 +119,11 @@ def store(rows: list[tuple[Any, ...]], root: Path, names: tuple[str, ...]) -> Ex
     key = extract_part(dataset, 1, 0)
     path = root / key
     path.parent.mkdir(parents=True)
-    with duckdb.connect(":memory:") as engine:
-        engine.execute(f"create table t ({', '.join(f'{n} varchar' if n == 'label' else f'{n} double' for n in names)})")
-        for row in rows:
-            engine.execute(f"insert into t values ({', '.join('?' for _ in names)})", list(row))
-        engine.execute(f"copy t to '{path}' (format parquet)")
+    columns = {
+        n: pa.array([row[i] for row in rows], pa.string() if n == "label" else pa.float64())
+        for i, n in enumerate(names)
+    }
+    pq.write_table(pa.table(columns), path)
     return ExtractSource(dataset_id=dataset, version=1, files=(key,))
 
 
@@ -144,7 +152,10 @@ def test_a_disabled_first_step_passes_the_source_and_a_disabled_code_step_is_not
 ) -> None:
     composed = compose(
         REGISTRY,
-        [s("aaaaaa", "fixture.sort", {"nothing": 1}, enabled=False), sql_step("bbbbbb", "drop table x", enabled=False)],
+        [
+            s("aaaaaa", "fixture.sort", {"nothing": 1}, enabled=False),
+            sql_step("bbbbbb", "drop table x", enabled=False),
+        ],
         {"orders": inputs["orders"]},
     )
     assert isinstance(composed.plan, Scan)
@@ -171,8 +182,12 @@ def test_a_step_input_that_names_nothing_or_a_later_step_is_refused_naming_the_f
 ) -> None:
     for bad in (["nothing"], ["s_bbbbbb"], ["s_aaaaaa"]):
         with pytest.raises(ValidationFailedError) as raised:
-            compose(REGISTRY, [filter_step("aaaaaa", 1, inputs=bad), filter_step("bbbbbb", 1)], inputs)
-        assert [(p.path, p.code) for p in raised.value.problems] == [("/steps/0/inputs/0", "unknown_input")]
+            compose(
+                REGISTRY, [filter_step("aaaaaa", 1, inputs=bad), filter_step("bbbbbb", 1)], inputs
+            )
+        assert [(p.path, p.code) for p in raised.value.problems] == [
+            ("/steps/0/inputs/0", "unknown_input")
+        ]
 
 
 @pytest.mark.req("FR-PREP-047")
@@ -192,9 +207,9 @@ def test_ids_must_be_unique_and_a_first_step_needs_a_source(inputs: dict[str, Re
 def test_a_source_reference_becomes_a_scan_through_the_callers_resolver(
     extract: tuple[ExtractSource, Path],
 ) -> None:
-    seen: list[dict[str, Any]] = []
+    seen: list[Mapping[str, Any]] = []
 
-    def source(reference: dict[str, Any]) -> Relation:
+    def source(reference: Mapping[str, Any]) -> Relation:
         seen.append(reference)
         return Relation(Scan(source=extract[0]), COLUMNS)
 
@@ -223,14 +238,20 @@ def test_the_plan_is_built_from_parameters_only_and_values_stay_values(
 
 
 @pytest.mark.req("NFR-SEC-007")
-def test_the_number_of_steps_and_the_size_of_the_plan_are_bounded(inputs: dict[str, Relation]) -> None:
+def test_the_number_of_steps_and_the_size_of_the_plan_are_bounded(
+    inputs: dict[str, Relation],
+) -> None:
     many = [filter_step(f"{index:06d}", 1) for index in range(MAX_STEPS + 1)]
     with pytest.raises(ValidationFailedError) as raised:
         compose(REGISTRY, many, inputs)
     assert raised.value.problems[0].code == "too_many_steps"
     # Each step reads the one before twice: the plan, written out, doubles at every step.
     doubling = [filter_step("a00000", 1)] + [
-        s(f"d{i:05d}", "fixture.double", inputs=[f"s_{('a00000' if i == 0 else f'd{i - 1:05d}')}"] * 2)
+        s(
+            f"d{i:05d}",
+            "fixture.double",
+            inputs=[f"s_{('a00000' if i == 0 else f'd{i - 1:05d}')}"] * 2,
+        )
         for i in range(40)
     ]
     with pytest.raises(ValidationFailedError) as raised:
@@ -320,7 +341,10 @@ def test_a_code_step_needs_its_code_and_names_only_datasets_the_resolver_allows(
         return None
 
     ok = compose(
-        REGISTRY, [sql_step("aaaaaa", "select id from customers where id < 2")], inputs, resolver=resolver
+        REGISTRY,
+        [sql_step("aaaaaa", "select id from customers where id < 2")],
+        inputs,
+        resolver=resolver,
     )
     assert run(ok.plan, extract[1]) == [(0,), (1,)]
     with pytest.raises(PermissionDeniedError):
@@ -367,7 +391,9 @@ def test_a_python_step_with_several_inputs_or_no_code_is_refused(
             [filter_step("aaaaaa", 1), python_step("bbbbbb", inputs=["orders", "s_aaaaaa"])],
             inputs,
         )
-    assert [(p.path, p.code) for p in raised.value.problems] == [("/steps/1/inputs", "several_inputs")]
+    assert [(p.path, p.code) for p in raised.value.problems] == [
+        ("/steps/1/inputs", "several_inputs")
+    ]
     with pytest.raises(ValidationFailedError) as raised:
         compose(REGISTRY, [s("aaaaaa", "code.python")], inputs)
     assert [(p.path, p.code) for p in raised.value.problems] == [("/steps/0/code", "missing")]
@@ -377,9 +403,13 @@ def test_a_python_step_with_several_inputs_or_no_code_is_refused(
 def test_a_sql_step_after_a_python_step_has_unknown_columns(
     inputs: dict[str, Relation],
 ) -> None:
-    ok = compose(REGISTRY, [python_step("aaaaaa"), sql_step("bbbbbb", "select a from {input}")], inputs)
+    ok = compose(
+        REGISTRY, [python_step("aaaaaa"), sql_step("bbbbbb", "select a from {input}")], inputs
+    )
     assert ok.columns == ("a",)
     with pytest.raises(ValidationFailedError) as raised:
-        compose(REGISTRY, [python_step("aaaaaa"), sql_step("bbbbbb", "select * from {input}")], inputs)
+        compose(
+            REGISTRY, [python_step("aaaaaa"), sql_step("bbbbbb", "select * from {input}")], inputs
+        )
     assert raised.value.problems[0].path == "/steps/1/code"
     assert raised.value.problems[0].code == "sql_unknown_column"

@@ -212,6 +212,33 @@ class Sandboxes:
         assert finished is not None  # noqa: S101 - `_outcome_of_parser` refuses a lost sandbox
         return finished
 
+    async def run_code(
+        self,
+        database: Database,
+        *,
+        user_id: uuid.UUID,
+        workspace_id: uuid.UUID,
+        recipe_id: uuid.UUID,
+        identifier: uuid.UUID,
+    ) -> LauncherStatus:
+        """Start a code sandbox of the base image for a Python step, which has no token and no
+        network, wait for it and stop it (the caller has prepared the folders named by
+        `identifier`). A limit reached or an error gives a SandboxError; otherwise the launcher's
+        last account of it, whose results are in the folder the caller prepared."""
+        image = self.images.get("base")
+        if self.launcher is None or image is None:
+            raise SandboxUnavailableError("no launcher or no base image")
+        subject = Subject(user_id, workspace_id, recipe_id, identifier.hex)
+        await self._start(database, subject, identifier, None, image, kind="code")
+        finished: LauncherStatus | None = None
+        try:
+            finished = await self._await(subject.sandbox_id, PARSE_SECONDS)
+        finally:
+            reason = await self._finish(database, subject, identifier, finished, kind="code")
+        self._outcome_of_parser(finished, reason)
+        assert finished is not None  # noqa: S101 - `_outcome_of_parser` refuses a lost sandbox
+        return finished
+
     async def _start(
         self,
         database: Database,
@@ -233,7 +260,7 @@ class Sandboxes:
                     object_id=str(subject.object_id),
                     image=image,
                     token=token,
-                    seconds=PARSE_SECONDS if kind == "parser" else TASK_SECONDS,
+                    seconds=TASK_SECONDS if kind == "task" else PARSE_SECONDS,
                     kind=kind,
                     job=job,
                 )
@@ -309,7 +336,7 @@ class Sandboxes:
             actor=Actor.system(),
             auth=Auth.service(),
             workspace_id=subject.workspace_id,
-            object_type="upload" if kind == "parser" else "task",
+            object_type={"parser": "upload", "code": "recipe"}.get(kind, "task"),
             object_id=subject.object_id,
             on_behalf_of=subject.user_id,
             details=details,
@@ -378,3 +405,34 @@ class ParserRunner:
             raise prepare.ParserCrashedError() from None
         except SandboxError:
             raise prepare.ParserUnavailableError() from None
+
+
+class CodeSandbox:
+    """The prepare module's `CodeRunner`, over the sandboxes."""
+
+    def __init__(self, sandboxes: Sandboxes) -> None:
+        self.sandboxes = sandboxes
+
+    async def run(
+        self,
+        database: Database,
+        *,
+        user_id: uuid.UUID,
+        workspace_id: uuid.UUID,
+        recipe_id: uuid.UUID,
+        identifier: uuid.UUID,
+    ) -> None:
+        try:
+            await self.sandboxes.run_code(
+                database,
+                user_id=user_id,
+                workspace_id=workspace_id,
+                recipe_id=recipe_id,
+                identifier=identifier,
+            )
+        except TaskLimitError:
+            raise prepare.CodeLimitError() from None
+        except TaskFailedError:
+            raise prepare.CodeCrashedError() from None
+        except SandboxError:
+            raise prepare.CodeUnavailableError() from None

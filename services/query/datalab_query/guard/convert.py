@@ -13,6 +13,7 @@ as 0 or as empty text in the expression language, a NULL in SQL), the construct 
 than given another meaning (query-engine.md, "Wrong numbers are the worst defect").
 """
 
+import math
 import secrets
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -79,13 +80,19 @@ FILE_PREFIXES: Final = ("read_", "http", "s3", "gcs", "azure", "hf", "json_scan"
 SELECT_ARGS: Final = frozenset(
     {"expressions", "from_", "where", "group", "order", "limit", "offset", "distinct", "with_"}
 )
-MEASURES: Final = {exp.Count: "count", exp.Sum: "sum", exp.Min: "min", exp.Max: "max", exp.Avg: "avg"}
+MEASURES: Final[dict[type[Any], str]] = {
+    exp.Count: "count",
+    exp.Sum: "sum",
+    exp.Min: "min",
+    exp.Max: "max",
+    exp.Avg: "avg",
+}
 # Expressions that are not calls of a function by name, though the parser makes them functions.
 _CONSTRUCTS: Final = (
     exp.Cast, exp.TryCast, exp.Case, exp.If, exp.Exists, exp.Struct, exp.Array, exp.Map,
     exp.Subquery, exp.Select, exp.Window, exp.Interval,
 )  # fmt: skip
-COMPARES: Final[dict[type[exp.Expression], str]] = {
+COMPARES: Final[dict[type[Any], str]] = {
     exp.EQ: "eq", exp.NEQ: "ne", exp.LT: "lt", exp.LTE: "le", exp.GT: "gt", exp.GTE: "ge",
 }  # fmt: skip
 
@@ -142,7 +149,7 @@ def convert_step(sql: str, inputs: Mapping[str, Relation], resolver: Resolver) -
     return _Converter(resolver, placeholders).root(tree)
 
 
-def _parse(text: str) -> exp.Expression:
+def _parse(text: str) -> Any:
     try:
         parsed = [item for item in sqlglot.parse(text, read="duckdb") if item is not None]
     except RecursionError:
@@ -162,13 +169,13 @@ def _parse(text: str) -> exp.Expression:
     return tree
 
 
-def _name(identifier: exp.Expression) -> str:
+def _name(identifier: Any) -> str:
     """The name an identifier has: unquoted names do not distinguish case."""
     text = str(identifier.name)
     return text if identifier.args.get("quoted") else text.lower()
 
 
-def _function_name(node: exp.Expression) -> str:
+def _function_name(node: Any) -> str:
     return (node.name if isinstance(node, exp.Anonymous) else node.sql_name()).lower()
 
 
@@ -195,7 +202,7 @@ class _Converter:
 
     # --- statements -----------------------------------------------------------------------
 
-    def root(self, tree: exp.Expression) -> Converted:
+    def root(self, tree: Any) -> Converted:
         while isinstance(tree, exp.Subquery) and not tree.args.get("alias"):
             tree = tree.this
         if isinstance(tree, exp.Except | exp.Intersect):
@@ -208,7 +215,7 @@ class _Converter:
         assert built.columns is not None  # noqa: S101 - a SELECT always names its columns
         return Converted(built.plan, built.columns)
 
-    def query(self, node: exp.Expression, scope: dict[str, _Built], depth: int) -> _Built:
+    def query(self, node: Any, scope: dict[str, _Built], depth: int) -> _Built:
         if depth > MAX_DEPTH:
             raise SqlRefusedError("sql_too_large")
         scope = self.with_(node.args.get("with_"), scope, depth)
@@ -218,9 +225,7 @@ class _Converter:
             return self.select(node, scope, depth)
         raise SqlRefusedError("sql_unsupported")
 
-    def with_(
-        self, clause: exp.Expression | None, scope: dict[str, _Built], depth: int
-    ) -> dict[str, _Built]:
+    def with_(self, clause: Any | None, scope: dict[str, _Built], depth: int) -> dict[str, _Built]:
         if clause is None:
             return scope
         if clause.args.get("recursive"):
@@ -237,7 +242,11 @@ class _Converter:
         return scope
 
     def union(self, node: exp.Union, scope: dict[str, _Built], depth: int) -> _Built:
-        extra = {key for key, value in node.args.items() if value and key not in {"this", "expression", "distinct", "with_"}}
+        extra = {
+            key
+            for key, value in node.args.items()
+            if value and key not in {"this", "expression", "distinct", "with_"}
+        }
         if extra:
             raise SqlRefusedError("sql_unsupported")
         distinct = bool(node.args.get("distinct"))
@@ -286,9 +295,7 @@ class _Converter:
 
     # --- the source ------------------------------------------------------------------------
 
-    def source(
-        self, clause: exp.Expression | None, scope: dict[str, _Built], depth: int
-    ) -> "_Source":
+    def source(self, clause: Any | None, scope: dict[str, _Built], depth: int) -> _Source:
         if clause is None:
             raise SqlRefusedError("sql_unsupported")
         table = clause.this
@@ -306,16 +313,11 @@ class _Converter:
             raise SqlRefusedError("sql_unsupported")
         return self.table(table, scope)
 
-    def table(self, table: exp.Table, scope: dict[str, _Built]) -> "_Source":
-        target = table.this
-        if isinstance(target, exp.Func):
-            raise _function_refusal(_function_name(target), table=True)
-        if not isinstance(target, exp.Identifier):
-            raise SqlRefusedError("sql_unsupported")
+    def check_name(self, table: exp.Table, name: str) -> None:
+        """Refuse what is not the name of a dataset: other members, a schema, a catalogue."""
         for key, value in table.args.items():
             if value and key not in {"this", "alias", "db", "catalog"}:
                 raise SqlRefusedError("sql_unsupported")
-        name = _name(target)
         schema, catalog = table.args.get("db"), table.args.get("catalog")
         if catalog is not None or (schema is not None and _name(schema) in SYSTEM_SCHEMAS):
             raise SqlRefusedError("sql_system_catalog")
@@ -323,6 +325,15 @@ class _Converter:
             raise SqlRefusedError("sql_unsupported")
         if name.startswith(SYSTEM_PREFIXES) or name in {"sqlite_master", "sqlite_schema"}:
             raise SqlRefusedError("sql_system_catalog")
+
+    def table(self, table: exp.Table, scope: dict[str, _Built]) -> _Source:
+        target = table.this
+        if isinstance(target, exp.Func):
+            raise _function_refusal(_function_name(target), table=True)
+        if not isinstance(target, exp.Identifier):
+            raise SqlRefusedError("sql_unsupported")
+        self.check_name(table, _name(target))
+        name = _name(target)
         alias = table.args.get("alias")
         if alias is not None and alias.args.get("columns"):
             raise SqlRefusedError("sql_unsupported")
@@ -339,9 +350,7 @@ class _Converter:
 
     # --- the select list -------------------------------------------------------------------
 
-    def project(
-        self, plan: PlanNode, items: list[exp.Expression], source: "_Source"
-    ) -> _Built:
+    def project(self, plan: PlanNode, items: list[Any], source: _Source) -> _Built:
         projected: list[ProjectItem] = []
         for item in items:
             projected.extend(self.item(item, source))
@@ -350,7 +359,7 @@ class _Converter:
             raise SqlRefusedError("sql_unsupported")
         return _Built(Project(input=plan, items=tuple(projected)), tuple(names))
 
-    def item(self, item: exp.Expression, source: "_Source") -> list[ProjectItem]:
+    def item(self, item: Any, source: _Source) -> list[ProjectItem]:
         star = self.star(item, source)
         if star is not None:
             return star
@@ -362,7 +371,7 @@ class _Converter:
             raise SqlRefusedError("sql_alias_required")
         return [ProjectItem(expression=expression, alias=expression.name)]
 
-    def star(self, item: exp.Expression, source: "_Source") -> list[ProjectItem] | None:
+    def star(self, item: Any, source: _Source) -> list[ProjectItem] | None:
         if isinstance(item, exp.Star):
             if item.args.get("except_") or item.args.get("replace") or item.args.get("rename"):
                 raise SqlRefusedError("sql_unsupported")
@@ -379,21 +388,11 @@ class _Converter:
     def aggregate(
         self,
         plan: PlanNode,
-        items: list[exp.Expression],
-        group: exp.Expression | None,
-        source: "_Source",
+        items: list[Any],
+        group: Any | None,
+        source: _Source,
     ) -> _Built:
-        keys: list[Column] = []
-        if group is not None:
-            if group.args.get("all") or any(
-                key not in {"expressions"} and value for key, value in group.args.items()
-            ):
-                raise SqlRefusedError("sql_unsupported")
-            for entry in group.expressions:
-                column = self.expression(entry, source)
-                if not isinstance(column, Column):
-                    raise SqlRefusedError("sql_unsupported")
-                keys.append(column)
+        keys = self.group_keys(group, source)
         measures: list[Measure] = []
         outputs: list[tuple[str, str]] = []  # (name in the aggregate, name in the result)
         for item in items:
@@ -424,7 +423,22 @@ class _Converter:
         )
         return _Built(shaped, tuple(names))
 
-    def measure(self, node: exp.Expression, alias: str, source: "_Source") -> Measure:
+    def group_keys(self, group: Any | None, source: _Source) -> list[Column]:
+        if group is None:
+            return []
+        if group.args.get("all") or any(
+            key != "expressions" and value for key, value in group.args.items()
+        ):
+            raise SqlRefusedError("sql_unsupported")
+        keys: list[Column] = []
+        for entry in group.expressions:
+            column = self.expression(entry, source)
+            if not isinstance(column, Column):
+                raise SqlRefusedError("sql_unsupported")
+            keys.append(column)
+        return keys
+
+    def measure(self, node: Any, alias: str, source: _Source) -> Measure:
         function = MEASURES[type(node)]
         argument = node.this
         if isinstance(argument, exp.Star):
@@ -437,9 +451,7 @@ class _Converter:
 
     # --- order and limit -------------------------------------------------------------------
 
-    def keys(
-        self, order: exp.Expression, outputs: tuple[str, ...], source: "_Source"
-    ) -> tuple[SortKey, ...]:
+    def keys(self, order: Any, outputs: tuple[str, ...], source: _Source) -> tuple[SortKey, ...]:
         if any(key != "expressions" and value for key, value in order.args.items()):
             raise SqlRefusedError("sql_unsupported")
         found: list[SortKey] = []
@@ -478,14 +490,14 @@ class _Converter:
 
     # --- expressions -----------------------------------------------------------------------
 
-    def qualifier(self, column: exp.Column, source: "_Source") -> None:
+    def qualifier(self, column: exp.Column, source: _Source) -> None:
         table = column.args.get("table")
         if column.args.get("db") or column.args.get("catalog"):
             raise SqlRefusedError("sql_unsupported")
         if table is not None and _name(table) != source.qualifier:
             raise SqlRefusedError("sql_unknown_column")
 
-    def expression(self, node: exp.Expression, source: "_Source") -> PlanExpression:
+    def expression(self, node: Any, source: _Source) -> PlanExpression:
         if isinstance(node, exp.Paren):
             return self.expression(node.this, source)
         if isinstance(node, exp.Column):
@@ -502,31 +514,31 @@ class _Converter:
             return self.logic(node, source)
         if isinstance(node, exp.Not):
             return Not(operand=self.expression(node.this, source))
-        if isinstance(node, exp.Is):
-            if not isinstance(node.expression, exp.Null):
-                raise SqlRefusedError("sql_unsupported")
-            return IsNull(operand=self.expression(node.this, source))
+        if isinstance(node, exp.Is | exp.In):
+            return self.test(node, source)
+        if isinstance(node, exp.Between):
+            return self.between(node, source)
+        raise _refusal_of(node)
+
+    def test(self, node: exp.Is | exp.In, source: _Source) -> PlanExpression:
         if isinstance(node, exp.In):
             return self.members(node, source)
-        if isinstance(node, exp.Between):
-            value = self.expression(node.this, source)
-            low, high = (
-                self.expression(node.args["low"], source),
-                self.expression(node.args["high"], source),
-            )
-            return And(
-                operands=(
-                    Compare(op="ge", left=value, right=low),
-                    Compare(op="le", left=value, right=high),
-                )
-            )
-        if isinstance(node, _CONSTRUCTS):
+        if not isinstance(node.expression, exp.Null):
             raise SqlRefusedError("sql_unsupported")
-        if isinstance(node, exp.Func):
-            raise _function_refusal(_function_name(node))
-        raise SqlRefusedError("sql_unsupported")
+        return IsNull(operand=self.expression(node.this, source))
 
-    def column(self, node: exp.Column, source: "_Source") -> Column:
+    def between(self, node: exp.Between, source: _Source) -> PlanExpression:
+        value = self.expression(node.this, source)
+        low = self.expression(node.args["low"], source)
+        high = self.expression(node.args["high"], source)
+        return And(
+            operands=(
+                Compare(op="ge", left=value, right=low),
+                Compare(op="le", left=value, right=high),
+            )
+        )
+
+    def column(self, node: exp.Column, source: _Source) -> Column:
         if isinstance(node.this, exp.Star):
             raise SqlRefusedError("sql_unsupported")
         self.qualifier(node, source)
@@ -539,10 +551,10 @@ class _Converter:
             raise SqlRefusedError("sql_unknown_column")
         return Column(name=matches[0])
 
-    def logic(self, node: exp.And | exp.Or, source: "_Source") -> PlanExpression:
+    def logic(self, node: exp.And | exp.Or, source: _Source) -> PlanExpression:
         kind = type(node)
         operands: list[PlanExpression] = []
-        pending: list[exp.Expression] = [node]
+        pending: list[Any] = [node]
         # Iterative: a long chain of ANDs must not be a deep recursion.
         while pending:
             current = pending.pop()
@@ -552,7 +564,7 @@ class _Converter:
                 operands.append(self.expression(current, source))
         return And(operands=tuple(operands)) if kind is exp.And else Or(operands=tuple(operands))
 
-    def members(self, node: exp.In, source: "_Source") -> PlanExpression:
+    def members(self, node: exp.In, source: _Source) -> PlanExpression:
         if node.args.get("query") or node.args.get("unnest") or node.args.get("field"):
             raise SqlRefusedError("sql_unsupported")
         value = self.expression(node.this, source)
@@ -569,18 +581,25 @@ class _Source:
     qualifier: str | None
 
 
-def _unwrap(node: exp.Expression) -> exp.Expression:
+def _refusal_of(node: Any) -> SqlRefusedError:
+    """Why an expression with no node of the plan is refused."""
+    if isinstance(node, exp.Func) and not isinstance(node, _CONSTRUCTS):
+        return _function_refusal(_function_name(node))
+    return SqlRefusedError("sql_unsupported")
+
+
+def _unwrap(node: Any) -> Any:
     while isinstance(node, exp.Subquery) and not node.args.get("alias"):
         node = node.this
     return node
 
 
-def _is_measure(node: exp.Expression) -> bool:
+def _is_measure(node: Any) -> bool:
     body = node.this if isinstance(node, exp.Alias) else node
     return type(body) in MEASURES
 
 
-def _count(node: exp.Expression | None) -> int:
+def _count(node: Any | None) -> int:
     if not isinstance(node, exp.Literal) or node.is_string:
         raise SqlRefusedError("sql_unsupported")
     try:
@@ -592,7 +611,7 @@ def _count(node: exp.Expression | None) -> int:
     return value
 
 
-def _literal(node: exp.Expression) -> Literal:
+def _literal(node: Any) -> Literal:
     if isinstance(node, exp.Boolean):
         return Literal(value=bool(node.this))
     if isinstance(node, exp.Null):
@@ -608,16 +627,16 @@ def _literal(node: exp.Expression) -> Literal:
         raise SqlRefusedError("sql_unsupported")
     if node.is_string:
         return Literal(value=str(node.this))
-    text = str(node.this)
+    return Literal(value=_number(str(node.this)))
+
+
+def _number(text: str) -> int | float:
     try:
-        if text.isdigit():
-            value: int | float = int(text)
-            if value > MAX_INT:
-                raise SqlRefusedError("sql_unsupported")
-        else:
-            value = float(text)
+        value: int | float = int(text) if text.isdigit() else float(text)
     except ValueError:
         raise SqlRefusedError("sql_unsupported") from None
-    if isinstance(value, float) and value in (float("inf"), float("-inf")) or value != value:
+    if isinstance(value, int) and value > MAX_INT:
         raise SqlRefusedError("sql_unsupported")
-    return Literal(value=value)
+    if isinstance(value, float) and not math.isfinite(value):
+        raise SqlRefusedError("sql_unsupported")
+    return value

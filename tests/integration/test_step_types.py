@@ -18,7 +18,7 @@ from .conftest import ORIGIN, ApiSite, assert_conforms
 
 pytestmark = pytest.mark.anyio
 URL = "/api/v1/step-types"
-MODULE = '''# SPDX-License-Identifier: AGPL-3.0-or-later
+MODULE = """# SPDX-License-Identifier: AGPL-3.0-or-later
 from datalab_query.planner.plan import Column, Project, ProjectItem
 from datalab_query.planner.steptypes import Problem, StepType
 
@@ -52,7 +52,7 @@ STEP = StepType(
     validate=validate,
     plan=plan,
 )
-'''
+"""
 
 
 def write(root: Path, directory: str, source: str, titles: bool = True) -> None:
@@ -173,7 +173,7 @@ async def test_the_refusal_is_in_the_error_format_in_both_languages(
     write(root, "columns_select", MODULE)
     with pytest.raises(ValidationFailedError) as raised:
         prepare.require_valid_step(load(root), step(params={"columns": []}), "/step")
-    body = {
+    body: dict[str, Any] = {
         language: errors.problem(raised.value, reference="r", language=language).body
         for language in ("en", "fr")
     }

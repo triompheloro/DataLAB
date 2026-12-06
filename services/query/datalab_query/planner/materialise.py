@@ -40,7 +40,7 @@ RESULT_CODES: Final = frozenset(
 )
 MAGIC: Final = b"PAR1"
 MAX_NAME_CHARS: Final = 1000
-SCRATCH: Final = "code-steps"
+SCRATCH: Final = ("code", "cuts")
 
 
 @dataclass(frozen=True)
@@ -115,10 +115,13 @@ def check_returned(path: Path, limits: Limits) -> list[str]:
         if head != MAGIC or tail != MAGIC:
             raise invalid
         metadata = pq.read_metadata(path)
-        if metadata.num_rows > limits.max_rows or not 1 <= metadata.num_columns <= limits.max_columns:
+        if (
+            metadata.num_rows > limits.max_rows
+            or not 1 <= metadata.num_columns <= limits.max_columns
+        ):
             raise invalid
         schema = pq.read_schema(path)
-    except (OSError, pa.ArrowException):
+    except OSError, pa.ArrowException:
         raise invalid from None
     names = [field.name for field in schema]
     folded = {name.lower() for name in names}
@@ -217,7 +220,7 @@ async def run_cuts(
     write: PlanWriter,
     runner: SandboxRunner,
     root: Path,
-    limits: Limits = Limits(),  # noqa: B008 - an immutable value
+    limits: Limits = Limits(),
 ) -> CutResult:
     """Run every cut of `plan`, innermost first, and return the plan that goes on from the files
     the sandboxes returned. A failure of a sandbox or an invalid file is a
@@ -227,8 +230,12 @@ async def run_cuts(
         while (cut := _innermost(result.plan)) is not None:
             job = jobs.get(cut.purpose)
             if job is None:
-                raise ValidationFailedError(problems=(FieldProblem("/steps", "missing", "missing"),))
-            scan = await _run_one(cut, job, result, write=write, runner=runner, root=root, limits=limits)
+                raise ValidationFailedError(
+                    problems=(FieldProblem("/steps", "missing", "missing"),)
+                )
+            scan = await _run_one(
+                cut, job, result, write=write, runner=runner, root=root, limits=limits
+            )
             result.plan = _replace(result.plan, cut, scan, {})
     except BaseException:
         result.discard()
@@ -246,16 +253,14 @@ async def _run_one(
     root: Path,
     limits: Limits,
 ) -> Scan:
-    scratch = root / SCRATCH / uuid.uuid4().hex
+    scratch = root.joinpath(*SCRATCH, uuid.uuid4().hex)
     scratch.mkdir(parents=True, mode=0o755)
     result.folders.append(scratch)
     input_file = scratch / "input.parquet"
     await write(cut.input, input_file)
     input_file.chmod(0o644)
     try:
-        returned = await runner.run(
-            input_file=input_file, code=job.code, parameters=job.parameters
-        )
+        returned = await runner.run(input_file=input_file, code=job.code, parameters=job.parameters)
     except CodeStepError as error:
         raise _failure(job, error) from None
     try:

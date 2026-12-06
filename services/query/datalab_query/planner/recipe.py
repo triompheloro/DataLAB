@@ -94,9 +94,7 @@ def _check(
     seen: set[str] = set()
     for index, step in enumerate(steps):
         path = f"/steps/{index}"
-        migrated, found = check_step(
-            registry, step, path, params=bool(step.get("enabled", True))
-        )
+        migrated, found = check_step(registry, step, path, params=bool(step.get("enabled", True)))
         problems.extend(found)
         identifier = step.get("id")
         if isinstance(identifier, str):

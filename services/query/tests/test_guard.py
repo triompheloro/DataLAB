@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# ruff: noqa: S608, RUF001 - the SQL of the tests is fixed text, and the look-alike characters
+# of the refusal cases are the point of those cases
 """The user SQL guard (query-engine.md, "User SQL guard"; WP-M2-09, acceptance criterion 4).
 
 The core area: every refusal is its own test, and what the guard accepts is run from the plan it
@@ -75,8 +77,8 @@ def oracle(sql: str, source: ExtractSource, root: Path, names: dict[str, str]) -
     """DuckDB's own answer for the same text, over the same Parquet file."""
     path = root / source.files[0]
     with duckdb.connect(":memory:") as engine:
-        for name, view in names.items():
-            engine.execute(f'create view "{name}" as select * from read_parquet(\'{path}\')')
+        for name in names:
+            engine.read_parquet(str(path)).create_view(name)
         return engine.sql(sql).fetchall()
 
 
@@ -96,7 +98,7 @@ ACCEPTED = {
     "not": "select id from orders where not (grp = 1) order by id",
     "negative literal": "select id from orders where id > -1 and value >= 0.5 order by id limit 3",
     "boolean literal": "select id from orders where true and id < 3 order by id",
-    "quoted identifiers": 'select "id" as "My Id", "label" from "orders" where "grp" = 0 order by 1',
+    "quoted identifiers": 'select "id" as "My Id", "label" from "orders" where "grp" = 0 order by 1',  # noqa: E501
     "dataset name with a space": 'select id from "my orders" where id < 3 order by id',
     "cte": "with a as (select id, grp from orders where id < 10) "
     "select id from a where grp = 1 order by id",
@@ -162,7 +164,9 @@ def test_group_by_and_union_become_aggregate_and_union_nodes(resolver: Resolver)
     both = convert("select id from orders union all select id from orders", resolver)
     assert isinstance(both.plan, Union)
     assert both.plan.distinct is False
-    assert convert("select id from orders union select id from orders", resolver).plan.distinct  # type: ignore[attr-defined]
+    distinct = convert("select id from orders union select id from orders", resolver).plan
+    assert isinstance(distinct, Union)
+    assert distinct.distinct
 
 
 def walk(node: object) -> list[object]:
@@ -327,28 +331,61 @@ REFUSED: dict[str, tuple[str, set[str]]] = {
     "sqlite_master": ("select * from sqlite_master", {"sql_system_catalog"}),
     "main schema": ("select * from main.orders", {"sql_system_catalog", "sql_unsupported"}),
     "temp schema": ("select * from temp.orders", {"sql_system_catalog", "sql_unsupported"}),
-    "a catalogue name": ("select * from memory.main.orders", {"sql_system_catalog", "sql_unsupported"}),
-    "system catalogue": ("select * from system.main.orders", {"sql_system_catalog", "sql_unsupported"}),
+    "a catalogue name": (
+        "select * from memory.main.orders",
+        {"sql_system_catalog", "sql_unsupported"},
+    ),
+    "system catalogue": (
+        "select * from system.main.orders",
+        {"sql_system_catalog", "sql_unsupported"},
+    ),
     "pg_ function": ("select pg_ls_dir('/') from orders", {"sql_system_catalog"}),
     "duckdb_ function": ("select duckdb_version() from orders", {"sql_system_catalog"}),
-    "current_setting": ("select current_setting('threads') from orders", {"sql_system_catalog", "sql_function_not_allowed"}),
+    "current_setting": (
+        "select current_setting('threads') from orders",
+        {"sql_system_catalog", "sql_function_not_allowed"},
+    ),
     "version": ("select version() from orders", {"sql_function_not_allowed", "sql_system_catalog"}),
     "getenv": ("select getenv('HOME') from orders", {"sql_function_not_allowed"}),
     "current_database": ("select current_database() from orders", {"sql_function_not_allowed"}),
-    "pragma function": ("select * from pragma_database_list()", {"sql_system_catalog", "sql_table_function"}),
-    "which_secret": ("select * from which_secret('s3://x', 's3')", {"sql_system_catalog", "sql_table_function", "sql_function_not_allowed"}),
+    "pragma function": (
+        "select * from pragma_database_list()",
+        {"sql_system_catalog", "sql_table_function"},
+    ),
+    "which_secret": (
+        "select * from which_secret('s3://x', 's3')",
+        {"sql_system_catalog", "sql_table_function", "sql_function_not_allowed"},
+    ),
     # Functions outside the allow-list
     "unknown function": ("select frobnicate(id) from orders", {"sql_function_not_allowed"}),
     "upper": ("select upper(label) from orders", {"sql_function_not_allowed"}),
     "random": ("select random() from orders", {"sql_function_not_allowed"}),
     "now": ("select now() from orders", {"sql_function_not_allowed"}),
-    "function in where": ("select id from orders where md5(label) = 'x'", {"sql_function_not_allowed"}),
-    "function in order by": ("select id from orders order by abs(id)", {"sql_function_not_allowed", "sql_unsupported"}),
-    "window function": ("select row_number() over (order by id) as n from orders", {"sql_function_not_allowed", "sql_unsupported"}),
+    "function in where": (
+        "select id from orders where md5(label) = 'x'",
+        {"sql_function_not_allowed"},
+    ),
+    "function in order by": (
+        "select id from orders order by abs(id)",
+        {"sql_function_not_allowed", "sql_unsupported"},
+    ),
+    "window function": (
+        "select row_number() over (order by id) as n from orders",
+        {"sql_function_not_allowed", "sql_unsupported"},
+    ),
     "aggregate with distinct": ("select count(distinct grp) as n from orders", {"sql_unsupported"}),
-    "udf call syntax": ("select \"read_csv\"('/x') from orders", {"sql_file_or_network", "sql_function_not_allowed"}),
-    "quoted function name": ('select "pg_ls_dir"(\'/\') from orders', {"sql_system_catalog", "sql_function_not_allowed"}),
-    "lambda": ("select list_transform([1], x -> x) from orders", {"sql_function_not_allowed", "sql_unsupported"}),
+    "udf call syntax": (
+        "select \"read_csv\"('/x') from orders",
+        {"sql_file_or_network", "sql_function_not_allowed"},
+    ),
+    "quoted function name": (
+        "select \"pg_ls_dir\"('/') from orders",
+        {"sql_system_catalog", "sql_function_not_allowed"},
+    ),
+    "lambda": (
+        "select list_transform([1], x -> x) from orders",
+        {"sql_function_not_allowed", "sql_unsupported"},
+    ),
     # Constructs with no plan node
     "join": ("select o.id from orders o join orders p on o.id = p.id", {"sql_unsupported"}),
     "cross join": ("select o.id from orders o cross join orders p", {"sql_unsupported"}),
@@ -356,8 +393,14 @@ REFUSED: dict[str, tuple[str, set[str]]] = {
     "left join": ("select o.id from orders o left join orders p using (id)", {"sql_unsupported"}),
     "natural join": ("select o.id from orders o natural join orders p", {"sql_unsupported"}),
     "no from": ("select 1", {"sql_unsupported"}),
-    "having": ("select grp, count(*) as n from orders group by grp having count(*) > 1", {"sql_unsupported"}),
-    "qualify": ("select id from orders qualify row_number() over () = 1", {"sql_unsupported", "sql_syntax", "sql_function_not_allowed"}),
+    "having": (
+        "select grp, count(*) as n from orders group by grp having count(*) > 1",
+        {"sql_unsupported"},
+    ),
+    "qualify": (
+        "select id from orders qualify row_number() over () = 1",
+        {"sql_unsupported", "sql_syntax", "sql_function_not_allowed"},
+    ),
     "like": ("select id from orders where label like 'row-%'", {"sql_unsupported"}),
     "ilike": ("select id from orders where label ilike 'ROW-%'", {"sql_unsupported"}),
     "arithmetic": ("select id + 1 as n from orders", {"sql_unsupported"}),
@@ -365,7 +408,10 @@ REFUSED: dict[str, tuple[str, set[str]]] = {
     "shorthand cast": ("select id::varchar as n from orders", {"sql_unsupported"}),
     "case": ("select case when id > 1 then 1 else 0 end as n from orders", {"sql_unsupported"}),
     "concat operator": ("select label || 'x' as n from orders", {"sql_unsupported"}),
-    "subquery in where": ("select id from orders where id in (select id from orders)", {"sql_unsupported"}),
+    "subquery in where": (
+        "select id from orders where id in (select id from orders)",
+        {"sql_unsupported"},
+    ),
     "scalar subquery": ("select (select 1) as n from orders", {"sql_unsupported"}),
     "exists": ("select id from orders where exists (select 1)", {"sql_unsupported"}),
     "struct": ("select {'a': 1} as n from orders", {"sql_unsupported"}),
@@ -374,22 +420,35 @@ REFUSED: dict[str, tuple[str, set[str]]] = {
     "named parameter": ("select id from orders where id = $1", {"sql_unsupported", "sql_syntax"}),
     "sample": ("select id from orders using sample 10", {"sql_unsupported", "sql_syntax"}),
     "tablesample": ("select id from orders tablesample (10 percent)", {"sql_unsupported"}),
-    "pivot": ("pivot orders on grp using sum(value)", {"sql_not_a_select", "sql_unsupported", "sql_syntax"}),
+    "pivot": (
+        "pivot orders on grp using sum(value)",
+        {"sql_not_a_select", "sql_unsupported", "sql_syntax"},
+    ),
     "offset without limit": ("select id from orders offset 3", {"sql_unsupported"}),
     "limit all": ("select id from orders limit all", {"sql_unsupported", "sql_syntax"}),
     "limit expression": ("select id from orders limit 1 + 1", {"sql_unsupported"}),
     "order by expression": ("select id from orders order by id + 1", {"sql_unsupported"}),
     "order by a column not selected": ("select id from orders order by label", {"sql_unsupported"}),
-    "group by expression": ("select count(*) as n from orders group by grp + 1", {"sql_unsupported"}),
+    "group by expression": (
+        "select count(*) as n from orders group by grp + 1",
+        {"sql_unsupported"},
+    ),
     "bare column with an aggregate": ("select id, count(*) as n from orders", {"sql_unsupported"}),
     "aggregate without alias": ("select count(*) from orders", {"sql_alias_required"}),
     "literal without alias": ("select 1 from orders", {"sql_alias_required"}),
     "except columns": ("select * exclude (id) from orders", {"sql_unsupported", "sql_syntax"}),
-    "columns expression": ("select columns('.*') from orders", {"sql_function_not_allowed", "sql_unsupported"}),
-    "intersect all": ("select id from orders intersect all select id from orders", {"sql_unsupported", "sql_not_a_select"}),
+    "columns expression": (
+        "select columns('.*') from orders",
+        {"sql_function_not_allowed", "sql_unsupported"},
+    ),
+    "intersect all": (
+        "select id from orders intersect all select id from orders",
+        {"sql_unsupported", "sql_not_a_select"},
+    ),
     # Recursion and size
     "recursive cte": (
-        "with recursive r as (select 1 as n union all select n + 1 from r where n < 10) select n from r",
+        "with recursive r as (select 1 as n union all select n + 1 from r where n < 10) "
+        "select n from r",
         {"sql_recursive", "sql_unsupported"},
     ),
     "recursive keyword on a plain cte": (
@@ -406,7 +465,10 @@ REFUSED: dict[str, tuple[str, set[str]]] = {
     "unknown column in where": ("select id from orders where nothing = 1", {"sql_unknown_column"}),
     "unknown qualified column": ("select o.nothing from orders o", {"sql_unknown_column"}),
     "wrong qualifier": ("select p.id from orders o", {"sql_unknown_column", "sql_unsupported"}),
-    "star of another table": ("select p.* from orders o", {"sql_unknown_column", "sql_unsupported"}),
+    "star of another table": (
+        "select p.* from orders o",
+        {"sql_unknown_column", "sql_unsupported"},
+    ),
     "quoted file name as dataset": ('select * from "x.csv"', {"sql_unknown_dataset"}),
     "path as dataset": ('select * from "/etc/passwd"', {"sql_unknown_dataset"}),
     # Characters
@@ -414,10 +476,18 @@ REFUSED: dict[str, tuple[str, set[str]]] = {
     "control character": ("select id from\x07 orders", {"sql_forbidden_characters"}),
     "bidi override": ("select id from orders -- ‮", {"sql_forbidden_characters"}),
     "zero width": ("select id from or​ders", {"sql_forbidden_characters"}),
-    "fullwidth semicolon": ("select id from orders； drop table orders", {"sql_forbidden_characters", "sql_syntax"}),
-    "unicode quote": ("select id from orders where label = ‘x’", {"sql_forbidden_characters", "sql_syntax"}),
+    "fullwidth semicolon": (
+        "select id from orders； drop table orders",
+        {"sql_forbidden_characters", "sql_syntax"},
+    ),
+    "unicode quote": (
+        "select id from orders where label = ‘x’",
+        {"sql_forbidden_characters", "sql_syntax"},
+    ),
     "byte order mark": ("﻿select id from orders", {"sql_forbidden_characters", "sql_syntax"}),
 }
+
+
 @pytest.mark.req("FR-PREP-047")
 @pytest.mark.req("NFR-SEC-007")
 @pytest.mark.parametrize("case", sorted(REFUSED))
@@ -432,7 +502,9 @@ def test_a_dataset_the_user_may_not_read_is_refused(resolver: Resolver) -> None:
     with pytest.raises(PermissionDeniedError):
         convert("select id from secret", resolver)
     with pytest.raises(PermissionDeniedError):
-        convert("select id from orders where id in (1, 2) union all select id from secret", resolver)
+        convert(
+            "select id from orders where id in (1, 2) union all select id from secret", resolver
+        )
     with pytest.raises(PermissionDeniedError):
         convert("with a as (select id from secret) select id from a", resolver)
     with pytest.raises(PermissionDeniedError):

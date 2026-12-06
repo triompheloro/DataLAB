@@ -8,6 +8,7 @@ from datalab_api.sandbox_api.launcher import LauncherClient, LauncherStatus, Una
 from datalab_api.sandbox_api.listener import build as listener
 from datalab_api.sandbox_api.listener import server as listener_server
 from datalab_api.sandbox_api.sandboxes import (
+    CodeSandbox,
     ParserRunner,
     SandboxError,
     Sandboxes,
@@ -21,6 +22,7 @@ from datalab_api.sandbox_api.schemas import Context, Subject, TaskResult
 
 __all__ = [
     "CLIENT_FOLDER",
+    "CodeSandbox",
     "Context",
     "LauncherClient",
     "LauncherStatus",

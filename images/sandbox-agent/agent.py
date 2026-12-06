@@ -31,6 +31,17 @@ def context() -> dict[str, str] | None:
 
 
 def main() -> int:
+    if os.environ.get("DL_TASK") == "code_step":
+        # The Python step of a recipe (WP-M2-09): the template selects it, never the user.
+        import importlib.util
+
+        # `python -I` leaves the script's folder off the search path: load the sibling by path.
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "step_runner.py")
+        spec = importlib.util.spec_from_file_location("step_runner", path)
+        assert spec is not None and spec.loader is not None  # noqa: S101
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return int(module.main())
     result: dict[str, object] = {"result": ping()}
     try:
         found = context()
